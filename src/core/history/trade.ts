@@ -1,5 +1,6 @@
 import { Biome, Ore } from '../land';
 import type { Ground } from './ground';
+import { gifts } from './lore';
 import { alive, NO_CITY, tieKey, type Age, type City } from './types';
 
 /** `need` je 1.000 Menschen und Jahr, `heavy` erschwert den Transport, `luxury` kaufen vor allem reiche Städte */
@@ -36,7 +37,7 @@ export function harvest(A: Age, G: Ground) {
     city.made[0] += p * G.fertile[c] * 0.35;
     if (G.coast[c]) city.made[1] += p * 0.3;
     const dug = FROM_ORE[G.ore[c]];
-    if (dug !== undefined) city.made[dug] += DUG[dug] * (0.4 + A.cultures[city.culture].tech * 1.4);
+    if (dug !== undefined) city.made[dug] += DUG[dug] * (0.4 + A.cultures[city.culture].tech * 1.4) * gifts(A.cultures[city.culture]).mine;
   }
 }
 
@@ -53,7 +54,7 @@ export function tradeYear(A: Age) {
   const cities = A.cities, G = GOODS.length;
   for (const c of cities) {
     if (!alive(c)) continue;
-    const race = A.races[A.cultures[c.culture].race], hands = (c.pop / 1000) * race.craft;
+    const race = A.races[A.cultures[c.culture].race], hands = (c.pop / 1000) * race.craft * gifts(A.cultures[c.culture]).craft;
     c.made[TUCH] = hands * 0.5; c.made[WERKZEUG] = Math.min(hands * 0.35, 0.02 * hands + (c.has[5] ?? 0) * 1.2); c.made[SCHMUCK] = Math.min(hands * 0.03, ((c.has[7] ?? 0) + (c.has[8] ?? 0) * 2 + (c.has[10] ?? 0) * 3) * 0.25);
     c.has = c.made.slice();
   }
@@ -61,7 +62,7 @@ export function tradeYear(A: Age) {
   for (const c of cities) if (alive(c)) c.price = GOODS.map((x, k) => priceOf(x.base, needOf(c, k), Math.max(0, c.has[k])));
   const foes = warPairs(A);
   for (const r of A.routes) {
-    const a = cities[r.a], b = cities[r.b], race = (A.races[A.cultures[a.culture].race].trade + A.races[A.cultures[b.culture].race].trade) / 2;
+    const a = cities[r.a], b = cities[r.b], ka = A.cultures[a.culture], kb = A.cultures[b.culture], skill = (A.races[ka.race].trade * gifts(ka).trade + A.races[kb.race].trade * gifts(kb).trade) / 2;
     r.worth = 0;
     const tie = a.realm === b.realm ? undefined : A.ties[tieKey(a.realm, b.realm)];
     const shut = a.realm !== b.realm && (foes.has(tieKey(a.realm, b.realm)) || (tie && tie.mood < -55));
@@ -76,7 +77,7 @@ export function tradeYear(A: Age) {
       f = Math.min(Math.max(f, -Math.max(0, b.has[k]) * 0.45 + Math.min(0, f) * 0.4), Math.max(0, a.has[k]) * 0.45 + Math.max(0, f) * 0.4);
       if (Math.abs(f) < 0.002) f = 0;
       r.flow[k] = f;
-      r.worth += Math.abs(f) * Math.max(0.1 * x.base, Math.abs(gap)) * race;
+      r.worth += Math.abs(f) * Math.max(0.1 * x.base, Math.abs(gap)) * skill;
     }
     a.wealth += r.worth * 6; b.wealth += r.worth * 6;
   }

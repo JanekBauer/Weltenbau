@@ -90,6 +90,8 @@ Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern d
 
 `faith.ts` regelt den Glauben. Jeder hat eine heilige Stadt (`Faith.holy`) und ein wichtigstes Gebot (`rule`, Platz in `RULES`, neue nur hinten anfügen), das Krieg, Wissen, Handel oder Ausbreitung beeinflusst. Große Glauben spalten sich in Reichen, die weit von der heiligen Stadt leben oder mit ihrem Besitzer verfeindet sind. Gehört die heilige Stadt Andersgläubigen, können ihre Gläubigen gemeinsam in den Krieg ziehen. Kontrolle bei 20000 Zellen über 2000 Jahre: 10 bis 17 Spaltungen, 12 bis 18 lebende Glauben, jeder fünfte bis sechste Krieg um den Glauben, 3 bis 9 davon um eine heilige Stadt.
 
+`lore.ts` enthält den Wissensbaum. `Culture.tech` bleibt der allgemeine Wissensstand von 0 bis 1,1, `Culture.arts` merkt sich dazu einzelne Erfindungen mit Jahr, als Platz in `ARTS` (neue nur hinten anfügen). Was sie bewirken, liefert `gifts(volk)` als Vielfache; `arts` immer ersetzen, nie verändern, weil das Ergebnis gemerkt wird. `Age.magic` sagt, wie viel Magie es gibt. Bei „Selten“ lernen sie nur Völker mit eigenem Sternerz, langem Leben oder Begabung. Kontrolle: Im Jahr 1000 kennen die Völker 12 bis 22 von 25 Erfindungen, etwa zwei Drittel beherrschen Magie.
+
 `Story.origin` ist das feste Jahr, von dem alles weitergeht. Davor läuft die Zeit immer genau bis dorthin, danach beliebig weiter. Beim Ausdünnen der Zeitleiste bleibt dieser Stand erhalten. Mit Handbetrieb läuft die Vorgeschichte trotzdem von selbst.
 
 ## Handbetrieb

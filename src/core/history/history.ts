@@ -3,8 +3,9 @@ import type { Nature } from '../nature';
 import { runs, type Power, type Runs } from '../powers';
 import { clamp } from '../vec';
 import type { World } from '../world';
-import { faithYear, learned } from './faith';
+import { faithYear } from './faith';
 import { km, type Ground } from './ground';
+import { gifts, loreYear } from './lore';
 import { RACES, folkName, newSpeech, faithName, type Race } from './peoples';
 import { addRealm, checkRealm, cityOf, politicsYear, realmColor, realmYear } from './politics';
 import { addCity, findSites, growYear, room, sailYear, spread } from './settle';
@@ -13,15 +14,15 @@ import { Teller } from './teller';
 import { GOODS, needOf, tradeYear } from './trade';
 import { NO_CITY, NO_FOLK, NO_REALM, STEP, STRATA, alive, type Age, type Happening, type Series } from './types';
 
-export interface Start { races: Race[]; cultures: number; /** höchste Zahl der Städte */ cities: number; /** Bis zu diesem Jahr läuft die Vorgeschichte, dann steht die Zeit */ origin?: number }
-export const defaultStart = (cells: number): Start => ({ races: RACES.map((r) => ({ ...r, likes: [...r.likes], tongues: [...r.tongues] })), cultures: 16, cities: cells > 50000 ? 300 : 220 });
+export interface Start { races: Race[]; cultures: number; /** höchste Zahl der Städte */ cities: number; /** Bis zu diesem Jahr läuft die Vorgeschichte, dann steht die Zeit */ origin?: number; /** Platz in `MAGIC` */ magic?: number }
+export const defaultStart = (cells: number): Start => ({ races: RACES.map((r) => ({ ...r, likes: [...r.likes], tongues: [...r.tongues] })), cultures: 16, cities: cells > 50000 ? 300 : 220, magic: 1 });
 export type Site = Pick<Nature, 'land' | 'rivers'>;
 
 /** Setzt die ersten Stämme an die besten Plätze, weit voneinander entfernt. */
 export function begin(G: Ground, w: Pick<World, 'seed'>, o: Start): { now: Age; log: Happening[] } {
   const n = G.S.n, races = o.races.filter((r) => r.on);
   const A: Age = {
-    year: 1, dice: hashStr(w.seed + ':volk') | 0, races: o.races, cultures: [], faiths: [], cities: [], realms: [], ties: {}, wars: [], routes: [], plagues: [], found: o.cities, strata: [...STRATA],
+    year: 1, dice: hashStr(w.seed + ':volk') | 0, races: o.races, cultures: [], faiths: [], cities: [], realms: [], ties: {}, wars: [], routes: [], plagues: [], found: o.cities, strata: [...STRATA], magic: o.magic ?? 0,
     pop: new Float32Array(n), folk: new Uint8Array(n).fill(NO_FOLK), home: new Uint16Array(n).fill(NO_CITY), owner: new Uint16Array(n).fill(NO_REALM), claim: new Uint16Array(n).fill(NO_REALM),
   };
   const T = new Teller(A), spots: number[] = [];
@@ -48,26 +49,14 @@ export function begin(G: Ground, w: Pick<World, 'seed'>, o: Start): { now: Age; 
   return { now: A, log: T.log };
 }
 
-const STEPS_OF_SKILL: [number, string][] = [[0.18, 'die Schrift'], [0.28, 'das Schmieden von Eisen'], [0.38, 'den Bau fester Straßen'], [0.48, 'das Wasserrad'], [0.58, 'den Kompass'], [0.7, 'den Buchdruck'], [0.82, 'das Schießpulver'], [0.95, 'die Dampfkraft']];
 export const ageName = (tech: number) => (tech < 0.18 ? 'Bronzezeit' : tech < 0.35 ? 'Eisenzeit' : tech < 0.6 ? 'Mittelalter' : tech < 0.85 ? 'Zeit der Entdeckungen' : 'Zeit der Maschinen');
-
-function skillYear(A: Age, T: Teller) {
-  const best = Math.max(...A.cultures.map((k) => k.tech)), town = A.cultures.map(() => 0), meet = A.cultures.map(() => 0);
-  for (const c of A.cities) if (alive(c)) town[c.culture] += c.pop;
-  for (const w of A.routes) { const a = A.cities[w.a].culture, b = A.cities[w.b].culture; if (a !== b) { meet[a] = Math.max(meet[a], A.cultures[b].tech); meet[b] = Math.max(meet[b], A.cultures[a].tech); } }
-  for (const k of A.cultures) {
-    const was = k.tech;
-    k.tech = Math.min(1.1, k.tech + 0.00022 + 0.00045 * clamp(Math.log10(town[k.id] + 1) / 6, 0, 1) * (0.7 + 0.3 * A.races[k.race].craft) * learned(A, k.faith) + Math.max(0, meet[k.id] - k.tech) * 0.006);
-    for (const [at, what] of STEPS_OF_SKILL) if (was < at && k.tech >= at && was >= best - 1e-9) { const c = A.cities.filter((x) => alive(x) && x.culture === k.id).sort((x, y) => y.pop - x.pop)[0]; if (c) T.tell('wissen', c.cell, 3, `In {c:${c.id}} erfinden die {k:${k.id}} ${what}.`, [c.realm]); }
-  }
-}
 
 /** Städte wachsen mit Umland und Handel und schrumpfen bei Hunger. */
 function cityYear(A: Age, T: Teller, on: Runs) {
   for (const c of A.cities) {
     if (!alive(c)) continue;
     const k = A.cultures[c.culture], food = [0, 1, 2].reduce((s, g) => s + Math.max(0, c.has[g]) * [1, 0.8, 1.2][g], 0) / (c.pop / 1000 + 0.01), cap = A.realms[c.realm].capital === c.id;
-    const goal = (c.rural * (0.028 + 0.075 * k.tech) + Math.sqrt(Math.max(0, c.wealth)) * 55) * (cap ? 1.5 : 1) * clamp(0.35 + food * 0.65, 0.3, 1.25) + 200;
+    const goal = (c.rural * (0.028 + 0.075 * k.tech) + Math.sqrt(Math.max(0, c.wealth)) * 55) * gifts(k).city * (cap ? 1.5 : 1) * clamp(0.35 + food * 0.65, 0.3, 1.25) + 200;
     if (on('leute')) c.pop += (goal - c.pop) * (goal > c.pop ? 0.028 : 0.05);
     if (on('wirtschaft')) c.wealth = c.wealth * 0.95 + c.pop * 0.012;
     if (on('staedte') && c.pop < 160 && c.rural < 2000 && A.year - c.founded > 40) { c.gone = A.year; T.tell('not', c.cell, 1, `{c:${c.id}} wird verlassen.`, [c.realm]); }
@@ -86,7 +75,7 @@ function troubleYear(A: Age, G: Ground, T: Teller) {
   }
   for (const p of A.plagues) {
     const next = new Set<number>(), hit = new Set(p.now), done = new Set([...p.done, ...p.now]);
-    for (const id of p.now) { const c = A.cities[id]; c.pop *= 0.62 + 0.24 * r(); c.unrest += 0.12; }
+    for (const id of p.now) { const c = A.cities[id]; c.pop *= 1 - (0.38 - 0.24 * r()) * gifts(A.cultures[c.culture]).plague; c.unrest += 0.12; }
     for (const c of G.land) if (hit.has(A.home[c])) A.pop[c] *= 0.86;
     for (const w of A.routes) if (w.worth > 0.4) for (const [a, b] of [[w.a, w.b], [w.b, w.a]]) if (hit.has(a) && !done.has(b) && r() < 0.62) next.add(b);
     p.done = [...done]; p.now = [...next];
@@ -164,7 +153,7 @@ export class Historian {
       if (on('glaube')) faithYear(A, G, T, on);
       if (on('unglueck')) troubleYear(A, G, T);
     }
-    if (on('glaube')) skillYear(A, T);
+    if (on('glaube')) loreYear(A, T);
     if (on('sprachen') && A.year % 10 === 0) splitYear(A, G, T);
     // Vergessene Verhältnisse und alte Kriege sollen den Stand nicht aufblähen
     if (A.year % 50 === 0) for (const [k, t] of Object.entries(A.ties)) if (A.year - t.touch > 60 && !t.pact) delete A.ties[k];
@@ -188,7 +177,7 @@ export function record(A: Age, put: (key: string, value: number) => void) {
   }
   for (const w of A.routes) w.flow.forEach((f, g) => { sold[g] += Math.abs(f); });
   const all = race.reduce((a, b) => a + b, 0), strata = A.strata.map(() => 0);
-  race.forEach((v, i) => put(`rasse.${i}`, v)); folk.forEach((v, i) => put(`volk.${i}`, v)); faith.forEach((v, i) => put(`glaube.${i}`, v));
+  race.forEach((v, i) => put(`rasse.${i}`, v)); folk.forEach((v, i) => put(`volk.${i}`, v)); faith.forEach((v, i) => put(`glaube.${i}`, v)); for (const k of A.cultures) if (k.gone === undefined) put(`wissen.${k.id}`, k.tech * 100);
   for (const r of A.realms) {
     if (!alive(r)) continue;
     r.strata.forEach((s, i) => { strata[i] += s * r.pop; put(`r${r.id}.schicht.${i}`, s * r.pop); });
