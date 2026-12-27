@@ -1,0 +1,52 @@
+# Aufbau
+
+## Grundsätze
+
+- **Eine Wahrheit.** Die Welt ist ein Netz gleich großer Zellen auf einer Kugel. Karte und Globus sind nur Blicke darauf. Zellen sind bei 60.000 Stück rund 92 km breit.
+- **Gleicher Startwert, gleiche Welt.** Aller Zufall kommt aus `core/random.ts`. `Math.random` hat im Kern nichts zu suchen.
+- **Gespeichertes bleibt lesbar.** Die Zahlen in `Cause` und das Format in `core/pack.ts` stehen in den Dateien der Nutzer. Nur hinten anfügen, bei einem Bruch `VERSION` erhöhen und alte Dateien umwandeln.
+- **Nichts verlässt das Gerät.** Es gibt keinen Server und keine Auswertung.
+
+## Ordner
+
+| Ort | Aufgabe |
+| --- | --- |
+| `src/core` | Rechnet, kennt weder Browser noch Oberfläche und läuft in den Tests |
+| `src/core/sphere.ts` | Kugelnetz: Zellmitten, Nachbarn, Dreiecke, Zelle zu einer Richtung |
+| `src/core/tectonics.ts` | Ausgangslage und ein Zeitschritt der Plattentektonik (5 Mio. Jahre) |
+| `src/core/edit.ts` | Pinsel |
+| `src/core/pack.ts` | Zeitleiste und Weltdatei |
+| `src/core/sim.worker.ts` | führt die Zeitschritte im Hintergrund aus |
+| `src/view` | Kamera und Zeichnen mit WebGL 2 |
+| `src/app` | offene Welt, Rückgängig, Merken im Browser, Downloads |
+| `src/ui` | Eingabe, Leisten, Texte |
+| `src/main.ts` | verbindet alles |
+
+## Ausgangslage
+
+Kontinente bestehen aus einigen alten Kernen in einer Reihe, Rauschen verbiegt nur ihre Ränder. Ihre Größen sind verteilt wie auf der Erde: zwei Riesen, einige mittlere, wenige kleine. Jeder liegt anfangs ganz auf seiner eigenen Platte.
+
+Standard ist der Urkontinent: ein offener Bogen um eine große Bucht, wie Pangaea um die Tethys, mit alten Nahtgebirgen. Er reißt in den ersten 150 Mio. Jahren nacheinander auf (`RIFTS`), jeweils am größten Rest und an einer schmalen Stelle. Danach brechen Platten nur noch zufällig.
+
+Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Ursache `Senke`). Zielwert sind im Schnitt 20 bis 25 Binnenmeere.
+
+ Die Vergleichswerte stammen aus echten Küstendaten (Natural Earth) auf demselben Netz: rund 29 % Land, davon etwa 17 % der Zellen an der Küste.
+
+## Ein Zeitschritt
+
+1. Jede Platte dreht sich starr um ihre Achse, die Zellen werden neu verteilt.
+2. Wo Platten auseinandergehen, entsteht junger Meeresboden. Er sinkt mit dem Alter ab.
+3. Wo sie zusammenstoßen, taucht Meeresboden unter (Graben, Vulkanbogen, Inselbogen) oder Kontinente falten sich auf.
+4. Heiße Stellen im Mantel setzen Vulkane auf die darüberziehende Platte.
+5. Verwitterung trägt Gebirge ab, Küsten gleichen sich aus. Das Innere der Kontinente schwimmt auf, enge Buchten und abgeschnittene kleine Becken verlanden.
+6. Abtauchender Boden zieht seine Platte schneller, Zusammenstöße bremsen. Lange aneinandergepresste Kontinente verwachsen, große Platten brechen.
+
+Jede Zelle merkt sich, welcher Vorgang sie zuletzt geformt hat (`cause`, `causeT`, `causeBy`). Daraus schreibt `ui/describe.ts` die Antwort auf „Warum ist das hier so?“.
+
+## Zeichnen
+
+Das Zellnetz wird auf die sechs Seiten eines Würfels gemalt. Danach berechnet jeder Bildpunkt selbst, auf welche Richtung der Kugel er blickt. Dadurch gibt es keine Naht und keine verzerrten Pole. Kleine Hügel und gewundene Küsten zwischen den Zellmitten sind nur gezeichnet und stehen nicht in den Daten.
+
+## Weltdatei
+
+Gzip über: `WELTBAU1`, Länge des JSON-Kopfs (32 Bit), JSON-Kopf, dann je Zeitstand 10 Byte je Zelle.

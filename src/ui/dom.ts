@@ -1,0 +1,46 @@
+type Child = Node | string | null | false | undefined;
+type Props = Record<string, unknown>;
+
+/** Baut ein Element. `on…` wird zum Ereignis, `class`, `aria-…` und Ähnliches zum Attribut. Texte werden nie als HTML gelesen. */
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v as EventListener);
+    else if (k === 'value') (el as unknown as HTMLInputElement).value = String(v);
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  el.append(...kids.filter((c): c is Node | string => !!c || c === ''));
+  return el;
+}
+
+const PATHS = {
+  ansehen: '<path d="M4 3l6.5 16 2.3-6.7L19.5 10z"/>',
+  heben: '<path d="M2.5 19.5l6.2-10 3.3 5 2.2-3.2 7.3 8.2z"/><path d="M17 8V2.5M14.3 5L17 2.3 19.7 5"/>',
+  senken: '<path d="M2.5 9.5h4c1.6 0 2.4 9 5.5 9s3.9-9 5.5-9h4"/><path d="M12 2.5v8M9.3 8l2.7 2.7L14.7 8"/>',
+  glaetten: '<path d="M2.5 8c2.4-4 4 4 6.4 0s4 4 6.3 0 3.9 4 6.3 0" opacity=".5"/><path d="M2.5 16.5c4-2.6 8 1.4 19 0"/>',
+  platten: '<path d="M3 5.5l6.5-2 2 5.5-3 4.5L3 12z"/><path d="M14.5 4L21 6v8l-6.5-1.5-1-4z"/><path d="M4 16l5-1.5 5 1.5 5.5 1-2 3.5H6z"/>',
+  karte: '<rect x="2.5" y="6" width="19" height="12" rx="1"/><path d="M8.8 6v12M15.2 6v12M2.5 12h19"/>',
+  globus: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-5.5 5-5.5 13 0 18M12 3c5.5 5 5.5 13 0 18"/>',
+  zurueck: '<path d="M8.5 4.5L4 9l4.5 4.5"/><path d="M4.5 9H14a5.5 5.5 0 010 11h-3"/>',
+  vor: '<path d="M15.5 4.5L20 9l-4.5 4.5"/><path d="M19.5 9H10a5.5 5.5 0 000 11h3"/>',
+  menue: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  start: '<path d="M7 4.5l12 7.5-12 7.5z" fill="currentColor"/>',
+  pause: '<path d="M8 5v14M16 5v14" stroke-width="3.2"/>',
+  zu: '<path d="M6 6l12 12M18 6L6 18"/>',
+  welt: '<path d="M4 5h16M4 10h10M4 15h16M4 20h7"/>',
+  wuerfel: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8.5" cy="8.5" r="1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+} as const;
+export type Icon = keyof typeof PATHS;
+
+export function icon(name: Icon): SVGSVGElement {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = PATHS[name];
+  return s;
+}
+export function setIcon(btn: HTMLElement, name: Icon) { btn.querySelector('svg')?.replaceWith(icon(name)); }
+
+export const nf = new Intl.NumberFormat('de-DE');
+export const age = (t: number) => (t >= 1000 ? `${nf.format(Math.round(t / 10) / 100)} Mrd. Jahre` : `${nf.format(Math.round(t))} Mio. Jahre`);
