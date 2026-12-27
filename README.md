@@ -15,6 +15,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Karte, Globus und schwenkbares 3D-Relief aus denselben Daten, mit Zoom bis ins Gebirge
 - Völker erschaffen: Rassen auswählen, eigene hinzufügen und ihre Eigenarten einstellen, jedes Volk spricht seine eigene Sprache
 - Völker spalten sich über die Jahrhunderte auf, ihre Sprachen verändern sich und bleiben doch hörbar verwandt
+- Glauben mit heiliger Stadt und Gebot, die sich verbreiten, spalten und Glaubenskriege auslösen, auch selbst gestiftet
 - Fester Ausgangspunkt: ein Jahr wählen, in dem Reiche, Städte und Völker schon da sind, und von dort weitererzählen
 - Geschichte Jahr für Jahr: Städte entstehen an guten Plätzen, Reiche wachsen und zerfallen, Waren wandern über Land- und Seewege, Kriege haben einen Grund, und die Chronik hält alles fest
 - Eingreifen, wann du willst: Reiche und Völker malen, Städte gründen, versetzen und umbenennen, Kriege erklären, Verträge schließen

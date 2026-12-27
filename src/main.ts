@@ -361,7 +361,7 @@ function watchBack(on: boolean) {
   else if (!on && unwatch) { unwatch(); unwatch = undefined; }
 }
 function drawLegend() {
-  const A = s.age, key = [st.layer, A?.faiths.length, A?.cultures.length, A?.cultures.filter((k) => k.gone !== undefined).length, A && [...A.races, ...A.cultures, ...A.faiths].map((r) => r.name + r.color).join()].join('|');
+  const A = s.age, key = [st.layer, A?.faiths.length, A?.cultures.length, A && [...A.cultures, ...A.faiths].filter((k) => k.gone !== undefined).length, A && [...A.races, ...A.cultures, ...A.faiths].map((r) => r.name + r.color).join()].join('|');
   if (key === legendKey) return;
   // Kommt nur ein Glaube dazu, bleibt eine geschlossene Erklärung zu
   const closed = legendBox.hidden && legendKey.split('|')[0] === st.layer;

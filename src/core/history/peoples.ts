@@ -94,6 +94,12 @@ export const personName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.25 
 export const folkName = (r: Rand, s: Speech) => tidy(stem(r, s) + middle(r, s) + pick(r, TONGUES[s.tongue].end), s) + pick(r, ['er', 'en', 'ar', 'i']);
 
 const GODS = ['der Sonne', 'des Mondes', 'der Flamme', 'der Tiefe', 'der Ahnen', 'der Sterne', 'der Erde', 'der Stürme', 'der Schatten', 'der Quelle', 'der Schmiede', 'der Eiche', 'des Schweigens', 'der Waage'];
+/** Name nach einer Spaltung: „Reiner Kult der Sonne“ aus „Glaube der Sonne“ */
+export function schismName(r: Rand, name: string, taken: string[]): string {
+  const m = name.match(/(Kult|Glaube|Orden|Weg) (.+)$/), base = m ? m[2] : `von ${name}`;
+  for (let i = 0; i < 20; i++) { const n = `${pick(r, ['Reiner', 'Alter', 'Neuer', 'Freier', 'Strenger', 'Wahrer', 'Stiller'])} ${m && r() < 0.5 ? m[1] : pick(r, ['Kult', 'Glaube', 'Orden', 'Weg'])} ${base}`; if (!taken.includes(n)) return n; }
+  return `${name} (${taken.length})`;
+}
 export const faithName = (r: Rand, taken: string[]) => {
   const free = GODS.filter((g) => !taken.some((t) => t.endsWith(g))), g = pick(r, free.length ? free : GODS);
   return `${pick(r, ['Kult', 'Glaube', 'Orden', 'Weg'])} ${g}`;
