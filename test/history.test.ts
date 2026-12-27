@@ -180,8 +180,10 @@ describe('Reise', () => {
   const A = story.now, towns = A.cities.filter(alive);
   it('findet zusammenhängende Wege, mit Schiff nie langsamer als ohne', () => {
     let land = 0, sea = 0;
-    for (let i = 1; i < 14; i++) {
-      const [a, b] = [towns[0].cell, towns[i].cell], ship = travel(A, G, a, b, { ride: 0, ship: true }), dry = travel(A, G, a, b, { ride: 0, ship: false })!;
+    // Ferne Ziele quer durch die Welt und nahe im selben Reich, sonst hängt es am Zufall, ob ein Landweg dabei ist
+    const near = towns.flatMap((t) => { const o = towns.find((c) => c.realm === t.realm && c.id !== t.id); return o ? [[t.cell, o.cell]] : []; }).slice(0, 6);
+    for (const [a, b] of [...towns.slice(1, 14).map((t) => [towns[0].cell, t.cell]), ...near]) {
+      const ship = travel(A, G, a, b, { ride: 0, ship: true }), dry = travel(A, G, a, b, { ride: 0, ship: false })!;
       expect(ship).toBeTruthy();
       const j = ship!;
       expect([j.cells[0], j.cells.at(-1)]).toEqual([a, b]);
