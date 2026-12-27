@@ -17,6 +17,9 @@ export interface PanelActions {
   sea(m: number): void;
   climate(c: Partial<ClimateParams>): void;
   goTo(e: GeoEvent): void;
+  /** Nur auf dem Handy: das Blatt schließen */
+  close(): void;
+  back(): void;
   charts(): void;
 }
 export interface PanelState { story: boolean; page: Ref | null; place: Vec3 | null; plateTool: boolean; selected: number; anchor: Vec3 | null; painting: boolean }
@@ -37,6 +40,9 @@ export class Panel {
   private events = h('ol', { class: 'events' });
   private eventKey = '';
   private earth: HTMLElement[];
+  private backBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Eine Seite zurück', onclick: () => this.act.back() }, icon('seite'));
+  private grip = h('button', { type: 'button', class: 'grip', 'aria-label': 'Blatt größer oder kleiner' });
+  private tall = false;
   readonly el: HTMLElement;
 
   constructor(private s: Session, private act: PanelActions, private story: StoryPanel, private open: Open) {
@@ -52,8 +58,37 @@ export class Panel {
     this.plate.append(this.plateTitle, this.plateText, this.controls);
     this.earth = [h('section', {}, h('h2', {}, 'Diese Welt'), this.facts, this.sea.el, this.warm.el, this.wet.el, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')),
       h('section', {}, h('h2', {}, 'Was geschah'), this.events)];
-    this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, this.place, this.plate, story.el, ...this.earth);
+    const bar = h('div', { class: 'sheetbar' }, this.backBtn, this.grip, h('button', { type: 'button', class: 'icon', 'aria-label': 'Blatt schließen', onclick: () => act.close() }, icon('zu')));
+    this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, bar, this.place, this.plate, story.el, ...this.earth);
+    this.sheet();
   }
+
+  set canBack(on: boolean) { this.backBtn.style.visibility = on ? '' : 'hidden'; }
+  /** Das Blatt auf dem Handy folgt dem Finger: hoch macht es groß, runter klein und dann zu. */
+  private sheet() {
+    let from = 0, high = 0, last = 0, speed = 0, held = false, moved = false;
+    const stretch = (px: string) => { this.el.style.height = this.el.style.maxHeight = px; };
+    const g = this.grip;
+    g.addEventListener('pointerdown', (e) => { held = true; moved = false; speed = 0; from = last = e.clientY; high = this.el.offsetHeight; g.setPointerCapture(e.pointerId); });
+    g.addEventListener('pointermove', (e) => {
+      if (!held) return;
+      speed = speed * 0.6 + (e.clientY - last) * 0.4; last = e.clientY;
+      if (Math.abs(e.clientY - from) > 6) moved = true;
+      if (moved) stretch(`${Math.max(44, Math.min(high + from - e.clientY, innerHeight * 0.72))}px`);
+    });
+    const end = (e: PointerEvent) => {
+      if (!held) return;
+      held = false; stretch('');
+      const way = e.clientY - from + speed * 12;
+      if (!moved || e.type === 'pointercancel') return;
+      if (way < -40) this.size(true);
+      else if (way > 60) { if (this.tall && way < high * 0.6) this.size(false); else { this.size(false); this.act.close(); } }
+    };
+    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+    g.addEventListener('click', () => { if (!moved) this.size(!this.tall); moved = false; });
+  }
+  small() { this.size(false); }
+  private size(tall: boolean) { this.tall = tall; this.el.classList.toggle('tall', tall); }
 
   update(st: PanelState) {
     const { s } = this, w = s.world, free = s.busy === 'nein';

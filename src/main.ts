@@ -12,7 +12,7 @@ import { clamp, toLonLat, type Vec3 } from './core/vec';
 import type { GeoEvent } from './core/world';
 import { chartDialog } from './ui/charts';
 import { choice, defaults, helpDialog, newWorldDialog, slider } from './ui/dialogs';
-import { age, h, icon, nf, setIcon, type Icon } from './ui/dom';
+import { age, h, icon, nf, onBack, setIcon, type Icon } from './ui/dom';
 import { BIOME_NAMES, ORE_NAMES } from './core/land';
 import { LAYERS, STORY_LAYERS, isStory, layerNumber, legend, type Layer } from './ui/layers';
 import { CityView } from './ui/cityview';
@@ -59,7 +59,7 @@ const iconButton = (name: Icon, label: string, on: () => void) => h('button', { 
 const undo = iconButton('zurueck', 'Rückgängig', () => s.undo()), redo = iconButton('vor', 'Wiederherstellen', () => s.redo());
 const panelBtn = iconButton('welt', 'Angaben zur Welt', () => { st.panel = !st.panel; layout(); });
 
-const title = h('input', { class: 'title', type: 'text', maxlength: 40, 'aria-label': 'Name der Welt', autocomplete: 'off', spellcheck: 'false' });
+const title = h('input', { class: 'title', type: 'text', maxlength: 40, enterkeyhint: 'done', 'aria-label': 'Name der Welt', autocomplete: 'off', spellcheck: 'false' });
 title.addEventListener('change', () => { s.rename(title.value.trim()); refresh(); });
 title.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') { if (e.key === 'Escape') title.value = s.world.name; title.blur(); } });
 
@@ -110,7 +110,18 @@ const pace = h('select', { class: 'pace', 'aria-label': 'Tempo', onchange: () =>
 pace.value = '5';
 const dock = h('div', { class: 'dock', role: 'group', 'aria-label': 'Zeit' }, eras, pace, play, clock, h('div', { class: 'track' }, ticks, time));
 
-function openPage(r: Ref | null) {
+/** Aufgeschlagene Seiten für den Weg zurück */
+const trail: { page: Ref; top: number }[] = [];
+const same = (a: Ref | null, b: Ref | null) => a?.kind === b?.kind && a?.id === b?.id;
+function goBack() {
+  const last = trail.pop();
+  openPage(last?.page ?? null, false);
+  if (last) panel.el.scrollTop = last.top;
+}
+function closeSheet() { panel.small(); st.panel = false; st.page = null; st.place = null; trail.length = 0; layout(); }
+function openPage(r: Ref | null, keep = true) {
+  if (!r) trail.length = 0;
+  else if (keep && st.page && !same(st.page, r)) { trail.push({ page: st.page, top: panel.el.scrollTop }); if (trail.length > 30) trail.shift(); }
   st.page = r; st.place = null; st.moving = -1;
   if (r) st.panel = true;
   layout();
@@ -120,13 +131,13 @@ function openPage(r: Ref | null) {
 function visit(r: Ref | null) {
   openPage(r);
   const A = s.age, c = r && A && (r.kind === 'stadt' ? A.cities[r.id] : r.kind === 'reich' ? A.cities[A.realms[r.id].capital] : null);
-  if (c) { const p = cam.toScreen(s.sphere.at(c.cell)), m = 60; if (!p || p[0] < m || p[1] < m || p[0] > cam.w - (phone.matches ? m : 340) || p[1] > cam.h - (phone.matches ? cam.h * 0.55 : 90)) cam.centerOn(s.sphere.at(c.cell)); }
+  if (c) { const p = cam.toScreen(s.sphere.at(c.cell)), m = 60; if (!p || p[0] < m || p[1] < m || p[0] > cam.w - (phone.matches ? m : 340) || p[1] > cam.h - (phone.matches ? cam.h * 0.66 : 90)) fly(s.sphere.at(c.cell)); }
   redraw();
 }
 const town = new CityView(s, tell, () => { layout(); });
 const chapters = new StoryPanel(s, {
   plan: (id) => { toggleMenu(false); town.open(id); },
-  open: visit, look: (at) => { cam.centerOn(at); redraw(); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
+  open: visit, look: (at) => fly(at), back: () => (trail.length ? goBack : undefined), said: say, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
   move: (id) => { st.moving = id; if (phone.matches) st.panel = false; layout(); say('Tippe auf die neue Stelle für die Stadt.', 8000); },
 });
 const panel = new Panel(s, {
@@ -139,6 +150,7 @@ const panel = new Panel(s, {
   climate: (c) => { s.beginEdit(); s.setClimate(c); refresh(); },
   goTo,
   charts: () => openCharts(),
+  close: closeSheet, back: goBack,
 }, chapters, visit);
 const note = h('div', { class: 'note', role: 'status' });
 let noteTimer = 0;
@@ -158,7 +170,9 @@ app.append(map, over, top, menu, layerMenu, rail, bottom, panel.el, note, picker
 let viewDirty = true, fieldsDirty = false, storyDirty = false, frame = 0, lastFrame = 0, slow = 0, idle = 0;
 const target = { paint: 0, plates: 0, detail: 1, layer: 0 };
 /** Eine frisch entstandene Welt dreht am Ende ihre Landseite nach vorn, außer man hat sie schon selbst gedreht. */
-let turnToLand = false, glide: [number, number] | null = null;
+let turnToLand = false, glide: { lon: number; lat: number; scale: number } | null = null;
+/** Fährt sanft zu einem Ort. */
+function fly(d: Vec3, scale = cam.scale) { const [lon, lat] = toLonLat(d); glide = { lon, lat, scale }; redraw(); }
 function redraw() { viewDirty = true; if (!frame) frame = requestAnimationFrame(tick); }
 function tick(now: number) {
   frame = 0;
@@ -175,14 +189,15 @@ function tick(now: number) {
   if (stroke) paintFrame(now);
   const still = s.busy === 'nein' || s.busy === 'erzählt', A = st.era === 'voelker' ? s.age : undefined;
   if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature, still); fieldsDirty = false; storyDirty = true; }
-  if (storyDirty && A && isStory(st.layer)) { view.paint(storyColors(A, st.layer, 510.07e6 / s.world.cells)); view.paintEdge = st.layer === 'menschen' || st.layer === 'preise' ? 0 : 1; storyDirty = false; }
+  if (storyDirty && A && isStory(st.layer)) { view.paint(storyColors(A, st.layer, 510.07e6 / s.world.cells, (c) => s.world.f.height[c] > s.world.sea)); view.paintEdge = st.layer === 'menschen' || st.layer === 'preise' ? 0 : 1; storyDirty = false; }
   target.paint = A && isStory(st.layer) ? 1 : 0;
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
   let moving = !!stroke;
   if (glide) {
-    const k = calm.matches ? 1 : 1 - Math.exp(-Math.min(gap, 50) / 180), dx = Math.atan2(Math.sin(glide[0] - cam.lon), Math.cos(glide[0] - cam.lon)), dy = glide[1] - cam.lat;
-    cam.lon += dx * k; cam.lat += dy * k; cam.limit();
-    if (Math.abs(dx) + Math.abs(dy) < 0.004 || cam.mode !== 'globus') glide = null; else moving = true;
+    const k = calm.matches ? 1 : 1 - Math.exp(-Math.min(gap, 50) / 180), dx = Math.atan2(Math.sin(glide.lon - cam.lon), Math.cos(glide.lon - cam.lon)), dy = glide.lat - cam.lat, dz = Math.log(glide.scale / cam.scale), was = [cam.lon, cam.lat, cam.scale];
+    cam.lon += dx * k; cam.lat += dy * k; cam.scale *= Math.exp(dz * k); cam.limit();
+    // Am Ziel oder am Anschlag ist die Fahrt zu Ende
+    if ((Math.abs(dx) + Math.abs(dy)) * cam.scale < 1 && Math.abs(dz) < 0.004 || (was[0] === cam.lon && was[1] === cam.lat && was[2] === cam.scale)) glide = null; else moving = true;
   }
   // Ebenenwechsel: erst ausblenden, dann die neue Ebene einblenden
   // Landschaft folgt den Platten nicht schnell genug, solange sie wandern, zeigt die Karte deshalb das Gelände
@@ -251,6 +266,7 @@ function refresh() {
   panelBtn.setAttribute('aria-pressed', String(st.panel));
   // Solange im Blatt gedrückt oder mit der Tastatur gewählt wird, bleibt es stehen, sonst ginge der Klick ins Leere
   const still = s.busy === 'nein' || s.busy === 'erzählt', resting = s.busy === 'erzählt' && samePage();
+  panel.canBack = people && !!st.page && trail.length > 0;
   if (st.panel && !resting) panel.update({ story: people, page: st.page, place: st.place, plateTool: st.tool === 'platten', selected: st.selected, anchor: st.anchor, painting: st.paintPlate });
   target.plates = st.tool === 'platten' ? 1 : 0;
   target.detail = still ? 1 : 0;
@@ -266,7 +282,12 @@ function samePage() {
   lastPage = now; lastPanel = performance.now();
   return false;
 }
-let legendKey = '';
+let legendKey = '', unwatch: (() => void) | undefined;
+/** Auf Android schließt die Zurück-Geste zuerst das Blatt und verlässt nicht gleich die Seite. */
+function watchBack(on: boolean) {
+  if (on && !unwatch) unwatch = onBack(() => { unwatch = undefined; if (trail.length && st.page) goBack(); else closeSheet(); });
+  else if (!on && unwatch) { unwatch(); unwatch = undefined; }
+}
 function drawLegend() {
   const A = s.age, key = [st.layer, A?.faiths.length, A?.cultures.length, A && [...A.races, ...A.cultures, ...A.faiths].map((r) => r.name + r.color).join()].join('|');
   if (key === legendKey) return;
@@ -288,6 +309,7 @@ function fillWhose() {
 }
 function layout() {
   const isPhone = phone.matches;
+  watchBack(isPhone && st.panel);
   panel.el.hidden = !st.panel;
   brushBar.hidden = !painting();
   const people = st.era === 'voelker';
@@ -303,7 +325,7 @@ function layout() {
   const w = app.clientWidth, height = app.clientHeight, box = (e: HTMLElement) => e.getBoundingClientRect();
   if (!w || !height) return;
   cam.resize(w, height, isPhone
-    ? { l: 0, r: 0, t: box(top).bottom, b: height - box(dock).top, cover: st.panel ? box(dock).top - box(panel.el).top : 0 }
+    ? { l: 0, r: 0, t: box(top).bottom, b: height - box(dock).top, cover: st.panel ? Math.min(height * 0.42, box(dock).top - box(panel.el).top) : 0 }
     : { l: box(rail).right, r: st.panel ? w - box(panel.el).left : 0, t: box(top).bottom, b: height - box(dock).top });
   if (!brushBar.hidden) brushBar.style.marginLeft = isPhone ? '' : `${Math.max(0, cam.cx - box(bottom).left - box(brushBar).width / 2)}px`;
   note.style.left = `${cam.cx}px`;
@@ -322,10 +344,10 @@ function toggleMenu(on: boolean) { menu.hidden = !on; menuBtn.setAttribute('aria
 
 const painting = () => s.busy === 'nein' && (st.tool === 'heben' || st.tool === 'senken' || st.tool === 'glaetten' || st.tool === 'natur' || ((st.tool === 'reich' || st.tool === 'volk') && !!s.age && !!s.nature) || (st.tool === 'platten' && st.paintPlate && st.selected >= 0));
 
-function setLayer(l: Layer) {
+function setLayer(l: Layer, asked = true) {
   st.layer = l;
   s.followNature = l !== 'gelaende' && l !== 'landschaft';
-  storyDirty = true; legendKey = ''; st.askedLegend = true;
+  storyDirty = true; legendKey = ''; st.askedLegend = asked;
   drawLegend();
   layout();
 }
@@ -339,7 +361,7 @@ function toggleLayers(on: boolean) {
   layerMenu.style.top = up ? '' : `${Math.min(b.top, app.clientHeight - layerMenu.offsetHeight - 10)}px`;
   layerItems[ALL_LAYERS.findIndex(([k]) => k === st.layer)].focus();
 }
-function setMode(m: Mode) { cam.setMode(m); setting('ansicht', m); swivel.hidden = m !== 'relief'; refresh(); }
+function setMode(m: Mode) { glide = null; cam.setMode(m); setting('ansicht', m); swivel.hidden = m !== 'relief'; refresh(); }
 function setTool(t: Tool) {
   st.tool = t;
   st.paintPlate = false; st.moving = -1;
@@ -406,11 +428,12 @@ function playOrStop() {
 }
 function setEra(e: Era) {
   if (e === st.era) return;
+  note.classList.remove('on');
   if (!isStory(st.layer)) st.earthLayer = st.layer;
-  st.era = e; st.place = null; st.page = null; st.moving = -1;
+  st.era = e; st.place = null; st.page = null; st.moving = -1; trail.length = 0;
   setTool('ansehen');
   if (phone.matches) st.panel = e === 'voelker' && !s.age;
-  setLayer(e === 'voelker' ? 'reiche' : st.earthLayer);
+  setLayer(e === 'voelker' ? 'reiche' : st.earthLayer, false);
 }
 async function saveFile() {
   try { await downloadWorld(s.world.name, await s.encode()); } catch (e) { tell(e); }
@@ -439,7 +462,7 @@ function tell(e: unknown) {
 let stroke: { x: number; y: number; p: number; path: { x: number; y: number; p: number }[]; last: number } | null = null;
 let dragging = false;
 /** Stadt, die gerade gezogen wird */
-let carried = -1;
+let carried = -1, carriedFrom: [number, number] | null = null;
 /** Landzelle an dieser Stelle oder eine Meldung, warum es nicht geht */
 function landAt(d: Vec3): number {
   const c = s.sphere.locate(...d);
@@ -448,12 +471,12 @@ function landAt(d: Vec3): number {
   return -1;
 }
 function carry(id: number, at: Vec3) { const c = landAt(at); if (c >= 0) { s.editStory((A, G) => moveCity(A, G, id, c)); openPage({ kind: 'stadt', id }); } }
-function tapStory(x: number, y: number) {
+function tapStory(x: number, y: number, touch: boolean) {
   const A = s.age!, d = cam.toDir(x, y);
   if (!d) return;
   if (st.moving >= 0) { const id = st.moving; st.moving = -1; carry(id, d); return; }
-  const city = storyMap.cityAt(x, y, 14);
-  if (city >= 0) { openPage({ kind: 'stadt', id: city }); return; }
+  const hit = storyMap.hit(x, y, touch ? 20 : 9);
+  if (hit && (hit.kind === 'stadt' || st.tool !== 'stadt')) { openPage(hit); keepVisible(d); return; }
   if (st.tool === 'stadt' && s.busy === 'nein') {
     const c = landAt(d);
     if (c < 0) return;
@@ -463,8 +486,8 @@ function tapStory(x: number, y: number) {
     return;
   }
   const r = A.owner[s.sphere.locate(...d)];
-  if (r !== NO_REALM && isStory(st.layer)) { openPage({ kind: 'reich', id: r }); return; }
-  st.page = null;
+  if (r !== NO_REALM && isStory(st.layer)) { openPage({ kind: 'reich', id: r }); keepVisible(d); return; }
+  st.page = null; trail.length = 0;
   showPlace(x, y);
 }
 
@@ -494,6 +517,24 @@ function paintFrame(now: number) {
   else if (now - k.last > 60) { paintAt(k.x, k.y, k.p); k.last = now; }
 }
 
+let tapped: Vec3 | null = null, tappedAt = { t: -1e9, x: 0, y: 0 };
+/* Das Blatt öffnet sich oft genau unter dem Finger. Der zweite Tipp eines Doppeltipps gilt trotzdem der Karte. */
+let caught = false;
+panel.el.addEventListener('pointerdown', (e) => {
+  caught = e.pointerType === 'touch' && e.timeStamp - tappedAt.t < 350 && Math.hypot(e.clientX - tappedAt.x, e.clientY - tappedAt.y) < 32;
+  if (!caught) return;
+  e.stopPropagation(); tappedAt.t = -1e9;
+  if (st.tool === 'ansehen' && tapped) fly(tapped, cam.scale * 2.2);
+}, true);
+panel.el.addEventListener('touchend', (e) => { if (caught) e.preventDefault(); }, { capture: true, passive: false });
+
+/** Kleiner Ring unter dem Finger: Der Tipp ist angekommen. */
+function ripple(x: number, y: number) {
+  const r = h('i', { class: 'ripple', style: `left:${x}px;top:${y}px`, 'aria-hidden': 'true' });
+  r.addEventListener('animationend', () => r.remove());
+  setTimeout(() => r.remove(), 600);
+  over.after(r);
+}
 const input = new Input(over, {
   strokeStart(x, y, p) {
     if (!s.world) return false;
@@ -503,7 +544,7 @@ const input = new Input(over, {
       dragging = !!t && s.busy === 'nein' && Math.hypot(t[0] - x, t[1] - y) < 30;
       return dragging;
     }
-    if (st.tool === 'stadt') { if (s.busy === 'nein' && s.age) carried = storyMap.cityAt(x, y, 16); return carried >= 0; }
+    if (st.tool === 'stadt') { if (s.busy === 'nein' && s.age) { carried = storyMap.cityAt(x, y, 18); carriedFrom = [x, y]; } return carried >= 0; }
     if (!painting() || !cam.toDir(x, y)) return false;
     if (st.era === 'erde') s.beginEdit();
     stroke = { x, y, p, path: [], last: performance.now() };
@@ -512,7 +553,11 @@ const input = new Input(over, {
     return true;
   },
   strokeMove(x, y, p) {
-    if (carried >= 0) { st.place = cam.toDir(x, y); redraw(); }
+    if (carried >= 0) {
+      // Erst ein echtes Ziehen versetzt die Stadt, ein wackliger Finger nicht
+      if (carriedFrom && Math.hypot(x - carriedFrom[0], y - carriedFrom[1]) < 12) return;
+      carriedFrom = null; st.place = cam.toDir(x, y); redraw();
+    }
     else if (dragging) { const m = overlay.motionTo(st.anchor!, x, y); if (m) steer(m.deg, m.speed); }
     else if (stroke) { stroke.path.push({ x, y, p }); redraw(); }
   },
@@ -525,17 +570,33 @@ const input = new Input(over, {
   },
   pan(dx, dy) { turnToLand = false; glide = null; cam.panBy(dx, dy); redraw(); },
   zoom(x, y, f) { turnToLand = false; glide = null; cam.zoomAt(x, y, f); redraw(); },
-  tap(x, y) {
-    toggleMenu(false);
-    if (st.era === 'voelker' && s.age) { tapStory(x, y); return; }
+  busy: () => !menu.hidden || !layerMenu.hidden,
+  twice(x, y) {
+    if (st.tool !== 'ansehen') return false;
+    // Nach dem ersten Tippen kann das Blatt die Karte verschoben haben, gemeint ist der Ort von vorhin
+    const d = tapped ?? cam.toDir(x, y);
+    if (d) { turnToLand = false; fly(d, cam.scale * 2.2); }
+    return true;
+  },
+  tap(x, y, touch) {
+    tapped = cam.toDir(x, y);
+    tappedAt = { t: performance.now(), x, y };
+    if (!tapped && phone.matches && st.panel) { closeSheet(); return; }
+    note.classList.remove('on');
+    if (touch) ripple(x, y);
+    if (st.era === 'voelker' && s.age) { tapStory(x, y, touch); return; }
     if (st.tool !== 'platten') { showPlace(x, y); return; }
     const d = cam.toDir(x, y);
     if (d && s.world) selectPlate(s.world.f.plate[s.sphere.locate(...d)], d);
   },
   info: showPlace,
-  hover(x, y, on) { st.hover = on ? { x, y } : null; if (painting()) redraw(); },
-  undo: () => s.undo(),
-  redo: () => s.redo(),
+  hover(x, y, on) {
+    st.hover = on ? { x, y } : null;
+    over.style.cursor = on && st.era === 'voelker' && s.age && st.tool === 'ansehen' && storyMap.hit(x, y, 9) ? 'pointer' : '';
+    if (painting()) redraw();
+  },
+  undo() { if (s.canUndo) { s.undo(); say('Rückgängig gemacht.', 1600); } },
+  redo() { if (s.canRedo) { s.redo(); say('Wiederhergestellt.', 1600); } },
 });
 input.wheel = (setting('rad') as WheelMode) ?? 'auto';
 town.wheel(input.wheel);
@@ -543,8 +604,9 @@ town.wheel(input.wheel);
 window.addEventListener('keydown', (e) => {
   const at = e.target as HTMLElement;
   if (at.closest('dialog') || town.isOpen) return;
+  if (at.matches('input[type=text]')) return;
   if (e.key === 'Escape') { if (!layerMenu.hidden) { toggleLayers(false); layerBtn.focus(); } else if (!menu.hidden) { toggleMenu(false); menuBtn.focus(); } else if (st.moving >= 0) { st.moving = -1; note.classList.remove('on'); } else if (st.place) { st.place = null; layout(); } else if (st.page) openPage(null); return; }
-  if (at.matches('input[type=text], select')) return;
+  if (at.matches('select')) return;
   if (e.ctrlKey || e.metaKey) {
     const k = e.key.toLowerCase();
     if (k === 'z') { e.preventDefault(); if (e.shiftKey) s.redo(); else s.undo(); }
@@ -557,7 +619,7 @@ window.addEventListener('keydown', (e) => {
   if (pan[e.key]) { if (at.matches('input')) return; e.preventDefault(); cam.panBy(...pan[e.key]); redraw(); return; }
   const set = st.era === 'erde' ? TOOLS : STORY_TOOLS, tool = set.findIndex(([, , , k]) => k.toLowerCase() === e.key.toLowerCase());
   if (tool >= 0) { if (!(st.era === 'erde' ? toolButtons : storyButtons)[tool].disabled) setTool(set[tool][0]); return; }
-  switch (e.key) {
+  switch (e.key.length === 1 ? e.key.toLowerCase() : e.key) {
     case 'z': setEra(st.era === 'erde' ? 'voelker' : 'erde'); break;
     case 'e': toggleLayers(!!layerMenu.hidden); break;
     case 'd': openCharts(); break;
@@ -581,27 +643,32 @@ phone.addEventListener('change', () => { st.panel = !phone.matches; layout(); })
 
 /* ---------- Welt und Merken ---------- */
 
-s.onFields = () => { overlay.forgetCenters(); fieldsDirty = true; redraw(); };
+s.onFields = () => { overlay.forgetCenters(); storyMap.forget(); fieldsDirty = true; redraw(); };
 s.onStory = () => { storyMap.forget(); storyDirty = true; redraw(); };
 s.onNature = () => { fieldsDirty = true; refresh(); };
 s.onChange = () => {
   if (turnToLand && s.busy === 'entsteht' && s.world.t === 0) cam.centerOn(landSide(s.sphere, s.world));
-  if (turnToLand && s.busy === 'nein') { turnToLand = false; glide = toLonLat(landSide(s.sphere, s.world)); }
+  if (turnToLand && s.busy === 'nein') { turnToLand = false; if (cam.mode === 'globus') fly(landSide(s.sphere, s.world)); }
+  // Auch eine lange laufende Zeit wird zwischendurch gesichert
+  if ((s.busy === 'läuft' || s.busy === 'erzählt') && performance.now() - lastSave > RUN_SAVE_MS) saveNow();
   refresh();
 };
 s.onError = (m) => say(m, 8000);
 s.onFutureDropped = () => say('Ab hier entsteht eine neue Zukunft. Rückgängig holt die alte zurück.');
 
-let saveTimer = 0, saving = Promise.resolve(), warned = false;
-s.onCommit = () => {
+let saveTimer = 0, saving = Promise.resolve(), warned = false, lastSave = 0;
+function saveNow() {
   clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    saving = saving.then(async () => {
-      const ok = await save(await s.encode());
-      if (!ok && !warned) { warned = true; say('Dieser Browser merkt sich die Welt nicht. Sichere sie im Menü als Datei.', 9000); }
-    });
-  }, 1200);
-};
+  saveTimer = 0; lastSave = performance.now();
+  saving = saving.then(async () => {
+    const ok = await save(await s.encode());
+    if (!ok && !warned) { warned = true; say('Dieser Browser merkt sich die Welt nicht. Sichere sie im Menü als Datei.', 9000); }
+  });
+}
+s.onCommit = () => { clearTimeout(saveTimer); saveTimer = window.setTimeout(saveNow, 1200); };
+// Handys beenden Seiten im Hintergrund ohne Warnung, deshalb vorher noch sichern
+document.addEventListener('visibilitychange', () => { if (document.hidden && s.world && (saveTimer || s.busy === 'läuft' || s.busy === 'erzählt')) saveNow(); });
+const RUN_SAVE_MS = 30000;
 
 async function begin() {
   try { view = new WorldRenderer(map, cam, small); } catch {

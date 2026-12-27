@@ -5,6 +5,7 @@ import { NO_CITY, NO_FOLK, NO_REALM, alive, type Age, type City } from '../core/
 import { add, norm, scale, type Vec3 } from '../core/vec';
 import type { Camera } from '../view/camera';
 import type { StoryLayer } from './layers';
+import type { Ref } from './storytext';
 
 const INK = '#14303f', PAPER = '#f7fafa', RED = '#a3195b';
 const num = (hex: string) => parseInt(hex.slice(1), 16);
@@ -13,9 +14,10 @@ export const BREAD: [number, string][] = [[0, '#3f8f6b'], [0.6, '#9fc08a'], [1, 
 const step = (s: [number, string][], v: number) => { let c = 0; for (const [at, hex] of s) if (v >= at) c = num(hex); return c; };
 
 /** Farbe je Zelle für die gewählte Ebene */
-export function storyColors(A: Age, layer: StoryLayer, area: number): Uint32Array {
+export function storyColors(A: Age, layer: StoryLayer, area: number, dry: (c: number) => boolean = () => true): Uint32Array {
   const out = new Uint32Array(A.pop.length), realm = A.realms.map((r) => num(r.color)), folk = A.cultures.map((k) => num(k.color)), bread = A.cities.filter(alive).map((c) => c.price[0]).sort((a, b) => a - b), usual = bread[bread.length >> 1] || GOODS[0].base, race = A.races.map((r) => num(r.color)), faith = A.faiths.map((f) => num(f.color));
   for (let c = 0; c < out.length; c++) {
+    if (!dry(c)) continue;
     if (layer === 'reiche' || layer === 'handel') { if (A.owner[c] !== NO_REALM) out[c] = realm[A.owner[c]]; continue; }
     if (A.folk[c] === NO_FOLK) continue;
     const k = A.cultures[A.folk[c]];
@@ -33,14 +35,18 @@ export class StoryMap {
   private ways: { pts: Vec3[]; sea: boolean; worth: number }[] = [];
   /** zuletzt gezeichnete Städte für das Antippen */
   private spots: [number, number, number, number][] = [];
+  /** gezeichnete Namen und Schlachten, auch sie lassen sich antippen */
+  private signs: { to: Ref; box: [number, number, number, number] }[] = [];
 
   constructor(canvas: HTMLCanvasElement, private cam: Camera, private s: Session) { this.g = canvas.getContext('2d')!; }
   forget() { this.of = undefined; }
 
   private prepare(A: Age) {
     this.of = A;
+    // Steigt das Meer, verschwinden überflutete Städte sofort von der Karte. Untergehen lässt sie erst die weitere Geschichte.
+    const { f: { height }, sea } = this.s.world, dry = (c: number) => height[c] > sea;
     const S = this.s.sphere, sum = A.realms.map(() => [0, 0, 0] as Vec3), n = A.realms.map(() => 0);
-    for (let c = 0; c < A.owner.length; c++) { const o = A.owner[c]; if (o !== NO_REALM) { const w = 1; sum[o][0] += S.pos[c * 3] * w; sum[o][1] += S.pos[c * 3 + 1] * w; sum[o][2] += S.pos[c * 3 + 2] * w; n[o]++; } }
+    for (let c = 0; c < A.owner.length; c++) { const o = A.owner[c]; if (o !== NO_REALM && dry(c)) { const w = 1; sum[o][0] += S.pos[c * 3] * w; sum[o][1] += S.pos[c * 3 + 1] * w; sum[o][2] += S.pos[c * 3 + 2] * w; n[o]++; } }
     this.labels = A.realms.filter((r) => alive(r) && n[r.id]).map((r) => {
       // Liegt die Mitte im Ausland oder im Meer, rückt der Name zur nächsten eigenen Stadt
       let at = norm(sum[r.id]);
@@ -48,7 +54,7 @@ export class StoryMap {
       if (A.owner[c] !== r.id) { const own = A.cities.filter((x) => alive(x) && x.realm === r.id).map((x) => S.at(x.cell)); if (own.length) at = own.reduce((a, b) => (a[0] * at[0] + a[1] * at[1] + a[2] * at[2] > b[0] * at[0] + b[1] * at[1] + b[2] * at[2] ? a : b)); }
       return { id: r.id, name: r.name, at, size: Math.sqrt(n[r.id] * 510.07e6 / A.owner.length) };
     }).sort((a, b) => b.size - a.size);
-    this.order = A.cities.filter(alive).sort((a, b) => b.pop - a.pop);
+    this.order = A.cities.filter((c) => alive(c) && dry(c.cell)).sort((a, b) => b.pop - a.pop);
     this.ways = A.routes.filter((r) => r.worth > 0.4).map((r) => {
       const p = r.cells.map((c) => S.at(c)), pts = p.map((x, i) => (i && i < p.length - 1 ? norm(add(scale(x, 0.5), scale(add(p[i - 1], p[i + 1]), 0.25))) : x));
       return { pts, sea: r.sea, worth: r.worth };
@@ -61,9 +67,24 @@ export class StoryMap {
     return best;
   }
 
+  /** Was unter dem Bildpunkt gemeint ist: Stadt, Name oder Schlacht. `reach` ist die Unschärfe des Fingers. */
+  hit(x: number, y: number, reach: number): Ref | null {
+    const sharp = this.cityAt(x, y, 5);
+    if (sharp >= 0) return { kind: 'stadt', id: sharp };
+    let best: Ref | null = null, d = reach;
+    for (const { to, box: [l, t, r, b] } of this.signs) {
+      // Ein Name zählt nur, wenn der Finger ihn wirklich trifft, sonst verdeckt er das Land ringsum
+      const e = Math.hypot(Math.max(l - x, 0, x - r), Math.max(t - y, 0, y - b));
+      if (e < Math.min(d, 6)) { d = e; best = to; }
+    }
+    if (best) return best;
+    const near = this.cityAt(x, y, reach);
+    return near >= 0 ? { kind: 'stadt', id: near } : null;
+  }
+
   draw(o: { layer: string; city: number; realm: number }) {
     const { g, cam } = this, A = this.s.age, S = this.s.sphere;
-    this.spots = [];
+    this.spots = []; this.signs = [];
     if (!A) return;
     if (this.of !== A) this.prepare(A);
     const near = cam.kmPerPx, on = (p: [number, number] | null, m = 20): p is [number, number] => !!p && p[0] > -m && p[1] > -m && p[0] < cam.w + m && p[1] < cam.h + m;
@@ -88,6 +109,7 @@ export class StoryMap {
       const p = cam.toScreen(S.at(b.cell));
       if (!on(p)) continue;
       const [x, y] = [p[0] + 11, p[1] - 11];
+      this.signs.push({ to: { kind: 'krieg', id: w.id }, box: [x - 6, y - 6, x + 6, y + 6] });
       for (const [lw, c] of [[5, PAPER], [2.2, RED]] as const) { g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x + 5, y - 5); g.lineTo(x - 5, y + 5); g.stroke(); }
     }
     // Städte: je näher, desto mehr
@@ -117,6 +139,7 @@ export class StoryMap {
       const w = g.measureText(l.name).width / 2 + 3, b: [number, number, number, number] = [p[0] - w, p[1] - px * 0.6, p[0] + w, p[1] + px * 0.6];
       if (lands.some((q) => !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]))) continue;
       lands.push(b);
+      this.signs.push({ to: { kind: 'reich', id: l.id }, box: b });
       g.lineWidth = 4.5; g.strokeStyle = 'rgba(247,250,250,.82)'; g.strokeText(l.name, p[0], p[1]);
       g.fillStyle = l.id === o.realm ? RED : INK; g.fillText(l.name, p[0], p[1]);
     }
@@ -131,6 +154,7 @@ export class StoryMap {
       const b = sides.find(free) ?? (c.id === o.city ? sides[0] : undefined);
       if (!b) continue;
       boxes.push(b); left--;
+      this.signs.push({ to: { kind: 'stadt', id: c.id }, box: b });
       g.lineWidth = 3.5; g.strokeStyle = 'rgba(247,250,250,.88)'; g.strokeText(c.name, b[0], (b[1] + b[3]) / 2);
       g.fillStyle = c.id === o.city ? RED : INK; g.fillText(c.name, b[0], (b[1] + b[3]) / 2);
     }

@@ -19,6 +19,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Diagramme als Balken, Kreis, Verlauf oder Anteile, zum Merken und als Bild
 - Gelände heben, senken und glätten, Platten lenken und ihre Flächen ummalen, Meeresspiegel verschieben
 - Bedienung mit Maus, Touchpad, Fingern und Stift, dazu Rückgängig und Wiederherstellen
+- Städte, Namen und Schlachten auf der Karte antippen, zweimal tippen fährt näher heran
 - Welt als `.welt`-Datei sichern und öffnen, Ansicht als PNG sichern
 
 ## Auf dem eigenen Rechner starten
