@@ -22,13 +22,17 @@
 | `src/ui` | Eingabe, Leisten, Texte |
 | `src/main.ts` | verbindet alles |
 
+## Ausgangslage
+
+Kontinente bestehen aus einigen alten Kernen in einer Reihe, Rauschen verbiegt nur ihre Ränder. Ihre Größen sind verteilt wie auf der Erde: zwei Riesen, einige mittlere, wenige kleine. Jeder liegt anfangs ganz auf seiner eigenen Platte. Die Vergleichswerte stammen aus echten Küstendaten (Natural Earth) auf demselben Netz: rund 29 % Land, davon etwa 17 % der Zellen an der Küste.
+
 ## Ein Zeitschritt
 
 1. Jede Platte dreht sich starr um ihre Achse, die Zellen werden neu verteilt.
 2. Wo Platten auseinandergehen, entsteht junger Meeresboden. Er sinkt mit dem Alter ab.
 3. Wo sie zusammenstoßen, taucht Meeresboden unter (Graben, Vulkanbogen, Inselbogen) oder Kontinente falten sich auf.
 4. Heiße Stellen im Mantel setzen Vulkane auf die darüberziehende Platte.
-5. Verwitterung trägt Gebirge ab, Küsten gleichen sich aus.
+5. Verwitterung trägt Gebirge ab, Küsten gleichen sich aus. Das Innere der Kontinente schwimmt auf, enge Buchten und abgeschnittene kleine Becken verlanden.
 6. Abtauchender Boden zieht seine Platte schneller, Zusammenstöße bremsen. Lange aneinandergepresste Kontinente verwachsen, große Platten brechen.
 
 Jede Zelle merkt sich, welcher Vorgang sie zuletzt geformt hat (`cause`, `causeT`, `causeBy`). Daraus schreibt `ui/describe.ts` die Antwort auf „Warum ist das hier so?“.

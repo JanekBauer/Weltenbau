@@ -53,6 +53,23 @@ describe('Plattentektonik', () => {
     for (const id of c.keys()) expect(w.plates[id].alive).toBe(true);
     for (const p of w.plates) if (p.alive) expect(c.has(p.id)).toBe(true);
   });
+  // Vergleichswerte der Erde auf demselben Netz: Die fünf größten Landmassen tragen 93 % des Landes, 17 % der Landzellen liegen an der Küste.
+  it.each(['erde1', 'erde2', 'erde3'])('das Land hängt in wenigen großen Kontinenten zusammen: %s', (seed) => {
+    const w = run(seed, 40), seen = new Uint8Array(S.n), sizes: number[] = [];
+    for (let c = 0; c < S.n; c++) {
+      if (seen[c] || w.f.height[c] <= 0) continue;
+      const list = [c];
+      seen[c] = 1;
+      for (let i = 0; i < list.length; i++) for (let q = S.off[list[i]]; q < S.off[list[i] + 1]; q++) {
+        const m = S.nb[q];
+        if (!seen[m] && w.f.height[m] > 0) { seen[m] = 1; list.push(m); }
+      }
+      sizes.push(list.length);
+    }
+    const all = sizes.reduce((a, b) => a + b, 0), top = sizes.sort((a, b) => b - a).slice(0, 5).reduce((a, b) => a + b, 0);
+    expect(top / all).toBeGreaterThan(0.85);
+    expect(sizes[1] / all).toBeGreaterThan(0); // nicht alles in einem Stück
+  });
   it('hohe Berge haben eine Ursache', () => {
     const w = run('warum', 40);
     let high = 0, explained = 0;

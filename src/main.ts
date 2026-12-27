@@ -7,8 +7,8 @@ import './style.css';
 import { Session } from './app/session';
 import { download, downloadWorld, fileName, loadSaved, readWorld, save, setting } from './app/storage';
 import type { Brush } from './core/edit';
-import { withVelocity } from './core/tectonics';
-import { clamp, type Vec3 } from './core/vec';
+import { landSide, withVelocity } from './core/tectonics';
+import { clamp, toLonLat, type Vec3 } from './core/vec';
 import type { GeoEvent } from './core/world';
 import { choice, defaults, helpDialog, newWorldDialog, slider } from './ui/dialogs';
 import { age, h, icon, nf, setIcon, type Icon } from './ui/dom';
@@ -101,6 +101,8 @@ app.append(map, over, top, menu, rail, bottom, panel.el, note, picker);
 
 let viewDirty = true, fieldsDirty = false, frame = 0, lastFrame = 0, slow = 0, idle = 0;
 const target = { plates: 0, detail: 1 };
+/** Eine frisch entstandene Welt dreht am Ende ihre Landseite nach vorn, außer man hat sie schon selbst gedreht. */
+let turnToLand = false, glide: [number, number] | null = null;
 function redraw() { viewDirty = true; if (!frame) frame = requestAnimationFrame(tick); }
 function tick(now: number) {
   frame = 0;
@@ -118,6 +120,11 @@ function tick(now: number) {
   if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world); fieldsDirty = false; }
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
   let moving = !!stroke;
+  if (glide) {
+    const k = calm.matches ? 1 : 1 - Math.exp(-Math.min(gap, 50) / 180), dx = Math.atan2(Math.sin(glide[0] - cam.lon), Math.cos(glide[0] - cam.lon)), dy = glide[1] - cam.lat;
+    cam.lon += dx * k; cam.lat += dy * k; cam.limit();
+    if (Math.abs(dx) + Math.abs(dy) < 0.004 || cam.mode === 'karte') glide = null; else moving = true;
+  }
   for (const [key, goal] of [['plateMix', target.plates], ['detail', target.detail]] as const) {
     const d = goal - view[key];
     if (Math.abs(d) <= step || (key === 'detail' && goal === 0)) view[key] = goal;
@@ -242,6 +249,7 @@ function newWorld() {
   const w = s.world;
   newWorldDialog(w ? { ...defaults(small), cells: w.cells, params: { ...w.params } } : defaults(small), (n) => {
     st.place = null; st.selected = -1;
+    turnToLand = true;
     s.create(n.name, n.seed, n.cells, n.params);
     cam.reset();
     layout();
@@ -321,8 +329,8 @@ const input = new Input(over, {
     stroke = null; dragging = false;
     if (cancelled) s.cancelEdit(); else s.endEdit();
   },
-  pan(dx, dy) { cam.panBy(dx, dy); redraw(); },
-  zoom(x, y, f) { cam.zoomAt(x, y, f); redraw(); },
+  pan(dx, dy) { turnToLand = false; glide = null; cam.panBy(dx, dy); redraw(); },
+  zoom(x, y, f) { turnToLand = false; glide = null; cam.zoomAt(x, y, f); redraw(); },
   tap(x, y) {
     toggleMenu(false);
     if (st.tool !== 'platten') { showPlace(x, y); return; }
@@ -372,7 +380,10 @@ phone.addEventListener('change', () => { st.panel = !phone.matches; layout(); })
 /* ---------- Welt und Merken ---------- */
 
 s.onFields = () => { overlay.forgetCenters(); fieldsDirty = true; redraw(); };
-s.onChange = refresh;
+s.onChange = () => {
+  if (turnToLand && s.busy === 'nein') { turnToLand = false; glide = toLonLat(landSide(s.sphere, s.world)); }
+  refresh();
+};
 s.onError = (m) => say(m, 8000);
 s.onFutureDropped = () => say('Ab hier entsteht eine neue Zukunft. Rückgängig holt die alte zurück.');
 
@@ -398,6 +409,7 @@ async function begin() {
   const saved = await loadSaved();
   if (saved) try { await s.open(saved); layout(); return; } catch { /* unlesbar: neue Welt */ }
   const d = defaults(small);
+  turnToLand = true;
   s.create(d.name, d.seed, d.cells, d.params);
   say('Ziehe, um die Welt zu drehen. Tippe auf einen Ort und erfahre, wie er entstanden ist.', 9000);
 }

@@ -1,6 +1,6 @@
 /** Alle Farben der Karte: Höhenstufen eines physischen Schulatlas. Höhe in Metern über dem Meer, Farbe als RGB 0 bis 255. */
 export const TINTS: [number, string][] = [
-  [-7500, '#1f4a77'], [-6000, '#2f6a99'], [-5000, '#4a8ab2'], [-4000, '#69a5c5'], [-2500, '#8abdd4'], [-1000, '#a9d1e0'], [-200, '#cbe4ea'],
+  [-7500, '#1f4a77'], [-6000, '#2f6a99'], [-5000, '#4a8ab2'], [-4000, '#69a5c5'], [-2500, '#8abdd4'], [-1000, '#9bc8db'], [-200, '#b7dae5'],
   [0, '#8dba84'], [150, '#a9c686'], [400, '#c9d08e'], [800, '#dcc987'], [1400, '#d2ac6e'], [2200, '#bd8955'], [3200, '#a26b47'], [4500, '#87533c'],
 ];
 
@@ -54,7 +54,9 @@ const mat3 TURN = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64)
 vec3 warp(vec3 d) {
   float k = 0.9 / uCell;
   vec3 q = TURN * d, n = noise(q * k).yzw * 0.55 + noise(TURN * q * k * 2.3 + 7.0).yzw * 0.28;
-  return d + n * uCell * uDetail;
+  // Mal glatte Strandküste, mal zerklüftete Fjorde, wie auf der Erde je nach Gegend verschieden
+  float wild = 0.45 + 1.1 * smoothstep(-0.25, 0.45, noise(TURN * d * 2.3 + 3.0).x);
+  return d + n * uCell * uDetail * wild;
 }
 // Kleinteiliges Gelände, feiner werdend beim Hineinzoomen. Es ist nur gezeichnet und steht in keiner Zelle.
 float ground(vec3 d) {

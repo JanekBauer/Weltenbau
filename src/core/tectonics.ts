@@ -85,18 +85,97 @@ const randomDir = (r: Rand): Vec3 => {
   return [Math.cos(a) * s, y, Math.sin(a) * s];
 };
 
+/** Anteile der großen Landmassen, ähnlich verteilt wie auf der Erde: zwei Riesen, einige mittlere, wenige kleine */
+const SIZES = [0.34, 0.22, 0.17, 0.12, 0.08, 0.04, 0.03];
+/** Eingeschlossene Meeresbecken unter diesem Anteil der Oberfläche verlanden (0,3 % sind rund 1,5 Mio. km²) */
+const BASIN = 0.003;
+
+/**
+ * Legt die Kontinente an. Jeder besteht aus einigen alten Kernen, die in einer Reihe aneinanderliegen,
+ * Rauschen verbiegt nur ihre Ränder. So entstehen wenige große, zusammenhängende Landmassen.
+ * `of` nennt zu jeder Zelle ihren Kontinent, `starts` die Mitte jedes Kontinents.
+ */
+function continents(S: Sphere, crust: Uint8Array, params: Params, rand: Rand, noise: Noise3): { of: Uint8Array; starts: number[]; mid: Vec3 } {
+  const { n } = S, of = new Uint8Array(n), score = new Float32Array(n), starts: number[] = [];
+  const pangaea = params.layout === 'pangaea', islands = params.layout === 'inseln';
+  const list: { v: Vec3; r: number; k: number }[] = [];
+  if (!islands) {
+    const mids: Vec3[] = [];
+    (pangaea ? [1] : SIZES).forEach((size, k) => {
+      // Der beste von einigen Versuchen: weit weg von den anderen, nicht genau auf dem Pol
+      let mid: Vec3 = [1, 0, 0], best = -9;
+      for (let i = 0; i < 14; i++) {
+        const d = randomDir(rand);
+        let gap = 1.6;
+        mids.forEach((m, j) => { gap = Math.min(gap, Math.acos(clamp(dot(m, d), -1, 1)) - 1.1 * Math.sqrt(4 * params.land * SIZES[j])); });
+        const g = gap - 0.35 * Math.abs(d[1]) ** 3 + rand() * 0.15;
+        if (g > best) { best = g; mid = d; }
+      }
+      mids.push(mid);
+      starts.push(S.locate(...mid));
+      // Radius einer Kappe mit dieser Fläche; mehrere kleinere Kerne in einer leicht gekrümmten Reihe
+      const cap = Math.acos(clamp(1 - 2 * params.land * size, -1, 1)), parts = size > 0.1 ? 4 : 2;
+      let way = norm(cross(mid, randomDir(rand))), at = mid;
+      list.push({ v: mid, r: cap * 0.72, k });
+      for (let i = 1; i < parts; i++) {
+        const side = i % 2 ? 1 : -1, turn = apply(rotation(scale(mid, (rand() - 0.5) * 1.6)), way);
+        at = apply(rotation(scale(turn, side * cap * (0.65 + 0.4 * rand()))), i > 2 ? at : mid);
+        list.push({ v: at, r: cap * (0.4 + 0.3 * rand()), k });
+        way = turn;
+      }
+    });
+  }
+  for (let c = 0; c < n; c++) {
+    const v = S.at(c);
+    if (islands) { score[c] = fbm(noise, v[0] * 3.6 + 5, v[1] * 3.6, v[2] * 3.6, 6, 0.55); continue; }
+    const wx = v[0] + 0.16 * fbm(noise, v[0] * 2.6 + 31, v[1] * 2.6, v[2] * 2.6, 3), wy = v[1] + 0.16 * fbm(noise, v[0] * 2.6, v[1] * 2.6 + 47, v[2] * 2.6, 3), wz = v[2] + 0.16 * fbm(noise, v[0] * 2.6, v[1] * 2.6, v[2] * 2.6 + 59, 3);
+    const u = norm([wx, wy, wz]);
+    let best = -9;
+    for (const e of list) {
+      const g = e.r - Math.acos(clamp(dot(u, e.v), -1, 1));
+      if (g > best) { best = g; of[c] = e.k; }
+    }
+    score[c] = best + 0.3 * fbm(noise, v[0] * 2.6 + 5, v[1] * 2.6, v[2] * 2.6, 6, 0.58);
+  }
+  const limit = score.slice().sort()[clamp(Math.floor((1 - params.land) * n), 0, n - 1)];
+  for (let c = 0; c < n; c++) crust[c] = score[c] >= limit ? 1 : 0;
+  if (!islands) for (const [want, size] of [[0, 0.02], [1, 0.0006]] as const) {
+    const seen = new Uint8Array(n);
+    for (let c = 0; c < n; c++) {
+      if (seen[c] || crust[c] !== want) continue;
+      const part = component(S, c, seen, (m) => crust[m] === want);
+      if (part.length < size * n) for (const m of part) crust[m] = 1 - want;
+    }
+  }
+  return { of, starts: pangaea ? [] : starts, mid: list[0]?.v ?? [1, 0, 0] };
+}
+
 /** Ausgangslage: Platten und Kontinente, noch ohne Gebirge. Die Gebirge entstehen durch `driftStep`. */
 export function createWorld(S: Sphere, name: string, seed: string, params: Params): World {
   const rand = mulberry32(hashStr('platten' + seed)), f = emptyFields(S.n);
   const noise = makeNoise(mulberry32(hashStr('kontinente' + seed)));
 
-  // Platten wachsen in zufälliger Reihenfolge von ihren Startzellen aus
+  const label = continents(S, f.crust, params, rand, noise);
+
+  // Platten wachsen in zufälliger Reihenfolge von ihren Startzellen aus. Jeder Kontinent bekommt zuerst eine eigene.
   const count = clamp(Math.round(params.plates), 2, 40);
   f.plate.fill(NO_PLATE);
-  const front: number[] = [];
+  const front: number[] = [], owner: number[] = [];
   for (let p = 0; p < count; p++) {
-    let c: number;
-    do c = Math.floor(rand() * S.n); while (f.plate[c] !== NO_PLATE);
+    let c = label.starts[p] ?? -1;
+    if (c >= 0 && f.plate[c] === NO_PLATE) owner[p] = p;
+    // Die übrigen liegen im Meer, möglichst weit weg von den schon gesetzten
+    else {
+      let far = -1;
+      for (let i = 0; i < 12; i++) {
+        const t = Math.floor(rand() * S.n), v = S.at(t);
+        if (f.plate[t] !== NO_PLATE || (f.crust[t] && label.starts.length && i < 11)) continue;
+        let d = 9;
+        for (const o of front) d = Math.min(d, len(sub(v, S.at(o))));
+        if (d > far) { far = d; c = t; }
+      }
+      if (far < 0) do c = Math.floor(rand() * S.n); while (f.plate[c] !== NO_PLATE);
+    }
     f.plate[c] = p; front.push(c);
   }
   while (front.length) {
@@ -107,22 +186,11 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
       if (f.plate[m] === NO_PLATE) { f.plate[m] = f.plate[c]; front.push(m); }
     }
   }
+  // Ein Kontinent liegt anfangs ganz auf seiner Platte. Sonst zerreißen ihn die ersten Schritte sofort.
+  for (let c = 0; c < S.n; c++) if (f.crust[c] && owner[label.of[c]] !== undefined) f.plate[c] = owner[label.of[c]];
   smoothPlates(S, f.plate, 4);
 
-  // Kontinente: Rauschen plus Schwerpunkte, dann genau der gewünschte Anteil
-  const cores = Array.from({ length: params.layout === 'pangaea' ? 1 : 5 }, () => randomDir(rand));
-  if (params.layout === 'pangaea') cores[0] = norm([cores[0][0], cores[0][1] * 0.3, cores[0][2]]);
-  const freq = params.layout === 'inseln' ? 3.6 : 1.7, pull = params.layout === 'pangaea' ? 1.6 : params.layout === 'erde' ? 0.45 : 0;
-  const score = new Float32Array(S.n);
-  for (let c = 0; c < S.n; c++) {
-    const v = S.at(c);
-    let near = -1;
-    for (const k of cores) near = Math.max(near, dot(v, k));
-    score[c] = fbm(noise, v[0] * freq + 5, v[1] * freq, v[2] * freq, 6, 0.55) + pull * near;
-  }
-  const limit = score.slice().sort()[clamp(Math.floor((1 - params.land) * S.n), 0, S.n - 1)];
   const edge: number[] = [], border: number[] = [];
-  for (let c = 0; c < S.n; c++) f.crust[c] = score[c] >= limit ? 1 : 0;
   for (let c = 0; c < S.n; c++) for (let q = S.off[c]; q < S.off[c + 1]; q++) {
     if (f.crust[S.nb[q]] !== f.crust[c]) { edge.push(c); break; }
   }
@@ -141,7 +209,7 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
   for (let p = 0; p < count; p++) {
     const c = centers.get(p)?.c ?? S.at(0);
     let dir = randomDir(rand);
-    if (params.layout === 'pangaea') dir = add(sub(c, cores[0]), scale(dir, 0.4));
+    if (params.layout === 'pangaea') dir = add(sub(c, label.mid), scale(dir, 0.4));
     dir = norm(sub(dir, scale(c, dot(dir, c))));
     plates.push({ id: p, name: plateName(rand, used), w: withVelocity(scale(c, (rand() - 0.5) * 2 * CM_YR), c, scale(dir, 2.5 + rand() * 4)), alive: centers.has(p) });
   }
@@ -289,10 +357,10 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   if (collide.length) {
     const sp = spread(S, collide, 1100, (m) => G.crust[m] === 1);
     for (const c of sp.cells) {
-      const s = sp.src[c], v = rel[s], x = sp.km[c] / (260 + 90 * v);
+      const s = sp.src[c], v = rel[s], x = sp.km[c] / (220 + 65 * v);
       if (x >= 1) continue;
       const ridge = 1 - Math.abs(noise(pos[c * 3] * 13, pos[c * 3 + 1] * 13, pos[c * 3 + 2] * 13)) * 1.5;
-      const up = 2300 * k * mt * Math.min(1.3, 0.3 + v / 6) * press[s] * (1 - x * x) ** 2 * (0.45 + 0.75 * ridge);
+      const up = 2100 * k * mt * Math.min(1.3, 0.3 + v / 6) * press[s] * (1 - x * x) ** 2 * (0.45 + 0.75 * ridge);
       G.height[c] += up * clamp(1 - G.height[c] / (9000 * Math.max(0.4, mt)), 0, 1);
       if (up > 200) mark(c, Cause.Kollision, G.plate[c] === under[s] ? G.plate[s] : under[s]);
     }
@@ -324,7 +392,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
       const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2];
       if (G.crust[c]) {
         const ridge = 1 - Math.abs(noise(x * 13, y * 13, z * 13)) * 1.5;
-        const up = 1000 * g * smooth(-60, 130, d) * (1 - smooth(200, 620, d)) * (0.4 + 0.8 * ridge);
+        const up = 900 * g * smooth(-60, 130, d) * (1 - smooth(170, 480, d)) * (0.4 + 0.8 * ridge);
         G.height[c] += up * clamp(1 - G.height[c] / (6800 * Math.max(0.4, mt)), 0, 1);
         if (up > 90) mark(c, Cause.Vulkanbogen, under[s]);
       } else {
@@ -356,25 +424,36 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     // Fehlt Kontinent, weil viel zusammengeschoben wurde, wächst er an ruhigen Küsten durch Ablagerungen nach.
     let crust = 0;
     for (let c = 0; c < n; c++) crust += G.crust[c];
-    const lack = clamp(1 - crust / (W.params.land * n), 0, 0.4);
+    const lack = clamp(1 - crust / (W.params.land * n), 0, 0.4), was = G.crust.slice(), basin = smallBasins(S, was);
     for (let c = 0; c < n; c++) {
-      let sum = 0, land = 0, seaSide = false, active = false;
+      let sum = 0, same = 0, seaSide = false, active = false;
+      const deg = off[c + 1] - off[c];
       for (let q = off[c]; q < off[c + 1]; q++) {
         const m = nb[q];
-        if (G.crust[m] === G.crust[c]) { sum += old[m]; land++; }
-        if (!G.crust[m]) seaSide = true;
+        if (was[m] === was[c]) { sum += old[m]; same++; }
+        if (!was[m]) seaSide = true;
         if (front[m]) active = true;
       }
-      if (G.crust[c]) {
-        if (land) H[c] += (sum / land - old[c]) * 0.05 * k;
-        if (H[c] > 450) H[c] -= (H[c] - 450) * 0.022 * k;
+      if (was[c]) {
+        if (same) H[c] += (sum / same - old[c]) * 0.05 * k;
+        // Leichte Kruste schwimmt auf. Wie hoch, hängt von langsamen Strömungen im Mantel ab: Manche Senke bleibt ein Flachmeer.
+        const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2], level = 150 + 850 * noise(x * 2.1 + 11, y * 2.1, z * 2.1) + 600 * noise(x * 7.5, y * 7.5 + 5, z * 7.5);
+        const plain = clamp(level, -130, 600);
+        if (H[c] > plain) H[c] -= (H[c] - plain) * 0.034 * k;
         if (H[c] < -160) H[c] += (-160 - H[c]) * 0.3 * k;
-        if (seaSide && !active && H[c] > -90 && H[c] < 1500) H[c] += (-90 - H[c]) * 0.14 * k;
+        if (seaSide) {
+          if (!active && H[c] > -90 && H[c] < 1500) H[c] += (-90 - H[c]) * 0.14 * k;
+          // Die Brandung nimmt Spitzen weg, die nur noch an einer Zelle hängen
+          if (same <= 1 && G.cause[c] !== Cause.Inselbogen && rand() < 0.12 * k) { G.crust[c] = 0; G.age[c] = 80; H[c] = -1200; G.cause[c] = Cause.Ruecken; G.causeBy[c] = NO_PLATE; }
+        } else {
+          if (H[c] < level) H[c] += (level - H[c]) * 0.09 * k;
+        }
       } else {
-        const island = G.cause[c] === Cause.Hotspot || G.cause[c] === Cause.Inselbogen;
+        const island = G.cause[c] === Cause.Hotspot || G.cause[c] === Cause.Inselbogen, land = deg - same;
         H[c] += (oceanDepth(G.age[c]) - H[c]) * (island ? 0.05 : 0.3) * k;
         if (G.cause[c] === Cause.Inselbogen && H[c] > 350) { G.crust[c] = 1; G.age[c] = 0; }
-        else if (!active && lack > 0.04 && (S.off[c + 1] - S.off[c]) - land >= 2 && rand() < lack * 0.2 * k) { G.crust[c] = 1; G.age[c] = 0; H[c] = -140; G.cause[c] = Cause.Kern; }
+        // Buchten, enge Spalten und abgeschnittene Becken füllen sich mit dem Schutt der Kontinente ringsum
+        else if (land >= 2 && rand() < k * (basin[c] ? 0.4 : active ? 0 : land >= 4 ? 0.12 : land === 3 ? lack * 0.6 : 0)) { G.crust[c] = 1; G.age[c] = 0; H[c] = -140; G.cause[c] = Cause.Kern; G.causeBy[c] = NO_PLATE; }
         else if (G.cause[c] === Cause.Graben && W.t - G.causeT[c] > 15) { G.cause[c] = Cause.Ruecken; G.causeBy[c] = NO_PLATE; }
       }
     }
@@ -425,6 +504,17 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   }
 }
 
+/** Meeresbecken ohne Verbindung zum Weltmeer, die klein genug sind, um zu verlanden */
+function smallBasins(S: Sphere, crust: Uint8Array): Uint8Array {
+  const seen = new Uint8Array(S.n), out = new Uint8Array(S.n);
+  for (let c = 0; c < S.n; c++) {
+    if (seen[c] || crust[c]) continue;
+    const part = component(S, c, seen, (m) => crust[m] === 0);
+    if (part.length < BASIN * S.n) for (const m of part) out[m] = 1;
+  }
+  return out;
+}
+
 /** Der Kontinent der schwächeren Platte wird an die stärkere angeschweißt. */
 function weld(S: Sphere, W: World, winner: number, loser: number, cell: number, clash: Uint8Array, mw: number, ml: number) {
   const f = W.f, seen = new Uint8Array(S.n);
@@ -445,14 +535,17 @@ function weld(S: Sphere, W: World, winner: number, loser: number, cell: number, 
 /** Teilt eine Platte entlang einer unregelmäßigen Linie. Beide Teile treiben auseinander. */
 function split(S: Sphere, W: World, p: Plate, c: Vec3, noise: Noise3, rand: Rand): boolean {
   const f = W.f, d = randomDir(rand), side = norm(sub(d, scale(c, dot(d, c)))), part: number[] = [];
-  let first = -1, total = 0;
+  let first = -1, total = 0, crust = 0, cut = 0;
   for (let i = 0; i < S.n; i++) {
     if (f.plate[i] !== p.id) continue;
-    total++;
+    total++; crust += f.crust[i];
     const v = S.at(i), g = dot(v, side) + 0.22 * noise(v[0] * 2.6 + 7, v[1] * 2.6, v[2] * 2.6) + 0.06 * noise(v[0] * 9, v[1] * 9, v[2] * 9);
-    if (g > 0) { part.push(i); if (first < 0 && g < 0.03) first = i; }
+    if (g > 0) { part.push(i); cut += f.crust[i]; if (first < 0 && g < 0.03) first = i; }
   }
   if (part.length < total * 0.2 || part.length > total * 0.8 || first < 0) return false;
+  // Kontinente reißen in der Mitte auf, kleine Splitter bricht kein Graben ab
+  const less = Math.min(cut, crust - cut);
+  if (less > 0.03 * crust && less < 0.25 * crust) return false;
   const id = W.plates.length;
   for (const i of part) f.plate[i] = id;
   const push = scale(cross(c, side), 2.2 * CM_YR);
@@ -484,4 +577,16 @@ export function landShare(W: World): number {
   let land = 0;
   for (const h of W.f.height) if (h > W.sea) land++;
   return land / W.f.height.length;
+}
+
+/** Blickrichtung, aus der am meisten Land zu sehen ist */
+export function landSide(S: Sphere, W: World): Vec3 {
+  let best: Vec3 = [0, 0, 1], most = -1;
+  for (let i = 0; i < 160; i++) {
+    const y = (1 - (2 * i + 1) / 160) * 0.6, r = Math.sqrt(1 - y * y), v: Vec3 = [Math.cos(i * 2.39996) * r, y, Math.sin(i * 2.39996) * r];
+    let sum = 0;
+    for (let c = 0; c < S.n; c += 16) if (W.f.height[c] > W.sea) sum += Math.max(0, dot(v, S.at(c)));
+    if (sum > most) { most = sum; best = v; }
+  }
+  return best;
 }
