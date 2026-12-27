@@ -1,5 +1,6 @@
 import { hashStr } from '../random';
 import type { Nature } from '../nature';
+import { runs, type Power, type Runs } from '../powers';
 import { clamp } from '../vec';
 import type { World } from '../world';
 import { km, type Ground } from './ground';
@@ -60,17 +61,17 @@ function skillYear(A: Age, T: Teller) {
 }
 
 /** Städte wachsen mit Umland und Handel und schrumpfen bei Hunger. */
-function cityYear(A: Age, T: Teller) {
+function cityYear(A: Age, T: Teller, on: Runs) {
   for (const c of A.cities) {
     if (!alive(c)) continue;
     const k = A.cultures[c.culture], food = [0, 1, 2].reduce((s, g) => s + Math.max(0, c.has[g]) * [1, 0.8, 1.2][g], 0) / (c.pop / 1000 + 0.01), cap = A.realms[c.realm].capital === c.id;
     const goal = (c.rural * (0.028 + 0.075 * k.tech) + Math.sqrt(Math.max(0, c.wealth)) * 55) * (cap ? 1.5 : 1) * clamp(0.35 + food * 0.65, 0.3, 1.25) + 200;
-    c.pop += (goal - c.pop) * (goal > c.pop ? 0.028 : 0.05);
-    c.wealth = c.wealth * 0.95 + c.pop * 0.012;
-    if (c.pop < 160 && c.rural < 2000 && A.year - c.founded > 40) { c.gone = A.year; T.tell('not', c.cell, 1, `{c:${c.id}} wird verlassen.`, [c.realm]); }
+    if (on('leute')) c.pop += (goal - c.pop) * (goal > c.pop ? 0.028 : 0.05);
+    if (on('wirtschaft')) c.wealth = c.wealth * 0.95 + c.pop * 0.012;
+    if (on('staedte') && c.pop < 160 && c.rural < 2000 && A.year - c.founded > 40) { c.gone = A.year; T.tell('not', c.cell, 1, `{c:${c.id}} wird verlassen.`, [c.realm]); }
     // Die Stadt gleicht sich langsam ihrem Reich an
     const r = A.realms[c.realm];
-    if (c.culture !== r.culture && T.r() < (A.cultures[r.culture].race === k.race ? 0.006 : 0.0012) * (A.year - c.under.at(-1)![0] > 40 ? 1 : 0)) c.culture = r.culture;
+    if (on('glaube') && c.culture !== r.culture && T.r() < (A.cultures[r.culture].race === k.race ? 0.006 : 0.0012) * (A.year - c.under.at(-1)![0] > 40 ? 1 : 0)) c.culture = r.culture;
   }
 }
 
@@ -128,7 +129,10 @@ function foundCities(A: Age, G: Ground, T: Teller, habitable: number): boolean {
 export class Historian {
   private T: Teller;
   private habitable: number;
-  constructor(private A: Age, private G: Ground) {
+  private on: Runs;
+  /** `self`: im Handbetrieb nur, was in der Liste steht */
+  constructor(private A: Age, private G: Ground, self?: Power[]) {
+    this.on = runs(self);
     this.T = new Teller(A);
     this.flood();
     this.habitable = Math.max(1, G.land.reduce((a, c) => a + (G.fertile[c] > 0.12 ? G.area : 0), 0));
@@ -142,19 +146,21 @@ export class Historian {
   }
   private lost: Happening[] = [];
   year(): Happening[] {
-    const { A, G, T } = this;
+    const { A, G, T, on } = this;
     A.year++;
     T.log = this.lost;
     this.lost = [];
-    growYear(A, G, T); sailYear(A, G, T);
+    if (on('leute')) { growYear(A, G, T); sailYear(A, G, T); }
     if (A.year % 5 === 0 || A.dirty) {
-      if (foundCities(A, G, T, this.habitable) || A.dirty || A.year % 10 === 0) spread(A, G);
+      if ((on('staedte') && foundCities(A, G, T, this.habitable)) || A.dirty || A.year % 10 === 0) spread(A, G);
       A.dirty = false;
     }
     if (A.cities.length) {
-      tradeYear(A); cityYear(A, T); realmYear(A, G, T); politicsYear(A, G, T); faithYear(A, T); troubleYear(A, G, T);
+      tradeYear(A); cityYear(A, T, on); realmYear(A, G, T, on); politicsYear(A, G, T, on);
+      if (on('glaube')) faithYear(A, T);
+      if (on('unglueck')) troubleYear(A, G, T);
     }
-    skillYear(A, T);
+    if (on('glaube')) skillYear(A, T);
     // Vergessene Verhältnisse und alte Kriege sollen den Stand nicht aufblähen
     if (A.year % 50 === 0) for (const [k, t] of Object.entries(A.ties)) if (A.year - t.touch > 60 && !t.pact) delete A.ties[k];
     return T.log;

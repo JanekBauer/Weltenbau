@@ -1,3 +1,4 @@
+import type { Power } from './powers';
 import type { Vec3 } from './vec';
 
 /** Warum eine Zelle so aussieht, wie sie aussieht. Die Werte stehen in Weltdateien: nur hinten anfügen. */
@@ -54,7 +55,8 @@ export interface Fields {
   ore: Uint8Array;
 }
 
-export type Layout = 'erde' | 'pangaea' | 'inseln';
+/** 'leer': nur Ozean, das Land malt man selbst */
+export type Layout = 'erde' | 'pangaea' | 'inseln' | 'leer';
 
 export interface Params {
   layout: Layout;
@@ -96,6 +98,8 @@ export interface World {
   contact: Record<string, number>;
   charts: KeptChart[];
   notes: Note[];
+  /** Handbetrieb: Nur was hier steht, geschieht noch von selbst. Fehlt die Liste, läuft alles von selbst. */
+  self?: Power[];
   f: Fields;
 }
 

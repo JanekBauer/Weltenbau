@@ -2,6 +2,8 @@
 
 Fantasywelten nach den Regeln einer echten Welt, direkt im Browser. Platten wandern über eine Kugel, Kontinente stoßen zusammen und falten Gebirge auf, Meeresboden taucht ab, Vulkanketten entstehen. Alles lässt sich von Hand ändern, und bei jedem Ort erklärt Weltenbau, warum er so aussieht.
 
+Wer lieber selbst bestimmt, wählt „Von Hand“: Dann rückt die Zeit nur auf Knopfdruck weiter, ein Jahr nach dem anderen, und Land, Völker, Reiche, Herrscher und Kriege entstehen so, wie man sie setzt.
+
 Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der Browser merkt sich die offene Welt, und du kannst sie samt ihrer ganzen Geschichte als Datei sichern und später weiterbauen.
 
 ## Was schon geht

@@ -16,6 +16,8 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = 
 
 const PATHS = {
   ansehen: '<path d="M4 3l6.5 16 2.3-6.7L19.5 10z"/>',
+  land: '<path d="M3 12.500c1-4 4.500-3.500 6-6s5-3 6.500-.5 5.500 2 5.500 5.500-3.500 3-5 4.500-3.500 2-6 1-7.500-.5-7-4.500z"/><path d="M2.500 20.500c2.400-2 4 1.500 6.400 0s4 1.500 6.300 0 3.900 1.500 6.300 0" opacity=".5"/>',
+  schritt: '<path d="M5 4.500l10 7.500-10 7.500z" fill="currentColor"/><path d="M18.500 5v14" stroke-width="3"/>',
   heben: '<path d="M2.5 19.5l6.2-10 3.3 5 2.2-3.2 7.3 8.2z"/><path d="M17 8V2.5M14.3 5L17 2.3 19.7 5"/>',
   senken: '<path d="M2.5 9.5h4c1.6 0 2.4 9 5.5 9s3.9-9 5.5-9h4"/><path d="M12 2.5v8M9.3 8l2.7 2.7L14.7 8"/>',
   glaetten: '<path d="M2.5 8c2.4-4 4 4 6.4 0s4 4 6.3 0 3.9 4 6.3 0" opacity=".5"/><path d="M2.5 16.5c4-2.6 8 1.4 19 0"/>',

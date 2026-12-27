@@ -84,6 +84,12 @@ In Texten der Chronik stehen Verweise wie `{c:12}` statt Namen, damit Umbenennen
 
 Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern den Stand über dieselben Größen wie die Simulation (Einwohner, Unruhe, Herrscher), damit die Folgen von selbst weiterlaufen. `travel.ts` sucht Reisewege auf denselben Reisetagen (`Ground.days`), aus denen auch Umland und Handelswege entstehen.
 
+## Handbetrieb
+
+`World.self` fehlt, wenn alles von selbst läuft. Steht dort eine Liste, ist der Handbetrieb an, und nur die genannten Kräfte aus `core/powers.ts` wirken bei einem Schritt mit; bei leerer Liste vergeht nur Zeit. Tektonik und Geschichte fragen jede Kraft über `runs(self)` ab. Ohne `self` muss die Rechnung genau dasselbe ergeben wie vorher, der Zufall darf sich also nicht verschieben. Neue Regeln der Simulation brauchen eine Kraft, die sie an- und ausschaltet.
+
+Die Verteilung `'leer'` beginnt als Ozean mit stehenden Platten. Land entsteht dann mit den Pinseln `land` und `meer` in `core/edit.ts`. Ob der Handbetrieb an ist, gehört zur Welt und zur Datei, aber nicht zum Rückgängigmachen.
+
 ## Stadtpläne
 
 `cityplan.ts` erzeugt den Plan jedes Mal neu aus dem, was die Welt über die Stadt weiß (`planInput` in `ui/cityview.ts`): Einwohner, Richtung von Küste, Fluss und Straßen, Mauer, Hauptstadt, Wunderwerk. Gespeichert werden nur Änderungen von Hand (`City.plan`). Die Punkte der Viertel hängen allein am Startwert, eine größere Stadt nimmt von innen nach außen mehr davon ein. Deshalb wächst derselbe Plan über die Jahrhunderte. Die Nummern in `WARDS` stehen in Weltdateien.

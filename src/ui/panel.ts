@@ -8,6 +8,7 @@ import type { NotePage } from './notes';
 import type { StoryPanel } from './storypanel';
 import { rich, type Open, type Ref } from './storytext';
 import { slider } from './dialogs';
+import { handSection } from './hand';
 import { ZONE_NAMES, natureText, climateFacts, climateWhy, coords, eventText, motion, motionText, plateName, terrain, why } from './describe';
 
 export interface PanelActions {
@@ -43,6 +44,7 @@ export class Panel {
   private events = h('ol', { class: 'events' });
   private eventKey = '';
   private earth: HTMLElement[];
+  private hand = h('div', { class: 'stack' });
   private backBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Eine Seite zurück', onclick: () => this.act.back() }, icon('seite'));
   private grip = h('button', { type: 'button', class: 'grip', 'aria-label': 'Blatt größer oder kleiner' });
   private tall = false;
@@ -59,7 +61,7 @@ export class Panel {
     this.controls.append(this.deg.el, this.speed.el, this.paint,
       h('p', { class: 'hint' }, 'Du kannst auch den Pfeil auf der Karte ziehen. Beim Malen wächst diese Platte auf Kosten ihrer Nachbarn.'));
     this.plate.append(this.plateTitle, this.plateText, this.controls);
-    this.earth = [h('section', {}, h('h2', {}, 'Diese Welt'), this.facts, this.sea.el, this.warm.el, this.wet.el, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')),
+    this.earth = [h('section', {}, h('h2', {}, 'Diese Welt'), this.facts, this.sea.el, this.warm.el, this.wet.el, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')), this.hand,
       h('section', {}, h('h2', {}, 'Was geschah'), this.events)];
     const bar = h('div', { class: 'sheetbar' }, this.backBtn, this.grip, h('button', { type: 'button', class: 'icon', 'aria-label': 'Blatt schließen', onclick: () => act.close() }, icon('zu')));
     this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, bar, note.el, trip.el, this.place, this.plate, story.el, ...this.earth);
@@ -120,6 +122,7 @@ export class Panel {
       this.deg.input.disabled = this.speed.input.disabled = this.paint.disabled = !free;
       this.paint.setAttribute('aria-pressed', String(st.painting));
     }
+    this.hand.replaceChildren(...handSection(s, true));
     this.sea.input.disabled = s.busy === 'entsteht';
     if (document.activeElement !== this.sea.input) this.sea.set(w.sea);
     this.warm.input.disabled = this.wet.input.disabled = s.busy === 'entsteht';

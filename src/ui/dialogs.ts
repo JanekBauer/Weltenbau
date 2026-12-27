@@ -1,8 +1,9 @@
 import { makeName, mulberry32 } from '../core/random';
+import type { Power } from '../core/powers';
 import type { Layout, Params } from '../core/world';
 import { h, icon } from './dom';
 
-export interface NewWorld { name: string; seed: string; cells: number; params: Params }
+export interface NewWorld { name: string; seed: string; cells: number; params: Params; /** Handbetrieb, sonst läuft alles von selbst */ self?: Power[] }
 
 const SEED_LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const randomSeed = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => SEED_LETTERS[b % SEED_LETTERS.length]).join('');
@@ -44,7 +45,7 @@ export function choice<T extends string>(label: string, options: [T, string][], 
   const el = h('fieldset', { class: 'choice' }, h('legend', {}, label),
     h('div', { class: 'segments' }, ...options.map(([v, text]) =>
       h('label', {}, h('input', { type: 'radio', name, value: v, checked: v === value, onchange: () => change?.(v) }), h('span', {}, text)))));
-  return { el, get value() { return el.querySelector<HTMLInputElement>('input:checked')!.value as T; } };
+  return { el, set(v: T) { el.querySelector<HTMLInputElement>(`input[value="${v}"]`)!.checked = true; }, get value() { return el.querySelector<HTMLInputElement>('input:checked')!.value as T; } };
 }
 
 export function newWorldDialog(start: NewWorld, done: (n: NewWorld) => void) {
@@ -53,27 +54,38 @@ export function newWorldDialog(start: NewWorld, done: (n: NewWorld) => void) {
   const dice = (target: HTMLInputElement, roll: () => string, text: string) =>
     h('button', { type: 'button', class: 'icon', 'aria-label': text, title: text, onclick: () => { target.value = roll(); } }, icon('wuerfel'));
   const p = start.params;
-  const layout = choice<Layout>('Verteilung des Landes', [['pangaea', 'Urkontinent'], ['erde', 'Kontinente'], ['inseln', 'Inselwelt']], p.layout);
+  const how = choice<'auto' | 'hand'>('Wie soll sie entstehen?', [['auto', 'Von selbst'], ['hand', 'Von Hand']], start.self ? 'hand' : 'auto', () => { if (how.value === 'hand') layout.set('leer'); else if (layout.value === 'leer') layout.set('pangaea'); show(); });
+  const layout = choice<Layout>('Verteilung des Landes', [['pangaea', 'Urkontinent'], ['erde', 'Kontinente'], ['inseln', 'Inselwelt'], ['leer', 'Nur Ozean']], p.layout, () => show());
   const land = slider('Anteil der Kontinente', { min: 10, max: 70, value: Math.round(p.land * 100), text: (v) => `${v} %` });
   const plates = slider('Zahl der Platten', { min: 4, max: 30, value: p.plates, text: String });
   const mountains = slider('Höhe der Gebirge', { min: 40, max: 180, step: 10, value: p.mountains * 100, text: (v) => (v === 100 ? 'wie auf der Erde' : `${v} %`) });
   const pre = slider('Vorgeschichte', { min: 0, max: 800, step: 50, value: p.prehistory, text: (v) => (v ? `${v} Mio. Jahre` : 'keine') });
+  const preHint = h('p', { class: 'hint' }, 'So lange sind die Platten schon gewandert, bevor du die Welt übernimmst. Der Urkontinent zerbricht in den ersten 150 Mio. Jahren. Auf der Zeitleiste kannst du dabei zusehen.'), handHint = h('p', { class: 'hint' });
+  const show = () => {
+    const empty = layout.value === 'leer', hand = how.value === 'hand';
+    for (const e of [land.el, mountains.el, pre.el, preHint]) e.hidden = empty;
+    handHint.hidden = !hand && !empty;
+    handHint.textContent = `${empty ? 'Die Welt beginnt als Ozean. Mit dem Werkzeug „Land“ malst du die Kontinente. ' : ''}${hand ? 'Die Zeit rückt nur auf Knopfdruck weiter, und von selbst geschieht nur, was du erlaubst.' : 'Danach läuft alles von selbst weiter.'}`;
+  };
   const cells = choice('Genauigkeit', [['40000', 'Schnell'], ['60000', 'Normal'], ['120000', 'Fein']], String(start.cells));
   const form = h('form', { method: 'dialog' },
     h('div', { class: 'field' }, h('label', { for: 'nw-name' }, 'Name'), h('div', { class: 'row' }, name, dice(name, randomName, 'Namen würfeln'))),
-    layout.el, land.el, plates.el, mountains.el, pre.el,
-    h('p', { class: 'hint' }, 'So lange sind die Platten schon gewandert, bevor du die Welt übernimmst. Der Urkontinent zerbricht in den ersten 150 Mio. Jahren. Auf der Zeitleiste kannst du dabei zusehen.'),
+    how.el, layout.el, handHint, land.el, plates.el, mountains.el, pre.el,
+    preHint,
     h('details', {}, h('summary', {}, 'Startwert und Genauigkeit'),
       h('div', { class: 'field' }, h('label', { for: 'nw-seed' }, 'Startwert'), h('div', { class: 'row' }, seed, dice(seed, randomSeed, 'Startwert würfeln'))),
       h('p', { class: 'hint' }, 'Derselbe Startwert mit denselben Einstellungen ergibt wieder dieselbe Welt.'), cells.el),
     h('footer', {}, h('button', { type: 'submit', class: 'primary' }, 'Welt entstehen lassen')));
+  show();
   const d = dialog('Neue Welt', form);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     d.close();
+    const empty = layout.value === 'leer';
     done({
       name: name.value.trim() || randomName(), seed: seed.value.trim() || randomSeed(), cells: +cells.value,
-      params: { layout: layout.value, land: land.value / 100, plates: plates.value, mountains: mountains.value / 100, prehistory: pre.value },
+      params: { layout: layout.value, land: empty ? 0 : land.value / 100, plates: plates.value, mountains: mountains.value / 100, prehistory: empty ? 0 : pre.value },
+      self: how.value === 'hand' ? [] : undefined,
     });
   });
 }
@@ -84,5 +96,6 @@ export function helpDialog() {
     h('h3', {}, 'Finger'), table([['Ein Finger', 'schiebt die Welt, mit Pinsel malt er'], ['Zweimal tippen', 'fährt näher heran'], ['Zwei Finger', 'schieben und zoomen'], ['Mit zwei Fingern tippen', 'macht rückgängig'], ['Mit drei Fingern tippen', 'stellt wieder her'], ['Lange drücken', 'zeigt, was hier ist und warum']]),
     h('h3', {}, 'Stift'), table([['Stift', 'malt, fester drücken wirkt stärker'], ['Finger', 'schieben nur noch, sobald ein Stift benutzt wurde']]),
     h('h3', {}, 'Maus und Touchpad'), table([['Ziehen', 'schiebt die Welt, mit Pinsel malt es'], ['Rechte Taste oder Leertaste', 'schiebt auch, wenn ein Pinsel gewählt ist'], ['Mausrad', 'zoomt'], ['Zwei Finger auf dem Touchpad', 'schieben, Auf- und Zuziehen zoomt'], ['Rechtsklick', 'zeigt, was hier ist und warum']]),
-    h('h3', {}, 'Tastatur'), table([['1, 2 und 3', 'Karte, Globus und Relief'], ['Q und W, Bild auf und ab', 'Relief drehen und kippen'], ['Z', 'wechselt zwischen Erde und Völkern'], ['V, H, S, G, N, P', 'Werkzeuge der Erde'], ['V, R, B, T, S, I', 'Ansehen, Reiche, Völker, Städte, Schicksal und Reise'], ['F', 'Suchen'], ['E und D', 'Ebenen und Diagramme'], ['Pfeiltasten, + und −', 'schieben und zoomen'], ['K und L', 'Pinsel kleiner und größer'], ['Enter', 'Zeit laufen lassen und anhalten'], ['Strg Z und Strg Y', 'rückgängig und wiederherstellen']])));
+    h('h3', {}, 'Von Hand'), h('p', {}, 'Neben dem Startknopf stellst du um, ob die Zeit von selbst läuft oder von Hand. Von Hand rückt sie nur weiter, wenn du es sagst: bei den Völkern Jahr für Jahr, bei der Erde um 5 Mio. Jahre. In der Seitenleiste hakst du an, was dabei trotzdem von selbst geschehen darf. Alles andere malst, setzt und entscheidest du selbst.'),
+    h('h3', {}, 'Tastatur'), table([['1, 2 und 3', 'Karte, Globus und Relief'], ['Q und W, Bild auf und ab', 'Relief drehen und kippen'], ['Z', 'wechselt zwischen Erde und Völkern'], ['V, A, H, S, G, N, P', 'Werkzeuge der Erde'], ['V, R, B, T, S, I', 'Ansehen, Reiche, Völker, Städte, Schicksal und Reise'], ['F', 'Suchen'], ['E und D', 'Ebenen und Diagramme'], ['Pfeiltasten, + und −', 'schieben und zoomen'], ['K und L', 'Pinsel kleiner und größer'], ['Enter', 'Zeit laufen lassen und anhalten, von Hand einen Schritt weiter'], ['Strg Z und Strg Y', 'rückgängig und wiederherstellen']])));
 }

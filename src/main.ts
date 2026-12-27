@@ -30,6 +30,7 @@ import { plain, type Ref } from './ui/storytext';
 import { Ticker } from './ui/ticker';
 import { moveCity, paintFolk, paintRealm, placeCity } from './core/history/edit';
 import { NO_FOLK, NO_REALM, alive } from './core/history/types';
+import { folkDialog, strideName } from './ui/hand';
 import { Input, type WheelMode } from './ui/input';
 import { Overlay } from './ui/overlay';
 import { Panel } from './ui/panel';
@@ -37,11 +38,11 @@ import { Camera, fromHeading, type Mode } from './view/camera';
 import { Pace } from './view/pace';
 import { WorldRenderer } from './view/renderer';
 
-type Tool = 'ansehen' | 'heben' | 'senken' | 'glaetten' | 'natur' | 'platten' | 'reich' | 'volk' | 'stadt' | 'schicksal' | 'reise';
+type Tool = 'ansehen' | 'land' | 'heben' | 'senken' | 'glaetten' | 'natur' | 'platten' | 'reich' | 'volk' | 'stadt' | 'schicksal' | 'reise';
 /** Zwei Zeitalter der Bedienung: die Erde in Millionen Jahren, die Völker in Jahren */
 type Era = 'erde' | 'voelker';
 const TOOLS: [Tool, Icon, string, string][] = [
-  ['ansehen', 'ansehen', 'Ansehen', 'V'], ['heben', 'heben', 'Heben', 'H'], ['senken', 'senken', 'Senken', 'S'], ['glaetten', 'glaetten', 'Glätten', 'G'], ['natur', 'natur', 'Natur', 'N'], ['platten', 'platten', 'Platten', 'P'],
+  ['ansehen', 'ansehen', 'Ansehen', 'V'], ['land', 'land', 'Land', 'A'], ['heben', 'heben', 'Heben', 'H'], ['senken', 'senken', 'Senken', 'S'], ['glaetten', 'glaetten', 'Glätten', 'G'], ['natur', 'natur', 'Natur', 'N'], ['platten', 'platten', 'Platten', 'P'],
 ];
 const STORY_TOOLS: typeof TOOLS = [['ansehen', 'ansehen', 'Ansehen', 'V'], ['reich', 'reich', 'Reiche', 'R'], ['volk', 'volk', 'Völker', 'B'], ['stadt', 'stadt', 'Stadt', 'T'], ['schicksal', 'schicksal', 'Schicksal', 'S'], ['reise', 'reise', 'Reise', 'I']];
 const app = document.getElementById('app')!;
@@ -59,6 +60,8 @@ const st = {
   /** Der nächste Tipp auf die Karte setzt eine Notiz (-1) oder versetzt die mit dieser Nummer. */
   pinning: null as number | null,
   fate: 'vulkan' as Fate, trip: null as Trip | null,
+  /** Werkzeug Land: Ozean statt Land malen */
+  drown: false,
   hover: null as { x: number; y: number } | null,
 };
 
@@ -111,11 +114,14 @@ const option = (kind: string) => (n: string, i: number) => h('option', { value: 
 const stuff = h('select', { 'aria-label': 'Was gemalt wird', onchange: () => { st.stuff = stuff.value; setLayer(st.stuff[0] === 'o' ? 'boden' : 'landschaft'); } },
   h('optgroup', { label: 'Landschaft' }, ...BIOME_NAMES.map(option('b')).filter((_, i) => i !== 1)), h('optgroup', { label: 'Bodenschatz' }, ...ORE_NAMES.map(option('o'))));
 stuff.value = st.stuff;
-const whose = h('select', { 'aria-label': 'Was gemalt wird', onchange: () => { if (st.tool === 'reich') st.realm = +whose.value; else st.folk = +whose.value; } });
+const whose = h('select', { 'aria-label': 'Was gemalt wird', onchange: () => { const v = +whose.value; whose.blur(); if (st.tool === 'reich') st.realm = v; else if (v === FRESH) { whose.value = String(st.folk); newFolk(); } else st.folk = v; } });
+/** Eintrag in den Listen für ein Volk oder Reich, das es noch nicht gibt */
+const FRESH = -2;
 const omen = h('select', { 'aria-label': 'Was geschehen soll', onchange: () => { st.fate = omen.value as Fate; omen.blur(); layout(); } },
   ...[false, true].map((good) => h('optgroup', { label: good ? 'Glück' : 'Unglück' }, ...FATES.filter((f) => f.good === good).map((f) => h('option', { value: f.id }, f.name)))));
 const omenText = h('p', { class: 'hint' });
-const brushBar = h('div', { class: 'brush', role: 'group', 'aria-label': 'Einstellungen zum Werkzeug' }, stuff, whose, size.el, strength.el, omen, omenText);
+const shore = h('select', { 'aria-label': 'Was gemalt wird', onchange: () => { st.drown = shore.value === 'meer'; shore.blur(); } }, h('option', { value: 'land' }, 'Land'), h('option', { value: 'meer' }, 'Ozean'));
+const brushBar = h('div', { class: 'brush', role: 'group', 'aria-label': 'Einstellungen zum Werkzeug' }, shore, stuff, whose, size.el, strength.el, omen, omenText);
 
 const play = h('button', { type: 'button', class: 'play', onclick: () => playOrStop() }, icon('start'), h('span', {}, 'Weiterlaufen'));
 const clock = h('output', { class: 'clock' }), ticks = h('div', { class: 'ticks', 'aria-hidden': 'true' });
@@ -125,8 +131,15 @@ time.addEventListener('change', () => refresh());
 const ERAS: [Era, string][] = [['erde', 'Erde'], ['voelker', 'Völker']];
 const eraButtons = ERAS.map(([e, text]) => h('button', { type: 'button', 'aria-pressed': 'false', title: `${text} (Z)`, onclick: () => setEra(e) }, text));
 const eras = h('div', { class: 'eras', role: 'group', 'aria-label': 'Was du gestaltest' }, ...eraButtons);
-const pace = h('select', { class: 'pace', 'aria-label': 'Tempo', onchange: () => s.setPace(+pace.value) }, h('option', { value: 1 }, 'Langsam'), h('option', { value: 5 }, 'Normal'), h('option', { value: 25 }, 'Schnell'));
-pace.value = '5';
+const pace = h('select', { class: 'pace', 'aria-label': 'Wie die Zeit vergeht', onchange: () => { const v = pace.value; pace.blur(); if (v !== 'hand' && v !== 'auto') s.setPace(+v); byHand(v === 'hand'); } });
+const PACES: Record<Era, [string, string][]> = { erde: [['auto', 'Von selbst'], ['hand', 'Von Hand']], voelker: [['1', 'Langsam'], ['5', 'Normal'], ['25', 'Schnell'], ['hand', 'Von Hand']] };
+/** Schaltet zwischen Handbetrieb und selbst laufender Zeit um. */
+function byHand(on: boolean) {
+  if (on === !!s.world.self) return;
+  s.setSelf(on ? [] : undefined);
+  if (on && !phone.matches && !st.page) { st.panel = true; layout(); }
+  say(on ? 'Ab jetzt rückt die Zeit nur auf Knopfdruck weiter. In der Seitenleiste stellst du ein, was dabei von selbst geschehen darf.' : 'Ab jetzt läuft wieder alles von selbst.', 8000);
+}
 const dock = h('div', { class: 'dock', role: 'group', 'aria-label': 'Zeit' }, eras, pace, play, clock, h('div', { class: 'track' }, ticks, time));
 
 /** Aufgeschlagene Seiten für den Weg zurück */
@@ -160,7 +173,7 @@ function visit(r: Ref | null) {
 const town = new CityView(s, tell, () => { layout(); });
 const chapters = new StoryPanel(s, {
   plan: (id) => { toggleMenu(false); town.open(id); },
-  open: visit, look: (at) => fly(at), back: () => (trail.length ? goBack : undefined), said: say, search: openSearch, whatIf: openBranches, book: openBook, lapse: openLapse, trip: (id) => { const c = s.age!.cities[id]; setTool('reise'); startTrip(c.cell); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
+  open: visit, middle: () => s.sphere.locate(...(cam.toDir(cam.cx, cam.cy) ?? [0, 0, 1])), look: (at) => fly(at), back: () => (trail.length ? goBack : undefined), said: say, search: openSearch, whatIf: openBranches, book: openBook, lapse: openLapse, trip: (id) => { const c = s.age!.cities[id]; setTool('reise'); startTrip(c.cell); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
   move: (id) => { st.moving = id; if (phone.matches) st.panel = false; layout(); say('Tippe auf die neue Stelle für die Stadt.', 8000); },
 });
 const journey = new JourneyPage(s, {
@@ -275,15 +288,20 @@ function refresh() {
   if (!s.world) return;
   if (st.selected >= 0 && !s.world.plates.some((p) => p.id === st.selected && p.alive)) st.selected = -1;
   if (st.selected >= 0 && (!st.anchor || s.world.f.plate[s.sphere.locate(...st.anchor)] !== st.selected)) st.anchor = overlay.centerOf(st.selected);
-  const w = s.world, free = s.busy === 'nein';
+  const w = s.world, free = s.busy === 'nein' || s.single;
   if (document.activeElement !== title) title.value = w.name;
   document.title = `${w.name} – Weltenbau`;
   undo.disabled = !s.canUndo; redo.disabled = !s.canRedo;
-  setIcon(play, free ? 'start' : 'pause');
   const people = st.era === 'voelker', A = s.age;
-  const label = !free ? 'Anhalten' : !people ? 'Zeit laufen lassen' : A ? 'Geschichte weiter' : 'Völker erschaffen';
+  const steps = !!w.self && (!people || !!A), label = !free ? 'Anhalten' : steps ? `${people ? strideName(s.stride) : '5 Mio. Jahre'} weiter` : !people ? 'Zeit laufen lassen' : A ? 'Geschichte weiter' : 'Völker erschaffen';
+  setIcon(play, !free ? 'pause' : steps ? 'schritt' : 'start');
+  play.classList.toggle('step', steps && free); play.dataset.kurz = people ? `+${s.stride}` : '+5';
   play.disabled = people && free && !s.nature;
-  pace.hidden = !people || !A;
+  const hand = !!w.self, speeds = people ? A ? PACES.voelker : PACES.erde : PACES.erde;
+  if (pace.options.length !== speeds.length) pace.replaceChildren(...speeds.map(([v, n]) => h('option', { value: v }, n)));
+  if (document.activeElement !== pace) pace.value = hand ? 'hand' : speeds === PACES.erde ? 'auto' : String([1, 5, 25].includes(s.pace) ? s.pace : 5);
+  pace.disabled = s.busy !== 'nein' && (hand || s.busy !== 'erzählt') && !s.single;
+  for (const o of pace.options) o.disabled = o.value === 'hand' && s.busy !== 'nein' && !s.single;
   play.lastChild!.textContent = label; play.setAttribute('aria-label', label);
   play.classList.toggle('running', !free);
   clock.textContent = s.busy === 'entsteht' ? `Die Welt entsteht, ${age(w.t)}` : !people ? age(w.t) : A ? `Jahr ${A.year}` : 'Noch keine Völker';
@@ -353,10 +371,10 @@ function drawLegend() {
 function fillWhose() {
   const A = s.age;
   if (!A || (st.tool !== 'reich' && st.tool !== 'volk')) return;
-  const realm = st.tool === 'reich', list = realm ? A.realms.filter(alive).sort((a, b) => b.pop - a.pop) : A.cultures;
-  if (realm && !list.some((r) => r.id === st.realm) && st.realm !== NO_REALM) { const open = st.page?.kind === 'reich' ? st.page.id : -1; st.realm = (list.find((r) => r.id === open) ?? list[0])?.id ?? NO_REALM; }
-  if (!realm && st.folk < 0) st.folk = 0;
-  whose.replaceChildren(...list.map((x) => h('option', { value: x.id }, x.name)), h('option', { value: realm ? NO_REALM : NO_FOLK }, realm ? 'Wie von selbst' : 'Unbesiedelt'));
+  const realm = st.tool === 'reich', own = realm ? 'Neues Reich' : 'Neues Volk …', list = realm ? A.realms.filter(alive).sort((a, b) => b.pop - a.pop) : A.cultures;
+  if (realm && !list.some((r) => r.id === st.realm) && st.realm !== NO_REALM && st.realm !== FRESH) { const open = st.page?.kind === 'reich' ? st.page.id : -1; st.realm = (list.find((r) => r.id === open) ?? list[0])?.id ?? FRESH; }
+  if (!realm && st.folk !== NO_FOLK && !A.cultures[st.folk]) st.folk = A.cultures.length ? 0 : NO_FOLK;
+  whose.replaceChildren(...list.map((x) => h('option', { value: x.id }, x.name)), h('option', { value: FRESH }, own), h('option', { value: realm ? NO_REALM : NO_FOLK }, realm ? 'Wie von selbst' : 'Unbesiedelt'));
   whose.value = String(realm ? st.realm : st.folk);
 }
 function layout() {
@@ -375,7 +393,7 @@ function layout() {
   whose.hidden = st.tool !== 'reich' && st.tool !== 'volk';
   if (!whose.hidden) fillWhose();
   strength.el.hidden = !['heben', 'senken', 'glaetten'].includes(st.tool);
-  stuff.hidden = st.tool !== 'natur';
+  stuff.hidden = st.tool !== 'natur'; shore.hidden = st.tool !== 'land';
   app.classList.toggle('phone', isPhone);
   const home = slim.matches ? nameRow : nameBox;
   if (title.parentElement !== home) home.append(title);
@@ -402,7 +420,7 @@ function toggleMenu(on: boolean) { menu.hidden = !on; menuBtn.setAttribute('aria
 
 /* ---------- Handlungen ---------- */
 
-const painting = () => s.busy === 'nein' && (st.tool === 'heben' || st.tool === 'senken' || st.tool === 'glaetten' || st.tool === 'natur' || ((st.tool === 'reich' || st.tool === 'volk') && !!s.age && !!s.nature) || (st.tool === 'platten' && st.paintPlate && st.selected >= 0));
+const painting = () => s.busy === 'nein' && (st.tool === 'land' || st.tool === 'heben' || st.tool === 'senken' || st.tool === 'glaetten' || st.tool === 'natur' || ((st.tool === 'reich' || st.tool === 'volk') && !!s.age && !!s.nature) || (st.tool === 'platten' && st.paintPlate && st.selected >= 0));
 
 function setLayer(l: Layer, asked = true) {
   st.layer = l;
@@ -434,6 +452,8 @@ function setTool(t: Tool) {
   if (t === 'reise') { st.trip = null; if (st.page?.kind === 'reise') st.page = null; say('Tippe auf die Stadt oder den Ort, wo die Reise beginnt.', 7000); }
   if (t === 'platten') { st.page = null; trail.length = 0; if (!phone.matches) st.panel = true; else if (st.selected < 0) say('Tippe eine Platte an, um sie zu lenken.'); }
   else if (phone.matches && t !== 'ansehen') { st.panel = false; st.place = null; }
+  if (t === 'land' && st.layer !== 'gelaende') setLayer('landschaft', false);
+  if ((t === 'volk' || t === 'stadt') && s.age && !s.age.cultures.length) { note.classList.remove('on'); newFolk(); }
   if (t === 'natur') setLayer(st.stuff[0] === 'o' ? 'boden' : 'landschaft');
   layout();
 }
@@ -478,10 +498,23 @@ function newWorld() {
     turnToLand = true;
     setEra('erde');
     st.trip = null;
-    s.create(n.name, n.seed, n.cells, n.params);
+    s.create(n.name, n.seed, n.cells, n.params, n.self);
     cam.reset();
     layout();
+    if (n.params.layout === 'leer') { fresh = true; turnToLand = false; }
   });
+}
+/** Auf einer leeren Welt liegt nach dem Entstehen gleich der Pinsel für Land bereit. */
+let fresh = false;
+function newFolk() {
+  folkDialog(s, (id) => { st.folk = id; if (st.tool !== 'stadt') setTool('volk'); else layout(); say(st.tool === 'stadt' ? 'Tippe jetzt auf Land, um die erste Stadt zu gründen.' : `Male jetzt, wo die ${s.age!.cultures[id].name} leben.`, 8000); }, say);
+}
+/** Im Handbetrieb: genau ein Schritt. Wer schneller tippt, als gerechnet wird, bekommt trotzdem jeden Schritt. */
+let wanted = 0;
+function stepOn() {
+  if (s.busy !== 'nein') { wanted = Math.min(wanted + 1, 20); return; }
+  if (st.era === 'voelker') s.tellYears(s.stride);
+  else { if (s.age) say('Die Erde bewegt sich, damit endet die Geschichte der Völker. Rückgängig holt sie zurück.', 9000); s.run(1); }
 }
 function openSearch() {
   if (!s.world) return;
@@ -519,9 +552,10 @@ function addNote(at: Vec3) {
 function openCharts(start?: Parameters<typeof chartDialog>[2]) { if (s.world) chartDialog(s, tell, start ?? (st.era === 'voelker' && s.age ? { key: 'rasse' } : {})); }
 function openPeoples() {
   if (s.busy !== 'nein' || !s.nature) return;
-  peoplesDialog(s, (o) => { st.page = null; if (phone.matches) st.panel = false; setLayer('reiche'); s.tellStory(o); });
+  peoplesDialog(s, (o) => { st.page = null; if (phone.matches) st.panel = false; setLayer('reiche'); s.tellStory(o); if (!o.cultures) say('Das Land ist leer. Wähle „Völker“, um das erste Volk zu erfinden und seine Heimat zu malen.', 9000); });
 }
 function playOrStop() {
+  if (s.world?.self && (s.busy === 'nein' || s.single) && (st.era === 'erde' || s.age)) { stepOn(); return; }
   if (s.busy !== 'nein') { s.stop(); return; }
   if (st.era === 'voelker') { if (s.age) s.tellStory(); else openPeoples(); return; }
   if (s.age) say('Die Erde bewegt sich, damit endet die Geschichte der Völker. Rückgängig holt sie zurück.', 9000);
@@ -586,6 +620,14 @@ function strike(cell: number) {
   s.editStory((B, g) => { const log = fate(B, g, st.fate, cell); text = log.length ? plain(B, log[0].text) : ''; return log; });
   if (text) say(text, 9000);
 }
+/** Der erste Strich eines neuen Reichs setzt seine Hauptstadt, der Rest malt das Land dazu. */
+function foundRealm(d: Vec3): boolean {
+  if (!s.age!.cultures.length) { newFolk(); return false; }
+  const c = landAt(d);
+  if (c < 0) return false;
+  s.editStory((A, G) => { const n = placeCity(A, G, c, st.folk, true); st.realm = n.realm; return [{ year: A.year, kind: 'reich', cell: c, weight: 2, text: `Die {k:${n.culture}} gründen {c:${n.id}}. Daraus wächst {r:${n.realm}}.`, realms: [n.realm] }]; }, true);
+  return true;
+}
 function startTrip(cell: number) {
   st.trip = { from: cell, to: -1, ride: st.trip?.ride ?? 1, ship: st.trip?.ship ?? true };
   if (st.page?.kind === 'reise') st.page = null;
@@ -621,7 +663,8 @@ function tapStory(x: number, y: number, touch: boolean) {
     const c = landAt(d);
     if (c < 0) return;
     let id = -1;
-    s.editStory((B, G) => { id = placeCity(B, G, c).id; });
+    if (!A.cultures.length) { newFolk(); return; }
+    s.editStory((B, G) => { const n = placeCity(B, G, c, st.folk); id = n.id; return [{ year: B.year, kind: 'stadt', cell: c, weight: 1, text: B.realms[n.realm].founded === B.year && B.realms[n.realm].capital === n.id ? `Die {k:${n.culture}} gründen {c:${n.id}}. Daraus wächst {r:${n.realm}}.` : `{r:${n.realm}} gründet {c:${n.id}}.`, realms: [n.realm] }]; });
     if (id >= 0) openPage({ kind: 'stadt', id });
     return;
   }
@@ -633,10 +676,11 @@ function tapStory(x: number, y: number, touch: boolean) {
 function paintAt(x: number, y: number, p: number) {
   const d = cam.toDir(x, y);
   if (!d) return;
-  if (st.tool === 'reich') { if (st.realm !== NO_REALM && !(s.age?.realms[st.realm] && alive(s.age.realms[st.realm]))) fillWhose(); s.editStory((A, G) => paintRealm(A, G, d, st.km, st.realm), true); return; }
+  if (st.tool === 'reich') { if (st.realm !== NO_REALM && st.realm !== FRESH && !(s.age?.realms[st.realm] && alive(s.age.realms[st.realm]))) fillWhose(); s.editStory((A, G) => paintRealm(A, G, d, st.km, st.realm), true); return; }
   if (st.tool === 'volk') { s.editStory((A, G) => paintFolk(A, G, d, st.km, st.folk), true); return; }
   s.beginEdit();
   if (st.tool === 'natur') { s.dab(st.stuff[0] === 'o' ? 'ore' : 'biome', d, st.km, 1, +st.stuff.slice(1)); return; }
+  if (st.tool === 'land') { s.dab(st.drown ? 'meer' : 'land', d, st.km, 1, 0); return; }
   const brush: Brush = st.tool === 'platten' ? 'platte' : (st.tool as Brush);
   s.dab(brush, d, st.km, brush === 'glaetten' ? 0.07 * st.strength * p : 28 * st.strength * p, st.selected);
 }
@@ -687,6 +731,7 @@ const input = new Input(over, {
     }
     if (st.tool === 'stadt') { if (s.busy === 'nein' && s.age) { carried = storyMap.cityAt(x, y, 18); carriedFrom = [x, y]; } return carried >= 0; }
     if (!painting() || !cam.toDir(x, y)) return false;
+    if (st.tool === 'reich' && st.realm === FRESH && !foundRealm(cam.toDir(x, y)!)) return false;
     stroke = { x, y, p, path: [], last: performance.now() };
     paintAt(x, y, p);
     redraw();
@@ -705,7 +750,8 @@ const input = new Input(over, {
     if (stroke && !cancelled) paintFrame(stroke.last);
     stroke = null; dragging = false;
     if (carried >= 0) { const id = carried, at = st.place; carried = -1; st.place = null; if (at && !cancelled) carry(id, at); else if (!cancelled) openPage({ kind: 'stadt', id }); redraw(); return; }
-    if (cancelled) { s.cancelStory(); s.cancelEdit(); } else { s.endStory(); s.endEdit(); }
+    if (cancelled) { s.cancelStory(); s.cancelEdit(); if (st.tool === 'reich' && !s.age?.realms[st.realm] && st.realm !== NO_REALM) st.realm = FRESH; } else { s.endStory(); s.endEdit(); }
+    if (!whose.hidden) fillWhose();
   },
   pan(dx, dy) { turnToLand = false; glide = null; cam.panBy(dx, dy); redraw(); },
   zoom(x, y, f) { turnToLand = false; glide = null; cam.zoomAt(x, y, f); redraw(); },
@@ -801,8 +847,13 @@ s.onChange = () => {
   // Auch eine lange laufende Zeit wird zwischendurch gesichert
   if ((s.busy === 'läuft' || s.busy === 'erzählt') && performance.now() - lastSave > RUN_SAVE_MS) saveNow();
   refresh();
+  if (s.busy === 'nein') {
+    s.single = false;
+    if (fresh) { fresh = false; setTool('land'); say('Male jetzt Land auf den Ozean. Unten wechselst du zwischen Land und Ozean und änderst die Pinselgröße.', 10000); }
+    if (wanted > 0) { wanted--; queueMicrotask(stepOn); }
+  }
 };
-s.onError = (m) => say(m, 8000);
+s.onError = (m) => { wanted = 0; say(m, 8000); };
 s.onFutureDropped = () => say('Ab hier entsteht eine neue Zukunft. Rückgängig holt die alte zurück.');
 
 let saveTimer = 0, saving = Promise.resolve(), warned = false, lastSave = 0;

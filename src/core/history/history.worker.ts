@@ -1,5 +1,6 @@
 /** Lässt die Jahre im Hintergrund vergehen und schickt den Stand in kleinen Schritten zurück. */
 import type { Nature } from '../nature';
+import type { Power } from '../powers';
 import { buildSphere, type Sphere } from '../sphere';
 import type { Fields } from '../world';
 import { buildGround } from './ground';
@@ -7,7 +8,7 @@ import { Historian, begin, record, type Start } from './history';
 import { STEP, type Age, type Happening } from './types';
 
 export type StoryRequest =
-  | { cmd: 'run'; cells: number; seed: string; sea: number; f: Pick<Fields, 'height' | 'cause'>; nature: Pick<Nature, 'land' | 'rivers'>; now?: Age; start?: Start; until: number; pace: number }
+  | { cmd: 'run'; cells: number; seed: string; sea: number; f: Pick<Fields, 'height' | 'cause'>; nature: Pick<Nature, 'land' | 'rivers'>; now?: Age; start?: Start; until: number; pace: number; self?: Power[] }
   | { cmd: 'pace'; pace: number }
   | { cmd: 'stop' };
 /** `rows`: Eintrag der Reihen und die Werte dazu */
@@ -27,7 +28,7 @@ self.onmessage = async (e: MessageEvent<StoryRequest>) => {
     let now = m.now, log: Happening[] = [], rows: [number, Record<string, number>][] = [];
     const note = () => { const row: Record<string, number> = {}; record(now!, (k, v) => { row[k] = v; }); rows.push([Math.floor(now!.year / STEP), row]); };
     if (!now) { const b = begin(G, m, m.start!); now = b.now; log = b.log; note(); }
-    const H = new Historian(now, G);
+    const H = new Historian(now, G, m.self);
     for (;;) {
       const from = performance.now(), done = halt || now.year >= m.until;
       if (!done) for (let i = 0; i < pace && now.year < m.until; i++) { log.push(...H.year()); if (now.year % STEP === 0) note(); }
