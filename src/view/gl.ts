@@ -8,7 +8,7 @@ export type Uniforms = Record<string, Value>;
 export interface Texture { tex: WebGLTexture; kind: number }
 /** Texel als Bytes oder Gleitkommazahlen, je vier Werte */
 type Texels = Uint8Array | Float32Array;
-export interface CubeTarget extends Texture { size: number; faces: WebGLFramebuffer[] }
+export interface CubeTarget extends Texture { size: number; faces: WebGLFramebuffer[]; depth?: WebGLRenderbuffer }
 export interface FlatTarget extends Texture { w: number; h: number; frame: WebGLFramebuffer; /** geglättete Kanten: erst hierhin zeichnen, dann `resolve` */ multi?: { frame: WebGLFramebuffer; color: WebGLRenderbuffer; depth: WebGLRenderbuffer; samples: number } }
 export interface Mesh { vao: WebGLVertexArrayObject; count: number; indexed: boolean; buffers: WebGLBuffer[] }
 
@@ -109,11 +109,17 @@ export class Kit {
     gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, size, size, size, gl.RGBA, gl.UNSIGNED_BYTE, data);
     return t;
   }
-  cube(size: number, linear: boolean, half = false): CubeTarget {
+  /** Mit `deep` bekommen die Seiten eine gemeinsame Tiefe, dann gewinnt beim Zeichnen das Vorderste. */
+  cube(size: number, linear: boolean, half = false, deep = false): CubeTarget {
     const { gl } = this, t = this.texture(gl.TEXTURE_CUBE_MAP, linear, gl.CLAMP_TO_EDGE);
     gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, half ? gl.RGBA16F : gl.RGBA8, size, size);
-    const faces = [0, 1, 2, 3, 4, 5].map((i) => this.frame(() => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, t.tex, 0)));
-    return { ...t, size, faces };
+    const depth = deep ? gl.createRenderbuffer()! : undefined;
+    if (depth) { gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, size, size); }
+    const faces = [0, 1, 2, 3, 4, 5].map((i) => this.frame(() => {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, t.tex, 0);
+      if (depth) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    }));
+    return { ...t, size, faces, depth };
   }
   /** Bild zum Weiterverwenden. Mit `samples` bekommt es Tiefe und geglättete Kanten. */
   flat(w: number, h: number, samples = 0): FlatTarget {
@@ -146,11 +152,11 @@ export class Kit {
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
   }
 
-  /** `size` Zahlen je Ecke. Mit `side` kommt ein zweites Attribut mit zwei Zahlen dazu. */
+  /** `size` Zahlen je Ecke. Mit `side` kommt ein zweites Attribut mit vier Zahlen dazu. */
   mesh(position: Float32Array, size: number, side?: Float32Array, index?: Uint32Array): Mesh {
     const { gl } = this, vao = gl.createVertexArray()!, buffers: WebGLBuffer[] = [];
     gl.bindVertexArray(vao);
-    for (const [at, data, k] of [[0, position, size], [1, side, 2]] as const) if (data) {
+    for (const [at, data, k] of [[0, position, size], [1, side, 4]] as const) if (data) {
       const b = gl.createBuffer()!;
       buffers.push(b);
       gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
@@ -174,7 +180,7 @@ export class Kit {
       if (!x) continue;
       if ('vao' in x) { gl.deleteVertexArray(x.vao); x.buffers.forEach((b) => gl.deleteBuffer(b)); continue; }
       gl.deleteTexture(x.tex);
-      if ('faces' in x) x.faces.forEach((f) => gl.deleteFramebuffer(f));
+      if ('faces' in x) { x.faces.forEach((f) => gl.deleteFramebuffer(f)); if (x.depth) gl.deleteRenderbuffer(x.depth); }
       if ('frame' in x) { gl.deleteFramebuffer(x.frame); if (x.multi) { gl.deleteFramebuffer(x.multi.frame); gl.deleteRenderbuffer(x.multi.color); gl.deleteRenderbuffer(x.multi.depth); } }
     }
   }

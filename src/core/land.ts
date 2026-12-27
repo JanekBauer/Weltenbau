@@ -63,7 +63,7 @@ export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'crust
     [Ore.Eisen, 1, (c) => (f.cause[c] === Cause.Kern ? 0.62 : f.cause[c] === Cause.Kollision ? 0.55 : 0.25)],
     [Ore.Kupfer, 2, (c) => (f.cause[c] === Cause.Vulkanbogen ? 0.75 : f.cause[c] === Cause.Inselbogen ? 0.6 : f.cause[c] === Cause.Kollision ? 0.35 : 0.1)],
     [Ore.Kohle, 3, (c) => (f.height[c] - sea < 700 && k.rain[c] > 350 && f.crust[c] ? 0.52 : 0)],
-    [Ore.Salz, 4, (c) => (f.height[c] - sea < 900 ? (k.zone[c] === Zone.Wueste || k.zone[c] === Zone.Steppe ? 0.62 : 0.3) : 0)],
+    [Ore.Salz, 4, (c) => (r.lake[c] === 3 ? 0.95 : f.height[c] - sea < 900 ? (k.zone[c] === Zone.Wueste || k.zone[c] === Zone.Steppe ? 0.62 : 0.3) : 0)],
     [Ore.Silber, 5, (c) => (f.cause[c] === Cause.Vulkanbogen || f.cause[c] === Cause.Kollision ? 0.42 : 0.08)],
     [Ore.Gold, 6, (c) => (f.cause[c] === Cause.Vulkanbogen ? 0.42 : f.cause[c] === Cause.Kern && f.height[c] - sea > 300 ? 0.3 : 0.08)],
     [Ore.Edelsteine, 7, (c) => (f.cause[c] === Cause.Kollision ? 0.36 : f.cause[c] === Cause.Kern ? 0.2 : 0)],

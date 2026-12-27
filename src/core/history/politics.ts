@@ -257,6 +257,9 @@ function counterweight(A: Age, T: Teller, w: War) {
     if (!alive(n) || played(A, n) || w.sides.flat().includes(n.id) || warOf(A, n.id).length || n.tired > 0.5) continue;
     const ta = tie(A, n.id, a), tb = tie(A, n.id, b);
     if (ta.pact || (ta.truce ?? 0) > A.year || ta.mood > 5 || tb.mood < ta.mood || power(A, n) > might * 0.9 || T.r() > 0.4) continue;
+    // Gegen eigene Verbündete, die dem Angreifer helfen, zieht niemand
+    if (w.sides[0].some((f) => tie(A, n.id, f).pact === 'bund')) continue;
+    for (const f of w.sides[0]) tie(A, n.id, f).pact = undefined;
     w.sides[1].push(n.id); ta.mood -= 25; tb.mood += 25;
     T.tell('krieg', cityOf(A, n).cell, 2, `{r:${n.id}} will nicht zusehen, wie {r:${a}} noch mächtiger wird, und stellt sich an die Seite von {r:${b}}.`, [n.id, a, b]);
   }
