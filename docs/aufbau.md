@@ -22,7 +22,7 @@
 | `src/core/edit.ts` | Pinsel |
 | `src/core/pack.ts` | Zeitleiste und Weltdatei |
 | `src/core/sim.worker.ts` | führt die Zeitschritte im Hintergrund aus |
-| `src/view` | Kamera und Zeichnen mit WebGL 2 |
+| `src/view` | Kamera und Zeichnen mit WebGL 2 (`gl.ts` ist die eigene kleine Schicht darüber, keine 3D-Bibliothek) |
 | `src/app` | offene Welt, Rückgängig, Merken im Browser, Downloads |
 | `src/ui` | Eingabe, Leisten, Texte |
 | `src/main.ts` | verbindet alles |
@@ -101,6 +101,8 @@ Notizen gehören zur Welt (`World.notes`), nicht zur Geschichte. Sie bleiben bei
 Das Zellnetz wird auf die sechs Seiten eines Würfels gemalt. Danach berechnet jeder Bildpunkt selbst, auf welche Richtung der Kugel er blickt. Dadurch gibt es keine Naht und keine verzerrten Pole. Kleine Hügel und gewundene Küsten zwischen den Zellmitten sind nur gezeichnet und stehen nicht in den Daten.
 
 Im Relief wird zuerst die Karte des sichtbaren Ausschnitts von oben gezeichnet und dann auf ein angehobenes Gitter gelegt. Jede Ebene funktioniert deshalb dort ohne eigenen Code. `Camera.toDir` und `toScreen` rechnen dieselbe Ansicht für Klicks und Beschriftungen nach.
+
+In Bewegung zeichnet die Karte einfacher (`swift`: das Schräglicht entsteht aus Nachbarpunkten) und auf langsamen Geräten gröber (`view/pace.ts` misst den Bildabstand). 220 ms nach der letzten Bewegung kommt das genaue Bild. Ändert sich nichts, wird nicht gezeichnet: Wer den Inhalt der Karte ändert, muss `stamp` im Zeichner erhöhen.
 
 `ui/atlas.ts` zeichnet flache Weltkarten abseits des Bildschirms, mit denselben Zeichnern wie die Hauptansicht. Weltbuch (`ui/book.ts`) und Zeitraffer (`ui/timelapse.ts`) benutzen ihn und müssen ihn mit `dispose` wieder freigeben, denn Browser erlauben nur wenige WebGL-Zeichner zugleich. Das Buch trägt sein eigenes Stilblatt (`book.css`), weil es auch als einzelne Datei lesbar sein muss.
 

@@ -34,6 +34,7 @@ import { Input, type WheelMode } from './ui/input';
 import { Overlay } from './ui/overlay';
 import { Panel } from './ui/panel';
 import { Camera, fromHeading, type Mode } from './view/camera';
+import { Pace } from './view/pace';
 import { WorldRenderer } from './view/renderer';
 
 type Tool = 'ansehen' | 'heben' | 'senken' | 'glaetten' | 'natur' | 'platten' | 'reich' | 'volk' | 'stadt' | 'schicksal' | 'reise';
@@ -200,7 +201,10 @@ app.append(map, over, top, menu, layerMenu, rail, bottom, panel.el, note, ticker
 
 /* ---------- Zeichnen: nur, wenn sich etwas geändert hat ---------- */
 
-let viewDirty = true, fieldsDirty = false, storyDirty = false, frame = 0, lastFrame = 0, slow = 0, idle = 0;
+let viewDirty = true, fieldsDirty = false, storyDirty = false, frame = 0, lastFrame = 0;
+/** Bis wann die Karte als bewegt gilt, und ob das vorige Bild neu gezeichnet wurde */
+let movingUntil = 0, drew = false, lastView = '';
+const flow = new Pace();
 const target = { paint: 0, plates: 0, detail: 1, layer: 0 };
 /** Eine frisch entstandene Welt dreht am Ende ihre Landseite nach vorn, außer man hat sie schon selbst gedreht. */
 let turnToLand = false, glide: { lon: number; lat: number; scale: number } | null = null;
@@ -212,13 +216,12 @@ function tick(now: number) {
   const gap = now - lastFrame;
   lastFrame = now;
   if (!view || !s.world) return;
-  // Ruckelt es beim Bewegen, wird kurz gröber gezeichnet und danach wieder scharf.
-  if (gap < 400) {
-    slow = slow * 0.7 + gap * 0.3;
-    if (slow > 45) view.quality = Math.max(0.35, view.quality * 0.8);
-  } else slow = 16;
-  clearTimeout(idle);
-  if (view.quality < 1) idle = window.setTimeout(() => { view.quality = 1; lastFrame = 0; redraw(); }, 220);
+  if (movingUntil) {
+    // Solange sich etwas bewegt, läuft jedes Bild durch: Nur so zeigt der Abstand, wie lange das Zeichnen wirklich dauert.
+    if (drew) flow.frame(gap);
+    drew = false;
+    if (!viewDirty && now < movingUntil) { frame = requestAnimationFrame(tick); return; }
+  }
   if (stroke) paintFrame(now);
   const still = s.busy === 'nein' || s.busy === 'erzählt', A = st.era === 'voelker' ? s.age : undefined;
   if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature, still); fieldsDirty = false; storyDirty = true; }
@@ -244,10 +247,18 @@ function tick(now: number) {
   }
   view.selected = st.tool === 'platten' ? st.selected : -1;
   viewDirty = false;
+  // In Bewegung einfacher zeichnen, im Stand wieder ganz genau
+  const at = [cam.mode, cam.lon, cam.lat, cam.scale, cam.yaw, cam.tilt, cam.cx, cam.cy].join();
+  if (moving || (lastView && at !== lastView)) movingUntil = now + 220;
+  else if (now >= movingUntil) { movingUntil = 0; flow.rest(); }
+  lastView = at;
+  view.swift = drew = movingUntil > 0;
+  view.quality = view.swift ? flow.quality : 1;
   view.draw();
   overlay.draw({ plates: st.tool === 'platten', selected: st.selected, anchor: st.anchor, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
   if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : -1, keep: overlay.noteBoxes, trip: journey.find(st.trip), from: st.trip?.from ?? -1 });
-  if (moving || viewDirty) redraw();
+  if (moving) viewDirty = true;
+  if ((viewDirty || movingUntil) && !frame) frame = requestAnimationFrame(tick);
 }
 
 function brushRing() {
@@ -840,4 +851,4 @@ async function begin() {
   say('Ziehe, um die Welt zu drehen, und tippe auf einen Ort. Unten bei „Völker“ beginnt die Geschichte.', 9000);
 }
 void begin();
-if (import.meta.env.DEV) Object.assign(window, { wb: { s, cam, st, town, overlayTip: () => overlay.tip({ plates: true, selected: st.selected, anchor: st.anchor, marker: null, brush: null }) } });
+if (import.meta.env.DEV) Object.assign(window, { wb: { s, cam, st, town, get view() { return view; }, setLayer, overlayTip: () => overlay.tip({ plates: true, selected: st.selected, anchor: st.anchor, marker: null, brush: null }) } });

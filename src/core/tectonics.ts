@@ -11,8 +11,8 @@
  */
 import { fbm, hashStr, makeName, makeNoise, mulberry32, type Noise3, type Rand } from './random';
 import { RADIUS_KM, type Sphere } from './sphere';
-import { add, apply, clamp, cross, dot, eastNorth, len, norm, rotation, scale, smooth, sub, type Vec3 } from './vec';
-import { EARTHLIKE, Cause, NO_PLATE, emptyFields, type Params, type Plate, type World } from './world';
+import { add, apply, clamp, cross, dot, eastNorth, len, norm, rotation, scale, smooth, sub, type Mat3, type Vec3 } from './vec';
+import { EARTHLIKE, Cause, NO_PLATE, emptyFields, type Fields, type Params, type Plate, type World } from './world';
 
 export const STEP_MYR = 5;
 /** 1 cm pro Jahr = 10 km je Million Jahre, als Winkel auf der Kugel */
@@ -264,18 +264,19 @@ function plateName(rand: Rand, used: Set<string>): string {
 
 /** Mehrheitsregel: glättet ausgefranste Plattengrenzen. */
 function smoothPlates(S: Sphere, plate: Uint8Array, passes: number) {
-  const cnt = new Map<number, number>();
+  const { off, nb } = S;
+  const cnt = new Uint8Array(256);
   for (let it = 0; it < passes; it++) {
     const old = plate.slice();
     for (let c = 0; c < S.n; c++) {
-      cnt.clear();
+      const from = off[c], to = off[c + 1];
       let best = old[c], bn = 0;
-      for (let q = S.off[c]; q < S.off[c + 1]; q++) {
-        const p = old[S.nb[q]], k = (cnt.get(p) ?? 0) + 1;
-        cnt.set(p, k);
+      for (let q = from; q < to; q++) {
+        const p = old[nb[q]], k = ++cnt[p];
         if (k > bn) { bn = k; best = p; }
       }
-      if (bn > (S.off[c + 1] - S.off[c]) / 2) plate[c] = best;
+      for (let q = from; q < to; q++) cnt[old[nb[q]]] = 0;
+      if (bn > (to - from) / 2) plate[c] = best;
     }
   }
 }
@@ -291,6 +292,62 @@ function noiseFor(seed: string): Noise3 {
 }
 
 const pairKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+
+/** Woher kommt das Gestein, das nach der Drehung der Platten an jeder Zelle liegt, und wo überlappen sie sich? */
+function carryRock(S: Sphere, F: Fields, live: Plate[], back: { id: number; m: Mat3 }[], nearRim: Int32Array, contCells: Int32Array, seaAge: Float64Array, dt: number) {
+  const { n } = S, turn: (Mat3 | undefined)[] = [], spin: (Vec3 | undefined)[] = [];
+  for (const b of back) turn[b.id] = b.m;
+  for (const p of live) spin[p.id] = p.w;
+  const G = emptyFields(n);
+  G.plate.fill(NO_PLATE);
+  const under = new Uint8Array(n).fill(NO_PLATE), clash = new Uint8Array(n), rel = new Float32Array(n); // clash: 1 Kontinente, 2 Abtauchen
+  const candP: number[] = [], candS: number[] = [];
+  const beats = (p: number, s: number, p2: number, s2: number) => {
+    if (F.crust[s] !== F.crust[s2]) return F.crust[s] > F.crust[s2];
+    if (F.crust[s]) return contCells[p] !== contCells[p2] ? contCells[p] > contCells[p2] : p < p2;
+    return seaAge[p] !== seaAge[p2] ? seaAge[p] < seaAge[p2] : p < p2;
+  };
+  // Diese Schleife ist die teuerste der ganzen Drift. Sie rechnet deshalb mit einzelnen Zahlen statt mit Vektoren.
+  const { pos, off, nb } = S, { plate: FP, crust: FC, height: FH, age: FA } = F, alone = [{ id: 0, m: back[0].m }];
+  for (let c = 0; c < n; c++) {
+    const vx = pos[c * 3], vy = pos[c * 3 + 1], vz = pos[c * 3 + 2];
+    candP.length = 0; candS.length = 0;
+    // Tief im Inneren einer Platte kommt nur sie selbst in Frage
+    const inner = nearRim[c] < 0;
+    if (inner) { alone[0].id = FP[c]; alone[0].m = turn[FP[c]]!; }
+    for (const { id, m } of inner ? alone : back) {
+      const s = S.locate(m[0] * vx + m[1] * vy + m[2] * vz, m[3] * vx + m[4] * vy + m[5] * vz, m[6] * vx + m[7] * vy + m[8] * vz);
+      if (FP[s] === id) { candP.push(id); candS.push(s); }
+    }
+    if (!candP.length) continue;
+    let w = 0;
+    for (let i = 1; i < candP.length; i++) if (beats(candP[i], candS[i], candP[w], candS[w])) w = i;
+    const p = candP[w], s = candS[w];
+    G.plate[c] = p; G.crust[c] = F.crust[s];
+    G.cause[c] = F.cause[s]; G.causeT[c] = F.causeT[s]; G.causeBy[c] = F.causeBy[s];
+    G.biome[c] = F.biome[s]; G.ore[c] = F.ore[s];
+    // Höhe und Alter zwischen den Nachbarn derselben Platte mitteln
+    const R = turn[p]!, kind0 = FC[s];
+    const ux = R[0] * vx + R[1] * vy + R[2] * vz, uy = R[3] * vx + R[4] * vy + R[5] * vz, uz = R[6] * vx + R[7] * vy + R[8] * vz;
+    let sw = 0, sh = 0, sa = 0;
+    for (let q = off[s] - 1, end = off[s + 1]; q < end; q++) {
+      const m = q < off[s] ? s : nb[q];
+      if (FP[m] !== p || FC[m] !== kind0) continue;
+      const dx = pos[m * 3] - ux, dy = pos[m * 3 + 1] - uy, dz = pos[m * 3 + 2] - uz;
+      const l = (dx * dx + dy * dy + dz * dz) * n + 0.15, g = 1 / (l * l * l);
+      sw += g; sh += g * FH[m]; sa += g * FA[m];
+    }
+    G.height[c] = sh / sw; G.age[c] = F.crust[s] ? 0 : sa / sw + dt;
+    for (let i = 0; i < candP.length; i++) {
+      if (i === w) continue;
+      const o = candP[i], cm = len(velocityAt(sub(spin[p]!, spin[o]!), [vx, vy, vz]));
+      if (cm < 0.6) continue;
+      const kind = F.crust[s] && F.crust[candS[i]] ? 1 : F.crust[candS[i]] ? 0 : 2;
+      if (kind && (!clash[c] || kind < clash[c] || cm > rel[c])) { clash[c] = kind; under[c] = o; rel[c] = cm; }
+    }
+  }
+  return { G, under, clash, rel };
+}
 
 /** Ein Zeitschritt. Verändert `W` direkt. */
 export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
@@ -311,56 +368,11 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   // --- 1. Platten drehen: Woher kommt das Gestein, das jetzt an dieser Zelle liegt? ---
   let maxDisp = 0;
   const back = live.map((p) => { maxDisp = Math.max(maxDisp, len(p.w) * dt * RADIUS_KM); return { id: p.id, m: rotation(scale(p.w, -dt)) }; });
-  const backOf = new Map(back.map((b) => [b.id, b.m]));
   const rim: number[] = [];
   for (let c = 0; c < n; c++) for (let q = off[c]; q < off[c + 1]; q++) if (F.plate[nb[q]] !== F.plate[c]) { rim.push(c); break; }
   const nearRim = spread(S, rim, maxDisp + 3 * S.spacingKm, () => true).src;
 
-  const G = emptyFields(n);
-  G.plate.fill(NO_PLATE);
-  const under = new Uint8Array(n).fill(NO_PLATE), clash = new Uint8Array(n), rel = new Float32Array(n); // clash: 1 Kontinente, 2 Abtauchen
-  const candP: number[] = [], candS: number[] = [];
-  const beats = (p: number, s: number, p2: number, s2: number) => {
-    if (F.crust[s] !== F.crust[s2]) return F.crust[s] > F.crust[s2];
-    if (F.crust[s]) return contCells[p] !== contCells[p2] ? contCells[p] > contCells[p2] : p < p2;
-    return seaAge[p] !== seaAge[p2] ? seaAge[p] < seaAge[p2] : p < p2;
-  };
-  for (let c = 0; c < n; c++) {
-    const v = S.at(c);
-    candP.length = 0; candS.length = 0;
-    const test = (id: number, m: ReturnType<typeof rotation>) => {
-      const u = apply(m, v), s = S.locate(u[0], u[1], u[2]);
-      if (F.plate[s] === id) { candP.push(id); candS.push(s); }
-    };
-    if (nearRim[c] < 0) test(F.plate[c], backOf.get(F.plate[c])!);
-    else for (const b of back) test(b.id, b.m);
-    if (!candP.length) continue;
-    let w = 0;
-    for (let i = 1; i < candP.length; i++) if (beats(candP[i], candS[i], candP[w], candS[w])) w = i;
-    const p = candP[w], s = candS[w];
-    G.plate[c] = p; G.crust[c] = F.crust[s];
-    G.cause[c] = F.cause[s]; G.causeT[c] = F.causeT[s]; G.causeBy[c] = F.causeBy[s];
-    G.biome[c] = F.biome[s]; G.ore[c] = F.ore[s];
-    // Höhe und Alter zwischen den Nachbarn derselben Platte mitteln
-    const u = apply(backOf.get(p)!, v);
-    let sw = 0, sh = 0, sa = 0;
-    const mix = (m: number) => {
-      if (F.plate[m] !== p || F.crust[m] !== F.crust[s]) return;
-      const dx = pos[m * 3] - u[0], dy = pos[m * 3 + 1] - u[1], dz = pos[m * 3 + 2] - u[2];
-      const g = 1 / ((dx * dx + dy * dy + dz * dz) * n + 0.15) ** 3;
-      sw += g; sh += g * F.height[m]; sa += g * F.age[m];
-    };
-    mix(s);
-    for (let q = off[s]; q < off[s + 1]; q++) mix(nb[q]);
-    G.height[c] = sh / sw; G.age[c] = F.crust[s] ? 0 : sa / sw + dt;
-    for (let i = 0; i < candP.length; i++) {
-      if (i === w) continue;
-      const o = candP[i], cm = len(velocityAt(sub(byId.get(p)!.w, byId.get(o)!.w), v));
-      if (cm < 0.6) continue;
-      const kind = F.crust[s] && F.crust[candS[i]] ? 1 : F.crust[candS[i]] ? 0 : 2;
-      if (kind && (!clash[c] || kind < clash[c] || cm > rel[c])) { clash[c] = kind; under[c] = o; rel[c] = cm; }
-    }
-  }
+  const { G, under, clash, rel } = carryRock(S, F, live, back, nearRim, contCells, seaAge, dt);
 
   // --- 2. Lücken: neuer Ozeanboden am Mittelozeanischen Rücken ---
   {
