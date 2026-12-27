@@ -5,6 +5,8 @@ import { h } from './dom';
 import { DENSITY } from './storymap';
 import { BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, ZONE_COLORS } from '../view/shaders';
 import { ORE_MARKS } from './overlay';
+import { FOLK_OR_RACE } from './folkpage';
+import type { Ref } from './storytext';
 import { ZONE_NAMES } from './describe';
 
 /** Ebenen der Geschichte: Schlüssel und Name. Sie färben Flächen über der Landschaft. */
@@ -23,11 +25,16 @@ const scale = (title: string, steps: readonly (readonly [number, string])[], tex
   h('figure', { class: 'legend' }, h('figcaption', {}, title),
     h('div', { class: 'scale' }, ...steps.map(([v, c], i) => h('span', {}, h('i', { style: `background:${c}` }), h('b', {}, i % 2 ? '' : text(v))))));
 
-const swatches = (title: string, list: [string, string][]) => h('figure', { class: 'legend' }, h('figcaption', {}, title),
-  h('div', { class: 'swatches' }, ...list.map(([c, n]) => h('span', {}, h('i', { style: `background:${c}` }), n))));
+/** Wohin ein Eintrag der Legende führt */
+export interface LegendActions { open(r: Ref): void; look(cell: number): void }
+type Row = [color: string, name: string, go?: () => void];
+const rows = (list: Row[]) => h('div', { class: 'swatches' }, ...list.map(([c, n, go]) => h(go ? 'button' : 'span', go ? { type: 'button', onclick: go } : {}, h('i', { style: `background:${c}` }), n)));
+const swatches = (title: string, list: Row[]) => h('figure', { class: 'legend' }, h('figcaption', {}, title),
+  rows(list));
 
 /** Erklärt die Farben der gewählten Ebene. Gelände braucht keine Legende. */
-export function legend(l: Layer, A?: Age): HTMLElement | null {
+export function legend(l: Layer, A?: Age, act?: LegendActions): HTMLElement | null {
+  const open = (kind: Ref['kind'], id: number) => act && (() => act.open({ kind, id }));
   switch (l) {
     case 'temperatur': return scale('Jahresmittel in °C', TEMP_TINTS, (v) => String(v).replace('-', '−'));
     case 'regen': return scale('Regen in mm im Jahr, Pfeile zeigen den Wind', RAIN_TINTS, String);
@@ -36,17 +43,18 @@ export function legend(l: Layer, A?: Age): HTMLElement | null {
     case 'boden': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Boden von karg (hell) bis fruchtbar (grün)'), h('div', { class: 'swatches' },
       h('span', {}, ...SOIL_TINTS.map((c) => h('i', { style: `background:${c}` }))),
       ...ORE_NAMES.slice(2).map((n, i) => h('span', {}, h('em', { style: `background:${ORE_MARKS[i + 2][1]};color:${ORE_MARKS[i + 2][2]}` }, ORE_MARKS[i + 2][0]), n))));
-    case 'reiche': case 'handel': return null;
+    case 'reiche': return A ? swatches('Alle Reiche, das größte zuerst', A.realms.filter(alive).sort((a, b) => b.pop - a.pop).map((r) => [r.color, r.name, open('reich', r.id)])) : null;
+    case 'handel': return h('p', { class: 'legend' }, 'Je dicker der Weg, desto mehr wird dort gehandelt. Gestrichelt sind Wege über See.');
     case 'provinzen': return A?.provinces ? null : h('p', { class: 'legend' }, 'Provinzen entstehen, sobald die Geschichte weiterläuft.');
-    case 'voelker': return A ? swatches('Völker und ihre Sprachen', A.cultures.filter((k) => k.gone === undefined).map((k) => [k.color, `${k.name} (${A.races[k.race].name})`])) : null;
+    case 'voelker': return A ? h('figure', { class: 'legend' }, h('figcaption', {}, 'Völker, geordnet nach ihrer Rasse'), ...A.races.flatMap((r) => { const list = A.cultures.filter((k) => k.race === r.id && k.gone === undefined); return list.length ? [h('h3', {}, r.name), rows(list.map((k) => [k.color, k.name, open('volk', k.id)]))] : []; }), h('p', { class: 'hint' }, FOLK_OR_RACE)) : null;
     case 'haeuser': {
       const size = new Map<number, number>();
       for (const r of A?.realms ?? []) { const p = A && alive(r) ? rulerOf(A, r) : undefined; if (p) size.set(p.house, (size.get(p.house) ?? 0) + r.pop); }
       const list = [...size].sort((a, b) => b[1] - a[1]);
-      return A ? swatches(`Herrscherhäuser${list.length > 14 ? `, die 14 größten von ${list.length}` : ''}`, list.slice(0, 14).map(([id]) => [A.houses![id].color, A.houses![id].name])) : null;
+      return A ? swatches(`Herrscherhäuser${list.length > 14 ? `, die 14 größten von ${list.length}` : ''}`, list.slice(0, 14).map(([id]) => [A.houses![id].color, A.houses![id].name, open('haus', id)])) : null;
     }
-    case 'rassen': return A ? swatches('Rassen auf dem Land', A.races.filter((r) => A.cultures.some((k) => k.race === r.id)).map((r) => [r.color, r.name])) : null;
-    case 'glaube': return A ? swatches('Glauben', A.faiths.filter((f) => f.gone === undefined).map((f) => [f.color, f.name])) : null;
+    case 'rassen': return A ? h('figure', { class: 'legend' }, h('figcaption', {}, 'Rassen auf dem Land'), rows(A.races.filter((r) => A.cultures.some((k) => k.race === r.id && k.gone === undefined)).map((r) => [r.color, r.name])), h('p', { class: 'hint' }, FOLK_OR_RACE)) : null;
+    case 'glaube': return A ? swatches('Glauben', A.faiths.filter((f) => f.gone === undefined).map((f) => [f.color, f.name, act && f.holy !== undefined ? () => act.look(A.cities[f.holy!].cell) : undefined])) : null;
     case 'menschen': return scale('Menschen je km² auf dem Land', DENSITY, (v) => String(v).replace('.', ','));
     case 'preise': return swatches('Brotpreis im Vergleich zum üblichen Preis', [['#3f8f6b', 'sehr billig'], ['#9fc08a', 'billig'], ['#ece2b0', 'üblich'], ['#dd9a57', 'teuer'], ['#b23f3a', 'Hungerpreis']]);
     default: return null;

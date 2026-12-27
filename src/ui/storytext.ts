@@ -2,10 +2,10 @@ import { STEP, alive, type Age, type City, type Realm, type Series } from '../co
 import { GOVS } from '../core/history/types';
 import { h } from './dom';
 
-export type Ref = { kind: 'stadt' | 'reich' | 'krieg' | 'notiz' | 'reise' | 'person' | 'haus' | 'nest' | 'provinz' | 'spiel'; id: number };
+export type Ref = { kind: 'stadt' | 'reich' | 'krieg' | 'notiz' | 'reise' | 'person' | 'haus' | 'nest' | 'provinz' | 'volk' | 'spiel'; id: number };
 export type Open = (r: Ref) => void;
 const PLACE = /\{([rckfhpv]):(\d+)(?:\|([^}]*))?\}/g;
-const KINDS: Record<string, Ref['kind'] | undefined> = { r: 'reich', c: 'stadt', h: 'haus', p: 'person', v: 'provinz' };
+const KINDS: Record<string, Ref['kind'] | undefined> = { r: 'reich', c: 'stadt', h: 'haus', p: 'person', v: 'provinz', k: 'volk' };
 const nameOf = (A: Age, k: string, id: number, said?: string) => (k === 'p' ? said : (k === 'r' ? A.realms : k === 'c' ? A.cities : k === 'k' ? A.cultures : k === 'h' ? A.houses ?? [] : k === 'v' ? A.provinces ?? [] : A.faiths)[id]?.name) ?? 'Unbekannt';
 /** „Alrich II.“ am Satzende bringt seinen Punkt schon mit. */
 const tail = (name: string, text: string, at: number) => (name.endsWith('.') && text[at] === '.' ? at + 1 : at);
@@ -15,7 +15,7 @@ export function plain(A: Age, text: string): string {
   for (const m of text.matchAll(PLACE)) { const name = nameOf(A, m[1], +m[2], m[3]); out += text.slice(at, m.index) + name; at = tail(name, text, m.index + m[0].length); }
   return out + text.slice(at);
 }
-/** Dasselbe, aber Städte, Reiche, Häuser und Personen lassen sich antippen. */
+/** Dasselbe, aber Städte, Reiche, Völker, Häuser und Personen lassen sich antippen. */
 export function rich(A: Age, text: string, open: Open): (Node | string)[] {
   const out: (Node | string)[] = [];
   let at = 0;

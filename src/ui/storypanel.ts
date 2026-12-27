@@ -23,6 +23,7 @@ import { short } from './chart';
 import { slider } from './dialogs';
 import { h, icon, nf } from './dom';
 import { court, housePage, past, personPage, titleFor } from './family';
+import { folkPage } from './folkpage';
 import { handSection, writeDialog } from './hand';
 import { kinDialog } from './kin';
 import { playPage, role } from './play';
@@ -85,7 +86,7 @@ export class StoryPanel {
   private opened = new Set<string>(['taten-reich', 'taten-familie', 'taten-selbst']);
   private mute = false;
   constructor(readonly s: Session, readonly act: StoryActions) { this.el.addEventListener('change', (e) => { if (this.mute) e.stopPropagation(); }, true); }
-  private known() { const A = this.s.age, l = this.last; return !!A && (!l || !!(l.kind === 'spiel' ? A.play : l.kind === 'nest' ? A.nests?.[l.id] : l.kind === 'provinz' ? A.provinces?.[l.id] : l.kind === 'reich' ? A.realms[l.id] : l.kind === 'stadt' ? A.cities[l.id] : l.kind === 'person' ? annals(this.s.story, A).get(l.id) : l.kind === 'haus' ? A.houses?.[l.id] : A.wars[l.id])); }
+  private known() { const A = this.s.age, l = this.last; return !!A && (!l || !!(l.kind === 'spiel' ? A.play : l.kind === 'nest' ? A.nests?.[l.id] : l.kind === 'provinz' ? A.provinces?.[l.id] : l.kind === 'volk' ? A.cultures[l.id] : l.kind === 'reich' ? A.realms[l.id] : l.kind === 'stadt' ? A.cities[l.id] : l.kind === 'person' ? annals(this.s.story, A).get(l.id) : l.kind === 'haus' ? A.houses?.[l.id] : A.wars[l.id])); }
 
   update(page: Ref | null) {
     let A = this.s.age;
@@ -98,6 +99,7 @@ export class StoryPanel {
     this.key = key;
     if (!A) { this.el.replaceChildren(h('section', {}, h('h2', {}, 'Noch keine Völker'), h('p', {}, 'Diese Welt ist leer. Setz die ersten Stämme aus und sieh zu, wie Städte, Reiche und Handelswege entstehen.'), h('button', { type: 'button', class: 'primary', disabled: this.s.busy !== 'nein' || !this.s.nature, onclick: () => this.act.peoples() }, 'Völker erschaffen'))); return; }
     if (page?.kind === 'spiel' && A.play) { this.last = page; this.el.replaceChildren(...playPage(this, A)); return; }
+    if (page?.kind === 'volk' && A.cultures[page.id]) { this.last = page; this.el.replaceChildren(...folkPage(this, A, A.cultures[page.id])); return; }
     const who = page?.kind === 'person' ? annals(this.s.story, A).get(page.id) : undefined, house = page?.kind === 'haus' ? A.houses?.[page.id] : undefined;
     if (who || house) { this.last = page; this.el.replaceChildren(...(who ? personPage(this, A, who) : housePage(this, A, house!))); return; }
     this.el.replaceChildren(...(page?.kind === 'reich' && A.realms[page.id] ? this.realm(A, A.realms[page.id]) : page?.kind === 'stadt' && A.cities[page.id] ? this.city(A, A.cities[page.id]) : page?.kind === 'krieg' && A.wars[page.id] ? this.war(A, A.wars[page.id]) : page?.kind === 'nest' && A.nests?.[page.id] ? this.nest(A, A.nests[page.id]) : page?.kind === 'provinz' && A.provinces?.[page.id] ? this.province(A, A.provinces[page.id]) : this.world(A)));
@@ -269,7 +271,7 @@ export class StoryPanel {
     return [
       h('section', { class: 'place' }, this.head(this.name(c.name, 'Name der Stadt', (v) => s.editStory((B) => { B.cities[c.id].name = v; }))),
         h('p', { class: 'meta' }, `${r.capital === c.id ? 'Hauptstadt' : stateOf(c)} von `, this.ref('reich', r.id, r.name), ...(provinceOf(A, c) ? [', Provinz ', this.ref('provinz', c.prov!, provinceOf(A, c)!.name)] : []), `, gegründet im Jahr ${c.founded}`),
-        this.facts([['Einwohner', people(c.pop)], ['Umland', people(c.rural)], ['Volk', `${k.name} (${A.races[k.race].name})`], ['Glaube', A.faiths[c.faith].name], ['Heilige Stadt', A.faiths.filter((f) => f.holy === c.id && f.gone === undefined).map((f) => f.name).join(', ') || null], ['Wunderwerk', c.wonder], ['Stadtmauer', c.walls ? `seit dem Jahr ${c.walls}` : null], ['Lehen von', c.lord !== undefined && person(A, c.lord)?.died === undefined && person(A, c.lord) ? this.ref('person', c.lord, `${lordTitle(A, person(A, c.lord)!)}, ${calledOf(person(A, c.lord)!)}`) : null], ['Unruhe', c.unrest > 0.4 ? (c.unrest > 0.9 ? 'kurz vor dem Aufstand' : 'wachsend') : null]]),
+        this.facts([['Einwohner', people(c.pop)], ['Umland', people(c.rural)], ['Volk', this.ref('volk', k.id, `${k.name} (${A.races[k.race].name})`)], ['Glaube', A.faiths[c.faith].name], ['Heilige Stadt', A.faiths.filter((f) => f.holy === c.id && f.gone === undefined).map((f) => f.name).join(', ') || null], ['Wunderwerk', c.wonder], ['Stadtmauer', c.walls ? `seit dem Jahr ${c.walls}` : null], ['Lehen von', c.lord !== undefined && person(A, c.lord)?.died === undefined && person(A, c.lord) ? this.ref('person', c.lord, `${lordTitle(A, person(A, c.lord)!)}, ${calledOf(person(A, c.lord)!)}`) : null], ['Unruhe', c.unrest > 0.4 ? (c.unrest > 0.9 ? 'kurz vor dem Aufstand' : 'wachsend') : null]]),
         this.act.plan && h('button', { type: 'button', class: 'primary', onclick: () => this.act.plan!(c.id) }, 'Stadtplan öffnen'),
         this.mine(c) && h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.desk?.('bauen', c.id) }, 'Hier bauen und verwalten'),
         h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.trip?.(c.id) }, 'Reise von hier planen')),
