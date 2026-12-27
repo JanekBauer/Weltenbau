@@ -23,6 +23,16 @@ describe('Stadtplan', () => {
     expect(built(b).length).toBeGreaterThan(built(a).length * 2);
     for (const w of built(a)) { expect(at.get(w.id)!.at).toEqual(w.at); expect(urban(at.get(w.id)!.kind)).toBe(true); }
   });
+  it('stellt Burg und Tempel an Land und verbindet beide Ufer mit einer Brücke', () => {
+    let both = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const p = city({ seed, pop: 60000, sea: undefined, river: seed * 1.7 }), of = (k: number) => p.wards.find((w) => w.kind === k)!;
+      for (const k of [W.Burg, W.Tempel]) expect(toLine(middle(of(k).poly), p.river!), `Stadt ${seed}`).toBeGreaterThan(p.stream / 2);
+      expect(p.blocks.filter((b) => b.great).length).toBeGreaterThan(2);
+      both += Number(p.bridges.some(([a, b]) => Math.hypot(a[0] + b[0], a[1] + b[1]) / 2 < p.reach));
+    }
+    expect(both).toBeGreaterThan(36);
+  });
   it('übernimmt Änderungen von Hand', () => {
     const p = city({}), out = p.wards.find((w) => w.kind === W.Feld)!, inn = built(p).at(-1)!;
     const q = city({}, { wards: { [out.id]: W.Park, [inn.id]: W.Feld }, names: { [out.id]: 'Königsgarten' }, walls: false, castle: false, moved: { [p.wards[3].id]: [0.9, -1] } }), of = (id: number) => q.wards.find((w) => w.id === id)!;
