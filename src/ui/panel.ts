@@ -24,7 +24,7 @@ export interface PanelActions extends PlateActions {
   addNote(at: Vec3): void;
   charts(): void;
 }
-export interface PanelState extends PlateState { trip: Trip | null; story: boolean; page: Ref | null; place: Vec3 | null }
+export interface PanelState extends PlateState { /** Weltübersicht gewünscht */ over: boolean; trip: Trip | null; story: boolean; page: Ref | null; place: Vec3 | null }
 
 const LIST = 40;
 const w0 = (s: Session, c: number) => s.world.f.height[c] <= s.world.sea;
@@ -32,8 +32,9 @@ const w0 = (s: Session, c: number) => s.world.f.height[c] <= s.world.sea;
 /** Rechte Seitenleiste, auf dem Handy ein Blatt von unten: Ort, Platte und Welt. */
 export class Panel {
   private place = h('section', { class: 'place', 'aria-live': 'polite' });
-  private plate: PlatePage;
-  private sea; private warm; private wet;
+  readonly plate: PlatePage;
+  /** Regler für die ganze Welt. Sie stehen links in ihren Bereichen. */
+  readonly sea; readonly warm; readonly wet;
   private facts = h('dl', { class: 'facts' });
   private events = h('ol', { class: 'events' });
   private eventKey = '';
@@ -49,7 +50,7 @@ export class Panel {
     this.sea = slider('Meeresspiegel', { min: -400, max: 400, step: 10, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} m` : 'normal'), input: act.sea, change: act.commit });
     this.warm = slider('Wärme', { min: -12, max: 12, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} °C` : 'wie auf der Erde'), input: (v) => act.climate({ warm: v }), change: act.commit });
     this.wet = slider('Regen', { min: 40, max: 200, step: 10, value: 100, text: (v) => (v === 100 ? 'wie auf der Erde' : `${v} %`), input: (v) => act.climate({ wet: v / 100 }), change: act.commit });
-    this.earth = [h('section', {}, h('h2', {}, 'Diese Welt'), this.facts, this.sea.el, this.warm.el, this.wet.el, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')), this.hand,
+    this.earth = [h('section', { class: 'place' }, h('header', {}, h('h2', {}, 'Diese Welt'), h('button', { type: 'button', class: 'icon', 'aria-label': 'Schließen', onclick: () => act.close() }, icon('zu'))), this.facts, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')), this.hand,
       h('section', {}, h('h2', {}, 'Was geschah'), this.events)];
     const bar = h('div', { class: 'sheetbar' }, this.backBtn, this.grip, h('button', { type: 'button', class: 'icon', 'aria-label': 'Blatt schließen', onclick: () => act.close() }, icon('zu')));
     this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, bar, note.el, trip.el, this.place, this.plate.el, story.el, ...this.earth);
@@ -91,20 +92,25 @@ export class Panel {
     this.el.classList.toggle('own', own);
     if (own) return;
     this.drawPlace(st);
-    this.story.el.hidden = !st.story;
-    for (const e of this.earth) e.hidden = st.story;
+    this.story.el.hidden = !st.story || (!st.page && !st.over) || (!st.page && !!st.place);
+    for (const e of this.earth) e.hidden = st.story || !st.over || !!st.place || st.plateTool;
     if (st.story) { this.plate.el.hidden = true; this.story.update(st.page); return; }
     this.plate.update(st);
     this.hand.replaceChildren(...handSection(s, true));
-    this.sea.input.disabled = s.busy === 'entsteht';
-    if (document.activeElement !== this.sea.input) this.sea.set(w.sea);
-    this.warm.input.disabled = this.wet.input.disabled = s.busy === 'entsteht';
-    if (document.activeElement !== this.warm.input) this.warm.set(w.climate.warm);
-    if (document.activeElement !== this.wet.input) this.wet.set(Math.round(w.climate.wet * 100));
     this.facts.replaceChildren(...([
       ['Alter', age(w.t)], ['Land', `${Math.round(landShare(w) * 100)} %`], ['Platten', String(w.plates.filter((p) => p.alive).length)],
     ] as const).flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]));
     this.drawEvents();
+  }
+
+  /** Regler auf den Stand der Welt bringen, auch wenn die Seitenleiste zu ist */
+  knobs() {
+    const w = this.s.world;
+    this.sea.input.disabled = this.s.busy === 'entsteht';
+    if (document.activeElement !== this.sea.input) this.sea.set(w.sea);
+    this.warm.input.disabled = this.wet.input.disabled = this.s.busy === 'entsteht';
+    if (document.activeElement !== this.warm.input) this.warm.set(w.climate.warm);
+    if (document.activeElement !== this.wet.input) this.wet.set(Math.round(w.climate.wet * 100));
   }
 
   private drawPlace(st: PanelState) {
