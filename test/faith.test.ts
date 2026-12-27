@@ -43,6 +43,17 @@ describe('Glauben', () => {
     expect(war.sides[0][0]).toBe(x.id);
     expect(war.sides[0].some((r) => war.sides[1].includes(r))).toBe(false);
   });
+  it('ziehen ein gespieltes Reich nicht ohne dessen Herrscher in den Krieg', () => {
+    const B = fresh(), [x, y] = B.realms.filter(alive).sort((a, b) => b.army - a.army), T = new Teller(B);
+    for (const w of B.wars) w.end ??= B.year;
+    B.wars = [];
+    B.play = { who: x.ruler.id } as never;
+    const f = addFaith(B, T, B.cities[x.capital], { rule: 0 });
+    x.faith = f.id; f.holy = y.capital; x.tired = 0; x.army = y.army * 3;
+    const t = tie(B, x.id, y.id); t.pact = undefined; t.truce = undefined;
+    for (let i = 0; i < 60; i++) { B.year += B.year % 10 === 9 ? 2 : 1; t.touch = B.year; x.faith = f.id; B.cities[x.capital].faith = f.id; faithYear(B, G, T, () => true); }
+    expect(B.wars.some((w) => w.sides[0].includes(x.id))).toBe(false);
+  });
   it('ziehen die heilige Stadt um, wenn sie untergeht', () => {
     const B = fresh(), f = B.faiths.find((x) => B.cities.filter((c) => alive(c) && c.faith === x.id).length > 3 && x.gone === undefined)!;
     B.cities[f.holy!].gone = B.year; B.year = Math.ceil(B.year / 10) * 10;

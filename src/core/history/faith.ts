@@ -2,6 +2,7 @@
 import type { Runs } from '../powers';
 import { km, type Ground } from './ground';
 import { faithName, personName, schismName } from './peoples';
+import { played } from './me';
 import { cityOf, realmColor, setGov, startWar, tie, warOf } from './politics';
 import type { Teller } from './teller';
 import { alive, type Age, type City, type Faith, type Realm } from './types';
@@ -83,14 +84,14 @@ function council(A: Age, G: Ground, T: Teller) {
   }
 }
 
-/** Liegt die heilige Stadt in fremder Hand, rufen ihre Gläubigen zum Krieg. */
+/** Liegt die heilige Stadt in fremder Hand, rufen ihre Gläubigen zum Krieg. Das gespielte Reich zieht nur mit, wenn sein Herrscher es will. */
 function crusades(A: Age, T: Teller) {
   for (const f of A.faiths) {
     if (f.holy === undefined || f.gone !== undefined) continue;
     const holy = A.cities[f.holy], foe = A.realms[holy.realm];
     if (!alive(holy) || !alive(foe) || foe.faith === f.id || T.r() > (f.rule === FIGHT ? 0.2 : f.rule === PEACE ? 0.03 : 0.1)) continue;
     const near = (x: Realm) => { const t = A.ties[`${Math.min(x.id, foe.id)}-${Math.max(x.id, foe.id)}`]; return !!t && A.year - t.touch < 5 && t.pact !== 'bund' && (t.truce ?? 0) <= A.year; };
-    const able = A.realms.filter((x) => alive(x) && x.faith === f.id && x.tired < 0.5 && !warOf(A, x.id).length && near(x)).sort((a, b) => b.army - a.army);
+    const able = A.realms.filter((x) => alive(x) && !played(A, x) && x.faith === f.id && x.tired < 0.5 && !warOf(A, x.id).length && near(x)).sort((a, b) => b.army - a.army);
     const lead = able[0];
     if (!lead || able.reduce((a, x) => a + x.army, 0) < foe.army * 0.6) continue;
     const w = startWar(A, T, lead.id, foe.id, 'glaube', `{c:${holy.id}}, die heilige Stadt des Glaubens „{f:${f.id}}“, soll nicht länger Andersgläubigen gehören.`, holy.id);
