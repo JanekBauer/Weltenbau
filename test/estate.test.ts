@@ -3,7 +3,7 @@ import { AREAS, FUERSORGE, HERRSCHAFT, actsOf } from '../src/core/history/acts';
 import { CARDS, stale } from '../src/core/history/cards';
 import { bury } from '../src/core/history/dynasty';
 import { AUTOS, backing, borrow, crews, feelings, goalMood, ledger, noBill, quote, repay, stored, support } from '../src/core/history/estate';
-import { holdings, lordTitle, lordsOf, rankOf } from '../src/core/history/fiefs';
+import { enfeoff, holdings, lordTitle, lordsOf, rankOf } from '../src/core/history/fiefs';
 import { buildGround } from '../src/core/history/ground';
 import { Historian, begin, defaultStart } from '../src/core/history/history';
 import { counsel, counselors, manage, set, sitesFor, wardens } from '../src/core/history/manage';
@@ -29,8 +29,7 @@ const G = buildGround(S, W, buildNature(S, { cells: S.n, seed: W.seed, f: W.f, s
 const base = (() => { const b = begin(G, W, defaultStart(S.n)), H = new Historian(b.now, G); while (b.now.year < 500) { H.year(); bury(b.now); } return b.now; })();
 const fresh = () => structuredClone(base), json = (A: unknown) => JSON.stringify(A, (_, v) => (ArrayBuffer.isView(v) ? Array.from(v as Uint8Array) : v));
 const king = base.realms.filter((r) => alive(r) && inherits(r.gov) && grown(base, rulerOf(base, r)!)).sort((a, b) => b.cities - a.cities)[0];
-// Ein Reich mit weiteren Lehnsherren, sonst fehlen dem Baron die Nachbarn für einen Grenzstreit
-const small = smallTowns(base).find((c) => base.realms[c.realm].cities > 3 && lordsOf(base, c.realm).length > 1)!;
+const small = smallTowns(base).find((c) => base.realms[c.realm].cities > 3)!;
 const hero = { sex: 0 as const, folk: small.culture, stats: [0.5, 0.7, 0.6, 0.4, 0.8], traits: [], color: '#335588', name: 'Test' };
 /** Beantwortet alle offenen Karten mit der ersten Wahl, die geht */
 const answer = (A: Age) => { for (let i = 0; i < 60 && waiting(A); i++) { if (A.play!.open) { settle(A, G, false); continue; } const x = ctx(A, G)!, k = sceneOf(x, A.play!.cards[0]).choices.findIndex((c) => !c.off && affords(x, c.cost)); choose(A, G, Math.max(0, k)); } A.play!.last = undefined; };
@@ -167,6 +166,8 @@ describe('Lange Verwaltung', () => {
     const court = reign({ who: undefined, hero, seat: { kind: 'hof', realm: king.id } }), seen = new Set<string>();
     for (const A of [reign(), baron(), court]) {
       for (let y = 0; y < 3; y++) year(A);
+      // Ein Grenzstreit braucht einen Nachbarn mit eigenem Lehen
+      const at = ctx(A, G)!; if (!at.R && at.H && !lordsOf(A, at.H.id, at.m.id).length) enfeoff(citiesOf(A, at.H.id).filter((c) => c.lord === undefined && c.id !== at.H!.capital).slice(0, 1), (A.people ?? []).find((p) => living(p) && grown(A, p) && p.at === at.H!.id && p !== at.m && p.id !== at.H!.ruler.id));
       const x = ctx(A, G)!, live = (A.people ?? []).filter((p) => living(p) && p !== x.m && p.at === x.m.at), other = A.realms.find((r) => alive(r) && r.id !== (x.R ?? x.H)?.id)!, town = x.own[0] ?? A.cities.find((c) => alive(c) && c.realm === x.H?.id)!, kid = live.find((p) => p.dad === x.m.id || p.mom === x.m.id) ?? live[0];
       const home = x.R ?? x.H, war = home ? startWar(A, new Teller(A), other.id, home.id, 'beute', 'Es geht um Beute.', town.id).id : undefined, wars = ['ueberfallen', 'hilferuf', 'friede', 'heerfolge'];
       for (const def of CARDS) {
