@@ -259,3 +259,19 @@ input[type=color] { width: 52px; height: 40px; padding: 2px; border: 1.5px solid
 .race { border-top: 1px solid var(--line); }
 .race[open] { padding-bottom: 12px; gap: 6px; }
 .race summary input { width: 20px; height: 20px; margin: 0 10px 0 4px; vertical-align: -4px; accent-color: var(--mark); }
+
+/* Stadtplan */
+.cityview { position: absolute; inset: 0; z-index: 10; background: var(--paper); }
+.cityview > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline-offset: -3px; }
+.cityview > header { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); display: flex; align-items: center; gap: 16px; padding: 5px 6px; max-width: calc(100% - 20px); background: var(--paper); border-radius: 5px; box-shadow: 0 0 0 1px rgb(20 48 63 / .25), 0 3px 10px rgb(8 25 35 / .3); }
+.cityview > header > div:not(.row) { min-width: 0; line-height: 1.15; }
+.cityview h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cityview header h2 { font: italic 700 23px/1.1 'Alegreya', Georgia, serif; }
+.cityside { top: calc(10px + env(safe-area-inset-top)); max-height: calc(100% - 20px); }
+.cityside section { grid-template-columns: minmax(0, 1fr); }
+.cityside select { width: 100%; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.phone .cityside { bottom: 0; max-height: 40%; }
+.phone .cityview > header { gap: 10px; right: 10px; }
+.phone .cityview > header > div:not(.row) { flex: 1; }
+.phone .cityview .meta { font-size: 14.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

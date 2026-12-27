@@ -82,6 +82,10 @@ Eine Geschichte (`Story`) gehört zu genau einem Weltalter. Läuft die Erde weit
 
 In Texten der Chronik stehen Verweise wie `{c:12}` statt Namen, damit Umbenennen überall wirkt. Alle Eingriffe von Hand stehen in `edit.ts`. Städte, Reiche und Völker werden nie aus ihren Listen gelöscht, ihre Nummern sind Adressen.
 
+## Stadtpläne
+
+`cityplan.ts` erzeugt den Plan jedes Mal neu aus dem, was die Welt über die Stadt weiß (`planInput` in `ui/cityview.ts`): Einwohner, Richtung von Küste, Fluss und Straßen, Mauer, Hauptstadt, Wunderwerk. Gespeichert werden nur Änderungen von Hand (`City.plan`). Die Punkte der Viertel hängen allein am Startwert, eine größere Stadt nimmt von innen nach außen mehr davon ein. Deshalb wächst derselbe Plan über die Jahrhunderte. Die Nummern in `WARDS` stehen in Weltdateien.
+
 ## Zeichnen
 
 Das Zellnetz wird auf die sechs Seiten eines Würfels gemalt. Danach berechnet jeder Bildpunkt selbst, auf welche Richtung der Kugel er blickt. Dadurch gibt es keine Naht und keine verzerrten Pole. Kleine Hügel und gewundene Küsten zwischen den Zellmitten sind nur gezeichnet und stehen nicht in den Daten.

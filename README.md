@@ -14,13 +14,12 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Völker erschaffen: Rassen auswählen, eigene hinzufügen und ihre Eigenarten einstellen, jedes Volk spricht seine eigene Sprache
 - Geschichte Jahr für Jahr: Städte entstehen an guten Plätzen, Reiche wachsen und zerfallen, Waren wandern über Land- und Seewege, Kriege haben einen Grund, und die Chronik hält alles fest
 - Eingreifen, wann du willst: Reiche und Völker malen, Städte gründen, versetzen und umbenennen, Kriege erklären, Verträge schließen
+- Zu jeder Stadt ein Stadtplan mit Vierteln, Straßen, Häusern, Mauer, Hafen und Burg, der mit der Stadt wächst: Viertel umbauen, verformen und benennen, Beschriftungen setzen, als Bild sichern
 - Diagramme zu Rassen, Schichten, Waren, Preisen, Reichen und vielem mehr, auch über die Zeit
 - Diagramme als Balken, Kreis, Verlauf oder Anteile, zum Merken und als Bild
 - Gelände heben, senken und glätten, Platten lenken und ihre Flächen ummalen, Meeresspiegel verschieben
 - Bedienung mit Maus, Touchpad, Fingern und Stift, dazu Rückgängig und Wiederherstellen
 - Welt als `.welt`-Datei sichern und öffnen, Ansicht als PNG sichern
-
-Als Nächstes kommen Stadtpläne.
 
 ## Auf dem eigenen Rechner starten
 

@@ -32,7 +32,7 @@ export interface City {
   plan?: PlanEdit;
 }
 /** Änderungen am erzeugten Stadtplan, der Rest entsteht immer neu aus der Stadt */
-export interface PlanEdit { seed?: number; wards?: Record<string, number>; walls?: boolean; castle?: boolean; notes?: { x: number; y: number; text: string }[]; moved?: Record<string, [number, number]> }
+export interface PlanEdit { seed?: number; /** Art je Viertel, Nummer in WARDS */ wards?: Record<string, number>; names?: Record<string, string>; walls?: boolean; castle?: boolean; notes?: { x: number; y: number; text: string }[]; moved?: Record<string, [number, number]> }
 
 export interface Ruler { name: string; house: string; born: number; since: number; /** 0 bis 1 */ war: number; wise: number }
 export const GOVS = ['Stammesbund', 'Freie Stadt', 'Königreich', 'Republik', 'Kaiserreich', 'Priesterstaat'] as const;
