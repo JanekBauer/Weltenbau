@@ -11,6 +11,14 @@ for (let i = 0; i < 12; i++) driftStep(S, start);
 const fresh = () => cloneWorld(start);
 
 describe('Weltdatei', () => {
+  it('merkt sich die Klimaregler und öffnet Dateien, die noch keine haben', async () => {
+    const w = fresh();
+    w.climate = { warm: -4, wet: 1.5 };
+    expect((await decodeFile(await encodeFile(w, []))).world.climate).toEqual({ warm: -4, wet: 1.5 });
+    const old = takeSnapshot(w);
+    delete old.climate;
+    expect(restoreSnapshot(w, old).climate).toEqual({ warm: 0, wet: 1 });
+  });
   it('kommt samt Zeitleiste unverändert zurück', async () => {
     const w = fresh();
     let frames: Snapshot[] = [];

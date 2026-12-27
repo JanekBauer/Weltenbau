@@ -1,10 +1,10 @@
 import type { Session } from '../app/session';
 import { landShare } from '../core/tectonics';
-import type { Vec3 } from '../core/vec';
-import type { GeoEvent } from '../core/world';
+import { R2D, toLonLat, type Vec3 } from '../core/vec';
+import type { ClimateParams, GeoEvent } from '../core/world';
 import { age, h, icon, nf } from './dom';
 import { slider } from './dialogs';
-import { coords, eventText, motion, motionText, plateName, terrain, why } from './describe';
+import { ZONE_NAMES, climateFacts, climateWhy, coords, eventText, motion, motionText, plateName, terrain, why } from './describe';
 
 export interface PanelActions {
   closePlace(): void;
@@ -13,6 +13,7 @@ export interface PanelActions {
   commit(): void;
   paintPlate(on: boolean): void;
   sea(m: number): void;
+  climate(c: Partial<ClimateParams>): void;
   goTo(e: GeoEvent): void;
 }
 export interface PanelState { place: Vec3 | null; plateTool: boolean; selected: number; anchor: Vec3 | null; painting: boolean }
@@ -25,7 +26,7 @@ export class Panel {
   private plate = h('section', { class: 'plate' });
   private plateTitle = h('h2');
   private plateText = h('p');
-  private deg; private speed; private sea;
+  private deg; private speed; private sea; private warm; private wet;
   private paint = h('button', { type: 'button', class: 'toggle', 'aria-pressed': 'false' }, 'Fläche malen');
   private controls = h('div', { class: 'stack' });
   private facts = h('dl', { class: 'facts' });
@@ -38,12 +39,14 @@ export class Panel {
     this.deg = slider('Richtung', { min: 0, max: 355, step: 5, value: 0, text: (v) => `${v}°`, input: steer, change: act.commit });
     this.speed = slider('Tempo', { min: 0, max: 90, value: 0, text: (v) => `${nf.format(v / 10)} cm/Jahr`, input: steer, change: act.commit });
     this.sea = slider('Meeresspiegel', { min: -400, max: 400, step: 10, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} m` : 'normal'), input: act.sea, change: act.commit });
+    this.warm = slider('Wärme', { min: -12, max: 12, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} °C` : 'wie auf der Erde'), input: (v) => act.climate({ warm: v }), change: act.commit });
+    this.wet = slider('Regen', { min: 40, max: 200, step: 10, value: 100, text: (v) => (v === 100 ? 'wie auf der Erde' : `${v} %`), input: (v) => act.climate({ wet: v / 100 }), change: act.commit });
     this.paint.addEventListener('click', () => act.paintPlate(this.paint.getAttribute('aria-pressed') !== 'true'));
     this.controls.append(this.deg.el, this.speed.el, this.paint,
       h('p', { class: 'hint' }, 'Du kannst auch den Pfeil auf der Karte ziehen. Beim Malen wächst diese Platte auf Kosten ihrer Nachbarn.'));
     this.plate.append(this.plateTitle, this.plateText, this.controls);
     this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, this.place, this.plate,
-      h('section', {}, h('h2', {}, 'Diese Welt'), this.facts, this.sea.el),
+      h('section', {}, h('h2', {}, 'Diese Welt'), this.facts, this.sea.el, this.warm.el, this.wet.el),
       h('section', {}, h('h2', {}, 'Was geschah'), this.events));
   }
 
@@ -68,6 +71,9 @@ export class Panel {
     }
     this.sea.input.disabled = s.busy === 'entsteht';
     if (document.activeElement !== this.sea.input) this.sea.set(w.sea);
+    this.warm.input.disabled = this.wet.input.disabled = s.busy === 'entsteht';
+    if (document.activeElement !== this.warm.input) this.warm.set(w.climate.warm);
+    if (document.activeElement !== this.wet.input) this.wet.set(Math.round(w.climate.wet * 100));
     this.facts.replaceChildren(...([
       ['Alter', age(w.t)], ['Land', `${Math.round(landShare(w) * 100)} %`], ['Platten', String(w.plates.filter((p) => p.alive).length)],
     ] as const).flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]));
@@ -78,10 +84,12 @@ export class Panel {
     this.place.hidden = !st.place;
     if (!st.place) return;
     const { world: w, sphere: S } = this.s, c = S.locate(...st.place), m = Math.round((w.f.height[c] - w.sea) / 10) * 10, id = w.f.plate[c];
+    const k = this.s.nature?.climate, land = k && k.zone[c] > 0;
     this.place.replaceChildren(
       h('header', {}, h('h2', {}, terrain(w, c)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: this.act.closePlace }, icon('zu'))),
       h('p', { class: 'meta' }, `${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}`),
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
+      ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), h('p', {}, climateWhy(w, k, toLonLat(st.place)[1] * R2D, c))] : []),
       h('button', { type: 'button', class: 'link', onclick: () => this.act.showPlate(id) }, `Platte ${plateName(w, id)} ansehen`));
   }
   private drawEvents() {

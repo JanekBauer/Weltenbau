@@ -12,7 +12,7 @@
 import { fbm, hashStr, makeName, makeNoise, mulberry32, type Noise3, type Rand } from './random';
 import { RADIUS_KM, type Sphere } from './sphere';
 import { add, apply, clamp, cross, dot, eastNorth, len, norm, rotation, scale, smooth, sub, type Vec3 } from './vec';
-import { Cause, NO_PLATE, emptyFields, type Params, type Plate, type World } from './world';
+import { EARTHLIKE, Cause, NO_PLATE, emptyFields, type Params, type Plate, type World } from './world';
 
 export const STEP_MYR = 5;
 /** 1 cm pro Jahr = 10 km je Million Jahre, als Winkel auf der Kugel */
@@ -250,7 +250,7 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
     dir = norm(sub(dir, scale(c, dot(dir, c))));
     plates.push({ id: p, name: plateName(rand, used), w: withVelocity(scale(c, (rand() - 0.5) * 2 * CM_YR), c, scale(dir, pangaea && !p ? 1 : 2.5 + rand() * 4)), alive: centers.has(p) });
   }
-  const world: World = { name, seed, cells: S.n, t: 0, sea: 0, params: { ...params }, plates, events: [], contact: {}, f };
+  const world: World = { name, seed, cells: S.n, t: 0, sea: 0, climate: { ...EARTHLIKE }, params: { ...params }, plates, events: [], contact: {}, f };
   sinkBasins(S, world, rand, 200);
   return world;
 }
