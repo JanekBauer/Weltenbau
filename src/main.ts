@@ -227,7 +227,7 @@ function refresh() {
   pace.hidden = !people || !A;
   play.lastChild!.textContent = label; play.setAttribute('aria-label', label);
   play.classList.toggle('running', !free);
-  clock.textContent = s.busy === 'entsteht' ? `Die Welt entsteht, ${age(w.t)}` : !people ? age(w.t) : A ? `Jahr ${nf.format(A.year)}` : 'Noch keine Völker';
+  clock.textContent = s.busy === 'entsteht' ? `Die Welt entsteht, ${age(w.t)}` : !people ? age(w.t) : A ? `Jahr ${A.year}` : 'Noch keine Völker';
   const stands = people ? (A ? s.story!.frames : []).map((f) => f.year) : s.frames.map((f) => f.t), here = people ? A?.year ?? 0 : w.t;
   const from = stands[0] ?? 0, to = Math.max(people ? Math.max(here, stands.at(-1) ?? 0) : s.end, from + 5);
   time.min = String(from); time.max = String(to); time.step = people ? '1' : '5'; time.value = String(here);
@@ -268,7 +268,7 @@ function samePage() {
 }
 let legendKey = '';
 function drawLegend() {
-  const A = s.age, key = [st.layer, A?.faiths.length, A?.cultures.length, A && A.races.map((r) => r.name + r.color).join()].join('|');
+  const A = s.age, key = [st.layer, A?.faiths.length, A?.cultures.length, A && [...A.races, ...A.cultures, ...A.faiths].map((r) => r.name + r.color).join()].join('|');
   if (key === legendKey) return;
   // Kommt nur ein Glaube dazu, bleibt eine geschlossene Erklärung zu
   const closed = legendBox.hidden && legendKey.split('|')[0] === st.layer;
@@ -627,7 +627,7 @@ async function begin() {
   const d = defaults(small);
   turnToLand = true;
   s.create(d.name, d.seed, d.cells, d.params);
-  say('Ziehe, um die Welt zu drehen. Tippe auf einen Ort und erfahre, wie er entstanden ist.', 9000);
+  say('Ziehe, um die Welt zu drehen, und tippe auf einen Ort. Unten bei „Völker“ beginnt die Geschichte.', 9000);
 }
 void begin();
 if (import.meta.env.DEV) Object.assign(window, { wb: { s, cam, st, town, overlayTip: () => overlay.tip({ plates: true, selected: st.selected, anchor: st.anchor, marker: null, brush: null }) } });

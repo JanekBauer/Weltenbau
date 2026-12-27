@@ -35,13 +35,19 @@ export function peoplesDialog(s: Session, begin: (o: Start) => void) {
   const cultures = slider('Zahl der Völker', { min: 2, max: 24, value: o.cultures, text: String, input: (v) => { o.cultures = v; } });
   const cities = slider('Städte höchstens', { min: 40, max: 400, step: 20, value: o.cities, text: String, input: (v) => { o.cities = v; } });
   const names = h('details', {}, h('summary', {}, 'Schichten umbenennen'), ...strata.map((n, i) => { const f = h('input', { type: 'text', value: n, maxlength: 24, 'aria-label': `Schicht ${i + 1}`, autocomplete: 'off', onchange: () => { strata[i] = f.value.trim() || n; } }); return h('div', { class: 'row' }, f); }));
+  // Namen und Farben der Völker und Glauben
+  const folk = A ? A.cultures.map((k) => ({ name: k.name, color: k.color })) : [], creed = A ? A.faiths.map((f) => ({ name: f.name, color: f.color })) : [];
+  const rows = (title: string, all: { name: string; color: string }[]) => h('details', {}, h('summary', {}, title), ...all.map((x) => {
+    const f = h('input', { type: 'text', value: x.name, maxlength: 30, 'aria-label': x.name, autocomplete: 'off', onchange: () => { x.name = f.value.trim() || x.name; } }), c = h('input', { type: 'color', value: x.color, 'aria-label': `Farbe von ${x.name}`, onchange: () => { x.color = c.value; } });
+    return h('div', { class: 'row' }, f, c);
+  }));
   const go = h('button', { type: 'submit', class: 'primary' }, A ? 'Übernehmen' : 'Geschichte beginnen');
-  const form = h('form', { method: 'dialog' }, h('p', { class: 'hint' }, A ? 'Änderungen gelten ab dem gezeigten Jahr.' : 'Jede Rasse stellt mehrere Völker mit eigener Sprache. Du kannst alles auch später noch ändern.'), list, ...(A ? [names] : [add, cultures.el, cities.el]),
+  const form = h('form', { method: 'dialog' }, h('p', { class: 'hint' }, A ? 'Änderungen gelten ab dem gezeigten Jahr.' : 'Jede Rasse stellt mehrere Völker mit eigener Sprache. Du kannst alles auch später noch ändern.'), list, ...(A ? [rows('Völker umbenennen', folk), rows('Glauben umbenennen', creed), names] : [add, cultures.el, cities.el]),
     h('footer', {}, go, ...(A ? [h('button', { type: 'button', class: 'link', onclick: () => { d.close(); s.story && begin({ ...defaultStart(s.world.cells), races: o.races.map((r) => ({ ...r })) }); } }, 'Geschichte ganz neu beginnen')] : [])));
   const d = dialog(A ? 'Völker ändern' : 'Völker erschaffen', form);
   form.addEventListener('submit', (e) => {
     e.preventDefault(); d.close();
-    if (A) s.editStory((B) => { B.races = o.races; B.strata = strata; });
+    if (A) s.editStory((B) => { B.races = o.races; B.strata = strata; B.cultures.forEach((k, i) => Object.assign(k, folk[i])); B.faiths.forEach((f, i) => Object.assign(f, creed[i])); });
     else if (o.races.some((r) => r.on)) begin(o);
   });
 }
