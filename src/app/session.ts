@@ -8,6 +8,7 @@ import StoryWorker from '../core/history/history.worker?worker&inline';
 import type { StoryReply, StoryRequest } from '../core/history/history.worker';
 import { addAge, rewind } from '../core/history/pack';
 import { STEP, type Age, type Happening, type Story } from '../core/history/types';
+import type { Power } from '../core/powers';
 import type { Nature, NatureInput } from '../core/nature';
 import NatureWorker from '../core/nature.worker?worker&inline';
 import type { SimReply, SimRequest } from '../core/sim.worker';
@@ -150,7 +151,8 @@ export class Session {
     if (this.busy === 'nein') return;
     if (m.type === 'error') return this.fail(m.message);
     // Name und Meeresspiegel lassen sich ändern, während gerechnet wird
-    if (this.busy === 'läuft') { m.world.name = this.world.name; m.world.sea = this.world.sea; m.world.climate = this.world.climate; m.world.charts = this.world.charts; m.world.notes = this.world.notes; }
+    if (this.busy === 'läuft') { m.world.name = this.world.name; m.world.sea = this.world.sea; m.world.climate = this.world.climate; m.world.charts = this.world.charts; m.world.notes = this.world.notes; m.world.self = this.world.self; }
+    else m.world.self = this.making;
     this.adopt(m.world);
     this.progress = m.progress;
     if (m.done || m.world.t % FRAME_MYR === 0) this.frames = addFrame(this.frames, m.world);
@@ -160,7 +162,10 @@ export class Session {
     if (m.done) this.onCommit();
   }
 
-  create(name: string, seed: string, cells: number, params: Params) {
+  /** Handbetrieb der Welt, die gerade entsteht */
+  private making?: Power[];
+  create(name: string, seed: string, cells: number, params: Params, self?: Power[]) {
+    this.making = self;
     this.finish();
     if (this.world) this.remember(this.checkpoint());
     if (this.busy !== 'nein') { this.worker?.terminate(); this.worker = undefined; }
@@ -174,8 +179,9 @@ export class Session {
     this.send({ cmd: 'create', name, seed, cells, params });
     if (this.world) this.onChange();
   }
-  run() {
+  run(steps = RUN_STEPS) {
     if (this.busy !== 'nein') return;
+    this.single = steps === 1;
     this.finish();
     this.remember(this.checkpoint());
     if (this.world.t < this.end) this.onFutureDropped();
@@ -183,10 +189,26 @@ export class Session {
     this.story = undefined; this.others = [];
     this.onStory();
     this.busy = 'läuft';
-    this.send({ cmd: 'drift', world: this.world, steps: RUN_STEPS });
+    this.send({ cmd: 'drift', world: this.world, steps });
     this.onChange();
   }
   stop() { if (this.busy === 'erzählt') this.storyWorker?.postMessage({ cmd: 'stop' } satisfies StoryRequest); else if (this.busy !== 'nein') this.send({ cmd: 'stop' }); }
+
+  /* ---------- Handbetrieb ---------- */
+
+  /** Gerade wird nur ein einzelner Schritt gerechnet, gleich steht die Zeit wieder */
+  single = false;
+  /** So viele Jahre geht ein Schritt der Völker */
+  stride = 1;
+  /** Schaltet den Handbetrieb ein (Liste dessen, was trotzdem von selbst geschieht) oder aus. Gehört wie der Name nicht zu Rückgängig. */
+  setSelf(self?: Power[]) {
+    if (this.busy !== 'nein') return;
+    this.finish();
+    this.world.self = self;
+    this.onChange(); this.onCommit();
+  }
+  /** Lässt die Völker genau so viele Jahre erleben. */
+  tellYears(n: number) { const y = this.age?.year; if (y !== undefined) { this.tellStory(undefined, y + n); this.single = this.busy === 'erzählt'; } }
 
   /* ---------- Bearbeiten ---------- */
 
@@ -241,9 +263,9 @@ export class Session {
 
   private load(c: Checkpoint) {
     // Name und gemerkte Diagramme gehören nicht zu Rückgängig, solange es dieselbe Welt ist
-    const { name, charts } = c.file === this.file ? this.world : c.base;
+    const { name, charts, self } = c.file === this.file ? this.world : c.base;
     this.file = c.file;
-    this.adopt({ ...restoreSnapshot(c.base, c.now), name, charts });
+    this.adopt({ ...restoreSnapshot(c.base, c.now), name, charts, self });
     this.frames = c.frames;
     this.story = c.story;
     this.others = c.others;
@@ -289,9 +311,10 @@ export class Session {
   private storyWorker?: Worker;
   private waiting?: () => void;
   /** Beginnt eine neue Geschichte oder erzählt die vorhandene weiter. */
-  tellStory(start?: Start, until = (start ? 0 : this.story?.now.year ?? 0) + 5000) {
+  tellStory(start?: Start, until = this.world.self && start ? 1 : (start ? 0 : this.story?.now.year ?? 0) + 5000) {
     if (this.busy !== 'nein' || !this.nature) return;
     this.finish();
+    this.single = false;
     // Das Gelände hat sich eben erst geändert: warten, bis Klima und Flüsse dazu passen
     if (this.natureBusy) { this.waiting = () => this.tellStory(start, until); return; }
     this.remember(this.checkpoint());
@@ -325,7 +348,7 @@ export class Session {
       if (m.done) this.onCommit();
     };
     const { height, cause } = w.f;
-    W.postMessage({ cmd: 'run', cells: w.cells, seed: w.seed, sea: w.sea, f: { height, cause } as never, nature: { land: this.nature.land, rivers: this.nature.rivers }, now: this.story?.now, start, until, pace: this.pace } satisfies StoryRequest);
+    W.postMessage({ cmd: 'run', cells: w.cells, seed: w.seed, sea: w.sea, f: { height, cause } as never, nature: { land: this.nature.land, rivers: this.nature.rivers }, now: this.story?.now, start, until, pace: this.pace, self: w.self } satisfies StoryRequest);
     this.onChange();
   }
   setPace(p: number) { this.pace = p; if (this.busy === 'erzählt') this.storyWorker?.postMessage({ cmd: 'pace', pace: p } satisfies StoryRequest); }

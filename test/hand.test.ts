@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { dab } from '../src/core/edit';
+import { addFolk, conquer, crown, decree, note, paintFolk, placeCity, settleEdit, settleWar } from '../src/core/history/edit';
+import { buildGround } from '../src/core/history/ground';
+import { Historian, begin, defaultStart } from '../src/core/history/history';
+import { alive, type Age } from '../src/core/history/types';
+import { buildNature } from '../src/core/nature';
+import { decodeFile, encodeFile } from '../src/core/pack';
+import { POWERS, readPowers } from '../src/core/powers';
+import { buildSphere } from '../src/core/sphere';
+import { createWorld, driftStep } from '../src/core/tectonics';
+import type { Vec3 } from '../src/core/vec';
+
+const S = buildSphere(6000), MID: Vec3 = [1, 0, 0];
+const ocean = () => { const w = createWorld(S, 'Hand', 'leer1', { layout: 'leer', land: 0, plates: 8, mountains: 1, prehistory: 0 }); w.self = []; return w; };
+const drawn = () => { const w = ocean(); for (const y of [-0.3, 0, 0.3]) dab(S, w, 'land', [Math.sqrt(1 - y * y), 0, y], 2000, 1, 0); return w; };
+const groundOf = (w: ReturnType<typeof ocean>) => buildGround(S, w, buildNature(S, { cells: S.n, seed: w.seed, f: w.f, sea: w.sea, params: w.climate }));
+const landOf = (w: ReturnType<typeof ocean>) => w.f.height.filter((v) => v > w.sea).length;
+/** Zwei Reiche eines Volks auf selbst gemaltem Land */
+function two() {
+  const w = drawn(), G = groundOf(w), { now: A } = begin(G, w, { ...defaultStart(S.n), cultures: 0 });
+  const k = addFolk(A, 1, 'Testlinge');
+  paintFolk(A, G, MID, 1500, k.id);
+  const near = (d: Vec3) => { let best = -1, m = -2; for (const c of G.land) { const v = S.at(c), s = v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; if (s > m && !A.cities.some((x) => x.cell === c)) { m = s; best = c; } } return best; };
+  placeCity(A, G, near(MID), k.id); placeCity(A, G, near([0.98, 0, 0.2]), k.id, true); placeCity(A, G, near([0.96, 0, 0.28]), k.id); settleEdit(A, G);
+  return { w, G, A };
+}
+const state = (A: Age) => JSON.stringify([A.cities.map((c) => [c.pop, c.realm, c.wealth, c.unrest, c.culture, c.faith]), A.realms.map((r) => [r.gov, r.ruler, r.gold, r.army, r.gone]), A.cultures, [...A.pop], [...A.folk], [...A.owner], A.ties]);
+
+describe('Handbetrieb', () => {
+  it('beginnt als Ozean, und gemaltes Land bleibt liegen', () => {
+    const w = ocean();
+    expect(landOf(w)).toBe(0);
+    expect(buildNature(S, { cells: S.n, seed: w.seed, f: w.f, sea: 0, params: w.climate }).land.biome.length).toBe(S.n);
+    const d = drawn(), before = d.f.height.slice(), land = landOf(d);
+    expect(land).toBeGreaterThan(100);
+    for (let i = 0; i < 5; i++) driftStep(S, d);
+    expect(d.t).toBe(25);
+    expect(landOf(d)).toBe(land);
+    for (let c = 0; c < S.n; c++) if (before[c] > 0) expect(Math.abs(d.f.height[c] - before[c])).toBeLessThan(15);
+  });
+  it('malt Ozean über Land und lässt vorhandenes Land beim Malen in Ruhe', () => {
+    const w = drawn(), c = S.locate(...MID);
+    w.f.height[c] = 3000;
+    dab(S, w, 'land', MID, 1500, 1, 0);
+    expect(w.f.height[c]).toBe(3000);
+    dab(S, w, 'meer', MID, 1500, 1, 0);
+    expect(w.f.height[c]).toBeLessThan(-1500);
+    expect(w.f.crust[c]).toBe(0);
+  });
+  it('lenkt Platten nur, wenn man es will', () => {
+    const w = createWorld(S, 'P', 'h2', { layout: 'erde', land: 0.3, plates: 10, mountains: 1, prehistory: 0 });
+    w.self = [];
+    const was = w.plates.map((p) => [...p.w]);
+    for (let i = 0; i < 10; i++) driftStep(S, w);
+    expect(w.plates.length).toBe(was.length);
+    w.plates.forEach((p, i) => { if (p.alive) p.w.forEach((v, k) => expect(v).toBeCloseTo(was[i][k], 9)); });
+  });
+  it('ändert ohne Häkchen von selbst nichts, nur das Jahr', () => {
+    const { A, G } = two(), H = new Historian(A, G, []);
+    H.year(); // Umland und Kennzahlen nach dem Setzen
+    const was = state(A), log = [];
+    for (let i = 0; i < 60; i++) log.push(...H.year());
+    expect(A.year).toBe(62);
+    expect(state(A)).toBe(was);
+    expect(log).toEqual([]);
+  });
+  it('lässt mit jedem einzelnen Häkchen Jahre vergehen', () => {
+    for (const p of POWERS.filter((x) => !x.earth)) {
+      const { A, G } = two(), H = new Historian(A, G, [p.id]), towns = A.cities.length;
+      const pop = A.pop.reduce((a, b) => a + b), rulers = A.realms.slice(0, 2).map((r) => r.ruler.name).join();
+      for (let i = 0; i < 150; i++) H.year();
+      if (p.id === 'leute') expect(A.pop.reduce((a, b) => a + b)).toBeGreaterThan(pop); else expect(A.pop.reduce((a, b) => a + b)).toBeLessThanOrEqual(pop + 1);
+      if (p.id === 'staedte') expect(A.cities.length).toBeGreaterThanOrEqual(towns); else expect(A.cities.length).toBe(towns);
+      if (p.id !== 'herrscher' && p.id !== 'politik') expect(A.realms.slice(0, 2).map((r) => r.ruler.name).join()).toBe(rulers);
+    }
+  });
+  it('führt Kriege so, wie man es entscheidet', () => {
+    const { A, G } = two(), H = new Historian(A, G, []);
+    decree(A, 'krieg', 0, 1, false);
+    for (let i = 0; i < 40; i++) H.year();
+    expect(A.wars[0].end).toBeUndefined();
+    expect(A.wars[0].battles).toEqual([]);
+    const own = A.cities.filter((c) => c.realm === 1), keep = own.length;
+    expect(keep).toBeGreaterThan(0);
+    conquer(A, 0, own[0].id);
+    expect(own[0].realm).toBe(0);
+    if (keep > 1) { settleWar(A, 0, 1); expect(alive(A.realms[1])).toBe(true); } else expect(alive(A.realms[1])).toBe(false);
+    expect(A.wars[0].end).toBe(A.year);
+    expect(conquer(A, 0, A.cities[0].id)).toEqual([]);
+  });
+  it('setzt Nachfolger ein und schreibt eigene Einträge', () => {
+    const { A } = two(), last = A.realms[0].ruler;
+    crown(A, 0, true);
+    expect(A.realms[0].ruler.house).toBe(last.house);
+    crown(A, 0, false);
+    expect(A.realms[0].ruler).not.toEqual(last);
+    expect(note(A, 'Ein {r:7} Drache', 3, 5, [])[0].text).toBe('Ein r:7 Drache');
+  });
+  it('steht in der Weltdatei, alte Dateien laufen weiter von selbst', async () => {
+    const w = drawn();
+    w.self = ['leute', 'wetter'];
+    expect((await decodeFile(await encodeFile(w, []))).world.self).toEqual(['leute', 'wetter']);
+    delete w.self;
+    expect((await decodeFile(await encodeFile(w, []))).world.self).toBeUndefined();
+    expect(readPowers(['leute', 'quatsch', 3])).toEqual(['leute']);
+  });
+});

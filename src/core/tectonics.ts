@@ -9,6 +9,7 @@
  * - Meerestiefe nach Alter des Bodens: Stein & Stein 1992 (GDH1).
  * Höhen sind Meter, Zeiten Millionen Jahre, Geschwindigkeiten cm pro Jahr.
  */
+import { runs } from './powers';
 import { fbm, hashStr, makeName, makeNoise, mulberry32, type Noise3, type Rand } from './random';
 import { RADIUS_KM, type Sphere } from './sphere';
 import { add, apply, clamp, cross, dot, eastNorth, len, norm, rotation, scale, smooth, sub, type Mat3, type Vec3 } from './vec';
@@ -99,6 +100,7 @@ const BASIN = 0.003;
  */
 function continents(S: Sphere, crust: Uint8Array, params: Params, rand: Rand, noise: Noise3): { of: Uint8Array; starts: number[]; mid: Vec3; core: Uint8Array } {
   const { n } = S, of = new Uint8Array(n), core = new Uint8Array(n), score = new Float32Array(n), starts: number[] = [];
+  if (params.layout === 'leer') return { of, starts, mid: S.at(0), core };
   const pangaea = params.layout === 'pangaea', islands = params.layout === 'inseln';
   const list: { v: Vec3; r: number; k: number }[] = [], bays: { v: Vec3; r: number }[] = [];
   const away = (from: Vec3, angle: number, dist: number): Vec3 => { const [e, no] = eastNorth(from); return apply(rotation(scale(cross(from, add(scale(e, Math.cos(angle)), scale(no, Math.sin(angle)))), dist)), from); };
@@ -250,6 +252,8 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
     dir = norm(sub(dir, scale(c, dot(dir, c))));
     plates.push({ id: p, name: plateName(rand, used), w: withVelocity(scale(c, (rand() - 0.5) * 2 * CM_YR), c, scale(dir, pangaea && !p ? 1 : 2.5 + rand() * 4)), alive: centers.has(p) });
   }
+  // Auf den leeren Ozean malt man erst Land. Bis man die Platten selbst lenkt, stehen sie still.
+  if (params.layout === 'leer') for (const p of plates) p.w = [0, 0, 0];
   const world: World = { name, seed, cells: S.n, t: 0, sea: 0, climate: { ...EARTHLIKE }, params: { ...params }, plates, events: [], contact: {}, charts: [], notes: [], f };
   sinkBasins(S, world, rand, 200);
   return world;
@@ -457,8 +461,9 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   }
 
   // --- 5. Hotspots: ortsfeste Vulkane, die Platte zieht darüber hinweg ---
+  const on = runs(W.self);
   const hr = mulberry32(hashStr('hotspot' + W.seed));
-  for (let h = 0; h < 6; h++) {
+  if (on('wetter')) for (let h = 0; h < 6; h++) {
     const v = randomDir(hr), c = S.locate(v[0], v[1], v[2]);
     for (let q = off[c] - 1; q < off[c + 1]; q++) {
       const m = q < off[c] ? c : nb[q], top = q < off[c];
@@ -470,13 +475,16 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   }
 
   // --- 6. Abtragung, Schelf, alternder Ozeanboden ---
-  {
+  if (!on('wetter')) {
+    // Im Handbetrieb bleibt das Land, wie es ist. Nur junger Meeresboden sinkt mit dem Alter ab.
+    for (let c = 0; c < n; c++) if (!G.crust[c] && G.cause[c] === Cause.Ruecken) G.height[c] += (oceanDepth(G.age[c]) - G.height[c]) * 0.3 * k;
+  } else {
     const H = G.height, old = H.slice(), front = new Uint8Array(n);
     for (const c of trenchSide) front[c] = 1;
     // Fehlt Kontinent, weil viel zusammengeschoben wurde, wächst er an ruhigen Küsten durch Ablagerungen nach.
     let crust = 0;
     for (let c = 0; c < n; c++) crust += G.crust[c];
-    const lack = clamp(1 - crust / (W.params.land * n), 0, 0.4), was = G.crust.slice(), basin = smallBasins(S, was);
+    const lack = clamp(1 - crust / Math.max(1, W.params.land * n), 0, 0.4), was = G.crust.slice(), basin = smallBasins(S, was);
     for (let c = 0; c < n; c++) {
       let sum = 0, same = 0, seaSide = false, active = false;
       const deg = off[c + 1] - off[c];
@@ -515,7 +523,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     }
   }
   W.f = G;
-  sinkBasins(S, W, rand, 4);
+  if (on('wetter')) sinkBasins(S, W, rand, 4);
 
   // --- 7. Kräfte: bremsende Kollision, Verschmelzen, Zug der abtauchenden Platten ---
   const contact: Record<string, number> = {};
@@ -524,13 +532,14 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     const before = W.contact[key] ?? 0;
     contact[key] = before + dt;
     if (!before && e.cells >= 8) W.events.push({ t: W.t, kind: 'kollision', a: e.a, b: e.b, cell: e.cell });
+    if (!on('platten')) continue;
     const A = byId.get(e.a)!, B = byId.get(e.b)!, ma = contCells[e.a] + 1, mb = contCells[e.b] + 1, d = sub(B.w, A.w), brake = 1 - 0.7 ** k;
     A.w = add(A.w, scale(d, (brake * mb) / (ma + mb)));
     B.w = sub(B.w, scale(d, (brake * ma) / (ma + mb)));
     if (contact[key] >= WELD_MYR || mb < 60) { weld(S, W, e.a, e.b, e.cell, clash, ma, mb); delete contact[key]; }
   }
   W.contact = contact;
-  for (const [id, e] of pull) {
+  if (on('platten')) for (const [id, e] of pull) {
     const p = byId.get(id)!;
     if (len(e.axis) > 1e-6) p.w = add(p.w, scale(norm(e.axis), 0.35 * k * CM_YR * Math.min(1, e.n / 30)));
   }
@@ -538,16 +547,16 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   // --- 8. Aufbrechen großer Platten ---
   const now = plateCenters(S, G.plate), alive = W.plates.filter((p) => now.has(p.id));
   // Der Urkontinent reißt nacheinander auf, immer am größten Rest. Das dauert wie auf der Erde gut 100 Mio. Jahre.
-  const breaking = W.params.layout === 'pangaea' && W.t <= RIFTS.at(-1)! + 15;
+  const drifting = on('platten'), breaking = W.params.layout === 'pangaea' && W.t <= RIFTS.at(-1)! + 15;
   let broke = false;
-  if (breaking && RIFTS.some((t, i) => Math.ceil((t + (hashStr(`${W.seed}/riss${i}`) % 15)) / dt) * dt === W.t)) {
+  if (drifting && breaking && RIFTS.some((t, i) => Math.ceil((t + (hashStr(`${W.seed}/riss${i}`) % 15)) / dt) * dt === W.t)) {
     const crust = new Int32Array(256);
     let all = 0;
     for (let c = 0; c < n; c++) if (G.crust[c]) { crust[G.plate[c]]++; all++; }
     const big = alive.filter((p) => crust[p.id] > all * 0.14).sort((a, b) => crust[b.id] - crust[a.id]);
     for (const p of big.slice(0, 2)) if ((broke = split(S, W, p, now.get(p.id)!.c, noise, rand, true))) break;
   }
-  for (const p of alive) {
+  if (drifting) for (const p of alive) {
     const info = now.get(p.id)!, share = info.cells / n;
     if (broke || breaking || share < 0.1 || W.plates.length >= MAX_PLATES) continue;
     const rate = 0.0035 * (share / 0.1) * (contCells[p.id] / info.cells > 0.25 ? 1.5 : 0.7) * (alive.length < W.params.plates * 0.7 ? 2.5 : 1);
@@ -566,7 +575,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     }
     p.w = limitSpeed(p.w, info.c, MAX_SPEED);
     const s = len(velocityAt(p.w, info.c));
-    if (s < 1.5 && s > 1e-3) p.w = scale(p.w, 1.12);
+    if (drifting && s < 1.5 && s > 1e-3) p.w = scale(p.w, 1.12);
   }
 }
 
