@@ -333,6 +333,9 @@ function plateName(rand: Rand, used: Set<string>): string {
   return n;
 }
 
+/** Ein Name, den in dieser Welt noch keine Platte trug */
+export const freshName = (rand: Rand, W: World) => plateName(rand, new Set(W.plates.map((q) => q.name)));
+
 /** Mehrheitsregel: glättet ausgefranste Plattengrenzen. */
 function smoothPlates(S: Sphere, plate: Uint8Array, passes: number) {
   const { off, nb } = S;
@@ -741,20 +744,23 @@ function split(S: Sphere, W: World, p: Plate, c: Vec3, noise: Noise3, rand: Rand
   const id = W.plates.length;
   for (const i of part) f.plate[i] = id;
   const push = scale(cross(c, side), 2.2 * CM_YR);
-  W.plates.push({ id, name: plateName(rand, new Set(W.plates.map((q) => q.name))), w: add(p.w, push), alive: true });
+  W.plates.push({ id, name: freshName(rand, W), w: add(p.w, push), alive: true });
   p.w = sub(p.w, push);
   W.events.push({ t: W.t, kind: 'bruch', a: p.id, b: id, cell: first });
   return true;
 }
 
-/** Winzige abgerissene Plattenreste gehen an die Nachbarplatte. */
 function tidy(S: Sphere, W: World) {
   smoothPlates(S, W.f.plate, 1);
-  const plate = W.f.plate, seen = new Uint8Array(S.n), limit = Math.max(6, S.n / 2500);
+  absorbBits(S, W.f.plate);
+}
+/** Winzige abgerissene Plattenreste gehen an die Nachbarplatte. `keep` bleibt, wie sie ist. */
+export function absorbBits(S: Sphere, plate: Uint8Array, keep = -1) {
+  const seen = new Uint8Array(S.n), limit = Math.max(6, S.n / 2500);
   for (let c = 0; c < S.n; c++) {
     if (seen[c]) continue;
     const p = plate[c], list = component(S, c, seen, (m) => plate[m] === p);
-    if (list.length > limit) continue;
+    if (list.length > limit || p === keep) continue;
     const around = new Map<number, number>();
     for (const x of list) for (let q = S.off[x]; q < S.off[x + 1]; q++) {
       const o = plate[S.nb[q]];

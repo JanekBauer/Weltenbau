@@ -1,5 +1,6 @@
 import { dab, type Brush } from '../core/edit';
 import { Ore } from '../core/land';
+import { addPlate, dissolvePlate, placePlate, settlePlates, type PlateFill } from '../core/plates';
 import { addFrame, decodeFile, encodeFile, restoreSnapshot, takeSnapshot, type Snapshot } from '../core/pack';
 import { bury, ensure } from '../core/history/dynasty';
 import { settleEdit } from '../core/history/edit';
@@ -237,11 +238,42 @@ export class Session {
     const p = this.world.plates.find((q) => q.id === plate);
     if (p) p.w = w;
   }
+  /** Setzt eine neue Platte ein und liefert ihre Nummer oder -1. */
+  placePlate(d: Vec3, radiusKm: number, fill: PlateFill): number { return this.replate((w) => placePlate(this.sphere, w, d, radiusKm, fill)) ?? -1; }
+  /** Beginnt eine neue Platte, deren Form gleich gemalt wird. Gehört zum selben Schritt wie der Pinselstrich. */
+  startPlate(d: Vec3): number {
+    if (this.busy !== 'nein') return -1;
+    this.beginEdit();
+    const id = addPlate(this.sphere, this.world, d);
+    if (id < 0) this.cancelEdit();
+    return id;
+  }
+  dissolvePlate(id: number): boolean { return this.replate((w) => dissolvePlate(this.sphere, w, id)) ?? false; }
+  private replate<T extends number | boolean>(job: (w: World) => T): T | undefined {
+    if (this.busy !== 'nein') return undefined;
+    this.finish();
+    this.beginEdit();
+    const r = job(this.world);
+    if (r === -1 || r === false) this.cancelEdit(); else { this.touched(); this.endEdit(); }
+    return r;
+  }
+  /** Der Name gilt zu jeder Zeit, deshalb bleiben spätere Stände erhalten. */
+  renamePlate(id: number, name: string) {
+    const old = this.world.plates.find((p) => p.id === id)?.name;
+    if (this.busy !== 'nein' || !name || !old || name === old) return;
+    this.finish();
+    this.remember(this.checkpoint());
+    const named = <T extends { plates: World['plates'] }>(x: T): T => ({ ...x, plates: x.plates.map((p) => (p.id === id ? { ...p, name } : p)) });
+    this.world = named(this.world);
+    this.frames = this.frames.map(named);
+    this.onChange(); this.onCommit();
+  }
   setSea(m: number) { this.world.sea = m; this.touched(); }
   setClimate(c: Partial<ClimateParams>) { this.world.climate = { ...this.world.climate, ...c }; this.refreshNature(); }
   endEdit() {
     if (!this.pending) return;
     const dropped = this.world.t < this.end;
+    settlePlates(this.world);
     this.remember(this.pending);
     this.pending = undefined;
     this.frames = addFrame(this.frames, this.world);

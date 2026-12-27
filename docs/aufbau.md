@@ -20,6 +20,7 @@
 | `src/core/land.ts` | Landschaften, Fruchtbarkeit und Bodenschätze |
 | `src/core/history/` | Völker, Städte, Handel, Reiche und Kriege, ein Jahr je Schritt |
 | `src/core/edit.ts` | Pinsel |
+| `src/core/plates.ts` | Platten von Hand einsetzen, malen und auflösen, dazu die Stelle für Name und Pfeil |
 | `src/core/pack.ts` | Zeitleiste und Weltdatei |
 | `src/core/sim.worker.ts` | führt die Zeitschritte im Hintergrund aus |
 | `src/view` | Kamera und Zeichnen mit WebGL 2 (`gl.ts` ist die eigene kleine Schicht darüber, keine 3D-Bibliothek) |
@@ -45,6 +46,8 @@ Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Urs
 4. Heiße Stellen im Mantel setzen Vulkane auf die darüberziehende Platte.
 5. Verwitterung trägt Gebirge ab, Küsten gleichen sich aus. Das Innere der Kontinente schwimmt auf, enge Buchten und abgeschnittene kleine Becken verlanden.
 6. Abtauchender Boden zieht seine Platte schneller, Zusammenstöße bremsen. Lange aneinandergepresste Kontinente verwachsen, große Platten brechen.
+
+Von Hand eingesetzte Platten (`plates.ts`) sind danach Platten wie alle anderen. `Plate.id` ist zugleich der Platz in `World.plates` und steht in einem Byte je Zelle, deshalb wird nie eine Nummer frei und bei 255 ist Schluss. Eine neue Platte bewegt sich zunächst wie ihre Umgebung. Name und Pfeil sitzen an der Stelle aus `plateHearts`: am Schwerpunkt, oder tief im Inneren der Platte, wenn der Schwerpunkt daneben fällt.
 
 Jede Zelle merkt sich, welcher Vorgang sie zuletzt geformt hat (`cause`, `causeT`, `causeBy`). Daraus schreibt `ui/describe.ts` die Antwort auf „Warum ist das hier so?“.
 
