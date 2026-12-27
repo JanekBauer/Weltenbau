@@ -72,7 +72,8 @@ export function realmYear(A: Age, G: Ground, T: Teller) {
   const { r: dice } = T, own: City[][] = A.realms.map(() => []);
   for (const c of A.cities) if (alive(c)) own[c.realm].push(c);
   for (const r of A.realms) { r.cells = 0; r.trade = 0; }
-  for (const c of G.land) if (A.owner[c] !== NO_REALM) A.realms[A.owner[c]].cells++;
+  let held = 0;
+  for (const c of G.land) if (A.owner[c] !== NO_REALM) { A.realms[A.owner[c]].cells++; held++; }
   for (const w of A.routes) { A.realms[A.cities[w.a].realm].trade += w.worth / 2; A.realms[A.cities[w.b].realm].trade += w.worth / 2; }
   for (const r of A.realms) {
     if (!alive(r)) continue;
@@ -99,8 +100,10 @@ export function realmYear(A: Age, G: Ground, T: Teller) {
     if (dice() < risk * (62 / race.life) ** 0.5) succession(A, T, r, C);
     if (r.gov === 0 && k.tech > 0.24 && C.length > 1) setGov(A, T, r, 2);
     else if (r.gov === 0 && k.tech > 0.24) r.gov = 1;
-    else if (r.gov === 1 && C.length > 3) setGov(A, T, r, r.trade * 3 > urban * 0.1 && dice() < 0.4 ? 3 : 2);
-    else if (r.gov === 2 && C.length >= 16 && r.pop > 6e6) setGov(A, T, r, 4);
+    else if (r.gov === 1 && C.length > 3) setGov(A, T, r, r.trade > urban * MERCHANT && dice() < 0.5 ? 3 : 2);
+    // Kaiser ist nur, wer die Nachbarn deutlich überragt. Schrumpft das Reich, geht der Titel mit dem nächsten Herrscher verloren.
+    else if (r.gov === 2 && C.length >= 16 && r.cells > held * 0.1 && dice() < 0.05) setGov(A, T, r, 4);
+    else if (r.gov === 4 && (C.length < 10 || r.cells < held * 0.05) && r.ruler.since === A.year) setGov(A, T, r, 2);
 
     if (r.gold > r.pop * 0.15 && r.pop > 8e5 && dice() < 0.012 && !cityOf(A, r).wonder) {
       const c = cityOf(A, r), what = T.pick(['Himmelsturm', 'Großer Tempel', 'Hängende Gärten', 'Königsgrab', 'Große Bibliothek', 'Triumphbogen', 'Leuchtturm', 'Sternwarte']);
@@ -111,18 +114,30 @@ export function realmYear(A: Age, G: Ground, T: Teller) {
   }
 }
 function setGov(A: Age, T: Teller, r: Realm, gov: number) {
+  const last = r.gov;
   r.gov = gov;
-  T.tell('reich', cityOf(A, r).cell, gov === 4 ? 3 : 2, `{r:${r.id}} wird ${gov === 3 ? 'eine Republik der Kaufleute' : gov === 4 ? 'zum Kaiserreich' : gov === 5 ? 'ein Priesterstaat' : 'ein Königreich'}, regiert von ${r.ruler.name} aus dem Haus ${r.ruler.house}.`, [r.id]);
+  T.tell('reich', cityOf(A, r).cell, gov === 4 ? 3 : 2, `{r:${r.id}} wird ${gov === 2 && last === 4 ? 'wieder zum Königreich' : gov === 3 ? 'eine Republik der Kaufleute' : gov === 4 ? 'zum Kaiserreich' : gov === 5 ? 'ein Priesterstaat' : 'ein Königreich'}, regiert von ${r.ruler.name}${gov === 3 ? '' : ` aus dem Haus ${r.ruler.house}`}.`, [r.id]);
 }
+/** So viel Handel je Stadtbewohner macht Kaufleute mächtiger als Fürsten, etwa jedes dritte Reich erreicht das. */
+const MERCHANT = 0.0085;
 function succession(A: Age, T: Teller, r: Realm, C: City[]) {
-  const last = r.ruler, sure = r.gov === 3 ? 0 : 0.84, same = T.r() < sure, cap = cityOf(A, r);
+  const last = r.ruler, chosen = r.gov === 3 || r.gov === 5, sure = chosen ? 0 : 0.84, same = T.r() < sure, cap = cityOf(A, r);
   r.ruler = newRuler(A, T, r.culture, same ? last.house : undefined);
-  if (r.gov !== 3 && !same && C.length > 2) {
+  // Gewählte Ämter gehen ohne Streit weiter, bis jemand mehr daraus macht
+  if (chosen) {
+    if (r.ruler.war > 0.6 && T.r() < 0.2) setGov(A, T, r, 2);
+    else if (C.length > 5 && T.r() < 0.5) T.tell('herrscher', cap.cell, 1, `In {r:${r.id}} folgt ${r.ruler.name} auf ${last.name}.`, [r.id]);
+    return;
+  }
+  if (!same && C.length > 2) {
     T.tell('herrscher', cap.cell, 2, `${last.name} stirbt in {r:${r.id}} ohne Erben. ${r.ruler.name} gründet das Haus ${r.ruler.house}.`, [r.id]);
     for (const c of C) if (c.id !== cap.id) c.unrest += 0.35 * T.r() * (C.length > 8 ? 1.5 : 1);
     // Verbündete Höfe sind verwandt und melden Ansprüche an
     const heirs = Object.entries(A.ties).filter(([k, t]) => t.pact === 'bund' && k.split('-').map(Number).includes(r.id));
     if (heirs.length) { const [k, t] = T.pick(heirs), who = k.split('-').map(Number).find((x) => x !== r.id)!; t.claim = who; }
+    // Ohne Erben greifen auch Kaufleute oder Priester nach der Macht
+    if (C.length <= 16 && r.trade > C.reduce((a, c) => a + c.pop, 0) * MERCHANT && T.r() < 0.45) setGov(A, T, r, 3);
+    else if (C.length <= 16 && T.r() < 0.12) setGov(A, T, r, 5);
   } else if (C.length > 5 && T.r() < 0.5) T.tell('herrscher', cap.cell, 1, `In {r:${r.id}} folgt ${r.ruler.name} auf ${last.name}.`, [r.id]);
 }
 
@@ -172,7 +187,7 @@ export function startWar(A: Age, T: Teller, a: number, b: number, reason: Reason
   const before = A.wars.filter((x) => x.sides.flat().includes(a) && x.sides.flat().includes(b)).length;
   w.name = reason === 'aufstand' ? `Aufstand gegen {r:${a}}` : reason === 'thron' ? `Erbfolgekrieg um {r:${b}}` : reason === 'glaube' ? `Glaubenskrieg gegen {r:${b}}` : reason === 'beute' ? `Raubzug gegen {r:${b}}` : before ? `${before + 1}. Krieg zwischen {r:${Math.min(a, b)}} und {r:${Math.max(a, b)}}` : goal === undefined ? `Krieg zwischen {r:${a}} und {r:${b}}` : `Krieg um {c:${goal}}`;
   A.wars.push(w);
-  T.tell('krieg', cityOf(A, A.realms[b]).cell, A.realms[a].cities + A.realms[b].cities > 40 ? 3 : 2, `{r:${a}} erklärt {r:${b}} den Krieg. ${why}`, [a, b]);
+  T.tell('krieg', cityOf(A, A.realms[b]).cell, A.realms[a].cities + A.realms[b].cities > 60 ? 3 : 2, `{r:${a}} erklärt {r:${b}} den Krieg. ${why}`, [a, b]);
   for (const [key, x] of Object.entries(A.ties)) {
     if (x.pact !== 'bund') continue;
     const pair = key.split('-').map(Number);
@@ -203,7 +218,7 @@ export function endWar(A: Age, T: Teller, w: War, white = false) {
   }
   const years = Math.max(1, A.year - w.start);
   w.result = !win ? 'Unentschieden, die Grenzen bleiben.' : !alive(lose) ? `{r:${win.id}} siegt, {r:${lose.id}} hört auf zu bestehen.` : `{r:${win.id}} siegt${taken.length ? ` und behält ${taken.length > 3 ? `${taken.length} Städte` : taken.map((c) => `{c:${c.id}}`).join(', ')}` : ' und erhält Tribut'}.`;
-  T.tell('frieden', cityOf(A, win ?? rb).cell, w.dead > 600000 ? 3 : 2, `Nach ${years === 1 ? 'einem Jahr' : `${years} Jahren`} endet der Krieg zwischen {r:${a}} und {r:${b}}. ${w.result}`, [a, b]);
+  T.tell('frieden', cityOf(A, win ?? rb).cell, w.dead > 2.5e6 ? 3 : 2, `Nach ${years === 1 ? 'einem Jahr' : `${years} Jahren`} endet der Krieg zwischen {r:${a}} und {r:${b}}. ${w.result}`, [a, b]);
 }
 
 function fight(A: Age, G: Ground, T: Teller, w: War) {
