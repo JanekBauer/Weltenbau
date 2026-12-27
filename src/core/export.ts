@@ -1,7 +1,7 @@
 /** Höhenkarte und Kartendaten für andere Programme. Hier wird nur gerechnet, gesichert wird in ui/export.ts. */
 import type { Age } from './history/types';
 import { GOVS, alive } from './history/types';
-import { provinceOf, realmOf } from './history/provinces';
+import { countyOf, realmOf } from './history/provinces';
 import { RIVER } from './rivers';
 import type { Nature } from './nature';
 import type { Sphere } from './sphere';
@@ -182,7 +182,7 @@ export function geoData(S: Sphere, W: World, A?: Age, N?: Nature): { type: 'Feat
   }
   if (A) {
     area('Reich', (c) => (A.owner[c] < A.realms.length && alive(A.realms[A.owner[c]]) ? A.owner[c] : -1), (id) => { const r = A.realms[id]; return { name: r.name, farbe: r.color, staatsform: GOVS[r.gov], herrscher: r.ruler.name, hauptstadt: A.cities[r.capital]?.name, volk: A.cultures[r.culture]?.name, heer: Math.round(r.army), seit: r.founded }; });
-    if (A.provinces) area('Provinz', (c) => { const p = provinceOf(A, A.cities[A.home[c]]); return p && alive(p) && A.owner[c] === realmOf(A, p).id ? p.id : -1; }, (id) => { const p = A.provinces![id]; return { name: p.name, reich: realmOf(A, p).name, hauptort: A.cities[p.seat].name, seit: p.since }; });
+    if (A.provinces) area('Provinz', (c) => countyOf(A, c), (id) => { const p = A.provinces![id]; return { name: p.name, reich: realmOf(A, p).name, hauptort: A.cities[p.seat].name, seit: p.since }; });
     for (const c of A.cities) if (alive(c)) point('Stadt', c.cell, townRow(A, c.id));
     for (const r of A.routes) if (r.cells.length > 1) f.push({ type: 'Feature', properties: { art: 'Handelsweg', von: A.cities[r.a].name, nach: A.cities[r.b].name, tage: Math.round(r.days), see: r.sea, wert: Math.round(r.worth) }, geometry: line(S, r.cells) });
     for (const k of A.wars) for (const b of k.battles) point('Schlacht', b.cell, { krieg: k.name, jahr: b.year });

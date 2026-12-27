@@ -47,6 +47,19 @@ export function paintFolk(A: Age, G: Ground, d: Vec3, radiusKm: number, folk: nu
   for (const c of A.cities) if (alive(c) && A.folk[c.cell] !== NO_FOLK) c.culture = A.folk[c.cell];
   A.dirty = true;
 }
+/** Siedelt ein Volk an einer Stelle an, so wie die ersten Stämme beginnen: auf dieser Zelle und ihren Nachbarn. */
+export function settleFolk(A: Age, G: Ground, cell: number, folk: number): Happening[] {
+  if (!A.cultures[folk] || G.wet[cell]) return [];
+  const T = new Teller(A), { S } = G, k = A.cultures[folk], ring = [cell, ...S.nb.slice(S.off[cell], S.off[cell + 1])].filter((c) => !G.wet[c]), first = !A.folk.includes(folk);
+  // Auch in kargem Land überlebt die erste Generation, danach entscheidet der Boden
+  for (const c of ring) { A.folk[c] = folk; A.pop[c] = Math.max(A.pop[c], room(A, G, c, folk) * 0.35, 200); }
+  const here = new Set(ring);
+  for (const c of A.cities) if (alive(c) && here.has(c.cell)) c.culture = folk;
+  delete k.gone;
+  A.dirty = true;
+  T.tell('volk', cell, first ? 2 : 1, first ? `Die {k:${folk}} (${A.races[k.race].name}) werden sesshaft.` : `Die {k:${folk}} siedeln in einer neuen Gegend.`);
+  return T.log;
+}
 /** Nach dem Malen oder Versetzen: Umland, Wege und untergegangene Reiche nachziehen */
 export function settleEdit(A: Age, G: Ground, self?: readonly Power[]): Happening[] {
   const T = new Teller(A);

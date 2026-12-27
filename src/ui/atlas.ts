@@ -5,7 +5,7 @@ import { toLonLat } from '../core/vec';
 import { Camera } from '../view/camera';
 import { WorldRenderer } from '../view/renderer';
 import { layerNumber, type StoryLayer } from './layers';
-import { StoryMap, storyColors } from './storymap';
+import { StoryMap, paintStory } from './storymap';
 
 /** Längengrad mit dem wenigsten Land. Dort wird die Kugel aufgeschnitten, damit kein Kontinent zerreißt. */
 export function quietSeam(s: Session): number {
@@ -46,7 +46,7 @@ export class Atlas {
     out.width = this.w; out.height = this.h;
     this.shown.age = A; this.map.forget();
     view.paintMix = A ? 1 : 0;
-    if (A) { view.paint(storyColors(A, layer, 510.07e6 / s.world.cells, (c) => s.world.f.height[c] > s.world.sea)); view.paintEdge = layer === 'menschen' || layer === 'preise' ? 0 : 1; }
+    if (A) paintStory(view, s, A, layer);
     view.draw(zoom, true);
     const o = out.getContext('2d')!;
     // Sofort kopieren, nach diesem Schritt verwirft der Browser das Bild der Grafikkarte

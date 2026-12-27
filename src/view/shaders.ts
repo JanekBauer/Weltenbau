@@ -55,9 +55,11 @@ in vec4 vH; flat in vec3 vPlate; in vec3 vBary; out vec4 o;
 void main() { o = vH; }`;
 /** Farbe der nächsten Zelle für Reiche, Völker und Ähnliches, Deckkraft 0 heißt niemand */
 export const paintFrag = `${HEAD}
-flat in vec3 vPaint; in vec3 vBary; out vec4 o;
+flat in vec3 vPaint; in vec3 vBary; uniform float uPaintKin; out vec4 o;
 void main() {
   float p = vBary.x > vBary.y ? (vBary.x > vBary.z ? vPaint.x : vPaint.z) : (vBary.y > vBary.z ? vPaint.y : vPaint.z);
+  // Mit Gruppen (Provinzen eines Reichs): je 6 Bit für Rot, Grün, Blau und die Gruppe, die in der Deckkraft steht
+  if (uPaintKin > 0.0 && p > 0.0) { o = vec4(vec3(floor(p / 262144.0), mod(floor(p / 4096.0), 64.0), mod(floor(p / 64.0), 64.0)) / 63.0, (192.0 + mod(p, 64.0)) / 255.0); return; }
   o = p <= 0.0 ? vec4(0.0) : vec4(mod(floor(p / 65536.0), 256.0), mod(floor(p / 256.0), 256.0), mod(p, 256.0), 255.0) / 255.0;
 }`;
 /** Farbe der Landschaft und Fruchtbarkeit, zwischen den Zellmitten verlaufend */
@@ -113,7 +115,7 @@ in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 export const screenFrag = `${HEAD}
 uniform vec2 uCenter; uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uPlateMix, uSel; uniform int uGlobe;
-uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaintMix, uPaintEdge; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
+uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaintMix, uPaintEdge, uPaintKin; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
@@ -268,8 +270,24 @@ void main() {
   if (uPaintMix > 0.0 && above > 0.0) {
     vec4 own = texture(uPaint, wd);
     // Je näher an der Grenze, desto kräftiger die Farbe, wie in alten Atlanten
-    float near = 0.0, cut = 0.0;
-    if (uPaintEdge > 0.0) for (int i = 0; i < 8; i++) {
+    float near = 0.0, cut = 0.0, inner = 0.0;
+    if (uPaintKin > 0.0) {
+      // Außengrenzen breit und dunkel, Provinzgrenzen als helle Linie mit dunklem Kern
+      float outer = 0.0, halo = 0.0;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.785398;
+        vec3 way = (cos(a) * e + sin(a) * n) * px;
+        if (abs(texture(uPaint, wd + way * 2.4).a - own.a) > 0.002) outer += 0.34;
+        if (abs(texture(uPaint, wd + way * 9.0).a - own.a) > 0.002) near += 0.07;
+        if (distance(texture(uPaint, wd + way * 1.3), own) > 0.004) inner += 0.34;
+        if (distance(texture(uPaint, wd + way * 3.4), own) > 0.004) halo += 0.34;
+      }
+      cut = min(outer, 1.0);
+      near += 0.2;
+      own.a = step(0.5, own.a);
+      inner = min(inner, 1.0) * (1.0 - cut);
+      own.rgb = mix(own.rgb, vec3(1.0), 0.65 * min(halo, 1.0) * (1.0 - cut));
+    } else if (uPaintEdge > 0.0) for (int i = 0; i < 8; i++) {
       float a = float(i) * 0.785398;
       vec3 way = (cos(a) * e + sin(a) * n) * px;
       if (distance(texture(uPaint, wd + way * 1.3), own) > 0.004) cut += 0.34;
@@ -281,7 +299,8 @@ void main() {
     if (uStyle == 2) { inked = col * mix(vec3(1.0), own.rgb, 0.55); rim = vec3(0.07); }
     if (uStyle == 4) { inked = own.rgb * clamp(0.45 + 0.4 * shade, 0.4, 0.95) * 0.72; rim = mix(own.rgb, vec3(1.0), 0.45); }
     col = mix(col, inked, own.a * uPaintMix * (uPaintEdge > 0.0 ? 0.40 + min(near, 0.45) : 0.72));
-    col = mix(col, own.a > 0.0 ? rim : vec3(0.25, 0.3, 0.3), min(cut, 1.0) * uPaintMix * uPaintEdge * 0.8);
+    col = mix(col, own.a > 0.0 ? rim : vec3(0.25, 0.3, 0.3), min(cut, 1.0) * uPaintMix * uPaintEdge * (uPaintKin > 0.0 ? 0.95 : 0.8));
+    col = mix(col, uStyle == 4 ? vec3(0.95) : rim * 0.8, inner * uPaintMix * 0.85);
   }
   if (uPlateMix > 0.0) {
     vec3 w = warp(d);
