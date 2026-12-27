@@ -2,7 +2,7 @@ import { STEP, alive, type Age, type City, type Realm, type Series } from '../co
 import { GOVS } from '../core/history/types';
 import { h } from './dom';
 
-export type Ref = { kind: 'stadt' | 'reich' | 'krieg' | 'notiz'; id: number };
+export type Ref = { kind: 'stadt' | 'reich' | 'krieg' | 'notiz' | 'reise'; id: number };
 export type Open = (r: Ref) => void;
 const PLACE = /\{([rckf]):(\d+)\}/g;
 const nameOf = (A: Age, k: string, id: number) => (k === 'r' ? A.realms : k === 'c' ? A.cities : k === 'k' ? A.cultures : A.faiths)[id]?.name ?? 'Unbekannt';

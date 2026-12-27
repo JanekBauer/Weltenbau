@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { decree, giveCity, moveCity, paintFolk, paintRealm, placeCity, removeCity, settleEdit } from '../src/core/history/edit';
+import { citiesOf } from '../src/core/history/politics';
+import { FATES, fate, whyNot } from '../src/core/history/fate';
+import { travel } from '../src/core/history/travel';
 import { buildGround } from '../src/core/history/ground';
 import { Historian, begin, defaultStart, recordTo } from '../src/core/history/history';
 import { addAge, rewind } from '../src/core/history/pack';
@@ -124,5 +127,48 @@ describe('Von Hand', () => {
     expect(A.wars.at(-1)!.end).toBe(A.year);
     decree(A, 'bund', a.id, b.id);
     expect(Object.values(A.ties).some((t) => t.pact === 'bund' && t.since === A.year)).toBe(true);
+  });
+});
+
+describe('Schicksal', () => {
+  const at = (A: Age) => A.cities.filter((c) => alive(c) && A.realms[c.realm].capital !== c.id && citiesOf(A, c.realm).length > 3)[0];
+  it('lässt jedes Ereignis geschehen, wirken und weitererzählen', () => {
+    for (const { id } of FATES) {
+      const A = fresh(), c = at(A), before = { pop: sum(A.pop) + sum(A.cities.filter(alive).map((x) => x.pop)), tech: A.cultures[c.culture].tech, realm: c.realm };
+      expect(whyNot(A, G, id, c.cell), id).toBeUndefined();
+      const log = fate(A, G, id, c.cell), after = sum(A.pop) + sum(A.cities.filter(alive).map((x) => x.pop));
+      expect(log.length, id).toBeGreaterThan(0);
+      if (['vulkan', 'beben', 'duerre'].includes(id)) expect(after, id).toBeLessThan(before.pop);
+      if (id === 'vulkan') { expect(alive(A.cities[c.id])).toBe(false); expect(A.home.includes(c.id)).toBe(false); }
+      if (id === 'ernte') expect(after).toBeGreaterThan(before.pop);
+      if (id === 'erfindung') expect(A.cultures[c.culture].tech).toBeGreaterThan(before.tech);
+      if (id === 'aufstand') expect(A.cities[c.id].realm).not.toBe(before.realm);
+      if (id === 'eroberer') expect(A.realms[before.realm].ruler.war).toBe(1);
+      const H = new Historian(A, G);
+      for (let i = 0; i < 15; i++) H.year();
+      expect(A.cities.every((x) => Number.isFinite(x.pop)), id).toBe(true);
+    }
+  });
+  it('sagt, warum es nicht geht', () => {
+    const A = fresh();
+    expect(whyNot(A, G, 'vulkan', G.wet.indexOf(1))).toMatch(/Land/);
+  });
+});
+
+describe('Reise', () => {
+  const A = story.now, towns = A.cities.filter(alive);
+  it('findet zusammenhängende Wege, mit Schiff nie langsamer als ohne', () => {
+    let land = 0, sea = 0;
+    for (let i = 1; i < 14; i++) {
+      const [a, b] = [towns[0].cell, towns[i].cell], ship = travel(A, G, a, b, { ride: 0, ship: true }), dry = travel(A, G, a, b, { ride: 0, ship: false })!;
+      expect(ship).toBeTruthy();
+      const j = ship!;
+      expect([j.cells[0], j.cells.at(-1)]).toEqual([a, b]);
+      for (let k = 1; k < j.cells.length; k++) expect(S.nb.slice(S.off[j.cells[k - 1]], S.off[j.cells[k - 1] + 1])).toContain(j.cells[k]);
+      expect(j.stops.map((x) => x.day)).toEqual(j.stops.map((x) => x.day).sort((x, y) => x - y));
+      if (dry) { land++; expect(dry.cells.some((c) => G.wet[c])).toBe(false); expect(j.days).toBeLessThanOrEqual(dry.days + 1e-6); expect(travel(A, G, a, b, { ride: 1, ship: false })!.days).toBeLessThan(dry.days); }
+      if (j.seaKm > 0) { sea++; expect(j.stops.filter((x) => x.what === 'ablegen').length).toBe(j.stops.filter((x) => x.what === 'landen').length); }
+    }
+    expect(land).toBeGreaterThan(0); expect(sea).toBeGreaterThan(0);
   });
 });

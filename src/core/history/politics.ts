@@ -18,7 +18,7 @@ export const citiesOf = (A: Age, r: number) => A.cities.filter((c) => c.realm ==
 export const tie = (A: Age, a: number, b: number): Tie => (A.ties[tieKey(a, b)] ??= { mood: 0, touch: 0 });
 export const warOf = (A: Age, r: number) => A.wars.filter((w) => w.end === undefined && w.sides.some((s) => s.includes(r)));
 
-function newRuler(A: Age, T: Teller, culture: number, house?: string): Ruler {
+export function newRuler(A: Age, T: Teller, culture: number, house?: string): Ruler {
   const k = A.cultures[culture], race = A.races[k.race];
   return { name: personName(T.r, k.speech), house: house ?? personName(T.r, k.speech), born: Math.round(A.year - race.life * (0.3 + 0.2 * T.r())), since: A.year, war: clamp(0.5 * T.r() + 0.36 * race.war * T.r() + 0.1, 0, 1), wise: T.r() };
 }
@@ -234,6 +234,23 @@ function fight(A: Age, G: Ground, T: Teller, w: War) {
   const sick = Math.max(lead[0].tired, lead[1].tired);
   if (sick > 0.9 && T.r() < (sick - 0.8) * 1.4) endWar(A, T, w);
 }
+/** Eine Stadt sagt sich los und reißt unruhige Nachbarn mit. */
+export function revolt(A: Age, G: Ground, T: Teller, c: City): Realm {
+  const { r } = T, x = A.realms[c.realm], cap = cityOf(A, x);
+  const with_ = citiesOf(A, x.id).filter((d) => d.id !== cap.id && d.id !== c.id && (d.unrest > 0.7 || (d.unrest > 0.35 && d.culture === c.culture && c.culture !== x.culture)) && km(G.S, c.cell, d.cell) < 1700).slice(0, 9);
+  const old = A.realms.find((q) => !alive(q) && q.culture === c.culture && c.under.some(([, u]) => u === q.id));
+  let n: Realm;
+  if (old && r() < 0.6) { old.gone = undefined; old.capital = c.id; old.ruler = newRuler(A, T, old.culture); old.gold = 200; old.army = c.pop * 0.06; old.tired = 0; n = old; } else n = addRealm(A, T, c);
+  n.gov = Math.max(1, x.gov === 0 ? 0 : 2);
+  for (const d of [c, ...with_]) { handOver(A, d, n.id); d.unrest = 0; }
+  n.army = with_.concat(c).reduce((s, d) => s + (d.pop + d.rural) * 0.012 * PEOPLE, 0);
+  n.cities = with_.length + 1;
+  const why = c.culture !== x.culture ? `Die {k:${c.culture}} wollen nicht länger von {r:${x.id}} beherrscht werden.` : c.price[0] > 2.6 ? 'Der Hunger treibt die Menschen auf die Straße.' : x.tired > 0.4 ? 'Das Volk ist der Kriege müde.' : 'Der Hof ist weit weg und die Steuern sind hoch.';
+  T.tell('aufstand', c.cell, with_.length > 6 ? 3 : 2, `{c:${c.id}}${with_.length ? ` und ${with_.length === 1 ? 'eine weitere Stadt' : `${with_.length} weitere Städte`}` : ''} ${with_.length ? 'erheben' : 'erhebt'} sich. {r:${n.id}} ${n === old ? 'ersteht wieder' : 'entsteht'}. ${why}`, [n.id, x.id]);
+  if (r() < 0.65) startWar(A, T, x.id, n.id, 'aufstand', `{r:${x.id}} will die abgefallenen Städte zurückholen.`, c.id);
+  else tie(A, x.id, n.id).truce = A.year + 15;
+  return n;
+}
 
 /** Verträge, Kriege, Aufstände und Vereinigungen eines Jahres */
 export function politicsYear(A: Age, G: Ground, T: Teller) {
@@ -281,18 +298,8 @@ export function politicsYear(A: Age, G: Ground, T: Teller) {
     const far = km(G.S, c.cell, cap.cell) / (900 + 2600 * A.cultures[x.culture].tech);
     c.unrest = clamp(c.unrest + (c.culture !== x.culture ? 0.022 : 0) + (c.faith !== x.faith ? 0.006 : 0) + Math.min(0.03, far * 0.012) + Math.max(0, x.cities - 14) * 0.0011 + x.tired * 0.012 + (c.price[0] > 2.6 ? 0.02 : 0) - 0.034 - 0.012 * x.ruler.wise, 0, 1.4);
     if (c.id === cap.id || c.unrest < 1 || r() > 0.09 || x.cities < 2) continue;
-    const with_ = citiesOf(A, x.id).filter((d) => d.id !== cap.id && d.id !== c.id && (d.unrest > 0.7 || (d.unrest > 0.35 && d.culture === c.culture && c.culture !== x.culture)) && km(G.S, c.cell, d.cell) < 1700).slice(0, 9);
-    const old = A.realms.find((q) => !alive(q) && q.culture === c.culture && c.under.some(([, u]) => u === q.id));
-    let n: Realm;
-    if (old && r() < 0.6) { old.gone = undefined; old.capital = c.id; old.ruler = newRuler(A, T, old.culture); old.gold = 200; old.army = c.pop * 0.06; old.tired = 0; n = old; } else n = addRealm(A, T, c);
-    n.gov = Math.max(1, x.gov === 0 ? 0 : 2);
-    for (const d of [c, ...with_]) { handOver(A, d, n.id); d.unrest = 0; }
-    n.army = with_.concat(c).reduce((s, d) => s + (d.pop + d.rural) * 0.012 * PEOPLE, 0);
-    n.cities = with_.length + 1; changed = true;
-    const why = c.culture !== x.culture ? `Die {k:${c.culture}} wollen nicht länger von {r:${x.id}} beherrscht werden.` : c.price[0] > 2.6 ? 'Der Hunger treibt die Menschen auf die Straße.' : x.tired > 0.4 ? 'Das Volk ist der Kriege müde.' : 'Der Hof ist weit weg und die Steuern sind hoch.';
-    T.tell('aufstand', c.cell, with_.length > 6 ? 3 : 2, `{c:${c.id}}${with_.length ? ` und ${with_.length === 1 ? 'eine weitere Stadt' : `${with_.length} weitere Städte`}` : ''} ${with_.length ? 'erheben' : 'erhebt'} sich. {r:${n.id}} ${n === old ? 'ersteht wieder' : 'entsteht'}. ${why}`, [n.id, x.id]);
-    if (r() < 0.65) startWar(A, T, x.id, n.id, 'aufstand', `{r:${x.id}} will die abgefallenen Städte zurückholen.`, c.id);
-    else tie(A, x.id, n.id).truce = A.year + 15;
+    revolt(A, G, T, c);
+    changed = true;
   }
   if (changed) paintOwners(A, G);
 }
