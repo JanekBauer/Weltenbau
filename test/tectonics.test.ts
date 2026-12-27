@@ -93,6 +93,13 @@ describe('Plattentektonik', () => {
       expect(new Set(cuts).size).toBeGreaterThanOrEqual(3);
     }
   });
+  it('verteilt Höhen und Tiefen wie auf der Erde: Schelf, Kontinentalhang, Tiefland und Hochland', () => {
+    const H = run('hoch', 30, params('pangaea')).f.height, share = (a: number, b: number) => H.filter((h) => h >= a && h < b).length / S.n;
+    expect(share(-200, 0)).toBeGreaterThan(0.015); // Erde 0,04
+    expect(share(-3000, -200)).toBeGreaterThan(0.06); // Erde 0,13
+    expect(share(500, 2000)).toBeGreaterThan(0.05); // Erde 0,10
+    expect(share(0, 500)).toBeGreaterThan(share(1000, 9000)); // Tiefland bleibt der größte Teil
+  });
   it('hat im Schnitt 20 bis 25 Binnenmeere', () => {
     let sum = 0;
     const seeds = ['see1', 'see2', 'see3', 'see4'];

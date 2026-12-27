@@ -29,6 +29,15 @@ const WELD_MYR = 20;
 export const oceanDepth = (age: number) =>
   -(age < 20 ? 2600 + 365 * Math.sqrt(Math.max(0, age)) : 5651 - 2473 * Math.exp(-0.0278 * age));
 
+/**
+ * Tiefe vor ruhigen Küsten. Der Schutt der Kontinente baut ein flaches Schelf, dahinter fällt der Hang steil ab
+ * und läuft in einem Schuttfächer aus. `km` ist der Abstand zur Küste, `wide` die Breite des Schelfs, `deep` die Tiefe des Meeresbodens.
+ */
+const marginDepth = (km: number, wide: number, deep: number) => {
+  const x = km - wide;
+  return x <= 0 ? -60 - 90 * Math.max(0, km / wide) : deep + (-150 - deep) * (0.5 * Math.exp(-((x / 110) ** 2)) + 0.5 * Math.exp(-x / 320));
+};
+
 export function plateCenters(S: Sphere, plate: Uint8Array): Map<number, { c: Vec3; cells: number }> {
   const sum = new Float64Array(256 * 3), cnt = new Int32Array(256);
   for (let i = 0; i < S.n; i++) {
@@ -570,6 +579,9 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     let crust = 0;
     for (let c = 0; c < n; c++) crust += G.crust[c];
     const lack = clamp(1 - crust / Math.max(1, W.params.land * n), 0, 0.4), was = G.crust.slice(), basin = smallBasins(S, was);
+    const quiet: number[] = [];
+    for (let c = 0; c < n; c++) if (was[c] && !front[c]) for (let q = off[c]; q < off[c + 1]; q++) if (!was[nb[q]]) { quiet.push(c); break; }
+    const margin = spread(S, quiet, 1300, (m) => !was[m] && G.cause[m] !== Cause.Graben);
     for (let c = 0; c < n; c++) {
       let sum = 0, same = 0, seaSide = false, active = false;
       const deg = off[c + 1] - off[c];
@@ -582,8 +594,10 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
       if (was[c]) {
         if (same) H[c] += (sum / same - old[c]) * 0.05 * k;
         // Leichte Kruste schwimmt auf. Wie hoch, hängt von langsamen Strömungen im Mantel ab: Manche Senke bleibt ein Flachmeer.
-        const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2], level = 150 + 850 * noise(x * 2.1 + 11, y * 2.1, z * 2.1) + 600 * noise(x * 7.5, y * 7.5 + 5, z * 7.5);
-        const plain = clamp(level, -130, 600);
+        const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2], broad = noise(x * 1.9 + 40, y * 1.9, z * 1.9);
+        // Über heißem Mantel wölben sich weite Hochländer auf, wie im Süden Afrikas oder in Brasilien
+        const high = 1050 * smooth(0.08, 0.42, broad), level = 150 + high + 850 * noise(x * 2.1 + 11, y * 2.1, z * 2.1) + 600 * noise(x * 7.5, y * 7.5 + 5, z * 7.5);
+        const plain = clamp(level, -130, 600 + high);
         // Eingesunkene Becken bleiben eine Weile unter Wasser, dann sind sie zugeschüttet
         const sunk = G.cause[c] === Cause.Senke;
         if (sunk && W.t - G.causeT[c] > 60 + ((G.causeT[c] * 7.3) % 80)) G.cause[c] = Cause.Kern;
@@ -599,7 +613,14 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
         }
       } else {
         const island = G.cause[c] === Cause.Hotspot || G.cause[c] === Cause.Inselbogen, land = deg - same;
-        H[c] += (oceanDepth(G.age[c]) - H[c]) * (island ? 0.05 : 0.3) * k;
+        // Auf altem Boden liegt viel Schlamm. Junge Risse haben noch kein Schelf, alte Küsten je nach Gegend ein schmales oder breites.
+        const age = G.age[c], x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2];
+        let bed = oceanDepth(age) + 3.5 * Math.min(age, 140);
+        if (margin.src[c] >= 0) {
+          const wide = 30 + 300 * smooth(10, 70, age) * smooth(-0.35, 0.5, noise(x * 3.1 + 21, y * 3.1, z * 3.1));
+          bed = Math.max(bed, marginDepth(margin.km[c] - S.spacingKm * 0.5, wide, bed));
+        }
+        H[c] += (bed - H[c]) * (island ? 0.05 : 0.3) * k;
         if (G.cause[c] === Cause.Inselbogen && H[c] > 350) { G.crust[c] = 1; G.age[c] = 0; }
         // Buchten, enge Spalten und abgeschnittene Becken füllen sich mit dem Schutt der Kontinente ringsum
         else if (land >= 2 && rand() < k * (basin[c] ? 0.4 : active ? 0 : land >= 4 ? 0.12 : land === 3 ? lack * 0.6 : 0)) { G.crust[c] = 1; G.age[c] = 0; H[c] = -140; G.cause[c] = Cause.Kern; G.causeBy[c] = NO_PLATE; }
