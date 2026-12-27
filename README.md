@@ -35,7 +35,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Zu jeder Stadt ein Stadtplan mit Vierteln, Straßen, Häusern, Mauer, Hafen und Burg, der mit der Stadt wächst: eigene Straßen, Gassen, Pfade, Kanäle und Mauern malen, Bauwerke setzen, Häuser abreißen, Viertel umbauen, ihre Grenzen ziehen und benennen, Beschriftungen setzen, als Bild sichern
 - Diagramme zu Rassen, Schichten, Waren, Preisen, Reichen und vielem mehr, auch über die Zeit
 - Diagramme als Balken, Kreis, Verlauf oder Anteile, zum Merken und als Bild
-- Gelände heben, senken und glätten, Platten lenken und ihre Flächen ummalen, Meeresspiegel verschieben
+- Gelände heben, senken und glätten, Platten lenken, ihre Flächen ummalen, eigene Platten mit oder ohne Kontinent einsetzen oder selbst malen, Meeresspiegel verschieben
 - Bedienung mit Maus, Touchpad, Fingern und Stift, dazu Rückgängig und Wiederherstellen
 - Städte, Namen und Schlachten auf der Karte antippen, zweimal tippen fährt näher heran
 - Städte, Reiche, Personen, Häuser, Kriege, eigene Notizen und Jahre suchen und direkt hinspringen

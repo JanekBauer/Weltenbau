@@ -9,14 +9,12 @@ import type { StoryPanel } from './storypanel';
 import { rich, type Open, type Ref } from './storytext';
 import { slider } from './dialogs';
 import { handSection } from './hand';
-import { ZONE_NAMES, natureText, climateFacts, climateWhy, coords, eventText, motion, motionText, plateName, terrain, why } from './describe';
+import { PlatePage, type PlateActions, type PlateState } from './plates';
+import { ZONE_NAMES, natureText, climateFacts, climateWhy, coords, eventText, plateName, terrain, why } from './describe';
 
-export interface PanelActions {
+export interface PanelActions extends PlateActions {
   closePlace(): void;
   showPlate(id: number): void;
-  setMotion(deg: number, speed: number): void;
-  commit(): void;
-  paintPlate(on: boolean): void;
   sea(m: number): void;
   climate(c: Partial<ClimateParams>): void;
   goTo(e: GeoEvent): void;
@@ -26,7 +24,7 @@ export interface PanelActions {
   addNote(at: Vec3): void;
   charts(): void;
 }
-export interface PanelState { /** Weltübersicht gewünscht */ over: boolean; trip: Trip | null; story: boolean; page: Ref | null; place: Vec3 | null; plateTool: boolean; selected: number; anchor: Vec3 | null; painting: boolean }
+export interface PanelState extends PlateState { /** Weltübersicht gewünscht */ over: boolean; trip: Trip | null; story: boolean; page: Ref | null; place: Vec3 | null }
 
 const LIST = 40;
 const w0 = (s: Session, c: number) => s.world.f.height[c] <= s.world.sea;
@@ -34,14 +32,9 @@ const w0 = (s: Session, c: number) => s.world.f.height[c] <= s.world.sea;
 /** Rechte Seitenleiste, auf dem Handy ein Blatt von unten: Ort, Platte und Welt. */
 export class Panel {
   private place = h('section', { class: 'place', 'aria-live': 'polite' });
-  private plate = h('section', { class: 'plate' });
-  private plateTitle = h('h2');
-  private plateText = h('p');
-  private deg; private speed;
+  readonly plate: PlatePage;
   /** Regler für die ganze Welt. Sie stehen links in ihren Bereichen. */
   readonly sea; readonly warm; readonly wet;
-  private paint = h('button', { type: 'button', class: 'toggle', 'aria-pressed': 'false' }, 'Fläche malen');
-  private controls = h('div', { class: 'stack' });
   private facts = h('dl', { class: 'facts' });
   private events = h('ol', { class: 'events' });
   private eventKey = '';
@@ -53,20 +46,14 @@ export class Panel {
   readonly el: HTMLElement;
 
   constructor(private s: Session, private act: PanelActions, private story: StoryPanel, private open: Open, private note: NotePage, private trip: JourneyPage) {
-    const steer = () => act.setMotion(this.deg.value, this.speed.value / 10);
-    this.deg = slider('Richtung', { min: 0, max: 355, step: 5, value: 0, text: (v) => `${v}°`, input: steer, change: act.commit });
-    this.speed = slider('Tempo', { min: 0, max: 90, value: 0, text: (v) => `${nf.format(v / 10)} cm/Jahr`, input: steer, change: act.commit });
+    this.plate = new PlatePage(s, act);
     this.sea = slider('Meeresspiegel', { min: -400, max: 400, step: 10, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} m` : 'normal'), input: act.sea, change: act.commit });
     this.warm = slider('Wärme', { min: -12, max: 12, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} °C` : 'wie auf der Erde'), input: (v) => act.climate({ warm: v }), change: act.commit });
     this.wet = slider('Regen', { min: 40, max: 200, step: 10, value: 100, text: (v) => (v === 100 ? 'wie auf der Erde' : `${v} %`), input: (v) => act.climate({ wet: v / 100 }), change: act.commit });
-    this.paint.addEventListener('click', () => act.paintPlate(this.paint.getAttribute('aria-pressed') !== 'true'));
-    this.controls.append(this.deg.el, this.speed.el, this.paint,
-      h('p', { class: 'hint' }, 'Du kannst auch die Spitze des Pfeils auf der Karte ziehen. Beim Malen wächst diese Platte auf Kosten ihrer Nachbarn.'));
-    this.plate.append(this.plateTitle, this.plateText, this.controls);
     this.earth = [h('section', { class: 'place' }, h('header', {}, h('h2', {}, 'Diese Welt'), h('button', { type: 'button', class: 'icon', 'aria-label': 'Schließen', onclick: () => act.close() }, icon('zu'))), this.facts, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')), this.hand,
       h('section', {}, h('h2', {}, 'Was geschah'), this.events)];
     const bar = h('div', { class: 'sheetbar' }, this.backBtn, this.grip, h('button', { type: 'button', class: 'icon', 'aria-label': 'Blatt schließen', onclick: () => act.close() }, icon('zu')));
-    this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, bar, note.el, trip.el, this.place, this.plate, story.el, ...this.earth);
+    this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, bar, note.el, trip.el, this.place, this.plate.el, story.el, ...this.earth);
     this.sheet();
   }
 
@@ -98,7 +85,7 @@ export class Panel {
   private size(tall: boolean) { this.tall = tall; this.el.classList.toggle('tall', tall); }
 
   update(st: PanelState) {
-    const { s } = this, w = s.world, free = s.busy === 'nein';
+    const { s } = this, w = s.world;
     const own = st.page?.kind === 'notiz' || st.page?.kind === 'reise';
     this.note.update(st.page?.kind === 'notiz' ? st.page.id : null);
     this.trip.update(st.page?.kind === 'reise' ? st.trip : null);
@@ -107,23 +94,8 @@ export class Panel {
     this.drawPlace(st);
     this.story.el.hidden = !st.story || (!st.page && !st.over) || (!st.page && !!st.place);
     for (const e of this.earth) e.hidden = st.story || !st.over || !!st.place || st.plateTool;
-    if (st.story) { this.plate.hidden = true; this.story.update(st.page); return; }
-    this.plate.hidden = !st.plateTool;
-    if (st.plateTool) {
-      const p = w.plates.find((q) => q.id === st.selected && q.alive);
-      this.controls.hidden = !p;
-      this.plateTitle.textContent = p ? p.name : 'Platten';
-      if (p && st.anchor) {
-        const m = motion(w, p.id, st.anchor);
-        let cells = 0;
-        for (const id of w.f.plate) if (id === p.id) cells++;
-        this.plateText.textContent = `Bedeckt ${nf.format(Math.round((cells / w.cells) * 1000) / 10)} % der Welt und ${motionText(m)}.`;
-        if (document.activeElement !== this.deg.input) this.deg.set((Math.round(m.deg / 5) * 5) % 360);
-        if (document.activeElement !== this.speed.input) this.speed.set(Math.round(m.speed * 10));
-      } else this.plateText.textContent = 'Tippe eine Platte an, um ihre Richtung und ihr Tempo zu ändern. Lass danach die Zeit weiterlaufen und sieh zu, was passiert.';
-      this.deg.input.disabled = this.speed.input.disabled = this.paint.disabled = !free;
-      this.paint.setAttribute('aria-pressed', String(st.painting));
-    }
+    if (st.story) { this.plate.el.hidden = true; this.story.update(st.page); return; }
+    this.plate.update(st);
     this.hand.replaceChildren(...handSection(s, true));
     this.facts.replaceChildren(...([
       ['Alter', age(w.t)], ['Land', `${Math.round(landShare(w) * 100)} %`], ['Platten', String(w.plates.filter((p) => p.alive).length)],
