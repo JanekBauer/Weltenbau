@@ -78,7 +78,7 @@ export class Input {
     } else if (e.pointerType === 'touch' && this.fingers.get(this.lead)?.type === 'pen') return;
     // Wer noch in einem Feld tippt, beendet das hier. Sonst ginge der Text beim Wechsel der Seite verloren.
     const field = document.activeElement;
-    if (field instanceof HTMLElement && field.matches('input, select')) field.blur();
+    if (field instanceof HTMLElement && field.matches('input, select, textarea')) field.blur();
     try { this.el.setPointerCapture(e.pointerId); } catch { /* Zeiger ist schon wieder weg */ }
     this.fingers.set(e.pointerId, { x, y, x0: x, y0: y, type: e.pointerType });
     if (this.fingers.size === 1) {

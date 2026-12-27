@@ -79,6 +79,9 @@ export const EARTHLIKE: ClimateParams = { warm: 0, wet: 1 };
 /** Ein gemerktes Diagramm: Thema und Form */
 export interface KeptChart { key: string; kind: string; /** nur für dieses Reich */ realm?: number }
 
+/** Von Hand gesetzte Notiz auf der Karte. `kind` ist die Nummer in NOTE_KINDS. */
+export interface Note { id: number; at: Vec3; title: string; text: string; kind: number }
+
 export interface World {
   name: string;
   seed: string;
@@ -92,6 +95,7 @@ export interface World {
   /** Millionen Jahre, die zwei Kontinente schon aneinanderdrücken, Schlüssel „kleinere-größere Platten-ID“ */
   contact: Record<string, number>;
   charts: KeptChart[];
+  notes: Note[];
   f: Fields;
 }
 

@@ -294,3 +294,31 @@ input[type=color] { width: 52px; height: 40px; padding: 2px; border: 1.5px solid
 .phone .list .ref, .phone .realmrow { min-height: 46px; }
 #app { touch-action: manipulation; }
 .phone .right button:nth-child(2):disabled { display: none; }
+
+/* Suche, Notizen und Wappen */
+.finder { height: min(640px, calc(100dvh - 20px)); }
+.search { padding: 12px 14px 16px; }
+.search input { width: 100%; height: 48px; padding: 0 12px; border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; font-size: 18px; position: sticky; top: 62px; z-index: 1; }
+.hits { margin-top: 8px; }
+.hit { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: center; width: 100%; min-height: 52px; padding: 5px 8px; text-align: left; border-radius: 4px; }
+.hit:hover, .hit:focus-visible { background: var(--wash); }
+.hit b, .hit small { display: block; line-height: 1.25; }
+.hit b { font-weight: 700; }
+.hit small { color: var(--soft); font-size: 15px; }
+.mark { display: grid; place-items: center; }
+.mark .dot { margin: 0; }
+.arms { fill: initial; stroke: none; stroke-linejoin: round; display: block; flex: none; }
+.shield { padding: 4px; border-radius: 6px; flex: none; }
+.shield:hover:not(:disabled) { background: var(--wash); }
+.shield:disabled { opacity: 1; }
+.withshield { display: flex; gap: 12px; align-items: center; margin-left: -4px; }
+.armstop { display: flex; gap: 24px; align-items: center; }
+.armsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 4px; }
+.armsgrid button { display: grid; place-items: center; min-height: 52px; border-radius: 4px; }
+.armsgrid button:hover { background: var(--wash); }
+.armsgrid [aria-pressed=true] { box-shadow: inset 0 0 0 2.5px var(--mark); }
+.armscolors { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.panel.own > :not(.sheetbar, .notepage) { display: none; }
+textarea { font: inherit; color: inherit; width: 100%; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 4px; background: #fff; resize: vertical; line-height: 1.4; -webkit-user-select: text; user-select: text; }
+/* Für den Namen der Welt ist neben beiden Pfeilen kein Platz mehr */
+@media (max-width: 430px) { .phone .top:has(.right button:nth-child(2):enabled) .title { display: none; } .phone .top:has(.right button:nth-child(2):enabled) .name { flex: none; } }

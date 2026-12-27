@@ -14,7 +14,7 @@ import type { SimReply, SimRequest } from '../core/sim.worker';
 import SimWorker from '../core/sim.worker?worker&inline';
 import { buildSphere, type Sphere } from '../core/sphere';
 import type { Vec3 } from '../core/vec';
-import type { ClimateParams, GeoEvent, KeptChart, Params, World } from '../core/world';
+import type { ClimateParams, GeoEvent, KeptChart, Note, Params, World } from '../core/world';
 
 const MAX_UNDO = 25;
 /** So lange läuft die Zeit höchstens am Stück weiter (2 Milliarden Jahre). */
@@ -139,7 +139,7 @@ export class Session {
     if (this.busy === 'nein') return;
     if (m.type === 'error') return this.fail(m.message);
     // Name und Meeresspiegel lassen sich ändern, während gerechnet wird
-    if (this.busy === 'läuft') { m.world.name = this.world.name; m.world.sea = this.world.sea; m.world.climate = this.world.climate; m.world.charts = this.world.charts; }
+    if (this.busy === 'läuft') { m.world.name = this.world.name; m.world.sea = this.world.sea; m.world.climate = this.world.climate; m.world.charts = this.world.charts; m.world.notes = this.world.notes; }
     this.adopt(m.world);
     this.progress = m.progress;
     if (m.done || m.world.t % FRAME_MYR === 0) this.frames = addFrame(this.frames, m.world);
@@ -210,6 +210,13 @@ export class Session {
   }
   /** Gemerkte Diagramme gehören zur Datei, aber nicht zu Rückgängig */
   keepCharts(list: KeptChart[]) { this.world.charts = list; this.onCommit(); }
+  editNotes(job: (list: Note[]) => Note[]) {
+    if (this.busy !== 'nein' || this.pending) return;
+    this.remember(this.checkpoint());
+    this.world = { ...this.world, notes: job(this.world.notes) };
+    this.onChange();
+    this.onCommit();
+  }
   rename(name: string) {
     if (!name || name === this.world.name) return;
     this.world.name = name;

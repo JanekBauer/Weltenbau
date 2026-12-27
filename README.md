@@ -20,6 +20,9 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Gelände heben, senken und glätten, Platten lenken und ihre Flächen ummalen, Meeresspiegel verschieben
 - Bedienung mit Maus, Touchpad, Fingern und Stift, dazu Rückgängig und Wiederherstellen
 - Städte, Namen und Schlachten auf der Karte antippen, zweimal tippen fährt näher heran
+- Städte, Reiche, Kriege, eigene Notizen und Jahre suchen und direkt hinspringen
+- Eigene Notizen auf die Karte setzen: Orte, Ruinen, Schätze und Geheimnisse mit Text
+- Jedes Reich trägt ein Wappen, das sich umgestalten lässt
 - Welt als `.welt`-Datei sichern und öffnen, Ansicht als PNG sichern
 
 ## Auf dem eigenen Rechner starten
