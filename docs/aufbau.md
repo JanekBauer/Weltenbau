@@ -55,6 +55,7 @@ Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Urs
 1. Jede Platte dreht sich starr um ihre Achse, die Zellen werden neu verteilt.
 2. Wo Platten auseinandergehen, entsteht junger Meeresboden. Er sinkt mit dem Alter ab.
 3. Wo sie zusammenstoßen, taucht Meeresboden unter (Graben, Vulkanbogen, Inselbogen) oder Kontinente falten sich auf.
+   Gebirge wachsen in Ketten, die neben der Naht herlaufen (`chains`), davor drückt ihr Gewicht das Vorland zu Ebenen ein.
 4. Heiße Stellen im Mantel setzen Vulkane auf die darüberziehende Platte.
 5. Verwitterung trägt Gebirge ab, Küsten gleichen sich aus. Das Innere der Kontinente schwimmt auf, enge Buchten und abgeschnittene kleine Becken verlanden.
 6. Abtauchender Boden zieht seine Platte schneller, Zusammenstöße bremsen. Lange aneinandergepresste Kontinente verwachsen, große Platten brechen.
@@ -210,6 +211,8 @@ Notizen gehören zur Welt (`World.notes`), nicht zur Geschichte. Sie bleiben bei
 ## Zeichnen
 
 Das Zellnetz wird auf die sechs Seiten eines Würfels gemalt. Danach berechnet jeder Bildpunkt selbst, auf welche Richtung der Kugel er blickt. Dadurch gibt es keine Naht und keine verzerrten Pole. Kleine Hügel und gewundene Küsten zwischen den Zellmitten sind nur gezeichnet und stehen nicht in den Daten.
+
+An steilen Hängen verwischt `ground` das Rauschen entlang der Fallrichtung (`findFall`). So entstehen Rinnen und Grate wie von Wasser geschnitten, ohne Abtragung zu rechnen. Die Idee, Erosion nur zu zeichnen, stammt von Rune Skovbo Johansens Erosionsfilter, der Code hier ist eigener.
 
 Flüsse stehen im Würfel als Richtung zur Flussmitte, nicht als Entfernung (`riverFrag`). So bleiben auch dünne Läufe beim Hineinzoomen ganz. Ihre Schlingen im Flachland sind nur gezeichnet.
 

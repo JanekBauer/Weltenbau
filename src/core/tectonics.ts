@@ -365,6 +365,15 @@ function noiseFor(seed: string): Noise3 {
   return n;
 }
 
+/**
+ * Gebirge bestehen aus Ketten, die neben der Naht herlaufen, dazwischen liegen Längstäler und Hochebenen.
+ * `km` ist der Abstand zur Naht. Das Rauschen verbiegt die Ketten und lässt sie auslaufen, Werte etwa 0 bis 1.
+ */
+function chains(noise: Noise3, x: number, y: number, z: number, km: number, gap: number): number {
+  const bend = noise(x * 5.5 + 21, y * 5.5, z * 5.5), wave = 0.5 + 0.5 * Math.cos((2 * Math.PI * km) / gap + 3.4 * bend), rough = 1 - Math.abs(noise(x * 13, y * 13, z * 13)) * 1.5;
+  return clamp(0.68 * wave + 0.42 * rough, 0, 1.1);
+}
+
 const pairKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
 /** Woher kommt das Gestein, das nach der Drehung der Platten an jeder Zelle liegt, und wo überlappen sie sich? */
@@ -426,6 +435,8 @@ function carryRock(S: Sphere, F: Fields, live: Plate[], back: { id: number; m: M
 /** Ein Zeitschritt. Verändert `W` direkt. */
 export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   const { n, pos, off, nb } = S, F = W.f, k = dt / 5;
+  /** Abstand der Bergketten; schmaler als gut zwei Zellen kann das Netz keine zeigen */
+  const gap = Math.max(250, 2.5 * S.spacingKm);
   const rand = mulberry32(hashStr(`schritt${W.seed}:${W.t}`)), noise = noiseFor(W.seed);
   const mt = W.params.mountains;
   const live = W.plates.filter((p) => p.alive), byId = new Map(W.plates.map((p) => [p.id, p]));
@@ -484,9 +495,13 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     const sp = spread(S, collide, 1100, (m) => G.crust[m] === 1);
     for (const c of sp.cells) {
       const s = sp.src[c], v = rel[s], x = sp.km[c] / (220 + 65 * v);
-      if (x >= 1) continue;
-      const ridge = 1 - Math.abs(noise(pos[c * 3] * 13, pos[c * 3 + 1] * 13, pos[c * 3 + 2] * 13)) * 1.5;
-      const up = 2100 * k * mt * Math.min(1.3, 0.3 + v / 6) * press[s] * (1 - x * x) ** 2 * (0.45 + 0.75 * ridge);
+      if (x >= 1) {
+        // Das Gewicht des Gebirges drückt das Vorland ein. Dort sammelt sich Schutt, es entstehen weite Ebenen.
+        if (x < 1.45 && G.height[c] > 60) G.height[c] -= Math.min(G.height[c] - 40, 170 * k * press[s] * Math.sin((Math.PI * (x - 1)) / 0.45));
+        continue;
+      }
+      const ridge = chains(noise, pos[c * 3], pos[c * 3 + 1], pos[c * 3 + 2], sp.km[c], gap);
+      const up = 2100 * k * mt * Math.min(1.3, 0.3 + v / 6) * press[s] * (1 - x * x) ** 2 * (0.35 + 1.0 * ridge);
       G.height[c] += up * clamp(1 - G.height[c] / (9000 * Math.max(0.4, mt)), 0, 1);
       if (up > 200) mark(c, Cause.Kollision, G.plate[c] === under[s] ? G.plate[s] : under[s]);
     }
@@ -517,8 +532,8 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
       const s = sp.src[c], g = Math.min(1.4, rel[s] / 6) * press[s] * k * mt, d = sp.km[c];
       const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2];
       if (G.crust[c]) {
-        const ridge = 1 - Math.abs(noise(x * 13, y * 13, z * 13)) * 1.5;
-        const up = 900 * g * smooth(-60, 130, d) * (1 - smooth(170, 480, d)) * (0.4 + 0.8 * ridge);
+        const ridge = chains(noise, x, y, z, d - 110, gap);
+        const up = 900 * g * smooth(-60, 130, d) * (1 - smooth(170, 480, d)) * (0.3 + 1.05 * ridge);
         G.height[c] += up * clamp(1 - G.height[c] / (6800 * Math.max(0.4, mt)), 0, 1);
         if (up > 90) mark(c, Cause.Vulkanbogen, under[s]);
       } else {
