@@ -2,7 +2,8 @@ import { runs, type Runs } from '../powers';
 import { clamp } from '../vec';
 import { km, type Ground } from './ground';
 import { battleFate, claimThrone, couple, deathOf, found, mourn, risk, scatter, succeed, wed } from './dynasty';
-import { faithName, landName, personName } from './peoples';
+import { schism, temper, welcome, zealous } from './faith';
+import { landName } from './peoples';
 import { AELTESTE, ERSTGEBURT, TEILUNG, WAHL, living, nameRef, rulerOf, type Person } from './persons';
 import { addCity, paintOwners } from './settle';
 import { akin } from './split';
@@ -173,7 +174,8 @@ function motives(A: Age, a: Realm, b: Realm, pairs: [City, City][], worth: numbe
   if (t.grudge?.[0] === a.id && A.cities[t.grudge[1]].realm === b.id) out.push({ reason: 'rache', goal: t.grudge[1], w: 1.7, why: `{r:${a.id}} will {c:${t.grudge[1]}} zurück, das im Jahr ${t.grudge[2]} verloren ging.` });
   const kin = theirs.find((c) => c.culture === a.culture && b.culture !== a.culture);
   if (kin) out.push({ reason: 'volk', goal: kin.id, w: 1.4, why: `In {c:${kin.id}} leben {k:${a.culture}} unter fremder Herrschaft.` });
-  if (a.faith !== b.faith && (a.gov === 5 || a.ruler.war > 0.7)) out.push({ reason: 'glaube', w: 0.7, why: `{r:${a.id}} folgt dem Glauben „{f:${a.faith}}“ und will ihn {r:${b.id}} aufzwingen, das an „{f:${b.faith}}“ festhält.` });
+  if (schism(A, a.faith, b.faith)) out.push({ reason: 'glaube', w: 1.2, why: `Der Glaube ist zerbrochen: {r:${a.id}} folgt „{f:${a.faith}}“, {r:${b.id}} hält zu „{f:${b.faith}}“, und jeder nennt den anderen einen Ketzer.` });
+  else if (a.faith !== b.faith && (a.gov === 5 || a.ruler.war > 0.7 || zealous(A, a))) out.push({ reason: 'glaube', w: 0.7, why: `{r:${a.id}} folgt dem Glauben „{f:${a.faith}}“ und will ihn {r:${b.id}} aufzwingen, das an „{f:${b.faith}}“ festhält.` });
   if (t.claim === a.id) out.push({ reason: 'thron', goal: b.capital, w: 3.2, why: `${king(A, a)} von {r:${a.id}} erhebt Anspruch auf den Thron von {r:${b.id}}.` });
   if (worth > 60 && t.mood < 0 && !t.pact) out.push({ reason: 'zoll', goal: theirs[0].id, w: 0.4, why: `{r:${b.id}} verlangt hohe Zölle auf der Handelsstraße nach {c:${theirs[0].id}}.` });
   const race = A.races[A.cultures[a.culture].race], prey = theirs.reduce((p, c) => (c.wealth > p.wealth ? c : p));
@@ -312,7 +314,7 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     t.touch = A.year;
     if (!on('politik')) continue;
     if (warOf(A, a.id).some((w) => w.sides.flat().includes(b.id))) continue;
-    const goal = (ka.id === kb.id ? 22 : akin(A, ka.id, kb.id) ? 11 : ka.race === kb.race ? 4 : -12) + (a.faith === b.faith ? 10 : -10) + Math.min(28, e.worth * 0.25) - 10 * Math.max(a.ruler.war, b.ruler.war) - Math.min(18, e.pairs.length * 2) - (t.grudge ? 14 : 0) + (t.pact === 'bund' ? 14 : t.pact ? 6 : 0);
+    const goal = (ka.id === kb.id ? 22 : akin(A, ka.id, kb.id) ? 11 : ka.race === kb.race ? 4 : -12) + (a.faith === b.faith ? 10 : schism(A, a.faith, b.faith) ? -20 : -10) + welcome(A, a, b, e.worth) + Math.min(28, e.worth * 0.25) - 10 * Math.max(a.ruler.war, b.ruler.war) - Math.min(18, e.pairs.length * 2) - (t.grudge ? 14 : 0) + (t.pact === 'bund' ? 14 : t.pact ? 6 : 0);
     t.mood += (goal - t.mood) * 0.05 + (r() - 0.5) * 7;
     t.mood = clamp(t.mood, -100, 100);
     if (t.grudge && A.year - t.grudge[2] > 120) t.grudge = undefined;
@@ -338,7 +340,7 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
       const m = motives(A, x, y, e.pairs, e.worth, t);
       if (!m.length) continue;
       const best = m.reduce((p, q) => (q.w * (0.6 + r()) > p.w ? q : p)), race = A.races[A.cultures[x.culture].race];
-      const urge = 0.034 * best.w * race.war ** 1.5 * (0.4 + 1.2 * x.ruler.war) * Math.min(1.8, ratio) * clamp(1 - t.mood / 45, 0.05, 2.2);
+      const urge = 0.034 * temper(A, x) * best.w * race.war ** 1.5 * (0.4 + 1.2 * x.ruler.war) * Math.min(1.8, ratio) * clamp(1 - t.mood / 45, 0.05, 2.2);
       if (r() < urge) { startWar(A, T, x.id, y.id, best.reason, best.why, best.goal); break; }
     }
   }
@@ -359,28 +361,4 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
   if (changed) paintOwners(A, G);
 }
 
-/** Glaube breitet sich mit dem Handel aus, neue Lehren entstehen in großen Städten. */
-export function faithYear(A: Age, T: Teller) {
-  const { r } = T;
-  for (const w of A.routes) {
-    const a = A.cities[w.a], b = A.cities[w.b];
-    if (a.faith === b.faith || r() > 0.004 + Math.min(0.01, w.worth * 0.0002)) continue;
-    const sum = (c: City) => c.pop * (A.realms[c.realm].faith === c.faith ? 1.7 : 1) * r();
-    if (sum(a) > sum(b)) b.faith = a.faith; else a.faith = b.faith;
-  }
-  for (const x of A.realms) if (alive(x)) {
-    const cap = cityOf(A, x);
-    if (cap.faith !== x.faith && r() < 0.05) { x.faith = cap.faith; T.tell('glaube', cap.cell, 2, `{r:${x.id}} nimmt den Glauben „{f:${x.faith}}“ an.`, [x.id]); }
-    for (const c of A.cities) if (alive(c) && c.realm === x.id && c.faith !== x.faith && r() < 0.006) c.faith = x.faith;
-  }
-  if (A.faiths.length < 14 && r() < 0.0035) {
-    const big = A.cities.filter((c) => alive(c) && c.pop > 15000);
-    if (big.length) {
-      const c = T.pick(big), f = { id: A.faiths.length, name: faithName(r, A.faiths.map((x) => x.name)), color: realmColor(A.faiths.length * 5 + 2), since: A.year };
-      A.faiths.push(f); c.faith = f.id;
-      T.tell('glaube', c.cell, 2, `In {c:${c.id}} predigt ${personName(r, A.cultures[c.culture].speech)} eine neue Lehre: „{f:${f.id}}“.`, [c.realm]);
-      if (r() < 0.25 && A.realms[c.realm].capital === c.id) setGov(A, T, A.realms[c.realm], 5);
-    }
-  }
-}
 export { GOVS, addCity, warPairs };

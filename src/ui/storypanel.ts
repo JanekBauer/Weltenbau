@@ -4,6 +4,7 @@ import { runs } from '../core/powers';
 import { ageName } from '../core/history/history';
 import { grip, citiesOf, reasonName, warOf } from '../core/history/politics';
 import { GOODS } from '../core/history/trade';
+import { faithDialog, faithSection } from './faiths';
 import { GOVS, alive, type Age, type City, type Happening, type Kind, type Realm, type War } from '../core/history/types';
 import { annals } from '../core/history/annals';
 import { armsOf } from '../core/history/arms';
@@ -56,6 +57,7 @@ export class StoryPanel {
   private key = '';
   private allRealms = false;
   private allTribes = false;
+  private allFaiths = false;
   /** Aufgeklappte Bereiche zum Ändern bleiben offen, wenn sich die Seite auffrischt */
   private opened = new Set<string>();
   private mute = false;
@@ -168,6 +170,7 @@ export class StoryPanel {
       ...(wars.length ? [h('section', {}, h('h2', {}, 'Im Krieg'), h('div', { class: 'list' }, ...wars.map((w) => this.ref('krieg', w.id, plain(A, w.name)))))] : []),
       h('section', {}, h('h2', {}, 'Reiche'), h('div', { class: 'list' }, ...(R.length ? R.slice(0, 8).map((r) => this.chip(r)) : [h('p', { class: 'hint' }, 'Noch keine. Ein Reich beginnt mit seiner ersten Stadt.')])), ...(R.length > 8 ? [h('details', { open: this.allRealms, ontoggle: (e: Event) => { this.allRealms = (e.target as HTMLDetailsElement).open; } }, h('summary', {}, `${R.length - 8} weitere`), h('div', { class: 'list' }, ...R.slice(8).map((r) => this.chip(r))))] : [])),
       ...this.tribes(A),
+      ...faithSection(A, this.allFaiths, (o) => { this.allFaiths = o; }, (c) => this.act.look(this.s.sphere.at(c))),
       h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Chronik'), pick), this.log(log.filter((e) => e.year <= A.year && test(e)), A, 'Noch nichts geschehen.'), this.writer(this.act.middle?.() ?? 0, [], '')),
     ];
   }
@@ -204,7 +207,7 @@ export class StoryPanel {
           h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => s.editStory((B) => crown(B, r.id, true)) }, 'Erbe folgt nach'), h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => s.editStory((B) => crown(B, r.id, false)) }, 'Neues Haus')),
           this.pick('rc-form', 'Regierung', GOVS.map((n, i) => [i, n]), r.gov, (v) => s.editStory((B) => { B.realms[r.id].gov = v; })),
           this.pick('rc-hof', 'Hauptstadt', C.map((c) => [c.id, c.name]), r.capital, (v) => s.editStory((B) => { B.realms[r.id].capital = v; })),
-          this.pick('rc-glaube', 'Glaube', A.faiths.map((f) => [f.id, f.name]), r.faith, (v) => s.editStory((B) => { B.realms[r.id].faith = v; })),
+          this.pick('rc-glaube', 'Glaube', A.faiths.filter((f) => f.gone === undefined || f.id === r.faith).map((f) => [f.id, f.name]), r.faith, (v) => s.editStory((B) => { B.realms[r.id].faith = v; })),
           this.slide('Heer', Math.min(100, (r.army / (r.pop * 0.1 + 1)) * 100), (v) => people(r.pop * 0.1 * v / 100), (v) => s.editStory((B) => { B.realms[r.id].army = Math.max(10, r.pop * 0.1 * v / 100); })),
           this.slide('Staatsschatz', Math.min(100, Math.max(0, r.gold / (r.pop * 0.5 + 2000)) * 100), (v) => short((r.pop * 0.5 + 2000) * v / 100), (v) => s.editStory((B) => { B.realms[r.id].gold = (r.pop * 0.5 + 2000) * v / 100; })))),
       ...court(this, A, r),
@@ -230,7 +233,7 @@ export class StoryPanel {
     return [
       h('section', { class: 'place' }, this.head(this.name(c.name, 'Name der Stadt', (v) => s.editStory((B) => { B.cities[c.id].name = v; }))),
         h('p', { class: 'meta' }, `${r.capital === c.id ? 'Hauptstadt' : stateOf(c)} von `, this.ref('reich', r.id, r.name), `, gegründet im Jahr ${c.founded}`),
-        this.facts([['Einwohner', people(c.pop)], ['Umland', people(c.rural)], ['Volk', `${k.name} (${A.races[k.race].name})`], ['Glaube', A.faiths[c.faith].name], ['Wunderwerk', c.wonder], ['Stadtmauer', c.walls ? `seit dem Jahr ${c.walls}` : null], ['Unruhe', c.unrest > 0.4 ? (c.unrest > 0.9 ? 'kurz vor dem Aufstand' : 'wachsend') : null]]),
+        this.facts([['Einwohner', people(c.pop)], ['Umland', people(c.rural)], ['Volk', `${k.name} (${A.races[k.race].name})`], ['Glaube', A.faiths[c.faith].name], ['Heilige Stadt', A.faiths.filter((f) => f.holy === c.id && f.gone === undefined).map((f) => f.name).join(', ') || null], ['Wunderwerk', c.wonder], ['Stadtmauer', c.walls ? `seit dem Jahr ${c.walls}` : null], ['Unruhe', c.unrest > 0.4 ? (c.unrest > 0.9 ? 'kurz vor dem Aufstand' : 'wachsend') : null]]),
         this.act.plan && h('button', { type: 'button', class: 'primary', onclick: () => this.act.plan!(c.id) }, 'Stadtplan öffnen'),
         h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.trip?.(c.id) }, 'Reise von hier planen')),
       h('section', {}, h('h2', {}, 'Markt'),
@@ -240,7 +243,8 @@ export class StoryPanel {
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.move(c.id) }, 'Versetzen'), h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => { s.editStory((B) => removeCity(B, c.id)); this.act.open(null); this.act.said?.(`${c.name} ist entfernt. Rückgängig holt die Stadt zurück.`); } }, 'Entfernen')),
         this.edit('stadt', 'Volk, Glaube und Bauten ändern',
           this.pick('st-volk', 'Volk', A.cultures.map((x) => [x.id, x.name]), c.culture, (v) => s.editStory((B) => { B.cities[c.id].culture = v; })),
-          this.pick('st-glaube', 'Glaube', A.faiths.map((f) => [f.id, f.name]), c.faith, (v) => s.editStory((B) => { B.cities[c.id].faith = v; })),
+          this.pick('st-glaube', 'Glaube', A.faiths.filter((f) => f.gone === undefined || f.id === c.faith).map((f) => [f.id, f.name]), c.faith, (v) => s.editStory((B) => { B.cities[c.id].faith = v; })),
+          h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => faithDialog(s, c.id) }, 'Neuen Glauben stiften'), A.faiths[c.faith].holy !== c.id && h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => s.editStory((B) => { B.faiths[c.faith].holy = c.id; }) }, 'Zur heiligen Stadt machen')),
           this.pick('st-mauer', 'Stadtmauer', [[0, 'keine'], [1, 'vorhanden']], c.walls ? 1 : 0, (v) => s.editStory((B) => { B.cities[c.id].walls = v ? B.year : undefined; })),
           this.word('st-wunder', 'Wunderwerk', c.wonder ?? '', (v) => s.editStory((B) => { B.cities[c.id].wonder = v || undefined; }), true))),
       h('section', {}, h('h2', {}, 'Chronik'), ...(c.under.length > 1 ? [h('p', {}, 'Herrscher: ', ...c.under.flatMap(([y, id], i) => [i ? ', ' : '', this.ref('reich', id, A.realms[id].name), ` (ab ${y})`]))] : []), this.log(log, A, 'Keine Einträge.')),

@@ -37,15 +37,17 @@ describe('Herrscherhäuser', () => {
     for (const r of A.realms.filter(alive)) if (!grown(A, rulerOf(A, r)!)) expect(living(person(A, r.ruler.regent))).toBe(true);
   });
   it('kennen für jeden Thron die Reihe der Herrscher', () => {
-    let gaps = 0, all = 0;
     for (const r of A.realms) {
       const list = N.reigns(r.id);
       expect(list.length).toBeGreaterThan(0);
       // Lücken gibt es nur, wo ein Reich unterging und später wiederkam
-      for (let i = 1; i < list.length; i++, all++) { const gap = list[i].from - (list[i - 1].to ?? A.year); expect(gap).toBeGreaterThanOrEqual(0); if (gap > 1) gaps++; }
+      for (let i = 1; i < list.length; i++) {
+        const end = list[i - 1].to ?? A.year, gap = list[i].from - end;
+        expect(gap).toBeGreaterThanOrEqual(0);
+        if (gap > 1) expect(story.log.some((e) => e.year === end && e.realms?.[0] === r.id && /geht nach|schließt sich|erbt|verein/.test(e.text))).toBe(true);
+      }
       if (alive(r)) expect(list.at(-1)!.p.id).toBe(r.ruler.id);
     }
-    expect(gaps).toBeLessThan(all * 0.04);
   });
   it('halten Verwandtschaft und Ehen stimmig', () => {
     for (const p of N.all.values()) {

@@ -45,7 +45,7 @@ export function legend(l: Layer, A?: Age): HTMLElement | null {
       return A ? swatches(`Herrscherhäuser${list.length > 14 ? `, die 14 größten von ${list.length}` : ''}`, list.slice(0, 14).map(([id]) => [A.houses![id].color, A.houses![id].name])) : null;
     }
     case 'rassen': return A ? swatches('Rassen auf dem Land', A.races.filter((r) => A.cultures.some((k) => k.race === r.id)).map((r) => [r.color, r.name])) : null;
-    case 'glaube': return A ? swatches('Glauben', A.faiths.map((f) => [f.color, f.name])) : null;
+    case 'glaube': return A ? swatches('Glauben', A.faiths.filter((f) => f.gone === undefined).map((f) => [f.color, f.name])) : null;
     case 'menschen': return scale('Menschen je km² auf dem Land', DENSITY, (v) => String(v).replace('.', ','));
     case 'preise': return swatches('Brotpreis im Vergleich zum üblichen Preis', [['#3f8f6b', 'sehr billig'], ['#9fc08a', 'billig'], ['#ece2b0', 'üblich'], ['#dd9a57', 'teuer'], ['#b23f3a', 'Hungerpreis']]);
     default: return null;

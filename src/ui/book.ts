@@ -2,6 +2,7 @@
 import type { Session } from '../app/session';
 import { download, fileName } from '../app/storage';
 import { annals } from '../core/history/annals';
+import { RULES } from '../core/history/faith';
 import { armsOf } from '../core/history/arms';
 import { ageName } from '../core/history/history';
 import { fullName, living, rulerOf } from '../core/history/persons';
@@ -14,6 +15,7 @@ import { short } from './chart';
 import { coords } from './describe';
 import { h, icon, nf } from './dom';
 import { houseArms, titleFor } from './family';
+import { toFaith } from './faiths';
 import { NOTE_KINDS } from './notes';
 import { govName, line, names, plain, stateOf } from './storytext';
 import { chapters, rulersOf, spread } from './retell';
@@ -69,8 +71,11 @@ export async function writeBook(s: Session, map: (A: Age | undefined) => string,
   add('Die Welt', p(`${w.name} ist zu ${Math.round(landShare(w) * 100)} Prozent von Land bedeckt. Der höchste Berg ragt ${nf.format(Math.round(top / 10) * 10)} Meter über das Meer. ${w.climate.warm > 1.5 ? 'Es ist eine warme Welt.' : w.climate.warm < -1.5 ? 'Es ist eine kalte Welt.' : 'Das Klima ist mild wie auf der Erde.'} Im Jahr ${until} leben hier ${people(everyone)} in ${nf.format(towns.length)} Städten und ${nf.format(living.length)} Reichen.`), picture(undefined, 'Das Land ohne Grenzen'));
   add('Die Völker', p(`${kinds.length === 1 ? 'Ein Volk bewohnt' : `${nf.format(kinds.length)} Völker bewohnen`} die Welt. Jedes spricht seine eigene Sprache.`), h('div', { class: 'cols' }, ...kinds.map(({ k, n }) => {
     const home = towns.filter((c) => c.culture === k.id)[0];
-    return h('section', { class: 'folk' }, h('h3', {}, h('i', { style: `background:${k.color}` }), k.name), p(`${A.races[k.race].name}, ${short(Math.round(n))} Angehörige. ${home ? `Ihre größte Stadt ist ${home.name}. ` : 'Sie haben keine eigenen Städte mehr. '}${k.from !== undefined ? `Im Jahr ${k.since} haben sie sich von den ${A.cultures[k.from].name} gelöst, ihre Sprachen sind verwandt. ` : ''}Sie folgen dem ${A.faiths[k.faith].name.replace(/^Glaube /, 'Glauben ')} und leben ${epoch(k.tech)}.`));
+    return h('section', { class: 'folk' }, h('h3', {}, h('i', { style: `background:${k.color}` }), k.name), p(`${A.races[k.race].name}, ${short(Math.round(n))} Angehörige. ${home ? `Ihre größte Stadt ist ${home.name}. ` : 'Sie haben keine eigenen Städte mehr. '}${k.from !== undefined ? `Im Jahr ${k.since} haben sie sich von den ${A.cultures[k.from].name} gelöst, ihre Sprachen sind verwandt. ` : ''}Sie folgen ${toFaith(A.faiths[k.faith].name)} und leben ${epoch(k.tech)}.`));
   })));
+  const creeds = A.faiths.filter((f) => f.gone === undefined).map((f) => ({ f, C: towns.filter((c) => c.faith === f.id) })).filter((x) => x.C.length).sort((a, b) => b.C.length - a.C.length);
+  if (creeds.length) add('Die Glauben', h('div', { class: 'cols' }, ...creeds.map(({ f, C }) => h('section', { class: 'folk' }, h('h3', {}, h('i', { style: `background:${f.color}` }), f.name),
+    p(`${f.from !== undefined ? `Im Jahr ${f.since} von „${A.faiths[f.from].name}“ abgespalten. ` : f.since > 1 ? `Seit dem Jahr ${f.since} verkündet. ` : ''}${C.length === 1 ? 'Eine Stadt folgt' : `${nf.format(C.length)} Städte folgen`} ihm.${f.holy !== undefined && alive(A.cities[f.holy]) ? ` Seine heilige Stadt ist ${A.cities[f.holy].name}, sie gehört zu ${A.realms[A.cities[f.holy].realm].name}.` : ''}${f.rule !== undefined ? ` Sein wichtigstes Gebot ist ${{ Kampf: 'der Kampf', Frieden: 'der Frieden' }[RULES[f.rule]?.name] ?? `die ${RULES[f.rule]?.name}`}.` : ''}`)))));
   for (const [i, c] of parts.entries()) {
     if (!(await tick(`Kapitel ${i + 1} von ${parts.length} wird geschrieben.`))) return null;
     const now = c.age.realms.filter(alive), lead = [...now].sort((a, b) => b.pop - a.pop)[0], was = c.age.cultures.reduce((a, k) => Math.max(a, k.tech), 0), fights = A.wars.filter((x) => x.start >= c.from && x.start < c.to).length, born = A.realms.filter((r) => r.founded >= c.from && r.founded < c.to).length, gone = A.realms.filter((r) => r.gone !== undefined && r.gone >= c.from && r.gone < c.to).length;

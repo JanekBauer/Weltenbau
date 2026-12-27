@@ -3,10 +3,11 @@ import type { Nature } from '../nature';
 import { runs, type Power, type Runs } from '../powers';
 import { clamp } from '../vec';
 import type { World } from '../world';
+import { faithYear, learned } from './faith';
 import { km, type Ground } from './ground';
 import { courtYear, ensure } from './dynasty';
 import { RACES, folkName, newSpeech, faithName, type Race } from './peoples';
-import { addRealm, checkRealm, cityOf, faithYear, politicsYear, realmColor, realmYear } from './politics';
+import { addRealm, checkRealm, cityOf, politicsYear, realmColor, realmYear } from './politics';
 import { addCity, findSites, growYear, room, sailYear, spread } from './settle';
 import { splitYear } from './split';
 import { Teller } from './teller';
@@ -57,7 +58,7 @@ function skillYear(A: Age, T: Teller) {
   for (const w of A.routes) { const a = A.cities[w.a].culture, b = A.cities[w.b].culture; if (a !== b) { meet[a] = Math.max(meet[a], A.cultures[b].tech); meet[b] = Math.max(meet[b], A.cultures[a].tech); } }
   for (const k of A.cultures) {
     const was = k.tech;
-    k.tech = Math.min(1.1, k.tech + 0.00022 + 0.00045 * clamp(Math.log10(town[k.id] + 1) / 6, 0, 1) * (0.7 + 0.3 * A.races[k.race].craft) + Math.max(0, meet[k.id] - k.tech) * 0.006);
+    k.tech = Math.min(1.1, k.tech + 0.00022 + 0.00045 * clamp(Math.log10(town[k.id] + 1) / 6, 0, 1) * (0.7 + 0.3 * A.races[k.race].craft) * learned(A, k.faith) + Math.max(0, meet[k.id] - k.tech) * 0.006);
     for (const [at, what] of STEPS_OF_SKILL) if (was < at && k.tech >= at && was >= best - 1e-9) { const c = A.cities.filter((x) => alive(x) && x.culture === k.id).sort((x, y) => y.pop - x.pop)[0]; if (c) T.tell('wissen', c.cell, 3, `In {c:${c.id}} erfinden die {k:${k.id}} ${what}.`, [c.realm]); }
   }
 }
@@ -162,7 +163,7 @@ export class Historian {
     }
     if (A.cities.length) {
       tradeYear(A); cityYear(A, T, on); realmYear(A, G, T, on); courtYear(A, G, T, on); politicsYear(A, G, T, on);
-      if (on('glaube')) faithYear(A, T);
+      if (on('glaube')) faithYear(A, G, T, on);
       if (on('unglueck')) troubleYear(A, G, T);
     }
     if (on('glaube')) skillYear(A, T);
