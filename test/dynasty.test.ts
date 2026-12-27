@@ -14,7 +14,7 @@ import { addFrame, decodeFile, encodeFile } from '../src/core/pack';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
 import { plain, renameIn } from '../src/ui/storytext';
-import { CARD, arrange } from '../src/ui/tree';
+import { CARD, arrange } from '../src/ui/treeview';
 
 const S = buildSphere(8000), W = createWorld(S, 'Probe', 'haus', { layout: 'pangaea', land: 0.34, plates: 10, mountains: 1, prehistory: 0 });
 for (let i = 0; i < 20; i++) driftStep(S, W);
