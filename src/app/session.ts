@@ -8,6 +8,8 @@ import type { Start } from '../core/history/history';
 import StoryWorker from '../core/history/history.worker?worker&inline';
 import type { StoryReply, StoryRequest } from '../core/history/history.worker';
 import { addAge, rewind } from '../core/history/pack';
+import { tidy } from '../core/history/play';
+import { Teller } from '../core/history/teller';
 import { STEP, type Age, type Happening, type Story } from '../core/history/types';
 import type { Power } from '../core/powers';
 import type { Nature, NatureInput } from '../core/nature';
@@ -442,6 +444,8 @@ export class Session {
     if (stroke) { this.onStory(); return; }
     this.endStory();
   }
+  /** Das Ergebnis des letzten Wurfs ist gelesen. Das ist keine Änderung für Rückgängig, deshalb verschwindet es auch aus dem gemerkten Stand. */
+  readResult() { const P = this.age?.play; if (P?.last && !P.over) { P.last = undefined; this.onChange(); this.onCommit(); } }
   cancelStory() {
     const c = this.strokeOf;
     if (!c) return;
@@ -453,6 +457,8 @@ export class Session {
     if (!this.strokeOf || !this.story || !this.ground) return;
     const now = this.story.now;
     if (now.dirty) { this.story.log.push(...settleEdit(now, this.ground)); now.dirty = true; }
+    // Stirbt die gespielte Person von Hand oder verliert sie ihren Thron, geht das Spiel gleich mit den Erben weiter
+    if (now.play) { const T = new Teller(now); tidy(now, this.ground, T); this.story.log.push(...T.log); }
     (this.story.dead ??= []).push(...bury(now));
     this.story.frames = addAge(this.story.frames, now, this.story.origin);
     this.remember(this.strokeOf);

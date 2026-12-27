@@ -5,7 +5,7 @@ import { seed } from './lore';
 import { faithName, folkName, newSpeech } from './peoples';
 import { addRealm, checkRealm, citiesOf, endLost, endWar, handOver, realmColor, startWar, tie, warOf } from './politics';
 import { crownKin, enthrone, ensure, found, kill, mourn, noble, view, wed } from './dynasty';
-import { GROWN, addHouse, addPerson, ageOf, by, grown, lifeOf, living, mateOf, nameRef, person, rulerOf, seatOf, type House, type Person } from './persons';
+import { addHouse, addPerson, ageOf, by, grown, grownAt, lifeOf, living, mateOf, nameRef, person, rulerOf, seatOf, type House, type Person } from './persons';
 import { addCity, room, spread } from './settle';
 import { Teller } from './teller';
 import { NO_FOLK, NO_REALM, alive, type Age, type City, type Culture, type Happening, type War } from './types';
@@ -137,7 +137,7 @@ export function marry(A: Age, id: number, mate?: number): Happening[] {
   ensure(A);
   const T = new Teller(A), p = person(A, id);
   if (!living(p) || !grown(A, p)) return [];
-  const q = mate === undefined ? noble(A, T, p.folk, p.at, p.sex ? 0 : 1, Math.min(0.7, Math.max(GROWN + 0.03, ageOf(A, p) / lifeOf(A, p)))) : person(A, mate);
+  const q = mate === undefined ? noble(A, T, p.folk, p.at, p.sex ? 0 : 1, Math.min(0.7, Math.max(grownAt(lifeOf(A, p)) / lifeOf(A, p) + 0.03, ageOf(A, p) / lifeOf(A, p)))) : person(A, mate);
   if (!living(q) || q === p) return [];
   const { cell, realms } = home(A, p), from = q.at;
   wed(A, p, q);

@@ -5,7 +5,7 @@ import { clamp } from '../vec';
 import { km, type Ground } from './ground';
 import { ask, inField, isMe, me, mine, played } from './me';
 import { absorb, addRealm, citiesOf, cityOf, grip, handOver, MERCHANT, realmColor, revolt, setGov, tie, warOf } from './politics';
-import { BAUMEISTER, CHARME, DICHTER, EHRGEIZ, ENTDECKER, ERSTGEBURT, FELDHERR, FROMM, GELEHRT, GENUEGSAM, GIERIG, GRAUSAM, GROWN, GROSSZUEGIG, GUETIG, HEROES, KAMPF, KLUG, KRANK, LEIB, LIST, MISSTRAUISCH, MUTIG, SCHOEN, TEILUNG, TOETER, addHouse, addPerson, ageOf, by, calledOf, grown, heirs, inherits, kin, kinWord, lifeOf, living, mateOf, nameRef, person, rulerOf, seatOf, slow, type House, type Person } from './persons';
+import { BAUMEISTER, CHARME, DICHTER, EHRGEIZ, ENTDECKER, ERSTGEBURT, FELDHERR, FROMM, GELEHRT, GENUEGSAM, GIERIG, GRAUSAM, GROSSZUEGIG, GUETIG, HEROES, KAMPF, KLUG, KRANK, LEIB, LIST, MISSTRAUISCH, MUTIG, SCHOEN, TEILUNG, TOETER, addHouse, addPerson, ageOf, by, calledOf, grown, grownAt, heirs, inherits, kin, kinWord, lifeOf, living, mateOf, nameRef, person, rulerOf, seatOf, slow, type House, type Person } from './persons';
 import { paintOwners } from './settle';
 import { Teller } from './teller';
 import { alive, tieKey, type Age, type City, type Realm, type Tie } from './types';
@@ -33,7 +33,8 @@ export function gentry(A: Age, T: Teller, folk: number): House {
 }
 /** Erwachsene Person aus einem kleinen Haus */
 export function noble(A: Age, T: Teller, folk: number, at: number, sex?: 0 | 1, share = 0.3 + 0.2 * T.r()): Person {
-  return addPerson(A, T, { folk, house: gentry(A, T, folk).id, sex, born: Math.round(A.year - A.races[A.cultures[folk].race].life * share), at });
+  const life = A.races[A.cultures[folk].race].life;
+  return addPerson(A, T, { folk, house: gentry(A, T, folk).id, sex, born: Math.round(A.year - Math.max(grownAt(life) + 1, life * share)), at });
 }
 
 function nextRegent(A: Age, T: Teller, r: Realm, child: Person): Person {
@@ -60,12 +61,14 @@ export function enthrone(A: Age, T: Teller, r: Realm, p: Person) {
   view(A, r);
 }
 
+/** Wer kurz lebt, ist im Verhältnis später erwachsen und bekommt seine Kinder dafür schneller hintereinander. */
+const spring = (life: number) => (0.4 * life) / Math.max(2, 0.66 * life - grownAt(life));
 /** Ein Herrscher im besten Alter hat meist schon Familie. */
 export function household(A: Age, T: Teller, p: Person) {
   const { r } = T, L = lifeOf(A, p);
-  if (mateOf(A, p) || ageOf(A, p) < L * (GROWN + 0.05) || r() < 0.12) return;
-  const m = noble(A, T, p.folk, p.at, p.sex ? 0 : 1, clamp(ageOf(A, p) / L + (r() - 0.5) * 0.14, GROWN + 0.02, 0.9)), woman = p.sex ? p : m, s = slow(A, p);
-  const first = Math.max(woman.born, (p.sex ? m : p).born) + L * GROWN + 1 + r() * 4 * s, last = Math.min(A.year, woman.born + L * 0.64);
+  if (mateOf(A, p) || ageOf(A, p) < grownAt(L) + L * 0.05 || r() < 0.12) return;
+  const m = noble(A, T, p.folk, p.at, p.sex ? 0 : 1, clamp(ageOf(A, p) / L + (r() - 0.5) * 0.14, grownAt(L) / L + 0.02, 0.9)), woman = p.sex ? p : m, s = slow(A, p);
+  const first = Math.max(woman.born, (p.sex ? m : p).born) + grownAt(L) + 1 + r() * 4 * s, last = Math.min(A.year, woman.born + L * 0.64);
   p.mate = m.id; m.mate = p.id; p.wed = m.wed = Math.round(first - 1);
   for (let y = first; y < last && p.kids < 6; y += (2.5 + 7 * r()) * s) if (r() < 0.8) addPerson(A, T, { folk: p.folk, house: p.house, born: Math.round(y), at: p.at, dad: p.sex ? m : p, mom: woman });
 }
@@ -75,7 +78,7 @@ export function found(A: Age, T: Teller, r: Realm, lead?: Person): Person {
   if (!p) {
     const L = A.races[A.cultures[r.culture].race].life, rise = T.r() < 0.35;
     const h = rise ? gentry(A, T, r.culture) : addHouse(A, T, r.culture, realmColor(housesOf(A).length * 3 + 7));
-    p = addPerson(A, T, { folk: r.culture, house: h.id, born: Math.round(A.year - L * (0.3 + 0.2 * T.r())), at: r.id });
+    p = addPerson(A, T, { folk: r.culture, house: h.id, born: Math.round(A.year - Math.max(grownAt(L) + 2, L * (0.3 + 0.2 * T.r()))), at: r.id });
   }
   enthrone(A, T, r, p);
   if (inherits(r.gov) && !lead) household(A, T, p);
@@ -342,7 +345,7 @@ export function familyYear(A: Age, T: Teller, reign = true) {
       const list = free.filter((q) => fits(A, p, q) && (q.at === p.at || (A.ties[tieKey(q.at, p.at)]?.mood ?? -99) > -12) && (A.cultures[q.folk].race === A.cultures[p.folk].race || r() < 0.08));
       let q = list.length && r() < 0.75 ? list.map((x) => ({ x, v: (housesOf(A)[x.house]?.fame ?? 0) ** 0.5 * 0.2 + (x.at === p.at ? 0 : A.ties[tieKey(x.at, p.at)].mood / 40 + (rank(A, x) < 3 ? 0.8 : 0)) + r() * 2.5 })).reduce((a, b) => (b.v > a.v ? b : a)).x : undefined;
       const abroad = q && q.at !== p.at ? A.realms[q.at] : undefined;
-      if (!q) { if (near > 1 && r() < 0.4) continue; q = noble(A, T, R.culture, R.id, p.sex ? 0 : 1, clamp(ageOf(A, p) / lifeOf(A, p) + (r() - 0.5) * 0.16, GROWN + 0.02, 0.6)); }
+      if (!q) { if (near > 1 && r() < 0.4) continue; q = noble(A, T, R.culture, R.id, p.sex ? 0 : 1, clamp(ageOf(A, p) / lifeOf(A, p) + (r() - 0.5) * 0.16, grownAt(lifeOf(A, p)) / lifeOf(A, p) + 0.02, 0.6)); }
       const high = near === 0 || heirs(A, R, king)[0] === p, top = abroad && rank(A, q) <= 1;
       wed(A, p, q);
       if (abroad) {
@@ -357,7 +360,7 @@ export function familyYear(A: Age, T: Teller, reign = true) {
       const m = w.sex ? mateOf(A, w) : undefined;
       if (!m || m.sex || m.at !== w.at || !grown(A, w) || ageOf(A, w) > lifeOf(A, w) * 0.66) continue;
       const near = w === self || m === self ? 0 : Math.min(rank(A, w), rank(A, m));
-      if (r() > (NEAR[near] ? [0.25, 0.2, 0.12, 0.07, 0, 0][near] ?? 0 : 0) * (w.kids > 3 ? 0.4 : 1) * crowd / slow(A, w) * (A.cultures[w.folk].race === A.cultures[m.folk].race ? 1 : 0.4)) continue;
+      if (r() > (NEAR[near] ? [0.25, 0.2, 0.12, 0.07, 0, 0][near] ?? 0 : 0) * (w.kids > 3 ? 0.4 : 1) * crowd * spring(lifeOf(A, w)) / slow(A, w) * (A.cultures[w.folk].race === A.cultures[m.folk].race ? 1 : 0.4)) continue;
       const own = rank(A, w) < rank(A, m) || (w === self && rank(A, w) === rank(A, m)) ? w : m;
       for (let i = r() < 0.015 ? 2 : 1; i > 0; i--) {
         const c = addPerson(A, T, { folk: own.folk, house: own.house, born: A.year, at: w.at, dad: m, mom: w });
@@ -523,7 +526,7 @@ export function courtYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
 export function crownKin(A: Age, T: Teller, r: Realm): Person {
   ensure(A);
   const last = rulerOf(A, r)!, L = lifeOf(A, last), p = heirs(A, r, last).find((x) => grown(A, x) && !seatOf(A, x) && ageOf(A, x) < L * 0.7 && x.house === last.house)
-    ?? addPerson(A, T, { folk: last.folk, house: last.house, born: Math.round(A.year - L * (0.3 + 0.2 * T.r())), at: r.id });
+    ?? addPerson(A, T, { folk: last.folk, house: last.house, born: Math.round(A.year - Math.max(grownAt(L) + 2, L * (0.3 + 0.2 * T.r()))), at: r.id });
   // Ein bisher unbekanntes Geschwister
   if (p.dad === undefined && p.mom === undefined && last.dad !== undefined) { p.dad = last.dad; p.mom = last.mom; p.old = last.old; }
   enthrone(A, T, r, p);

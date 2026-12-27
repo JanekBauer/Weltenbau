@@ -73,7 +73,7 @@ function matches(A: Age, p: Person): Person[] {
   return (A.people ?? []).filter((q) => q !== p && living(q) && grown(A, q) && !mateOf(A, q) && !kinWord(p, q) && !kinWord(q, p) && Math.abs(ageOf(A, q) / lifeOf(A, q) - ageOf(A, p) / lifeOf(A, p)) < 0.4)
     .sort((a, b) => (a.sex === p.sex ? 1 : 0) - (b.sex === p.sex ? 1 : 0) || (A.houses![b.house].fame - A.houses![a.house].fame)).slice(0, 80);
 }
-function values(p: Person) {
+export function values(p: Person) {
   return h('dl', { class: 'values' }, ...p.stats.flatMap((v, i) => { const b = bonus(v); return [h('dt', {}, STATS[i]), h('dd', {}, h('i', { style: `width:${((score(v) - 2) / 16) * 100}%`, class: b < 0 ? 'low' : '' })), h('dd', { class: 'num' }, String(score(v))), h('dd', { class: `num mod${b < 0 ? ' low' : ''}` }, signed(b))]; }));
 }
 export function personPage(P: StoryPanel, A: Age, p: Person): HTMLElement[] {
@@ -99,7 +99,8 @@ export function personPage(P: StoryPanel, A: Age, p: Person): HTMLElement[] {
       h('div', { class: 'withshield bust' }, portrait(A, p, 92), h('p', {}, ...(p.nick ? [h('b', {}, fullName(p)), h('br')] : []), `${live ? `${years(ageOf(A, p))} alt` : `Starb mit ${years(ageOf(A, p)).replace(/e$/, 'en')}${p.end ? ` ${plain(A, p.end)}` : ''}`}, Haus `, P.ref('haus', x.id, x.name), `. ${p.hero !== undefined ? `${HEROES[p.hero][p.sex]}. ` : ''}${quirks.length ? `${by(p, 'Er', 'Sie')} ${live ? 'ist' : 'war'} ${names(quirks)}.` : ''}`)),
       values(p),
       P.facts([['Volk', `${k.name} (${A.races[k.race].name})`], ['Geboren', p.born < 1 ? 'vor Jahr 1' : `Jahr ${p.born}`], ['Außer der Ehe geboren', p.bast ? 'ja' : null]]),
-      h('button', { type: 'button', class: 'primary', onclick: () => open(P, A, { person: p.id }) }, 'Stammbaum öffnen')),
+      h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'primary', onclick: () => open(P, A, { person: p.id }) }, 'Stammbaum öffnen'),
+        live && P.act.begin && (A.play?.who === p.id && !A.play.over ? h('button', { type: 'button', class: 'toggle', onclick: () => P.act.open({ kind: 'spiel', id: 0 }) }, 'Zu deiner Rolle') : h('button', { type: 'button', class: 'toggle', disabled: !free || !s.ground, onclick: () => P.act.begin!(p.id) }, 'Als diese Person spielen')))),
     ...(reigns.length ? [h('section', {}, h('h2', {}, live && seat ? 'Frühere Throne' : 'Throne'), h('div', { class: 'list' }, ...reigns.map(([realm, from, to]) => P.ref('reich', realm, `${titleFor(A.realms[realm], p)} von ${A.realms[realm].name}, Jahr ${from} bis ${to}`))))] : []),
     h('section', {}, h('h2', {}, 'Familie'),
       ...rowsOf(P, A, mate && !living(mate) && live ? 'Verwitwet' : 'Verheiratet', mate ? [mate] : [], (q) => `Haus ${A.houses![q.house].name}`),
@@ -123,7 +124,7 @@ export function personPage(P: StoryPanel, A: Age, p: Person): HTMLElement[] {
 
 /* ---------- Ein Haus ---------- */
 
-const fameWord = (f: number) => (f > 45 ? 'weltberühmt' : f > 22 ? 'mächtig' : f > 9 ? 'angesehen' : f > 3 ? 'bekannt' : 'unbedeutend');
+export const fameWord = (f: number) => (f > 45 ? 'weltberühmt' : f > 22 ? 'mächtig' : f > 9 ? 'angesehen' : f > 3 ? 'bekannt' : 'unbedeutend');
 export function housePage(P: StoryPanel, A: Age, x: House): HTMLElement[] {
   const s = P.s, N = annals(s.story, A), free = s.busy === 'nein', all = N.members(x.id), here = all.filter(living), thrones = N.thronesOf(x.id), now = thrones.filter((t) => t.to === undefined && living(t.p)), k = A.cultures[x.folk], arms = houseArms(A, x, s.world.seed);
   const ids = new Set(all.map((p) => p.id)), tag = `{h:${x.id}}`, log = s.story!.log.filter((e) => e.year <= A.year && (e.text.includes(tag) || (e.weight > 1 && [...e.text.matchAll(/\{p:(\d+)\|/g)].some((m) => ids.has(+m[1])))));

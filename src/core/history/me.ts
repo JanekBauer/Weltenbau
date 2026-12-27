@@ -147,7 +147,10 @@ export interface Scene { title: string; text: string; /** wer zu sehen ist */ wh
 /* ---------- Wirkungen ---------- */
 
 /** Preis nach der Größe des Reichs, auf glatte Zahlen gerundet. 1 ist etwa ein Drittel der Einnahmen eines Jahres. */
-export function price(x: Ctx, n: number): number { if (!x.R) return 0; const v = n * (40 + x.R.pop * 0.0011), f = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / f) * f; }
+export const price = (x: Ctx, n: number): number => (x.R ? smooth(n * (40 + x.R.pop * 0.0011)) : 0);
+/** Auf zwei Stellen gerundet, damit Beträge leicht zu lesen sind */
+export function smooth(v: number): number { const f = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 1); return Math.round(v / f) * f; }
+export const coins = (n: number) => `${n >= 1e6 ? `${(n / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mio.` : Math.round(n).toLocaleString('de-DE')} Gold`;
 export const pay = (x: Ctx, n: number) => { if (x.R) x.R.gold -= price(x, n); };
 export const earn = (x: Ctx, n: number) => { if (x.R) x.R.gold += price(x, n); else favor(x, n); };
 export const favor = (x: Ctx, n: number) => { x.P.favor = clamp(x.P.favor + n, 0, 10); };

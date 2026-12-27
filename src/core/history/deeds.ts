@@ -73,9 +73,12 @@ export function join(x: Ctx, p: Person, q: Person, grand = false): string {
   tell(x, 'familie', p === x.m || abroad ? 2 : 1, `${nameRef(p)} heiratet ${nameRef(q)} aus dem Haus {h:${q.house}}.${more}`, abroad ? [abroad.id] : []);
   return `${p === x.m ? `Du heiratest ${nameRef(q)}` : `${nameRef(p)} und ${nameRef(q)} heiraten`}.${q.at !== from ? ` ${nameRef(q)} zieht an ${x.R || p === x.m ? 'deinen' : 'den'} Hof.` : p.at !== was && p.at >= 0 && p !== x.m ? ` ${nameRef(p)} zieht an den Hof von {r:${p.at}}.` : ''}${more}`;
 }
+/** Die Suche geht über das ganze Land. Solange sich nichts ändert, gilt das letzte Ergebnis. */
+let found: { of: City[]; key: string; list: number[] } | undefined;
 /** Leere Plätze im eigenen Land, die am weitesten von allen Städten liegen und Menschen ernähren */
 function sites(x: Ctx): number[] {
-  const { A, G } = x, towns = A.cities.filter(alive), list: [number, number][] = [];
+  const { A, G } = x, towns = A.cities.filter(alive), list: [number, number][] = [], key = `${A.year}|${x.R!.id}|${A.cities.length}`;
+  if (found?.of === A.cities && found.key === key) return found.list;
   for (const c of G.land) {
     if (A.owner[c] !== x.R!.id || A.pop[c] < G.area * 0.3) continue;
     let d = Infinity;
@@ -84,6 +87,7 @@ function sites(x: Ctx): number[] {
   }
   const out: number[] = [];
   for (const [, c] of list.sort((a, b) => b[0] - a[0])) { if (out.length >= 4) break; if (out.every((o) => km(G.S, o, c) > 250)) out.push(c); }
+  found = { of: A.cities, key, list: out };
   return out;
 }
 const nearest = (x: Ctx, cell: number): City => x.A.cities.filter(alive).reduce((a, b) => (km(x.G.S, b.cell, cell) < km(x.G.S, a.cell, cell) ? b : a));

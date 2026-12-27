@@ -3,9 +3,9 @@ import { enthrone, mourn } from './dynasty';
 import { cardOf, CARDS, stale } from './cards';
 import { DEEDS, fill, kidsOf, ready, suitors, wooing } from './deeds';
 import { km, type Ground } from './ground';
-import { MOST_LUCK, MOST_WILL, PLANS, ask, boni, ctx, fame, help, me, myWars, offer, passing, pay, price, toss, waiting, type Card, type Choice, type Ctx, type Deed, type Play, type Roll, type Scene } from './me';
+import { MOST_LUCK, MOST_WILL, PLANS, ask, boni, coins, ctx, fame, help, me, myWars, offer, passing, pay, price, smooth, toss, waiting, type Card, type Choice, type Ctx, type Deed, type Play, type Roll, type Scene } from './me';
 import { givenName } from './peoples';
-import { CHARME, HEROES, KLUG, LEIB, LIST, STATS, TRAITS, addHouse, addPerson, addTrait, ageOf, calledOf, grown, heirs, inherits, kin, kinWord, lifeOf, living, mateOf, nameRef, person, rulerOf, score, seatOf, slow, type Person, type Sex } from './persons';
+import { CHARME, HEROES, KLUG, LEIB, LIST, STATS, TRAITS, addHouse, addPerson, addTrait, ageOf, calledOf, grown, grownAt, heirs, inherits, kin, kinWord, lifeOf, living, mateOf, nameRef, person, rulerOf, score, seatOf, slow, type Person, type Sex } from './persons';
 import { addRealm, checkRealm, citiesOf, cityOf, handOver, tie } from './politics';
 import { addCity, paintOwners, room } from './settle';
 import { Teller } from './teller';
@@ -40,7 +40,7 @@ export function starts(A: Age, turn = 0): Start[] {
   put(kings.filter(({ r, p }) => r.cities <= 3 && young(p)), ({ r, p }) => ({ who: p.id, title: 'Klein, aber eigen', hint: `${r.name}, ${size(r)}. Alles ist noch möglich. ${good(p)}.` }));
   put(kings.filter(({ r, p }) => !grown(A, p) && r.cities > 2), ({ r, p }) => ({ who: p.id, title: 'Ein Kind mit Krone', hint: `${r.name}, ${size(r)}. Erst ${ageOf(A, p)} Jahre alt, noch regiert jemand anderes.` }));
   put(kings.filter(({ r }) => r.cities > 3).flatMap(({ r, p }) => heirs(A, r, p).slice(1, 4).filter((h) => young(h) && !seatOf(A, h) && h.at === r.id).map((h) => ({ r, p, h }))), ({ r, p, h }) => ({ who: h.id, title: 'Nah am Thron', hint: `${kinWord(h, p) || 'Verwandt'} von ${calledOf(p)}, ${r.name}. Es fehlt nicht viel. ${good(h)}.` }));
-  put(P.filter((p) => living(p) && p.at >= 0 && young(p) && !seatOf(A, p) && !kin(p, rulerOf(A, A.realms[p.at]) ?? p) && A.houses![p.house].low), (p) => ({ who: p.id, title: 'Ohne Thron, mit Plänen', hint: `${p.hero === undefined ? '' : `${HEROES[p.hero][p.sex]}, `}am Hof von ${A.realms[p.at].name}. Alles muss erst verdient werden. ${good(p)}.` }));
+  put(P.filter((p) => living(p) && p.at >= 0 && young(p) && !seatOf(A, p) && !kin(p, rulerOf(A, A.realms[p.at]) ?? p) && A.houses![p.house].low), (p) => ({ who: p.id, title: 'Ohne Thron, mit Plänen', hint: `${p.hero === undefined ? 'Am' : `${HEROES[p.hero][p.sex]} am`} Hof von ${A.realms[p.at].name}. Alles muss erst verdient werden. ${good(p)}.` }));
   return out;
 }
 
@@ -58,7 +58,7 @@ export const endPlay = (A: Age) => { delete A.play; };
 function create(A: Age, G: Ground, T: Teller, o: NewHero, seat?: Seat): Person | undefined {
   if (!A.cultures[o.folk]) return undefined;
   const h = addHouse(A, T, o.folk, o.color, o.house ? { name: o.house } : {}), race = A.races[A.cultures[o.folk].race];
-  const p = addPerson(A, T, { folk: o.folk, house: h.id, sex: o.sex, name: o.name || undefined, born: Math.round(A.year - race.life * 0.3), at: -1, stats: o.stats, traits: 0 });
+  const p = addPerson(A, T, { folk: o.folk, house: h.id, sex: o.sex, name: o.name || undefined, born: Math.round(A.year - Math.max(21, race.life * 0.3)), at: -1, stats: o.stats, traits: 0 });
   for (const i of o.traits) if (TRAITS[i]) addTrait(p, i);
   if (o.look !== undefined) p.look = o.look;
   h.first = p.id;
@@ -175,7 +175,7 @@ export const GOALS: Goal[] = [
   { id: 'kinder', text: (n) => `Ziehe ${n} Kinder groß`, aim: (x) => (mateOf(x.A, x.m) && ageOf(x.A, x.m) < lifeOf(x.A, x.m) * 0.5 ? kidsOf(x).filter((k) => grown(x.A, k)).length + 2 : undefined), now: (x) => kidsOf(x).filter((k) => grown(x.A, k)).length },
   { id: 'kindthron', text: () => 'Bringe ein Kind auf einen fremden Thron, durch Hochzeit oder Erbe', aim: (x) => (kidsOf(x).length && !throned(x) ? 1 : undefined), now: throned },
   { id: 'bund', text: (n) => `Habe ${n === 1 ? 'einen Verbündeten' : `${n} Verbündete zugleich`}`, aim: (x) => (x.R ? pacts(x) + 1 : undefined), now: pacts },
-  { id: 'schatz', text: (n) => `Lege ${n.toLocaleString('de-DE')} Gold zurück`, aim: (x) => (x.R ? Math.max(price(x, 10), Math.round(Math.max(0, x.R.gold) * 1.6)) : undefined), now: (x) => Math.max(0, Math.round(x.R?.gold ?? 0)) },
+  { id: 'schatz', text: (n) => `Lege ${coins(n)} zurück`, aim: (x) => (x.R ? smooth(Math.max(price(x, 10), Math.max(0, x.R.gold) * 1.6)) : undefined), now: (x) => Math.max(0, Math.round(x.R?.gold ?? 0)) },
   { id: 'wunder', text: () => 'Errichte ein Wunderwerk', aim: (x) => (x.R && x.R.cities > 2 ? works(x) + 1 : undefined), now: works },
   { id: 'kaiser', text: () => 'Lass dich zum Kaiser krönen, mit 16 Städten und viel Land', aim: (x) => (x.R && x.R.gov === 2 && x.R.cities > 7 ? 1 : undefined), now: (x) => (x.R?.gov === 4 ? 1 : 0) },
   { id: 'sieg', text: () => 'Gewinne einen Krieg', aim: (x) => (x.R ? wins(x) + 1 : undefined), now: wins },
@@ -272,7 +272,7 @@ export function playYear(A: Age, G: Ground, T: Teller) {
   if (mate?.died === A.year) ask(A, { id: 'witwe', who: mate.id, words: [`${nameRef(mate)} ${passing(mate.end, ageOf(A, mate))}.`] });
   for (const k of kidsOf(x)) {
     if (k.born === A.year && !k.bast) { const names = [...new Set([k.name, ...[0, 1, 2].map(() => givenName(r, A.cultures[k.folk].speech, k.sex)), ...(k.sex === m.sex ? [m.name] : [])])]; ask(A, { id: 'geburt', who: k.id, words: names.slice(0, 4) }); }
-    else if (grown(A, k) && ageOf(A, k) - 1 < lifeOf(A, k) * 0.26 && !seatOf(A, k)) ask(A, { id: 'volljaehrig', who: k.id });
+    else if (grown(A, k) && ageOf(A, k) - 1 < grownAt(lifeOf(A, k)) && !seatOf(A, k)) ask(A, { id: 'volljaehrig', who: k.id });
   }
   scheme(x);
   // Freier klopfen an
@@ -306,7 +306,7 @@ function scheme(x: Ctx) {
   else if (!roll.ok && roll.die < 9) { plot.seen += roll.die === 1 ? 2 : 1; P.news.push(['Jemand stellt Fragen. Der Verdacht wächst.', roll]); if (plot.seen >= 3) ask(A, { id: 'entdeckt', who: victim?.id }); }
 }
 /** Räumt die Meldungen des Vorjahrs weg, bevor ein neues beginnt. */
-export const fresh = (A: Age) => { const P = A.play; if (P) { P.news = []; P.last = undefined; } };
+export const fresh = (A: Age) => { const P = A.play; if (P && !P.over) { P.news = []; P.last = undefined; } };
 
 /** Stände aus einer Datei: Eine unbrauchbare Rolle fällt weg, der Rest der Welt bleibt. */
 export function readPlay(A: Age) {

@@ -1,5 +1,5 @@
 /** Kleine Bildnisse aus den Erbanlagen einer Person. Kinder sehen ihren Eltern deshalb ähnlich. */
-import { ageOf, inherits, lifeOf, living, seatOf, type Person } from '../core/history/persons';
+import { ageOf, grown, inherits, lifeOf, living, seatOf, type Person } from '../core/history/persons';
 import type { Age } from '../core/history/types';
 
 const MENSCH = 0, ELF = 1, ZWERG = 2, ORK = 3, HALBLING = 4, ECHSE = 5;
@@ -14,7 +14,7 @@ const mix = (a: string, b: string, t: number) => { const x = parseInt(a.slice(1)
 export function face(A: Age, p: Person): string {
   const kind = Math.min(A.cultures[p.folk].race, 6), race = kind > ECHSE ? MENSCH : kind, own = kind > ECHSE ? A.races[A.cultures[p.folk].race].color : '';
   const gene = (i: number) => Math.floor(p.look / 100 ** i) % 100, [g0, g1, g2, g3] = [gene(0), gene(1), gene(2), gene(3)];
-  const old = ageOf(A, p) / lifeOf(A, p), child = old < 0.26, small = old < 0.12, she = p.sex === 1, throne = p.sits?.length;
+  const old = ageOf(A, p) / lifeOf(A, p), child = !grown(A, p), small = old < 0.12, she = p.sex === 1, throne = p.sits?.length;
   let skin = at(SKIN[race], g0);
   if (own) skin = mix(skin, own, 0.25);
   const shade = mix(skin, '#3a1f2a', 0.22), gray = Math.max(0, Math.min(1, (old - 0.55) / 0.35));
