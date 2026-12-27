@@ -26,6 +26,7 @@ import { timelapseDialog } from './ui/timelapse';
 import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
 import { StoryMap, storyColors } from './ui/storymap';
+import { STYLES, styleIndex } from './view/styles';
 import { StoryPanel } from './ui/storypanel';
 import { heroDialog } from './ui/hero';
 import { role } from './ui/play';
@@ -110,7 +111,8 @@ const toolButtons = TOOLS.map(([t, ic, text, key]) => h('button', { type: 'butto
 const storyButtons = STORY_TOOLS.map(([t, ic, text, key]) => h('button', { type: 'button', 'aria-pressed': 'false', title: `${text} (${key})`, onclick: () => setTool(t) }, icon(ic), h('span', {}, text)));
 const ALL_LAYERS = [...STORY_LAYERS, ...LAYERS].map(([k, text]) => [k, text] as [Layer, string]);
 const layerItems = ALL_LAYERS.map(([k, text]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': 'false', onclick: () => { setLayer(k); toggleLayers(false); layerBtn.focus(); } }, text));
-const layerMenu = h('div', { class: 'menu layers', role: 'menu', id: 'ebenen', 'aria-label': 'Karte zeigt', hidden: true }, ...layerItems);
+const look = h('select', { id: 'kartenstil', onchange: () => { setStyle(+look.value); setting('stil', STYLES[+look.value].key); } }, ...STYLES.map((x, i) => h('option', { value: i }, x.name)));
+const layerMenu = h('div', { class: 'menu layers', role: 'menu', id: 'ebenen', 'aria-label': 'Karte zeigt', hidden: true }, ...layerItems, h('div', { class: 'field' }, h('label', { for: 'kartenstil' }, 'Kartenstil'), look));
 const layerBtn = h('button', { type: 'button', class: 'layer', 'aria-expanded': 'false', 'aria-controls': 'ebenen', title: 'Ebenen (E)', onclick: () => toggleLayers(!!layerMenu.hidden) }, icon('ebenen'), h('span', {}, 'Ebenen'));
 const rail = h('nav', { class: 'tools', 'aria-label': 'Werkzeuge' }, ...toolButtons, ...storyButtons, layerBtn);
 const legendBox = h('div', { class: 'legendbox', hidden: true });
@@ -452,6 +454,7 @@ function setLayer(l: Layer, asked = true) {
   drawLegend();
   layout();
 }
+function setStyle(i: number) { view.style = storyMap.style = i; look.value = String(i); redraw(); }
 function toggleLayers(on: boolean) {
   layerMenu.hidden = !on;
   layerBtn.setAttribute('aria-expanded', String(on));
@@ -608,7 +611,7 @@ function toldStory(): boolean {
   return true;
 }
 function openBook() { if (toldStory()) void bookView(s, small, tell).catch(tell); }
-function openPoster() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } posterDialog(s, cam, st.layer, small, st.era === 'voelker', tell); }
+function openPoster() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } posterDialog(s, cam, st.layer, small, st.era === 'voelker', view.style, tell); }
 function openLapse() { if (toldStory()) timelapseDialog(s, small, tell); }
 function pinNext(id: number) {
   if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }
@@ -984,6 +987,7 @@ async function begin() {
     }
     return Math.max(sum / all, s.world.sea) / 6371000;
   };
+  setStyle(styleIndex(setting('stil')));
   const seen = setting('ansicht') as Mode;
   cam.mode = MODES.some(([m]) => m === seen) ? seen : 'globus';
   swivel.hidden = cam.mode !== 'relief';

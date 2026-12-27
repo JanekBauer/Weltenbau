@@ -6,13 +6,14 @@ import { NO_CITY, NO_FOLK, NO_REALM, alive, type Age, type City } from '../core/
 import { add, norm, scale, type Vec3 } from '../core/vec';
 import type { Sphere } from '../core/sphere';
 import type { Camera } from '../view/camera';
+import { STYLES } from '../view/styles';
 import { armsOf } from '../core/history/arms';
 import { drawArms } from './arms';
 import type { Journey } from '../core/history/travel';
 import type { StoryLayer } from './layers';
 import type { Ref } from './storytext';
 
-const INK = '#14303f', PAPER = '#f7fafa', RED = '#a3195b';
+let INK = STYLES[0].ink, PAPER = STYLES[0].paper, RED = STYLES[0].mark, HALO = STYLES[0].halo;
 const num = (hex: string) => parseInt(hex.slice(1), 16);
 export const DENSITY: [number, string][] = [[0.3, '#f3ead3'], [1, '#e8cf9a'], [3, '#dba65c'], [8, '#c4713b'], [16, '#96402f'], [30, '#5b1f2b']];
 export const BREAD: [number, string][] = [[0, '#3f8f6b'], [0.6, '#9fc08a'], [1, '#ece2b0'], [1.6, '#dd9a57'], [2.4, '#b23f3a']];
@@ -56,6 +57,8 @@ export class StoryMap {
   /** gezeichnete Namen und Schlachten, auch sie lassen sich antippen */
   private signs: { to: Ref; box: [number, number, number, number] }[] = [];
 
+  /** Kartenstil, Platz in `STYLES` */
+  style = 0;
   constructor(canvas: HTMLCanvasElement, private cam: Camera, private s: Session) { this.g = canvas.getContext('2d')!; }
   forget() { this.of = undefined; }
 
@@ -126,6 +129,7 @@ export class StoryMap {
   draw(o: { layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; from: number; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
     const { g, cam } = this, A = this.s.age, S = this.s.sphere;
     this.spots = []; this.signs = [];
+    ({ ink: INK, paper: PAPER, mark: RED, halo: HALO } = STYLES[this.style]);
     if (!A) return;
     if (this.of !== A) this.prepare(A);
     const near = cam.kmPerPx, on = (p: [number, number] | null, m = 20): p is [number, number] => !!p && p[0] > -m && p[1] > -m && p[0] < cam.w + m && p[1] < cam.h + m;
@@ -141,7 +145,7 @@ export class StoryMap {
       if (!on_) continue;
       const thick = trade ? 0.7 + 5.5 * Math.sqrt(w.worth / top) : 1.4;
       g.setLineDash(w.sea ? [5, 5] : []);
-      if (trade || !w.sea) { g.strokeStyle = trade ? 'rgba(247,250,250,.75)' : 'rgba(247,250,250,.4)'; g.lineWidth = thick + 1.6; g.stroke(); }
+      if (trade || !w.sea) { g.strokeStyle = trade ? `rgba(${HALO},.75)` : `rgba(${HALO},.4)`; g.lineWidth = thick + 1.6; g.stroke(); }
       g.strokeStyle = w.sea ? 'rgba(20,48,63,.6)' : trade ? '#8a4b1f' : 'rgba(92,58,32,.85)'; g.lineWidth = thick; g.stroke();
     }
     g.setLineDash([]);
@@ -191,7 +195,7 @@ export class StoryMap {
       if (lands.some((q) => !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]))) continue;
       lands.push(b);
       this.signs.push({ to: { kind: 'reich', id: l.id }, box: b });
-      g.lineWidth = 4.5; g.strokeStyle = 'rgba(247,250,250,.82)'; g.strokeText(l.name, p[0], p[1]);
+      g.lineWidth = 4.5; g.strokeStyle = `rgba(${HALO},.82)`; g.strokeText(l.name, p[0], p[1]);
       g.fillStyle = l.id === o.realm ? RED : INK; g.fillText(l.name, p[0], p[1]);
       // Auf großen Flächen steht das Wappen über dem Namen
       if (wide > 130) { const size = Math.min(44, px * 1.15), y = b[1] - size * 0.62; drawArms(g, armsOf(A, A.realms[l.id], this.s.world.seed), p[0], y, size); const q: typeof b = [p[0] - size / 2, y - size * 0.6, p[0] + size / 2, b[1]]; lands.push(q); this.signs.push({ to: { kind: 'reich', id: l.id }, box: q }); }
@@ -204,7 +208,7 @@ export class StoryMap {
       if (lands.some((q) => !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]))) continue;
       lands.push(b);
       this.signs.push({ to: { kind: 'provinz', id: l.id }, box: b });
-      g.lineWidth = 4; g.strokeStyle = 'rgba(247,250,250,.82)'; g.strokeText(l.name, p[0], p[1]);
+      g.lineWidth = 4; g.strokeStyle = `rgba(${HALO},.82)`; g.strokeText(l.name, p[0], p[1]);
       g.fillStyle = l.id === o.province ? RED : INK; g.fillText(l.name, p[0], p[1]);
     }
     boxes.push(...lands);
@@ -219,7 +223,7 @@ export class StoryMap {
       if (!b) continue;
       boxes.push(b); left--;
       this.signs.push({ to: { kind: 'stadt', id: c.id }, box: b });
-      g.lineWidth = 3.5; g.strokeStyle = 'rgba(247,250,250,.88)'; g.strokeText(c.name, b[0], (b[1] + b[3]) / 2);
+      g.lineWidth = 3.5; g.strokeStyle = `rgba(${HALO},.88)`; g.strokeText(c.name, b[0], (b[1] + b[3]) / 2);
       g.fillStyle = c.id === o.city ? RED : INK; g.fillText(c.name, b[0], (b[1] + b[3]) / 2);
     }
   }
