@@ -36,6 +36,8 @@ const PATHS = {
   reise: '<circle cx="5.500" cy="18.500" r="2.500"/><path d="M8 18.500h7.500a3.500 3.500 0 000-7H9a3 3 0 010-6h4"/><path d="M14 5.500a3 3 0 116 0c0 2-3 5-3 5s-3-3-3-5z"/>',
   suche: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
   seite: '<path d="M14.5 5L8 12l6.5 7"/>',
+  vorblatt: '<path d="M9 5l7 7-7 7"/>',
+  zurueckblatt: '<path d="M15 5l-7 7 7 7"/>',
   vor: '<path d="M15.5 4.5L20 9l-4.5 4.5"/><path d="M19.5 9H10a5.5 5.5 0 000 11h3"/>',
   menue: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   start: '<path d="M7 4.5l12 7.5-12 7.5z" fill="currentColor"/>',

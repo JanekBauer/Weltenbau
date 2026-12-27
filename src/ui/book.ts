@@ -19,6 +19,7 @@ import { houseArms, titleFor } from './family';
 import { toFaith } from './faiths';
 import { NOTE_KINDS } from './notes';
 import { govName, line, names, plain, stateOf } from './storytext';
+import { calendarPart, when } from './calendar';
 import { chapters, rulersOf, spread } from './retell';
 import css from './book.css?inline';
 
@@ -27,7 +28,7 @@ const people = (n: number) => `${short(Math.round(n))} Menschen`;
 const sum = (S: Story, key: string, year: number) => line(S.series, key, Math.floor(year / STEP), Math.floor(year / STEP))[0];
 
 const p = (...x: (Node | string)[]) => h('p', {}, ...x);
-const events = (A: Age, list: Happening[]) => h('ol', { class: 'log' }, ...list.map((e) => h('li', { class: e.weight >= 3 ? 'big' : '' }, h('b', {}, String(e.year)), h('span', {}, plain(A, e.text)))));
+const events = (s: Session, A: Age, list: Happening[]) => h('ol', { class: 'log' }, ...list.map((e) => h('li', { class: e.weight >= 3 ? 'big' : '' }, h('b', {}, String(e.year)), h('span', {}, s.world.calendar ? h('i', { class: 'day' }, `${when(s, e)}: `) : '', plain(A, e.text)))));
 const facts = (list: [string, string][]) => h('dl', {}, ...list.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]));
 
 function realmPart(s: Session, A: Age, r: Realm, frames: Age[], log: Happening[]): HTMLElement {
@@ -38,7 +39,7 @@ function realmPart(s: Session, A: Age, r: Realm, frames: Age[], log: Happening[]
       : p(`Das Reich der ${k.name} bestand ${r.gone! - r.founded} Jahre.${wars.length ? ` In dieser Zeit führte es ${wars.length === 1 ? 'einen Krieg' : `${wars.length} Kriege`}.` : ''}`),
     live && provincesOf(A, r.id).length > 1 ? p(h('b', {}, 'Provinzen: '), provincesOf(A, r.id).map((x) => `${x.name} (${A.cities[x.seat].name})`).join(', '), '.') : '',
     kings.length > 1 ? p(h('b', {}, 'Bekannte Herrscher: '), spread(kings, 9).map((x) => `${x.name}${r.gov === 3 ? '' : ` (${x.house})`} ab ${x.since}`).join(', '), '.') : '',
-    mine.length ? events(A, spread(mine, 5)) : '');
+    mine.length ? events(s, A, spread(mine, 5)) : '');
 }
 
 /** Ein Herrscherhaus mit seinen bekanntesten Köpfen */
@@ -78,11 +79,12 @@ export async function writeBook(s: Session, map: (A: Age | undefined) => string,
   const creeds = A.faiths.filter((f) => f.gone === undefined).map((f) => ({ f, C: towns.filter((c) => c.faith === f.id) })).filter((x) => x.C.length).sort((a, b) => b.C.length - a.C.length);
   if (creeds.length) add('Die Glauben', h('div', { class: 'cols' }, ...creeds.map(({ f, C }) => h('section', { class: 'folk' }, h('h3', {}, h('i', { style: `background:${f.color}` }), f.name),
     p(`${f.from !== undefined ? `Im Jahr ${f.since} von „${A.faiths[f.from].name}“ abgespalten. ` : f.since > 1 ? `Seit dem Jahr ${f.since} verkündet. ` : ''}${C.length === 1 ? 'Eine Stadt folgt' : `${nf.format(C.length)} Städte folgen`} ihm.${f.holy !== undefined && alive(A.cities[f.holy]) ? ` Seine heilige Stadt ist ${A.cities[f.holy].name}, sie gehört zu ${A.realms[A.cities[f.holy].realm].name}.` : ''}${f.rule !== undefined ? ` Sein wichtigstes Gebot ist ${{ Kampf: 'der Kampf', Frieden: 'der Frieden' }[RULES[f.rule]?.name] ?? `die ${RULES[f.rule]?.name}`}.` : ''}`)))));
+  if (w.calendar) add('Der Kalender', ...calendarPart(w.calendar));
   for (const [i, c] of parts.entries()) {
     if (!(await tick(`Kapitel ${i + 1} von ${parts.length} wird geschrieben.`))) return null;
     const now = c.age.realms.filter(alive), lead = [...now].sort((a, b) => b.pop - a.pop)[0], was = c.age.cultures.reduce((a, k) => Math.max(a, k.tech), 0), fights = A.wars.filter((x) => x.start >= c.from && x.start < c.to).length, born = A.realms.filter((r) => r.founded >= c.from && r.founded < c.to).length, gone = A.realms.filter((r) => r.gone !== undefined && r.gone >= c.from && r.gone < c.to).length;
     const count = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`), deeds = [born && count(born, 'ein neues Reich', 'neue Reiche'), fights && count(fights, 'ein Krieg', 'Kriege'), gone && count(gone, 'ein untergegangenes Reich', 'untergegangene Reiche')].filter((x): x is string => !!x);
-    add(`Jahr ${c.from} bis ${c.to}`, p(`${deeds.length ? `Diese Zeit bringt ${names(deeds)}. ` : 'Es ist eine ruhige Zeit. '}Am Ende leben ${people(sum(S, 'landvolk', c.age.year) + sum(S, 'stadtvolk', c.age.year))} auf der Welt, die fortschrittlichsten Völker ${epoch(was)}.${lead ? ` Das größte Reich ist ${plain(A, `{r:${lead.id}}`)} mit ${people(lead.pop)}.` : ''}`), picture(c.age, `Die Reiche im Jahr ${c.age.year}`), events(A, c.events));
+    add(`Jahr ${c.from} bis ${c.to}`, p(`${deeds.length ? `Diese Zeit bringt ${names(deeds)}. ` : 'Es ist eine ruhige Zeit. '}Am Ende leben ${people(sum(S, 'landvolk', c.age.year) + sum(S, 'stadtvolk', c.age.year))} auf der Welt, die fortschrittlichsten Völker ${epoch(was)}.${lead ? ` Das größte Reich ist ${plain(A, `{r:${lead.id}}`)} mit ${people(lead.pop)}.` : ''}`), picture(c.age, `Die Reiche im Jahr ${c.age.year}`), events(s, A, c.events));
   }
   if (!(await tick('Reiche, Kriege und Städte werden eingetragen.'))) return null;
   if (living.length) add(`Die Reiche im Jahr ${until}`, ...living.slice(0, 14).map((r) => realmPart(s, A, r, frames, log)), living.length > 14 ? p(`Daneben bestehen ${names(living.slice(14).map((r) => r.name))}.`) : '');
@@ -93,7 +95,7 @@ export async function writeBook(s: Session, map: (A: Age | undefined) => string,
   if (towns.length) add('Die größten Städte', h('div', { class: 'cols' }, ...towns.slice(0, 16).map((c) => h('section', { class: 'folk' }, h('h3', {}, c.name), p(`${stateOf(c)} in ${A.realms[c.realm].name}, gegründet im Jahr ${c.founded}, ${short(Math.round(c.pop))} Einwohner.${c.port ? ' Sie hat einen Hafen.' : ''}${c.walls !== undefined ? ` Ihre Mauern stehen seit dem Jahr ${c.walls}.` : ''}${c.wonder ? ` Berühmt für: ${c.wonder}.` : ''}`)))));
   if (w.notes.length) add('Notizen', ...w.notes.map((n) => h('section', { class: 'folk' }, h('h3', {}, n.title), h('p', { class: 'sub' }, `${NOTE_KINDS[n.kind]?.[0] ?? 'Ort'}, ${coords(n.at)}`), n.text ? h('p', { class: 'free' }, n.text) : '')));
   const big = log.filter((e) => e.weight >= 3);
-  if (big.length > 20) add('Zeittafel', events(A, spread(big, 90)));
+  if (big.length > 20) add('Zeittafel', events(s, A, spread(big, 90)));
   add('In Zahlen', facts([['Bevölkerung', people(everyone)], ['Städte', nf.format(towns.length)], ['Reiche heute', nf.format(living.length)], ['Reiche insgesamt', nf.format(A.realms.length)], ['Kriege', nf.format(A.wars.length)], ['Kriegstote', short(A.wars.reduce((a, x) => a + x.dead, 0))], ['Einträge in der Chronik', nf.format(log.length)], ['Startwert der Welt', w.seed]]));
   book.append(h('nav', { class: 'toc' }, h('h2', {}, 'Inhalt'), h('ol', {}, ...contents.map(([t], i) => h('li', {}, h('a', { href: `#teil-${i + 1}` }, t))))), ...contents.map(([, e]) => e));
   return book;

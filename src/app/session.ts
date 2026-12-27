@@ -20,6 +20,7 @@ import { hashStr } from '../core/random';
 import { buildSphere, type Sphere } from '../core/sphere';
 import type { Vec3 } from '../core/vec';
 import type { ClimateParams, GeoEvent, KeptChart, Note, Params, World } from '../core/world';
+import type { Calendar } from '../core/calendar';
 import type { Template } from '../core/template';
 
 const MAX_UNDO = 25;
@@ -160,7 +161,7 @@ export class Session {
     if (this.busy === 'nein') return;
     if (m.type === 'error') return this.fail(m.message);
     // Name und Meeresspiegel lassen sich ändern, während gerechnet wird
-    if (this.busy === 'läuft') { m.world.name = this.world.name; m.world.sea = this.world.sea; m.world.climate = this.world.climate; m.world.charts = this.world.charts; m.world.notes = this.world.notes; m.world.self = this.world.self; }
+    if (this.busy === 'läuft') { m.world.name = this.world.name; m.world.sea = this.world.sea; m.world.climate = this.world.climate; m.world.charts = this.world.charts; m.world.notes = this.world.notes; m.world.calendar = this.world.calendar; m.world.self = this.world.self; }
     else m.world.self = this.making;
     this.adopt(m.world);
     this.progress = m.progress;
@@ -256,6 +257,14 @@ export class Session {
   }
   /** Gemerkte Diagramme gehören zur Datei, aber nicht zu Rückgängig */
   keepCharts(list: KeptChart[]) { this.world.charts = list; this.onCommit(); }
+  editCalendar(calendar?: Calendar) {
+    if (this.busy !== 'nein') return;
+    this.finish();
+    this.remember(this.checkpoint());
+    this.world = { ...this.world, calendar };
+    this.onChange(); this.onStory();
+    this.onCommit();
+  }
   editNotes(job: (list: Note[]) => Note[]) {
     if (this.busy !== 'nein') return;
     this.finish();

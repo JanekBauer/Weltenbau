@@ -1,3 +1,4 @@
+import { eraText, when } from './calendar';
 import type { Session } from '../app/session';
 import { conquer, crown, decree, giveCity, removeCity, settleWar } from '../core/history/edit';
 import { runs } from '../core/powers';
@@ -142,7 +143,7 @@ export class StoryPanel {
   log(list: Happening[], A: Age, empty: string) {
     const S = this.s.sphere, now = A.year, back = list.slice(-this.more).reverse();
     return h('ol', { class: 'events chron' }, ...(back.length ? back.map((e) => h('li', { class: `${e.year > now ? 'later ' : ''}w${e.weight}` },
-      h('button', { type: 'button', class: 'when', title: 'Dort hinsehen', onclick: () => this.act.look(S.at(e.cell)) }, String(e.year)), h('p', {}, ...rich(A, e.text, this.act.open)))) : [h('li', { class: 'hint' }, empty)]),
+      h('button', { type: 'button', class: 'when', title: 'Dort hinsehen', onclick: () => this.act.look(S.at(e.cell)) }, String(e.year)), h('p', {}, ...rich(A, e.text, this.act.open), ...(this.s.world.calendar ? [h('small', { class: 'day' }, when(this.s, e))] : [])))) : [h('li', { class: 'hint' }, empty)]),
       ...(list.length > this.more ? [h('li', {}, h('button', { type: 'button', class: 'link', onclick: () => { this.more += 80; this.update(this.last); } }, 'Ältere Einträge zeigen'))] : []));
   }
   private last: Ref | null = null;
@@ -186,7 +187,7 @@ export class StoryPanel {
     const pick = h('select', { 'aria-label': 'Chronik filtern', onchange: () => { this.filter = pick.value; this.more = 40; pick.blur(); this.update(null); } }, ...FILTERS.map(([k, n]) => h('option', { value: k }, n)));
     pick.value = this.filter;
     return [
-      h('section', {}, h('h2', {}, `Jahr ${A.year}`), ...this.branches(), this.facts([['Zeitalter', ageName(Math.max(0, ...A.cultures.map((k) => k.tech)))], ['Bevölkerung', people(all || A.pop.reduce((a, b) => a + b, 0))], ['Städte', nf.format(A.cities.filter(alive).length)], ['Reiche', nf.format(R.length)]]),
+      h('section', {}, h('h2', {}, `Jahr ${A.year}`), eraText(this.s, A.year) ? h('p', { class: 'hint' }, eraText(this.s, A.year)) : '', ...this.branches(), this.facts([['Zeitalter', ageName(Math.max(0, ...A.cultures.map((k) => k.tech)))], ['Bevölkerung', people(all || A.pop.reduce((a, b) => a + b, 0))], ['Städte', nf.format(A.cities.filter(alive).length)], ['Reiche', nf.format(R.length)]]),
         h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', onclick: () => this.act.charts() }, 'Diagramme'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.search?.() }, 'Suchen'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.whatIf?.() }, 'Was wäre wenn'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.book?.() }, 'Weltbuch'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.lapse?.() }, 'Zeitraffer'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => loreDialog(this.s) }, 'Wissen'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.peoples() }, 'Völker'))),
       this.playing(A),
       this.origin(A),
