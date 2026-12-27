@@ -2,6 +2,7 @@ import type { Arms } from './arms';
 import type { Play } from './me';
 import type { House, Person } from './persons';
 import type { Race, Speech } from './peoples';
+import type { Built } from './works';
 
 export const NO_CITY = 65535, NO_REALM = 65535, NO_FOLK = 255;
 
@@ -35,6 +36,10 @@ export interface City {
   prov?: number;
   /** von Hand geänderter Stadtplan */
   plan?: PlanEdit;
+  /** Gebäude aus dem Herrscher-Modus und was sie im letzten Jahr erzeugten (plus) und verbrauchten (minus) */
+  works?: Built[]; extra?: number[];
+  /** Person, die diese Stadt als Lehen hält. Gibt es nur, solange jemand gespielt wird. */
+  lord?: number;
 }
 /** Änderungen am erzeugten Stadtplan, der Rest entsteht immer neu aus der Stadt */
 export interface PlanEdit { seed?: number; /** Art je Viertel, Nummer in WARDS */ wards?: Record<string, number>; names?: Record<string, string>; walls?: boolean; castle?: boolean; notes?: { x: number; y: number; text: string }[]; moved?: Record<string, [number, number]> }
@@ -69,6 +74,8 @@ export interface Realm {
   arms?: Arms;
   /** Anteile der Schichten, Summe 1 */
   strata: number[];
+  /** beschlossene Gesetze, Plätze in `AREAS`. Fehlt es, gilt das Übliche. */
+  acts?: number[];
   /** Kennzahlen, jedes Jahr neu */
   pop: number; cities: number; cells: number; trade: number;
 }

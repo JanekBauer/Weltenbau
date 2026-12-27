@@ -3,6 +3,7 @@ import { clamp } from '../vec';
 import { learned } from './faith';
 import type { Teller } from './teller';
 import { alive, type Age, type Culture } from './types';
+import { schooling } from './works';
 
 export type Branch = 'land' | 'handwerk' | 'krieg' | 'geist' | 'handel' | 'magie';
 export const BRANCHES: [Branch, string][] = [['land', 'Land'], ['handwerk', 'Handwerk'], ['krieg', 'Krieg'], ['geist', 'Geist'], ['handel', 'Handel und Seefahrt'], ['magie', 'Magie']];
@@ -89,12 +90,12 @@ export function loreYear(A: Age, T: Teller) {
   const n = A.cultures.length, town = new Float64Array(n), ports = new Float64Array(n), star = new Uint8Array(n), top = new Float64Array(n), meet: Set<number>[] = A.cultures.map(() => new Set());
   for (const c of A.cities) if (alive(c)) { town[c.culture] += c.pop; if (c.port) ports[c.culture] += c.pop; if ((c.made[11] ?? 0) > 5) star[c.culture] = 1; }
   for (const w of A.routes) { const a = A.cities[w.a].culture, b = A.cities[w.b].culture; if (a !== b) { meet[a].add(b); meet[b].add(a); top[a] = Math.max(top[a], A.cultures[b].tech); top[b] = Math.max(top[b], A.cultures[a].tech); } }
-  const first = ARTS.map((_, i) => !A.cultures.some((k) => knows(k, i)));
+  const first = ARTS.map((_, i) => !A.cultures.some((k) => knows(k, i))), taught_ = schooling(A);
   for (const k of A.cultures) {
     if (k.gone !== undefined) continue;
     if (!k.arts) seed(k, A.year);
     const race = A.races[k.race], known = gifts(k);
-    k.tech = Math.min(1.1, k.tech + (0.00022 + 0.00042 * clamp(Math.log10(town[k.id] + 1) / 6, 0, 1) * (0.7 + 0.3 * race.craft) * learned(A, k.faith)) * known.learn + Math.max(0, top[k.id] - k.tech) * 0.006);
+    k.tech = Math.min(1.1, k.tech + (0.00022 + 0.00042 * clamp(Math.log10(town[k.id] + 1) / 6, 0, 1) * (0.7 + 0.3 * race.craft) * learned(A, k.faith)) * known.learn + Math.max(0, top[k.id] - k.tech) * 0.006 + (taught_.get(k.id) ?? 0));
     if (!town[k.id]) continue;
     // Was liegt diesem Volk nahe? Nachbarn, die es schon können, sind die besten Lehrer.
     // Seltene Magie braucht Sternerz, ein langes Leben oder schlicht eine Begabung

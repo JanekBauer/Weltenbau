@@ -26,6 +26,8 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Stammbaum zum Schieben, Zoomen und Aufklappen, Seiten für Personen und Häuser, alles von Hand änderbar: verheiraten, krönen, umbenennen, eigenes Haus gründen
 - Herrscher spielen: in eine Person schlüpfen oder eine eigene Figur und ein eigenes Haus erschaffen, vom fremden Hof, aus einer einzigen Stadt oder gleich vom Thron aus
 - Taten und Ereigniskarten mit zwanzigseitigem Würfel: Was deine Figur gut oder schlecht kann, hebt oder senkt jeden Wurf, dazu Rat, Feldzüge, Hochzeiten und Intrigen. Stirbt sie, geht es mit dem Erben weiter
+- Klein anfangen und aufsteigen: als Ritter ohne Land oder Baron mit einer Stadt, dann Graf, Herzog und vielleicht ein eigener Thron. Lehnsleute verwalten Städte, zahlen Abgaben, stellen Truppen und fallen ab, wenn sie dir nicht mehr trauen
+- Das eigene Land verwalten: Steuern je Stand, Zölle, Kredite, Vögte, Erlasse, 38 Gebäudearten mit Baustellen, Vorräte und Ausfuhrverbote, Stände mit eigener Meinung und Gesetze in zwölf Bereichen, die erst durch den Rat müssen
 - Eingreifen, wann du willst: Reiche und Völker malen, Städte gründen, versetzen und umbenennen, Kriege erklären, Verträge schließen
 - Zu jeder Stadt ein Stadtplan mit Vierteln, Straßen, Häusern, Mauer, Hafen und Burg, der mit der Stadt wächst: Viertel umbauen, verformen und benennen, Beschriftungen setzen, als Bild sichern
 - Diagramme zu Rassen, Schichten, Waren, Preisen, Reichen und vielem mehr, auch über die Zeit

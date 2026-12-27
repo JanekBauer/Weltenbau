@@ -1,12 +1,16 @@
 /** Die Seite der gespielten Person: was sie kann, was sie tun kann, was ansteht und wer zu ihr gehört. */
 import { annals } from '../core/history/annals';
 import { DEEDS, GROUPS, kidsOf, type DeedDef } from '../core/history/deeds';
-import { MOST_LUCK, MOST_WILL, PLANS, POSTS, deputy, fit, help, myWars, waiting, type Ctx, type Play } from '../core/history/me';
-import { STATS, TRAITS, ageOf, by, calledOf, fullName, grown, heirs, inherits, kinWord, lifeOf, living, mateOf, person, seatOf, signed, type Person } from '../core/history/persons';
-import { appoint, command, endPlay, goalOf, rule, sceneOf } from '../core/history/play';
+import { MOST_LUCK, MOST_WILL, PLANS, booksOf, coins, deputy, fit, myWars, waiting, type Ctx, type Play } from '../core/history/me';
+import { TRAITS, ageOf, by, calledOf, fullName, grown, heirs, inherits, kinWord, lifeOf, mateOf, person, seatOf, type Person } from '../core/history/persons';
+import { command, endPlay, evenTax, goalOf, rule, sceneOf } from '../core/history/play';
+import { backing, crews, ledger, moodWord, tribute } from '../core/history/estate';
+import { NEXT, RANKS, holdings, lordTitle, rankOf } from '../core/history/fiefs';
 import { citiesOf } from '../core/history/politics';
 import type { Age, Realm } from '../core/history/types';
 import { short } from './chart';
+import { councilFields } from './desk';
+import { count, gold, plus } from './deskparts';
 import { choice } from './dialogs';
 import { die } from './dice';
 import { h, nf } from './dom';
@@ -18,9 +22,9 @@ import { names, plain, rich } from './storytext';
 
 const years = (n: number) => (n === 1 ? 'ein Jahr' : `${n} Jahre`);
 /** Wie die gespielte Person gerade heißt und was sie ist */
-export function role(A: Age): { p: Person; seat?: Realm; title: string; short: string } | undefined {
-  const p = person(A, A.play?.who), seat = p && seatOf(A, p);
-  return p ? { p, seat, title: seat ? `${titleFor(seat, p)} ${calledOf(p)}` : calledOf(p), short: calledOf(p) } : undefined;
+export function role(A: Age): { p: Person; seat?: Realm; land?: string; title: string; short: string } | undefined {
+  const p = person(A, A.play?.who), seat = p && seatOf(A, p), own = p && !seat ? holdings(A, p.id) : [];
+  return p ? { p, seat, ...(own.length ? { land: `${count(own.length, 'eine Stadt', 'Städte')} in ${A.realms[p.at]?.name ?? 'der Fremde'}` } : {}), title: seat ? `${titleFor(seat, p)} ${calledOf(p)}` : own.length ? `${RANKS[rankOf(A, p.id)][p.sex]} ${calledOf(p)}` : calledOf(p), short: calledOf(p) } : undefined;
 }
 /** Wer bisher gespielt wurde */
 function past(P: StoryPanel, A: Age, play: Play) {
@@ -48,13 +52,13 @@ export function playPage(P: StoryPanel, A: Age): HTMLElement[] {
         h('p', {}, `${years(ageOf(A, m)).replace(/^ein /, '1 ')} alt, Haus `, P.ref('haus', x_.id, x_.name), `. ${quirks.length ? `Du bist ${names(quirks)}. ` : ''}${g ? `Bis du erwachsen bist, führt ${calledOf(g)} die Regentschaft. ` : grown(A, m) ? '' : 'Du bist noch ein Kind. '}${hurt > 0 ? `Eine Verletzung plagt dich noch ${years(hurt)}. ` : ageOf(A, m) > lifeOf(A, m) * 0.8 ? 'Das Alter macht sich bemerkbar. ' : ''}`)),
       values(m),
       h('div', { class: 'stock' }, h('span', { title: 'Jedes Jahr kommen zwei dazu. Jede Tat kostet davon.' }, 'Tatkraft ', pips(play.will, MOST_WILL, 'Tatkraft')), h('span', { title: 'Jeder Punkt erlaubt dir, einen misslungenen Wurf zu wiederholen. Neue Punkte bringen erreichte Ziele.' }, 'Glück ', pips(play.luck, MOST_LUCK, 'Glück'))),
-      P.facts([['Schatz', R ? (R.gold < 0 ? h('span', { class: 'low' }, `${short(-R.gold)} Schulden`) : `${short(R.gold)} Gold`) : null], ['Heer', R ? short(R.army) : null], ['Städte', R ? nf.format(R.cities) : null], ['Stimmung im Land', R ? temper(P, A, R) : null], ['Ansehen', `${fameWord(x_.fame)} (${Math.round(x_.fame)})`], ['Gunst am Hof', !R && x.H ? pips(Math.round(play.favor), 10, 'Gunst') : null]]),
+      P.facts([['Schatz', R ? (R.gold < 0 ? h('span', { class: 'low' }, `${short(-R.gold)} Schulden`) : `${short(R.gold)} Gold`) : null], ['Heer', R ? short(R.army) : null], ['Städte', R ? nf.format(R.cities) : null], ['Stimmung im Land', R ? temper(P, A, R) : null], ['Ansehen', `${fameWord(x_.fame)} (${Math.round(x_.fame)})`], ['Dein Geld', !R ? coins(Math.max(0, booksOf(play).purse)) : null], ['Lehen', x.own.length && !R ? count(x.own.length, 'eine Stadt', 'Städte') : null], ['Haustruppen', !R && booksOf(play).guard > 1 ? short(booksOf(play).guard) : null], ['Gunst am Hof', !R && x.H ? pips(Math.round(play.favor), 10, 'Gunst') : null]]),
       ...(wait ? [h('div', { class: 'await' }, h('p', {}, play.open ? 'Ein Wurf ist misslungen. Du kannst noch eingreifen.' : plain(A, sceneOf(x, play.cards[0]).title)), h('button', { type: 'button', class: 'primary', disabled: !free, onclick: () => P.act.stage?.open() }, 'Entscheiden'))]
-        : [h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'primary', disabled: !free, onclick: () => P.act.next?.() }, 'Nächstes Jahr'), h('button', { type: 'button', class: 'toggle', onclick: () => (free ? P.act.skip?.() : s.stop()) }, free ? 'Bis etwas geschieht' : 'Anhalten'))]),
+        : [h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'primary', disabled: !free, onclick: () => P.act.next?.() }, 'Nächstes Jahr'), h('button', { type: 'button', class: 'toggle', onclick: () => (free ? P.act.skip?.() : s.stop()) }, free ? 'Bis etwas geschieht' : 'Anhalten'), x.land || x.H ? h('button', { type: 'button', class: 'toggle', title: 'Haushalt, Städte, Bauten, Waren, Stände, Gesetze und Lehen (Taste M)', onclick: () => P.act.desk?.() }, 'Verwaltung') : null)]),
       ...(play.news.length ? [h('h3', {}, 'Was sich tat'), h('ul', { class: 'tidings' }, ...play.news.map(([t, r]) => h('li', { class: r ? (r.ok ? 'ok' : 'bad') : '' }, r ? die(r.die, 34) : h('i', {}), h('p', {}, ...rich(A, t, P.act.open)))))] : [])),
     h('section', { class: 'deeds' }, h('h2', {}, 'Was willst du tun?'), h('p', { class: 'hint' }, wait ? 'Erst wartet noch eine Entscheidung auf dich.' : play.will ? 'Jede Tat kostet Tatkraft. Wie gut sie gelingt, entscheidet der Würfel.' : 'Deine Tatkraft ist aufgebraucht. Im nächsten Jahr geht es weiter.'),
-      ...GROUPS.flatMap(([id, name]) => { const list = DEEDS.filter((d) => d.group === id && d.fits(x)); return list.length ? [P.edit(`taten-${id}`, name, ...list.map((d) => deedButton(P, x, d, free && !wait)))] : []; })),
-    ...plotSection(P, x, free && !wait), ...fronts(P, x), ...(R ? [throne(P, x, R)] : []), aims(x), kin_(P, x),
+      ...GROUPS.flatMap(([id, name]) => { const list = DEEDS.filter((d) => d.group === id && d.fits(x)); return list.length ? [P.edit(`taten-${id}`, id === 'reich' && !R ? (x.land ? 'Dein Land' : 'Am Hof') : name, ...list.map((d) => deedButton(P, x, d, free && !wait)))] : []; })),
+    ...plotSection(P, x, free && !wait), ...fronts(P, x), throne(P, x), aims(x), kin_(P, x),
     h('section', {}, h('h2', {}, 'Deine Geschichte'), past(P, A, play), leave(P)),
   ];
 }
@@ -88,16 +92,17 @@ function fronts(P: StoryPanel, x: Ctx): HTMLElement[] {
   }))];
 }
 const TAXES = ['Das Volk atmet auf, der Schatz wächst langsamer.', 'So wie überall.', 'Mehr Gold, aber die Städte murren.'], LEVIES = ['Ein kleines Heer, das wenig kostet.', 'So wie überall.', 'Ein großes Heer. Es kostet mehr, und das Volk stellt die Leute ungern.'];
-/** Steuern, Heer und Rat */
-function throne(P: StoryPanel, x: Ctx, R: Realm) {
-  const { A, m } = x, play = x.P, free = P.s.busy === 'nein', set = (tax: number, levy: number) => P.s.editStory((B) => rule(B, tax, levy));
-  const three = (label: string, value: number, texts: [string, string, string], save: (v: number) => void) => { const c = choice(label, texts.map((t, i): [string, string] => [String(i - 1), t]), String(value), (v) => save(+v)); if (!free) for (const i of c.el.querySelectorAll('input')) i.disabled = true; return c.el; };
-  const folk = (A.people ?? []).filter((p) => living(p) && p.at === R.id && p !== m && grown(A, p) && !seatOf(A, p));
-  return h('section', { class: 'throne' }, h('h2', {}, 'Regieren'),
-    three('Steuern', play.tax, ['Niedrig', 'Üblich', 'Hoch'], (v) => set(v, play.levy)), h('p', { class: 'hint' }, TAXES[play.tax + 1]),
-    three('Heer', play.levy, ['Klein', 'Üblich', 'Groß'], (v) => set(play.tax, v)), h('p', { class: 'hint' }, LEVIES[play.levy + 1]),
-    P.edit('rat', 'Dein Rat', h('p', { class: 'hint' }, 'Gute Berater geben dir bei passenden Würfen einen Zuschlag. Der Marschall führt außerdem dein Heer.'),
-      ...POSTS.map((n, i) => { const now = person(A, play.council[i] ?? undefined), list = [...folk].sort((a, b) => help(b, i) - help(a, i) || b.stats[i] - a.stats[i]); return P.pick(`rat${i}`, `${n[now?.sex ?? 0]}, für ${STATS[i]}`, [[-1, 'niemand'], ...list.map((p): [number, string] => [p.id, `${calledOf(p)} ${signed(help(p, i))}${play.council.includes(p.id) && p !== now ? ', schon im Rat' : ''}`])], now && list.includes(now) ? now.id : -1, (v) => P.s.editStory((B) => appoint(B, i, v < 0 ? null : v))); })));
+/** Kurzfassung der Verwaltung: Haushalt, Steuern, Heer und Rat. Alles Weitere steht im eigenen Fenster. */
+function throne(P: StoryPanel, x: Ctx) {
+  const { A, R } = x, play = x.P, B = booksOf(play), free = P.s.busy === 'nein', desk = h('button', { type: 'button', class: 'toggle', onclick: () => P.act.desk?.() }, 'Verwaltung öffnen');
+  if (!x.land) return h('section', { class: 'throne' }, h('h2', {}, 'Dein Weg nach oben'), h('p', {}, x.H ? `Noch hast du kein eigenes Land. Mit genug Gunst am Hof bekommst du eine Stadt als Lehen und wirst ${RANKS[1][x.m.sex]}.` : 'Ohne Hof und ohne Land bist du ganz auf dich gestellt.'), x.H ? desk : null);
+  const l = ledger(x), tax = evenTax(play), rank = R ? 4 : rankOf(A, x.m.id, x.own), all = backing(x);
+  const pick = (label: string, value: string, texts: [string, string][], save: (v: number) => void) => { const c = choice(label, texts, value, (v) => save(+v)); if (!free) for (const i of c.el.querySelectorAll('input')) i.disabled = true; return c.el; };
+  return h('section', { class: 'throne' }, h('h2', {}, R ? 'Regieren' : `Dein Land: ${lordTitle(A, x.m, x.own)}`), !R && rank < 3 ? h('p', { class: 'hint' }, `Nächster Rang: ${RANKS[rank + 1][x.m.sex]}. ${NEXT[rank]}`) : null,
+    P.facts([['Einnahmen im Jahr', gold(l.gross)], ['Es bleiben', h('span', { class: l.net < 0 ? 'low' : '' }, plus(l.net))], ['Rückhalt', `${Math.round(all)}, ${moodWord(all)}`], ['Baustellen', B.queue.length ? `${Math.min(B.queue.length, crews(x))} von ${crews(x)} in Arbeit` : 'keine'], ['Ämter', l.office.need > l.office.has ? h('span', { class: 'low' }, 'überlastet') : 'schaffen ihre Arbeit'], ['Der Hof verlangt', R ? null : `${Math.round(tribute(play) * 100)} %`]]), desk,
+    pick('Steuern', tax === undefined ? 'x' : String(tax), [['-1', 'Niedrig'], ['0', 'Üblich'], ['1', 'Hoch'], ...(tax === undefined ? [['x', 'Je Stand']] as [string, string][] : [])], (v) => { if (Number.isFinite(v)) P.s.editStory((C) => rule(C, v)); }), h('p', { class: 'hint' }, tax === undefined ? 'Jeder Stand zahlt etwas anderes. Eine Auswahl hier gilt wieder für alle.' : TAXES[tax + 1]),
+    pick(R ? 'Heer' : 'Haustruppen', String(play.levy), [['-1', 'Klein'], ['0', 'Üblich'], ['1', 'Groß']], (v) => P.s.editStory((C) => rule(C, undefined, v))), h('p', { class: 'hint' }, LEVIES[play.levy + 1]),
+    P.edit('rat', 'Dein Rat', h('p', { class: 'hint' }, 'Gute Berater geben dir bei passenden Würfen einen Zuschlag. Der Marschall führt außerdem dein Heer.'), ...(councilFields(x, (i, label, options, value, save) => P.pick(`rat${i}`, label, options, value, save), (job) => P.s.editStory(job)) as HTMLElement[])));
 }
 function aims(x: Ctx) {
   const list = x.P.goals.flatMap(([id, n]) => { const g = goalOf(id); return g ? [{ text: g.text(n), now: Math.max(0, g.now(x)), n }] : []; });

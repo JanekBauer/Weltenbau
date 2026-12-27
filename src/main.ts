@@ -1,4 +1,5 @@
 import '@fontsource/alegreya-sans/latin-400.css';
+import type { Tab } from './core/history/manage';
 import '@fontsource/alegreya-sans/latin-500.css';
 import '@fontsource/alegreya-sans/latin-700.css';
 import '@fontsource/alegreya/latin-500-italic.css';
@@ -27,6 +28,7 @@ import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
 import { StoryMap, storyColors } from './ui/storymap';
 import { StoryPanel } from './ui/storypanel';
+import { DeskWindow } from './ui/desk';
 import { heroDialog } from './ui/hero';
 import { role } from './ui/play';
 import { portrait } from './ui/portrait';
@@ -184,13 +186,13 @@ function visit(r: Ref | null) {
   redraw();
 }
 /** Aus dem Spieltisch heraus einem Namen folgen */
-const stage = new Stage(s, (r) => visit(r));
+const stage = new Stage(s, (r) => visit(r)), desk = new DeskWindow(s, stage, (r) => visit(r), () => nextYear());
 const town = new CityView(s, tell, () => { layout(); });
 const chapters = new StoryPanel(s, {
   plan: (id) => { toggleMenu(false); town.open(id); },
   open: visit, middle: () => s.sphere.locate(...(cam.toDir(cam.cx, cam.cy) ?? [0, 0, 1])), look: (at) => fly(at), back: () => (trail.length ? goBack : undefined), said: say, search: openSearch, whatIf: openBranches, book: openBook, lapse: openLapse, trip: (id) => { const c = s.age!.cities[id]; setTool('reise'); startTrip(c.cell); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
   counties: () => (st.layer === 'provinzen' ? undefined : () => { setLayer('provinzen'); lastPage = ''; refresh(); }),
-  begin: openRole, stage, next: nextYear, skip: skipYears,
+  begin: openRole, stage, next: nextYear, skip: skipYears, desk: openDesk,
   move: (id) => { st.moving = id; if (phone.matches) st.panel = false; layout(); say('Tippe auf die neue Stelle für die Stadt.', 8000); },
 });
 const journey = new JourneyPage(s, {
@@ -343,6 +345,7 @@ function refresh() {
   if (st.page && !exists(st.page)) st.page = null;
   drawLegend();
   town.refresh();
+  desk.update();
   ticker.update(A, s.story?.log ?? [], s.busy === 'erzählt', people && !st.panel);
   for (const [i, [m]] of MODES.entries()) modes[i].setAttribute('aria-pressed', String(cam.mode === m));
   panelBtn.setAttribute('aria-pressed', String(st.panel));
@@ -590,6 +593,13 @@ function openRole(who?: number) {
     if (r >= 0 && A.realms[r]) fly(s.sphere.at(A.cities[A.realms[r].capital].cell), Math.max(cam.scale, 500));
     stage.open();
   }, who);
+}
+/** Verwaltung des eigenen Landes, oder erst eine Rolle wählen */
+function openDesk(tab?: Tab, city?: number) {
+  if (!playing()) { openRole(); return; }
+  if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }
+  if (!s.ground) { say('Einen Moment, das Land wird noch berechnet.'); return; }
+  desk.open(tab, city);
 }
 function openSearch() {
   if (!s.world) return;
@@ -898,6 +908,7 @@ window.addEventListener('keydown', (e) => {
   switch (e.key.length === 1 ? e.key.toLowerCase() : e.key) {
     case 'z': setEra(st.era === 'erde' ? 'voelker' : 'erde'); break;
     case 'c': openRole(); break;
+    case 'm': openDesk(); break;
     case 'e': toggleLayers(!!layerMenu.hidden); break;
     case 'd': openCharts(); break;
     case 'f': e.preventDefault(); openSearch(); break;

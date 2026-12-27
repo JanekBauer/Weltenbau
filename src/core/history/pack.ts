@@ -1,4 +1,7 @@
+import { readActs } from './acts';
+import { clearFiefs } from './fiefs';
 import { readPlay } from './play';
+import { readWorks } from './works';
 import type { Age, Story } from './types';
 import { NO_FOLK, NO_REALM, NO_CITY } from './types';
 
@@ -38,7 +41,10 @@ export function unpackAge(head: object, b: Uint8Array, goods: number): Age {
   // Ohne brauchbare Personen entstehen die Familien neu
   if (!Array.isArray(A.people) || !Array.isArray(A.houses) || A.people.some((p) => !A.houses![p?.house] || !A.cultures[p.folk] || !Array.isArray(p.stats) || !Array.isArray(p.traits))) { delete A.people; delete A.houses; for (const r of A.realms) delete r.ruler?.id; }
   for (const r of A.routes) r.flow ??= new Array(goods).fill(0);
+  for (const c of A.cities) readWorks(c);
+  for (const r of A.realms) readActs(r);
   readPlay(A);
+  if (!A.play) clearFiefs(A);
   return A;
 }
 

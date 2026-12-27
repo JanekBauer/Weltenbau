@@ -1,7 +1,7 @@
 /** Der Spieltisch des Herrscher-Modus: ein Fenster für Ereigniskarten, Taten, den Wurf und was daraus wird. */
 import type { Session } from '../app/session';
 import { DEEDS, fill, rankText, ready, type Ask, type DeedDef } from '../core/history/deeds';
-import { coins, ctx, odds, price, total, waiting, type Choice, type Ctx, type Deed, type Result, type Roll } from '../core/history/me';
+import { coins, ctx, newBooks, odds, price, total, waiting, type Choice, type Ctx, type Deed, type Result, type Roll } from '../core/history/me';
 import { STATS, TRAITS, ageOf, calledOf, person, score, seatOf, signed, type Person } from '../core/history/persons';
 import { act, affords, chance, choose, sceneOf, settle } from '../core/history/play';
 import type { Age } from '../core/history/types';
@@ -12,7 +12,7 @@ import { portrait } from './portrait';
 import { plain, rich, type Open } from './storytext';
 
 /** Nur zum Ansehen: Nachschlagen darf im gezeigten Stand keine Spuren hinterlassen. */
-export function look(s: Session): Ctx | undefined { const A = s.age, G = s.ground; return A?.play && G ? ctx({ ...A, ties: { ...A.ties } }, G) : undefined; }
+export function look(s: Session): Ctx | undefined { const A = s.age, G = s.ground, P = A?.play; return P && G ? ctx({ ...A, ties: { ...A.ties }, play: P.books ? P : { ...P, books: newBooks(P.tax) } }, G) : undefined; }
 export const pips = (n: number, most: number, label: string) => h('span', { class: 'pips', role: 'img', 'aria-label': `${label}: ${n} von ${most}` }, ...Array.from({ length: Math.max(most, n) }, (_, i) => h('i', { class: i < n ? 'full' : '' })));
 /** „Kampf 14, List 12, mutig“ */
 export const gifts = (p: Person) => [...p.stats.map((v, i) => `${STATS[i]} ${score(v)}`), ...p.traits.map((i) => TRAITS[i].name)].join(', ');
@@ -21,7 +21,7 @@ type Offer = Pick<Choice, 'stat' | 'dc' | 'plus' | 'cost' | 'off'>;
 export const blocked = (x: Ctx, o: Offer): string | undefined => o.off ?? (affords(x, o.cost) ? undefined : `Kostet ${coins(price(x, o.cost!))}, so viel hast du nicht`);
 /** Preis, Würfelzuschlag und Aussicht einer Möglichkeit */
 function stakes(x: Ctx, o: Offer): HTMLElement[] {
-  const cost = o.cost && x.R ? h('span', { class: 'cost' }, `Kostet ${coins(price(x, o.cost))}`) : null;
+  const cost = o.cost ? h('span', { class: 'cost' }, `Kostet ${coins(price(x, o.cost))}`) : null;
   if (o.stat === undefined) return cost ? [h('span', { class: 'stakes' }, cost)] : [];
   const plus = chance(x, o), p = Math.round(odds(plus, o.dc ?? 10) * 100);
   return [h('span', { class: 'stakes' }, h('span', {}, `Würfel ${signed(total(plus))} gegen ${o.dc ?? 10}`), h('b', { class: p >= 65 ? 'good' : p < 40 ? 'poor' : '' }, `${p} %`), cost), h('span', { class: 'gauge', 'aria-hidden': 'true' }, h('i', { style: `width:${p}%`, class: p >= 65 ? 'good' : p < 40 ? 'poor' : '' })), chips(plus)];
@@ -48,6 +48,7 @@ export class Stage {
     else { this.close(); return false; }
     return true;
   }
+  deedOf(id: string) { return DEEDS.find((d) => d.id === id); }
   /** Öffnet eine Tat. `about` füllt vor, was schon feststeht. */
   deed(id: string, about: Partial<Deed> = {}) {
     const def = DEEDS.find((d) => d.id === id), x = look(this.s);

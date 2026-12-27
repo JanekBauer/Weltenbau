@@ -100,7 +100,7 @@ Kontrolle bei 25 Reichen und 1000 Jahren: rund 950 Herrschaften, im Mittel 17 bi
 
 ## Herrscher spielen
 
-`Age.play` fehlt, solange niemand eine Rolle hat, und dann darf sich an der Rechnung nichts ändern. Alles dazu liegt in vier Dateien: `me.ts` kennt die Regeln (Zuschläge, Würfe, Preise, Rat, Feldzugspläne), `deeds.ts` die Taten, `cards.ts` die Ereigniskarten, `play.ts` den Ablauf (Beginn, Wahl, Jahreswechsel, Ziele, Erbe).
+`Age.play` fehlt, solange niemand eine Rolle hat, und dann darf sich an der Rechnung nichts ändern. Der Kern liegt in vier Dateien: `me.ts` kennt die Regeln (Zuschläge, Würfe, Preise, Rat, Feldzugspläne), `deeds.ts` die Taten, `cards.ts` die Ereigniskarten, `play.ts` den Ablauf (Beginn, Wahl, Jahreswechsel, Ziele, Erbe).
 
 - Ein Wurf ist W20 plus Zuschläge gegen eine Schwierigkeit, 1 misslingt und 20 gelingt immer. `boni` liefert die Zuschläge einzeln mit Namen, damit die Oberfläche sie zeigen kann. Kein Zuschlag ohne Namen.
 - Gewürfelt wird mit den Würfeln des Stands (`Teller`). Rückgängig und dieselbe Wahl ergeben deshalb denselben Wurf. Neu würfeln kostet Glück (`settle`).
@@ -115,6 +115,20 @@ Kontrolle bei 25 Reichen und 1000 Jahren: rund 950 Herrschaften, im Mittel 17 bi
 Erwachsen ist in jedem Volk, wer ein gutes Viertel der Lebenszeit hinter sich hat, aber nie unter 18 (`grownAt`). Vorher heiratet niemand.
 
 Kontrolle mit zufälligen und klugen Mitspielern, je 150 Jahre und 24 Lebensläufe: etwa zwei Karten in drei Jahren, zwei Taten im Jahr. Die Ergebnisse gehen weit auseinander, wie es sein soll: Aus einer einzigen Stadt wurden 0 bis 50, und wer überlegt spielt, steht im Schnitt deutlich besser da als wer zufällig wählt.
+
+### Verwalten und aufsteigen
+
+Alles hängt an `Play.books` (`Books` in `me.ts`) und fehlt damit ohne Rolle. `readBooks` prüft, was aus einer Datei kommt. Listen wie `WORKS`, `AREAS`, `TAXES` oder `RANKS` stehen mit ihrem Platz in Weltdateien, neue Einträge also nur hinten anfügen.
+
+- `works.ts` kennt die Gebäude (`City.works`, was es in einer Stadt gibt), `acts.ts` die Gesetze (`Realm.acts`), `estate.ts` den Haushalt: `ledger` rechnet Einnahmen und Ausgaben, `office` die Amtskraft, `feelings` und `backing` die Meinung der Stände, `estateYear` ein Jahr. Jede Zahl steht dort als Posten mit Namen, damit die Oberfläche sie erklären kann.
+- `fiefs.ts` regelt Lehen. `City.lord` nennt die Person, der eine Stadt gehört, und Ränge ergeben sich nur daraus (`rankOf`). Wechselt eine Stadt friedlich das Reich, nimm `passOn`, dann bleibt der Lehnsmann. Nach einer Eroberung (`handOver`) ist er es nicht mehr. Endet die Rolle, räumt `clearFiefs` alle Lehen ab.
+- `fiefdeeds.ts` und `fiefcards.ts` enthalten die Taten und Karten dazu.
+- `manage.ts` ist der einzige Weg für die Oberfläche, etwas einzustellen (`manage` mit `set`), und liefert mit `counsel` die Hinweise unter „Worauf es ankommt“.
+- Einstellungen verändern keine Würfel: Wer nur die Steuern ändert, bekommt im selben Jahr dieselben Karten.
+- Reiche horten über Jahrhunderte. Wer einen Thron besteigt, findet deshalb vier Jahreseinnahmen vor, der Rest liegt im Kronschatz (`seal`) und kehrt am Ende der Rolle zurück. Fremde Schätze gehen über `plunder`.
+- Das Fenster liegt in `ui/desk.ts` und den Dateien `desk…`. Es zeichnet sich nach jeder Änderung neu und findet das bediente Feld über `data-k` wieder, jedes Bedienelement braucht also ein eigenes `data-k`.
+
+Kontrolle mit überlegten Mitspielern, je 60 Jahre in drei Welten: vom Ritter zum Baron nach 1 bis 10 Jahren, Graf nach 10 bis 20, Herzog nach 20 bis 40, ein eigener Thron gelingt nur manchen. Wer nichts verwaltet, hält sich, wächst aber kaum.
 
 ## Abspaltung der Völker und Ausgangspunkt
 
