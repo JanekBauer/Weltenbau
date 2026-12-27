@@ -1,0 +1,135 @@
+import type { Session } from '../app/session';
+import { plateCenters, velocityAt } from '../core/tectonics';
+import { dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
+import { Camera, ahead, heading } from '../view/camera';
+
+const INK = '#14303f', PAPER = '#f7fafa', MAGENTA = '#a3195b';
+/** Pfeillänge in Bildpunkten: Sockel plus Strecke je Zentimeter im Jahr */
+const ARROW0 = 16, ARROW1 = 10;
+
+export interface OverlayState {
+  plates: boolean;
+  selected: number;
+  /** Ort, an dem der Pfeil der gewählten Platte sitzt */
+  anchor: Vec3 | null;
+  marker: Vec3 | null;
+  brush: { x: number; y: number; km: number; value: string } | null;
+}
+
+/** Pfeile, Namen, Pinselkreis und Ortsmarke über der Karte. */
+export class Overlay {
+  private g: CanvasRenderingContext2D;
+  private centers = new Map<number, { c: Vec3; cells: number }>();
+  private centersOf?: Uint8Array;
+
+  constructor(readonly canvas: HTMLCanvasElement, private cam: Camera, private s: Session) {
+    this.g = canvas.getContext('2d')!;
+  }
+  centerOf(plate: number): Vec3 | null {
+    const f = this.s.world.f.plate;
+    if (this.centersOf !== f) { this.centers = plateCenters(this.s.sphere, f); this.centersOf = f; }
+    return this.centers.get(plate)?.c ?? null;
+  }
+  forgetCenters() { this.centersOf = undefined; }
+
+  private screenDir(at: Vec3, v: Vec3): [number, number] | null {
+    const a = this.cam.toScreen(at), b = this.cam.toScreen(ahead(at, v, 0.01));
+    if (!a || !b) return null;
+    const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y);
+    return l > 1e-6 ? [x / l, y / l] : null;
+  }
+  /** Spitze des Pfeils der gewählten Platte */
+  tip(st: OverlayState): [number, number] | null {
+    const p = this.s.world.plates.find((q) => q.id === st.selected);
+    if (!p || !st.anchor) return null;
+    const v = velocityAt(p.w, st.anchor), a = this.cam.toScreen(st.anchor), speed = Math.hypot(...v);
+    if (!a) return null;
+    const d = speed > 0.01 ? this.screenDir(st.anchor, v) : ([0, -1] as [number, number]);
+    if (!d) return null;
+    const l = ARROW0 + ARROW1 * speed;
+    return [a[0] + d[0] * l, a[1] + d[1] * l];
+  }
+  /** Umkehrung: Welche Bewegung ergibt einen Pfeil vom Anker zu diesem Bildpunkt? */
+  motionTo(anchor: Vec3, x: number, y: number): { deg: number; speed: number } | null {
+    const a = this.cam.toScreen(anchor);
+    if (!a) return null;
+    const dx = x - a[0], dy = y - a[1], l = Math.hypot(dx, dy), [e, n] = eastNorth(anchor);
+    let best = 0, score = -2;
+    for (let deg = 0; deg < 360; deg += 2) {
+      const r = (deg * Math.PI) / 180, s = Math.sin(r), c = Math.cos(r);
+      const d = this.screenDir(anchor, [e[0] * s + n[0] * c, e[1] * s + n[1] * c, e[2] * s + n[2] * c]);
+      const m = d ? (d[0] * dx + d[1] * dy) / (l || 1) : -2;
+      if (m > score) { score = m; best = deg; }
+    }
+    return { deg: best, speed: Math.max(0, Math.min(9, (l - ARROW0) / ARROW1)) };
+  }
+
+  draw(st: OverlayState) {
+    const { g, cam, canvas } = this, k = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(cam.w * k), h = Math.round(cam.h * k);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.clearRect(0, 0, cam.w, cam.h);
+    if (st.plates) this.drawPlates(st);
+    if (st.marker) {
+      const p = cam.toScreen(st.marker);
+      if (p) {
+        for (const [r, lw, col] of [[8, 4, PAPER], [8, 2, MAGENTA]] as const) {
+          g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.lineWidth = lw; g.strokeStyle = col; g.stroke();
+        }
+      }
+    }
+    if (st.brush) this.drawBrush(st.brush);
+  }
+
+  private drawPlates(st: OverlayState) {
+    const w = this.s.world, view = fromLonLat(this.cam.lon, this.cam.lat);
+    for (const p of w.plates) {
+      const c = this.centerOf(p.id);
+      if (!p.alive || !c || p.id === st.selected) continue;
+      if (this.cam.mode === 'globus' && dot(c, view) < 0.25) continue;
+      const v = velocityAt(p.w, c), at = this.cam.toScreen(c), d = this.screenDir(c, v);
+      if (!at) continue;
+      if (d) this.arrow(at, d, ARROW0 + ARROW1 * heading(c, v).speed, 2.5, INK, false);
+      if (this.centers.get(p.id)!.cells / w.cells > 0.012) this.label(p.name, at[0], at[1] + (d && d[1] > 0.2 ? -14 : 20), false);
+    }
+    const p = w.plates.find((q) => q.id === st.selected), tip = this.tip(st);
+    if (p && st.anchor && tip) {
+      const a = this.cam.toScreen(st.anchor)!, x = tip[0] - a[0], y = tip[1] - a[1], l = Math.hypot(x, y) || 1;
+      this.arrow(a, [x / l, y / l], l, 4, MAGENTA, true);
+      this.label(p.name, a[0], a[1] + (y > 0 ? -18 : 26), true);
+    }
+  }
+  private arrow([x, y]: [number, number], [dx, dy]: [number, number], l: number, w: number, color: string, handle: boolean) {
+    const g = this.g, tx = x + dx * l, ty = y + dy * l, s = w * 2.8;
+    g.lineCap = g.lineJoin = 'round';
+    for (const [lw, col] of [[w + 3, PAPER], [w, color]] as const) {
+      g.strokeStyle = g.fillStyle = col; g.lineWidth = lw;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke();
+      if (!handle) {
+        g.beginPath(); g.moveTo(tx - (dx - dy * 0.6) * s, ty - (dy + dx * 0.6) * s); g.lineTo(tx, ty); g.lineTo(tx - (dx + dy * 0.6) * s, ty - (dy - dx * 0.6) * s); g.stroke();
+      }
+    }
+    g.beginPath(); g.arc(x, y, w, 0, 7); g.fillStyle = color; g.fill();
+    if (!handle) return;
+    // Großer Griff, damit ihn auch ein Finger trifft
+    g.beginPath(); g.arc(tx, ty, 13, 0, 7); g.fillStyle = color; g.fill(); g.lineWidth = 2; g.strokeStyle = PAPER; g.stroke();
+    g.beginPath(); g.moveTo(tx - dx * 5 + dy * 5, ty - dy * 5 - dx * 5); g.lineTo(tx + dx * 4, ty + dy * 4); g.lineTo(tx - dx * 5 - dy * 5, ty - dy * 5 + dx * 5); g.lineWidth = 2.5; g.stroke();
+  }
+  private label(text: string, x: number, y: number, strong: boolean) {
+    const g = this.g;
+    g.font = `italic ${strong ? 700 : 500} ${strong ? 19 : 16}px "Alegreya", Georgia, serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = 4; g.strokeStyle = 'rgba(247,250,250,.85)'; g.strokeText(text, x, y);
+    g.fillStyle = strong ? MAGENTA : INK; g.fillText(text, x, y);
+  }
+  private drawBrush(b: NonNullable<OverlayState['brush']>) {
+    const g = this.g, r = Math.max(5, b.km / this.cam.kmPerPx);
+    for (const [lw, col] of [[4, 'rgba(20,48,63,.55)'], [1.8, PAPER]] as const) {
+      g.beginPath(); g.arc(b.x, b.y, r, 0, 7); g.lineWidth = lw; g.strokeStyle = col; g.stroke();
+    }
+    if (!b.value) return;
+    g.font = '500 14px "Alegreya Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 4; g.strokeStyle = 'rgba(20,48,63,.8)'; g.lineJoin = 'round'; g.strokeText(b.value, b.x, b.y - r - 12);
+    g.fillStyle = PAPER; g.fillText(b.value, b.x, b.y - r - 12);
+  }
+}

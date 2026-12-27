@@ -1,0 +1,96 @@
+import type { Session } from '../app/session';
+import { landShare } from '../core/tectonics';
+import type { Vec3 } from '../core/vec';
+import type { GeoEvent } from '../core/world';
+import { age, h, icon, nf } from './dom';
+import { slider } from './dialogs';
+import { coords, eventText, motion, motionText, plateName, terrain, why } from './describe';
+
+export interface PanelActions {
+  closePlace(): void;
+  showPlate(id: number): void;
+  setMotion(deg: number, speed: number): void;
+  commit(): void;
+  paintPlate(on: boolean): void;
+  sea(m: number): void;
+  goTo(e: GeoEvent): void;
+}
+export interface PanelState { place: Vec3 | null; plateTool: boolean; selected: number; anchor: Vec3 | null; painting: boolean }
+
+const LIST = 40;
+
+/** Rechte Seitenleiste, auf dem Handy ein Blatt von unten: Ort, Platte und Welt. */
+export class Panel {
+  private place = h('section', { class: 'place', 'aria-live': 'polite' });
+  private plate = h('section', { class: 'plate' });
+  private plateTitle = h('h2');
+  private plateText = h('p');
+  private deg; private speed; private sea;
+  private paint = h('button', { type: 'button', class: 'toggle', 'aria-pressed': 'false' }, 'Fläche malen');
+  private controls = h('div', { class: 'stack' });
+  private facts = h('dl', { class: 'facts' });
+  private events = h('ol', { class: 'events' });
+  private eventKey = '';
+  readonly el: HTMLElement;
+
+  constructor(private s: Session, private act: PanelActions) {
+    const steer = () => act.setMotion(this.deg.value, this.speed.value / 10);
+    this.deg = slider('Richtung', { min: 0, max: 355, step: 5, value: 0, text: (v) => `${v}°`, input: steer, change: act.commit });
+    this.speed = slider('Tempo', { min: 0, max: 90, value: 0, text: (v) => `${nf.format(v / 10)} cm/Jahr`, input: steer, change: act.commit });
+    this.sea = slider('Meeresspiegel', { min: -400, max: 400, step: 10, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} m` : 'normal'), input: act.sea, change: act.commit });
+    this.paint.addEventListener('click', () => act.paintPlate(this.paint.getAttribute('aria-pressed') !== 'true'));
+    this.controls.append(this.deg.el, this.speed.el, this.paint,
+      h('p', { class: 'hint' }, 'Du kannst auch den Pfeil auf der Karte ziehen. Beim Malen wächst diese Platte auf Kosten ihrer Nachbarn.'));
+    this.plate.append(this.plateTitle, this.plateText, this.controls);
+    this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, this.place, this.plate,
+      h('section', {}, h('h2', {}, 'Diese Welt'), this.facts, this.sea.el),
+      h('section', {}, h('h2', {}, 'Was geschah'), this.events));
+  }
+
+  update(st: PanelState) {
+    const { s } = this, w = s.world, free = s.busy === 'nein';
+    this.drawPlace(st);
+    this.plate.hidden = !st.plateTool;
+    if (st.plateTool) {
+      const p = w.plates.find((q) => q.id === st.selected && q.alive);
+      this.controls.hidden = !p;
+      this.plateTitle.textContent = p ? p.name : 'Platten';
+      if (p && st.anchor) {
+        const m = motion(w, p.id, st.anchor);
+        let cells = 0;
+        for (const id of w.f.plate) if (id === p.id) cells++;
+        this.plateText.textContent = `Bedeckt ${nf.format(Math.round((cells / w.cells) * 1000) / 10)} % der Welt und ${motionText(m)}.`;
+        if (document.activeElement !== this.deg.input) this.deg.set((Math.round(m.deg / 5) * 5) % 360);
+        if (document.activeElement !== this.speed.input) this.speed.set(Math.round(m.speed * 10));
+      } else this.plateText.textContent = 'Tippe eine Platte an, um ihre Richtung und ihr Tempo zu ändern. Lass danach die Zeit weiterlaufen und sieh zu, was passiert.';
+      this.deg.input.disabled = this.speed.input.disabled = this.paint.disabled = !free;
+      this.paint.setAttribute('aria-pressed', String(st.painting));
+    }
+    this.sea.input.disabled = s.busy === 'entsteht';
+    if (document.activeElement !== this.sea.input) this.sea.set(w.sea);
+    this.facts.replaceChildren(...([
+      ['Alter', age(w.t)], ['Land', `${Math.round(landShare(w) * 100)} %`], ['Platten', String(w.plates.filter((p) => p.alive).length)],
+    ] as const).flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]));
+    this.drawEvents();
+  }
+
+  private drawPlace(st: PanelState) {
+    this.place.hidden = !st.place;
+    if (!st.place) return;
+    const { world: w, sphere: S } = this.s, c = S.locate(...st.place), m = Math.round((w.f.height[c] - w.sea) / 10) * 10, id = w.f.plate[c];
+    this.place.replaceChildren(
+      h('header', {}, h('h2', {}, terrain(w, c)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: this.act.closePlace }, icon('zu'))),
+      h('p', { class: 'meta' }, `${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}`),
+      h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
+      h('button', { type: 'button', class: 'link', onclick: () => this.act.showPlate(id) }, `Platte ${plateName(w, id)} ansehen`));
+  }
+  private drawEvents() {
+    const list = this.s.events, now = this.s.world.t, key = `${list.length}/${list.at(-1)?.t}/${now}/${this.s.busy === 'nein'}/${this.s.world.seed}`;
+    if (key === this.eventKey) return;
+    this.eventKey = key;
+    if (!list.length) { this.events.replaceChildren(h('li', { class: 'hint' }, 'Noch nichts. Lass die Zeit laufen, dann stehen hier Zusammenstöße und Brüche.')); return; }
+    this.events.replaceChildren(...list.slice(-LIST).reverse().map((e) =>
+      h('li', { class: e.t > now ? 'later' : '' }, h('button', { type: 'button', disabled: this.s.busy !== 'nein', onclick: () => this.act.goTo(e) },
+        h('span', { class: 'when' }, `${nf.format(e.t)} Mio.`), h('span', {}, eventText(this.s.world, e))))));
+  }
+}

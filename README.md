@@ -1,0 +1,34 @@
+# Weltenbau
+
+Fantasywelten nach den Regeln einer echten Welt, direkt im Browser. Platten wandern über eine Kugel, Kontinente stoßen zusammen und falten Gebirge auf, Meeresboden taucht ab, Vulkanketten entstehen. Alles lässt sich von Hand ändern, und bei jedem Ort erklärt Weltenbau, warum er so aussieht.
+
+Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der Browser merkt sich die offene Welt, und du kannst sie samt ihrer ganzen Geschichte als Datei sichern und später weiterbauen.
+
+## Was schon geht (Phase 1: die Erde)
+
+- Welten erzeugen: Kontinente, ein Urkontinent oder Inseln, mit einstellbarem Landanteil, Plattenzahl, Gebirgshöhe und Vorgeschichte
+- Zeit laufen lassen, anhalten, zurückspulen und ab jedem Punkt neu entscheiden
+- Karte und Globus aus denselben Daten, mit Zoom bis ins Gebirge
+- Gelände heben, senken und glätten, Platten lenken und ihre Flächen ummalen, Meeresspiegel verschieben
+- Bedienung mit Maus, Touchpad, Fingern und Stift, dazu Rückgängig und Wiederherstellen
+- Welt als `.welt`-Datei sichern und öffnen, Ansicht als PNG sichern
+
+Geplant sind danach Klima, Erosion und Flüsse, Völker und Reiche, die laufende Geschichte mit Handel und Kriegen, Städte und eine 3D-Ansicht.
+
+## Auf dem eigenen Rechner starten
+
+Du brauchst [Node.js](https://nodejs.org) ab Version 22.
+
+```sh
+npm install
+npm run dev                 # Entwicklung, öffnet eine lokale Adresse
+npm test                    # Tests
+npm run build               # fertige Seite in dist/
+npm run build:einzeldatei   # alles in einer HTML-Datei in dist-einzeldatei/
+```
+
+Wie der Code aufgebaut ist und welche Regeln gelten, steht in [docs/aufbau.md](docs/aufbau.md).
+
+## Veröffentlichen
+
+Jeder Stand auf `main` wird geprüft und auf GitHub Pages veröffentlicht. Dafür muss einmalig unter Settings, Pages die Quelle „GitHub Actions“ gewählt sein.
