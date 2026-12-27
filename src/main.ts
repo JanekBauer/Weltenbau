@@ -27,6 +27,7 @@ import { calendarDialog, eraText } from './ui/calendar';
 import { exportDialog } from './ui/export';
 import { posterDialog } from './ui/poster';
 import { timelapseDialog } from './ui/timelapse';
+import { kinDialog } from './ui/kin';
 import { townsDialog } from './ui/towns';
 import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
@@ -122,7 +123,7 @@ const menu = h('div', { class: 'menu', id: 'menu', hidden: true }, nameRow,
   item('Suchen', openSearch), item('Neue Welt', newWorld),
   group('Speichern und öffnen', item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click())),
   group('Bilder und Ausfuhr', item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Zeitraffer als Video', openLapse), item('Für andere Programme', openExport)),
-  group('Nachschlagen', item('Alle Städte', openTowns), item('Weltbuch', openBook), item('Diagramme', () => openCharts()), item('Kalender', openCalendar)),
+  group('Nachschlagen', item('Alle Städte', openTowns), item('Stammbaum der Völker', openKin), item('Weltbuch', openBook), item('Diagramme', () => openCharts()), item('Kalender', openCalendar)),
   group('Spielen und erzählen', item('Herrscher spielen', () => openRole()), item('Was wäre wenn', openBranches), item('Notiz setzen', () => pinNext(-1))),
   group('Einstellungen', h('div', { class: 'field' }, h('label', { for: 'kartenstil' }, 'Kartenstil'), look),
     // Ohne Maus oder Touchpad gibt es hier nichts einzustellen
@@ -693,6 +694,7 @@ function toldStory(): boolean {
   if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return false; }
   return true;
 }
+function openKin() { if (!s.age?.cultures.length) { say('Noch gibt es hier keine Völker. Erschaffe zuerst welche.'); return; } setEra('voelker'); kinDialog(s, visit); }
 function openBook() { if (toldStory()) void bookView(s, small, tell).catch(tell); }
 function openPoster() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } posterDialog(s, cam, st.layer, small, st.era === 'voelker', view.style, tell); }
 function openCalendar() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } calendarDialog(s, st.era === 'voelker', say); }
