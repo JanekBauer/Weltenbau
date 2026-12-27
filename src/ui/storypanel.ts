@@ -4,9 +4,10 @@ import { runs } from '../core/powers';
 import { ageName } from '../core/history/history';
 import { grip, TITLES, citiesOf, reasonName, warOf } from '../core/history/politics';
 import { GOODS } from '../core/history/trade';
+import { crewText, pirateSection, smokeOut, spyDialog } from './shadow';
 import { loreDialog } from './lore';
 import { faithDialog, faithSection } from './faiths';
-import { GOVS, alive, type Age, type City, type Happening, type Kind, type Realm, type War } from '../core/history/types';
+import { GOVS, alive, type Age, type City, type Happening, type Kind, type Nest, type Realm, type War } from '../core/history/types';
 import { armsOf } from '../core/history/arms';
 import type { Vec3 } from '../core/vec';
 import { armsDialog, armsSvg } from './arms';
@@ -39,7 +40,7 @@ export interface StoryActions {
 }
 const FILTERS: [string, string, (e: Happening) => boolean][] = [
   ['wichtig', 'Wichtiges', (e) => e.weight >= 2], ['welt', 'Nur Weltereignisse', (e) => e.weight >= 3], ['alles', 'Alles', () => true],
-  ...([['krieg', 'Kriege und Frieden', ['krieg', 'frieden', 'schlacht', 'aufstand']], ['bund', 'Verträge', ['bund']], ['reich', 'Reiche und Herrscher', ['reich', 'herrscher']], ['stadt', 'Städte und Bauten', ['stadt', 'bau']], ['wissen', 'Wissen und Glauben', ['wissen', 'glaube']], ['volk', 'Völker und Sprachen', ['volk']], ['not', 'Seuchen und Not', ['seuche', 'not']]] as [string, string, Kind[]][])
+  ...([['krieg', 'Kriege und Frieden', ['krieg', 'frieden', 'schlacht', 'aufstand']], ['bund', 'Verträge', ['bund']], ['reich', 'Reiche und Herrscher', ['reich', 'herrscher']], ['stadt', 'Städte und Bauten', ['stadt', 'bau']], ['wissen', 'Wissen und Glauben', ['wissen', 'glaube']], ['volk', 'Völker und Sprachen', ['volk']], ['schatten', 'Piraten und Spione', ['pirat', 'spion']], ['not', 'Seuchen und Not', ['seuche', 'not']]] as [string, string, Kind[]][])
     .map(([k, n, kinds]): [string, string, (e: Happening) => boolean] => [k, n, (e) => kinds.includes(e.kind)]),
 ];
 export const STRATA_COLORS = ['#6a4ce2', '#ee7fac', '#257de0', '#f2a600', '#008a17', '#8b9ba2'];
@@ -59,7 +60,7 @@ export class StoryPanel {
   private opened = new Set<string>();
   private mute = false;
   constructor(private s: Session, private act: StoryActions) { this.el.addEventListener('change', (e) => { if (this.mute) e.stopPropagation(); }, true); }
-  private known() { const A = this.s.age, l = this.last; return !!A && (!l || !!(l.kind === 'reich' ? A.realms : l.kind === 'stadt' ? A.cities : A.wars)[l.id]); }
+  private known() { const A = this.s.age, l = this.last; return !!A && (!l || !!(l.kind === 'nest' ? A.nests ?? [] : l.kind === 'reich' ? A.realms : l.kind === 'stadt' ? A.cities : A.wars)[l.id]); }
 
   update(page: Ref | null) {
     let A = this.s.age;
@@ -71,7 +72,7 @@ export class StoryPanel {
     if (key !== this.key) this.more = 40;
     this.key = key;
     if (!A) { this.el.replaceChildren(h('section', {}, h('h2', {}, 'Noch keine Völker'), h('p', {}, 'Diese Welt ist leer. Setz die ersten Stämme aus und sieh zu, wie Städte, Reiche und Handelswege entstehen.'), h('button', { type: 'button', class: 'primary', disabled: this.s.busy !== 'nein' || !this.s.nature, onclick: () => this.act.peoples() }, 'Völker erschaffen'))); return; }
-    this.el.replaceChildren(...(page?.kind === 'reich' && A.realms[page.id] ? this.realm(A, A.realms[page.id]) : page?.kind === 'stadt' && A.cities[page.id] ? this.city(A, A.cities[page.id]) : page?.kind === 'krieg' && A.wars[page.id] ? this.war(A, A.wars[page.id]) : this.world(A)));
+    this.el.replaceChildren(...(page?.kind === 'reich' && A.realms[page.id] ? this.realm(A, A.realms[page.id]) : page?.kind === 'stadt' && A.cities[page.id] ? this.city(A, A.cities[page.id]) : page?.kind === 'krieg' && A.wars[page.id] ? this.war(A, A.wars[page.id]) : page?.kind === 'nest' && A.nests?.[page.id] ? this.nest(A, A.nests[page.id]) : this.world(A)));
   }
 
   private head(title: Node) { const back = this.act.back?.(); return h('header', {}, back && h('button', { type: 'button', class: 'icon', 'aria-label': 'Eine Seite zurück', onclick: back }, icon('seite')), title, h('button', { type: 'button', class: 'icon', 'aria-label': 'Zurück zur Übersicht', onclick: () => this.act.open(null) }, icon('zu'))); }
@@ -153,6 +154,7 @@ export class StoryPanel {
       ...handSection(this.s, false),
       ...(wars.length ? [h('section', {}, h('h2', {}, 'Im Krieg'), h('div', { class: 'list' }, ...wars.map((w) => this.ref('krieg', w.id, plain(A, w.name)))))] : []),
       h('section', {}, h('h2', {}, 'Reiche'), h('div', { class: 'list' }, ...(R.length ? R.slice(0, 8).map((r) => this.chip(r)) : [h('p', { class: 'hint' }, 'Noch keine. Ein Reich beginnt mit seiner ersten Stadt.')])), ...(R.length > 8 ? [h('details', { open: this.allRealms, ontoggle: (e: Event) => { this.allRealms = (e.target as HTMLDetailsElement).open; } }, h('summary', {}, `${R.length - 8} weitere`), h('div', { class: 'list' }, ...R.slice(8).map((r) => this.chip(r))))] : [])),
+      ...pirateSection(A, (id) => this.act.open({ kind: 'nest', id })),
       ...this.tribes(A),
       ...faithSection(A, this.allFaiths, (o) => { this.allFaiths = o; }, (c) => this.act.look(this.s.sphere.at(c))),
       h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Chronik'), pick), this.log(log.filter((e) => e.year <= A.year && test(e)), A, 'Noch nichts geschehen.'), this.writer(this.act.middle?.() ?? 0, [], '')),
@@ -193,7 +195,7 @@ export class StoryPanel {
       h('section', {}, h('h2', {}, 'Schichten'), h('div', { class: 'strata', 'aria-hidden': 'true' }, ...S.map((v, i) => h('i', { style: `flex:${v};background:${STRATA_COLORS[i]}` }))),
         h('dl', { class: 'facts' }, ...S.flatMap((v, i) => [h('dt', {}, h('i', { class: 'dot', style: `background:${STRATA_COLORS[i]}` }), A.strata[i]), h('dd', {}, `${nf.format(+(v * 100).toFixed(1))} %`)])),
         h('button', { type: 'button', class: 'toggle', onclick: () => this.act.charts(r.id) }, 'Diagramme zu diesem Reich')),
-      h('section', {}, h('h2', {}, 'Nachbarn'), ...(ties.length ? ties.map(relation) : [h('p', { class: 'hint' }, 'Noch kein Kontakt zu anderen Reichen.')])),
+      h('section', {}, h('h2', {}, 'Nachbarn'), ...(ties.length ? ties.map(relation) : [h('p', { class: 'hint' }, 'Noch kein Kontakt zu anderen Reichen.')]), ...(ties.length ? [h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => spyDialog(s, r.id, ties.map((t) => t.o.id), (t) => this.act.said?.(t)) }, 'Spion aussenden')] : [])),
       h('section', {}, h('h2', {}, 'Städte'), h('div', { class: 'list' }, ...C.slice(0, 12).map((c) => h('button', { type: 'button', class: 'realmrow', onclick: () => this.act.open({ kind: 'stadt', id: c.id }) }, h('span', {}, c.name + (c.id === r.capital ? ' (Hauptstadt)' : '')), h('b', {}, people(c.pop)))))),
       h('section', {}, h('h2', {}, 'Chronik'), this.log(log, A, 'Keine Einträge.'), this.writer(A.cities[r.capital].cell, [r.id], r.name)),
     ];
@@ -228,6 +230,16 @@ export class StoryPanel {
           this.word('st-wunder', 'Wunderwerk', c.wonder ?? '', (v) => s.editStory((B) => { B.cities[c.id].wonder = v || undefined; }), true))),
       h('section', {}, h('h2', {}, 'Chronik'), ...(c.under.length > 1 ? [h('p', {}, 'Herrscher: ', ...c.under.flatMap(([y, id], i) => [i ? ', ' : '', this.ref('reich', id, A.realms[id].name), ` (ab ${y})`]))] : []), this.log(log, A, 'Keine Einträge.')),
     ];
+  }
+
+  private nest(A: Age, n: Nest) {
+    this.last = { kind: 'nest', id: n.id };
+    const live = n.gone === undefined, free = this.s.busy === 'nein', log = this.s.story!.log.filter((e) => e.year <= A.year && e.kind === 'pirat' && e.text.includes(`„${n.name}“`));
+    return [h('section', { class: 'place' }, this.head(h('h2', {}, n.name)), h('p', { class: 'meta' }, live ? `Piratennest seit dem Jahr ${n.since}` : `Piratennest vom Jahr ${n.since} bis ${n.gone!}`),
+      ...(live ? [this.facts([['Anführer', n.captain], ['Flotte', crewText(n)], ['Beute bisher', short(n.loot)], ['Kaperbrief', n.boss === undefined ? null : this.ref('reich', n.boss, A.realms[n.boss].name)]]),
+        h('p', {}, n.boss === undefined ? 'Von hier aus überfallen sie Handelsschiffe in weitem Umkreis. Reiche mit starkem Heer und guten Schiffen verlieren weniger.' : `Schiffe aus ${A.realms[n.boss].name} lassen sie in Ruhe und teilen mit dem Reich die Beute.`),
+        h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => smokeOut(this.s, n.id) }, 'Nest ausräuchern')] : [])),
+      h('section', {}, h('h2', {}, 'Chronik'), this.log(log, A, 'Keine Einträge.'))];
   }
 
   private war(A: Age, w: War) {

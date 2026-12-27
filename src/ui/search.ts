@@ -20,6 +20,7 @@ export function searchList(s: Session): Hit[] {
   for (const r of A.realms) out.push({ title: r.name, info: alive(r) ? `${govName(r)}, ${short(r.pop)} Menschen` : `Reich bis zum Jahr ${r.gone}`, ref: { kind: 'reich', id: r.id }, rank: alive(r) ? 1e9 + r.pop : 2, mark: () => armsSvg(armsOf(A, r, s.world.seed), 20) });
   for (const c of A.cities) out.push({ title: c.name, info: alive(c) ? `${stateOf(c)} in ${A.realms[c.realm]?.name ?? 'niemandes Land'}, ${short(c.pop)} Einwohner` : `Stadt, verlassen im Jahr ${c.gone}`, ref: { kind: 'stadt', id: c.id }, rank: alive(c) ? 10 + c.pop : 1, mark: dot(A.realms[c.realm]?.color ?? '#8b9ba2') });
   for (const w of A.wars) out.push({ title: plain(A, w.name), info: w.end === undefined ? `Krieg seit dem Jahr ${w.start}` : `Krieg, Jahr ${w.start} bis ${w.end}`, ref: { kind: 'krieg', id: w.id }, rank: 5 + w.start / 1e4, mark: dot('#a3195b') });
+  for (const n of A.nests ?? []) out.push({ title: n.name, info: n.gone === undefined ? `Piratennest von ${n.captain}` : `Piratennest, Jahr ${n.since} bis ${n.gone}`, ref: { kind: 'nest', id: n.id }, rank: n.gone === undefined ? 9 : 1, mark: dot('#14303f') });
   return out;
 }
 /** Treffer am Anfang des Namens zuerst, dann am Wortanfang, dann mittendrin */

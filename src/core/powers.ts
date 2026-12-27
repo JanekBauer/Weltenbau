@@ -1,5 +1,5 @@
 /** Was im Handbetrieb trotzdem von selbst geschehen darf. Die Kürzel stehen in Weltdateien. */
-export type Power = 'platten' | 'wetter' | 'leute' | 'staedte' | 'wirtschaft' | 'herrscher' | 'politik' | 'kriege' | 'glaube' | 'sprachen' | 'unglueck';
+export type Power = 'platten' | 'wetter' | 'leute' | 'staedte' | 'wirtschaft' | 'herrscher' | 'politik' | 'kriege' | 'glaube' | 'sprachen' | 'schatten' | 'unglueck';
 
 export const POWERS: { id: Power; earth: boolean; name: string; hint: string }[] = [
   { id: 'platten', earth: true, name: 'Platten lenken sich selbst', hint: 'Sie ziehen und bremsen einander, brechen und verwachsen. Sonst behalten sie die Richtung, die du ihnen gibst.' },
@@ -12,6 +12,7 @@ export const POWERS: { id: Power; earth: boolean; name: string; hint: string }[]
   { id: 'kriege', earth: false, name: 'Erklärte Kriege werden ausgefochten', hint: 'Sonst entscheidest du auf der Seite des Kriegs, wer siegt.' },
   { id: 'glaube', earth: false, name: 'Glaube und Wissen breiten sich aus', hint: 'Neue Lehren und Erfindungen entstehen.' },
   { id: 'sprachen', earth: false, name: 'Völker spalten sich auf', hint: 'Wer lange getrennt lebt, bildet eine eigene Sprache. Kleine Völker gehen in ihren Nachbarn auf.' },
+  { id: 'schatten', earth: false, name: 'Piraten und Spione', hint: 'Piraten lauern Handelsschiffen auf, Reiche schicken einander Spione.' },
   { id: 'unglueck', earth: false, name: 'Seuchen, Dürren und Vulkane', hint: 'Sonst geschieht nur, was du mit dem Werkzeug Schicksal auslöst.' },
 ];
 const KNOWN = new Set<string>(POWERS.map((p) => p.id));

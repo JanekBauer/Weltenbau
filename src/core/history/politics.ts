@@ -165,12 +165,12 @@ export function borders(A: Age): Map<string, { a: number; b: number; pairs: [Cit
   return out;
 }
 
-const REASON: Record<Reason, string> = { land: 'Kampf um Ackerland', schatz: 'Kampf um Bodenschätze', rache: 'Rache', volk: 'Befreiung des eigenen Volks', glaube: 'Glaubenskrieg', thron: 'Streit um den Thron', zoll: 'Handelsstreit', beute: 'Raubzug', aufstand: 'Aufstand', hand: 'Wille des Weltenbauers' };
+const REASON: Record<Reason, string> = { land: 'Kampf um Ackerland', schatz: 'Kampf um Bodenschätze', rache: 'Rache', volk: 'Befreiung des eigenen Volks', glaube: 'Glaubenskrieg', thron: 'Streit um den Thron', zoll: 'Handelsstreit', beute: 'Raubzug', aufstand: 'Aufstand', hand: 'Wille des Weltenbauers', spion: 'Vergeltung für Spione' };
 export const reasonName = (r: Reason) => REASON[r];
 const ORE_OF = [[4, 'Salz'], [5, 'Eisen'], [6, 'Kupfer'], [7, 'Silber'], [8, 'Gold'], [10, 'Edelsteinen'], [11, 'Sternerz']] as const;
 
 /** Sucht, was `a` von `b` wollen könnte. Jeder Krieg braucht so einen Grund. */
-function motives(A: Age, a: Realm, b: Realm, pairs: [City, City][], worth: number, t: Tie): { reason: Reason; why: string; goal?: number; w: number }[] {
+export function motives(A: Age, a: Realm, b: Realm, pairs: [City, City][], worth: number, t: Tie): { reason: Reason; why: string; goal?: number; w: number }[] {
   const out: { reason: Reason; why: string; goal?: number; w: number }[] = [], theirs = pairs.map(([x, y]) => (x.realm === b.id ? x : y)), mine = pairs.map(([x, y]) => (x.realm === a.id ? x : y));
   const hungry = mine.find((c) => c.price[0] > 1.9), full = theirs.reduce((p, c) => (c.made[0] > p.made[0] ? c : p));
   if (hungry && full.made[0] > hungry.made[0]) out.push({ reason: 'land', goal: full.id, w: 1.2, why: `In {c:${hungry.id}} wird das Brot knapp, und um {c:${full.id}} liegt fruchtbares Land.` });
@@ -184,6 +184,7 @@ function motives(A: Age, a: Realm, b: Realm, pairs: [City, City][], worth: numbe
   if (kin) out.push({ reason: 'volk', goal: kin.id, w: 1.4, why: `In {c:${kin.id}} leben {k:${a.culture}} unter fremder Herrschaft.` });
   if (schism(A, a.faith, b.faith)) out.push({ reason: 'glaube', w: 1.2, why: `Der Glaube ist zerbrochen: {r:${a.id}} folgt „{f:${a.faith}}“, {r:${b.id}} hält zu „{f:${b.faith}}“, und jeder nennt den anderen einen Ketzer.` });
   else if (a.faith !== b.faith && (a.gov === 5 || a.ruler.war > 0.7 || zealous(A, a))) out.push({ reason: 'glaube', w: 0.7, why: `{r:${a.id}} folgt dem Glauben „{f:${a.faith}}“ und will ihn {r:${b.id}} aufzwingen, das an „{f:${b.faith}}“ festhält.` });
+  if (t.spy?.[0] === b.id && A.year - t.spy[1] < 12) out.push({ reason: 'spion', w: 0.8, why: `{r:${a.id}} hat Spione von {r:${b.id}} gefasst und will Vergeltung.` });
   if (t.claim === a.id) out.push({ reason: 'thron', goal: b.capital, w: 2, why: `${a.ruler.name} von {r:${a.id}} beansprucht nach dem Tod des letzten Herrschers den Thron von {r:${b.id}}.` });
   if (worth > 60 && t.mood < 0 && !t.pact) out.push({ reason: 'zoll', goal: theirs[0].id, w: 0.4, why: `{r:${b.id}} verlangt hohe Zölle auf der Handelsstraße nach {c:${theirs[0].id}}.` });
   const race = A.races[A.cultures[a.culture].race], prey = theirs.reduce((p, c) => (c.wealth > p.wealth ? c : p));
