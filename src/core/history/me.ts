@@ -57,7 +57,57 @@ export interface Play {
   news: [string, Roll?][];
   /** Aus der Familie lebt niemand mehr. */
   over?: boolean;
+  /** Verwaltung: Geld, Steuern, Baustellen, Vorräte, Stände und Lehnsleute */
+  books?: Books;
 }
+/** Baustelle: Stadt, Gebäude, Baujahre bisher und insgesamt, Rate im Jahr */
+export interface Site { c: number; k: number; y: number; n: number; p: number }
+/** Alle Listen folgen der Reihenfolge von STRATA oder GOODS, alle Stufen den Listen in estate.ts. */
+export interface Books {
+  /** eigenes Geld, solange jemand anderes herrscht. Auf dem Thron zählt der Staatsschatz. */
+  purse: number; debt: number;
+  tax: number[]; /** Marktzoll und Grenzzoll */ toll: [number, number]; court: number; clerks: number; dues: number;
+  /** Stimmung je Stand, 0 bis 100 */
+  mood: number[];
+  queue: Site[];
+  /** Vorräte je Ware, und was damit geschehen soll: 0 nichts, 1 einlagern, 2 verkaufen */
+  stock: number[]; orders: number[]; /** Waren, die nicht ausgeführt werden dürfen */ bans: number[];
+  /** Vogt und Erlass je Stadt */
+  wards: Record<string, number>; edicts: Record<string, number>;
+  bill?: { area: number; to: number; since: number; step: number; /** Zuschlag auf den nächsten Wurf */ push: number };
+  /** Wie andere Große des Reichs zur gespielten Person stehen, 0 bis 100 */
+  bonds: Record<string, number>;
+  /** Haustruppen eines Lehnsmanns */
+  guard: number;
+  /** Hofamt, Platz in POSTS */
+  post?: number;
+  /** Jahr, Einnahmen, Ausgaben, Schatz */
+  log: [number, number, number, number][];
+  /** letzter Rang und die eigenen Lehen, fertige Baustufen, beschlossene Gesetze */
+  rank: number; towns: number[]; built: number; passed: number;
+  /** Die Großen haben schon gehuldigt. */
+  sworn?: boolean;
+  /** Alter Kronschatz: Ihn darf niemand anrühren, nach der Rolle gehört er wieder dem Reich. */
+  vault?: number;
+  /** Wonach die Baumeister von selbst bauen, Platz in AUTOS */
+  auto?: number;
+}
+export const newBooks = (tax = 0): Books => ({ purse: 60, debt: 0, tax: [0, 1, 2, 3, 4, 5].map(() => 2 + tax), toll: [1, 1], court: 1, clerks: 1, dues: 2, mood: [55, 50, 50, 48, 46, 38], queue: [], stock: Array.from({ length: 18 }, () => 0), orders: Array.from({ length: 18 }, () => 0), bans: [], wards: {}, edicts: {}, bonds: {}, guard: 0, log: [], rank: 0, towns: [], built: 0, passed: 0 });
+/** Bücher aus einer Datei: Fehlendes und Unbrauchbares ersetzt das Übliche. */
+export function readBooks(A: Age, P: Play) {
+  const b = P.books as Partial<Books> | undefined;
+  if (b === undefined) return;
+  if (!b || typeof b !== 'object') { delete P.books; return; }
+  const base = newBooks(P.tax), num = (v: unknown, d: number, lo = -1e12, hi = 1e12) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : d), list = (v: unknown, d: number[], hi: number) => d.map((x, i) => num(Array.isArray(v) ? v[i] : undefined, x, 0, hi)), map = (v: unknown, hi = 1e9) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k, n]) => Number.isInteger(+k) && typeof n === 'number' && n >= 0 && n <= hi)) as Record<string, number>, whole = (l: number[]) => l.map(Math.round);
+  const tax = whole(list(b.tax, base.tax, 4)), toll = whole(list(b.toll, base.toll, 3)), bill = b.bill;
+  P.books = {
+    purse: num(b.purse, 0), debt: num(b.debt, 0, 0), tax, toll: [toll[0], toll[1]], court: Math.round(num(b.court, 1, 0, 3)), clerks: Math.round(num(b.clerks, 1, 0, 3)), dues: Math.round(num(b.dues, 2, 0, 3)), mood: list(b.mood, base.mood, 100),
+    queue: (Array.isArray(b.queue) ? b.queue : []).filter((q) => q && [q.c, q.k, q.y, q.n, q.p].every(Number.isFinite) && !!A.cities[q.c] && q.k >= 0).slice(0, 40), stock: list(b.stock, base.stock, 1e9), orders: whole(list(b.orders, base.orders, 2)), bans: (Array.isArray(b.bans) ? b.bans : []).filter((g) => Number.isInteger(g) && g >= 0 && g < 18),
+    wards: map(b.wards), edicts: map(b.edicts, 6), bonds: map(b.bonds, 100), guard: num(b.guard, 0, 0), log: (Array.isArray(b.log) ? b.log : []).filter((l) => Array.isArray(l) && l.length === 4 && l.every(Number.isFinite)), rank: Math.round(num(b.rank, 0, 0, 4)), towns: (Array.isArray(b.towns) ? b.towns : []).filter((c) => !!A.cities[c]), built: num(b.built, 0, 0), passed: num(b.passed, 0, 0),
+    ...(bill && [bill.area, bill.to, bill.since, bill.step, bill.push].every(Number.isFinite) ? { bill } : {}), ...(Number.isInteger(b.post) && b.post! >= 0 && b.post! < 5 ? { post: b.post } : {}), ...(b.sworn ? { sworn: true } : {}), ...(Number.isFinite(b.vault) ? { vault: num(b.vault, 0, 0) } : {}), ...(num(b.auto, 0, 0, 3) ? { auto: Math.round(num(b.auto, 0, 0, 3)) } : {}),
+  };
+}
+export const booksOf = (P: Play): Books => (P.books ??= newBooks(P.tax));
 export const MOST_WILL = 4, MOST_LUCK = 5;
 
 export const me = (A: Age): Person | undefined => person(A, A.play?.who);
@@ -85,20 +135,18 @@ export function offer(A: Age, id: string, years: number, about: Omit<Card, 'id'>
 /** Steht eine Entscheidung aus? Dann wartet die Zeit. */
 export const waiting = (A: Age | undefined): boolean => !!A?.play && !A.play.over && (A.play.cards.length > 0 || !!A.play.open);
 
-/** Was Steuern und Aushebung im gespielten Reich bewirken: Vielfache und zusätzliche Unruhe im Jahr */
-export function policy(A: Age, r: Realm): { tax: number; levy: number; anger: number } {
-  const P = A.play && played(A, r) ? A.play : undefined;
-  return P ? { tax: [0.72, 1, 1.35][P.tax + 1], levy: [0.55, 1, 1.6][P.levy + 1], anger: [-0.012, 0, 0.022][P.tax + 1] + [-0.004, 0, 0.012][P.levy + 1] } : { tax: 1, levy: 1, anger: 0 };
-}
-
 /* ---------- Zusammenhang einer Entscheidung ---------- */
 
-export interface Ctx { A: Age; G: Ground; T: Teller; P: Play; /** gespielte Person */ m: Person; /** ihr Reich, wenn sie herrscht */ R?: Realm; /** Hof, an dem sie lebt */ H?: Realm }
+export interface Ctx { A: Age; G: Ground; T: Teller; P: Play; /** gespielte Person */ m: Person; /** ihr Reich, wenn sie herrscht */ R?: Realm; /** Hof, an dem sie lebt */ H?: Realm;
+  /** Reich, in dem sie etwas zu sagen hat: ihr eigenes, oder das ihres Lehnsherrn, sobald ihr eine Stadt gehört */ land?: Realm;
+  /** Städte, die sie selbst verwaltet, und Städte ihres Reichs in der Hand von Lehnsleuten */ own: City[]; lent: City[];
+  /** Menschen, die für sie wirtschaften. Danach richten sich Preise. */ size: number }
 export function ctx(A: Age, G: Ground, T: Teller = new Teller(A)): Ctx | undefined {
   const m = me(A), P = A.play;
   if (!P || P.over || !living(m)) return undefined;
   const R = seatOf(A, m), H = R ?? (m.at >= 0 && alive(A.realms[m.at]) ? A.realms[m.at] : undefined);
-  return { A, G, T, P, m, R, H };
+  const all = H ? citiesOf(A, H.id) : [], own = all.filter((c) => (R ? c.lord === undefined || c.lord === m.id : c.lord === m.id)), lent = R ? all.filter((c) => c.lord !== undefined && c.lord !== m.id) : [], folk = (l: City[]) => l.reduce((s, c) => s + c.pop + c.rural, 0);
+  return { A, G, T, P, m, R, H, land: R ?? (own.length ? H : undefined), own, lent, size: R ? R.pop - 0.6 * folk(lent) : folk(own) };
 }
 
 /** Berater heißen nach dem Wert, mit dem sie helfen. */
@@ -147,16 +195,22 @@ export interface Scene { title: string; text: string; /** wer zu sehen ist */ wh
 /* ---------- Wirkungen ---------- */
 
 /** Preis nach der Größe des Reichs, auf glatte Zahlen gerundet. 1 ist etwa ein Drittel der Einnahmen eines Jahres. */
-export const price = (x: Ctx, n: number): number => (x.R ? smooth(n * (40 + x.R.pop * 0.0011)) : 0);
+export const unit = (x: Ctx): number => (x.land ? 40 : 16) + Math.max(0, x.size) * 0.0011;
+export const price = (x: Ctx, n: number): number => smooth(n * unit(x));
+/** Staatsschatz auf dem Thron, sonst die eigene Kasse */
+export const wealthOf = (x: Ctx): number => (x.R ? x.R.gold : booksOf(x.P).purse);
+/** Zahlt einen Betrag in Gold, negativ nimmt ihn ein. */
+export function pay_(x: Ctx, gold: number) { if (x.R) x.R.gold -= gold; else booksOf(x.P).purse -= gold; }
 /** Auf zwei Stellen gerundet, damit Beträge leicht zu lesen sind */
 export function smooth(v: number): number { const f = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 1); return Math.round(v / f) * f; }
 export const coins = (n: number) => `${n >= 1e6 ? `${(n / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mio.` : Math.round(n).toLocaleString('de-DE')} Gold`;
-export const pay = (x: Ctx, n: number) => { if (x.R) x.R.gold -= price(x, n); };
-export const earn = (x: Ctx, n: number) => { if (x.R) x.R.gold += price(x, n); else favor(x, n); };
+export const pay = (x: Ctx, n: number) => pay_(x, price(x, n));
+/** Ohne eigenes Land gibt es neben dem Geld auch etwas Gunst. */
+export const earn = (x: Ctx, n: number) => { pay_(x, -price(x, n)); if (!x.land) favor(x, n * 0.5); };
 export const favor = (x: Ctx, n: number) => { x.P.favor = clamp(x.P.favor + n, 0, 10); };
 export const fame = (x: Ctx, n: number) => { const h = x.A.houses?.[x.m.house]; if (h) h.fame = Math.max(0, h.fame + n); };
 /** Unruhe in allen Städten außer der Hauptstadt, negativ beruhigt */
-export function unrest(x: Ctx, v: number, only?: City) { if (x.R) for (const c of only ? [only] : citiesOf(x.A, x.R.id)) c.unrest = clamp(c.unrest + v * (c.id === x.R.capital ? 0.5 : 1), 0, 1.4); }
+export function unrest(x: Ctx, v: number, only?: City) { for (const c of only ? [only] : x.R ? citiesOf(x.A, x.R.id) : x.own) c.unrest = clamp(c.unrest + v * (c.id === x.land?.capital ? 0.5 : 1), 0, 1.4); }
 export const moodOf = (x: Ctx, realm: number) => (x.R && x.A.realms[realm] && realm !== x.R.id ? tie(x.A, x.R.id, realm).mood : 0);
 export function feel(x: Ctx, realm: number, v: number) { const a = x.R ?? x.H; if (a && a.id !== realm && x.A.realms[realm]) { const t = tie(x.A, a.id, realm); t.mood = clamp(t.mood + v, -100, 100); t.touch = Math.max(t.touch, x.A.year - 30); } }
 export const wound = (x: Ctx, years: number) => { x.P.hurt = Math.max(x.P.hurt ?? 0, x.A.year + Math.max(1, Math.round(years * slow(x.A, x.m) ** 0.5))); };

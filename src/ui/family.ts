@@ -4,6 +4,7 @@ import { makeArms, type Arms } from '../core/history/arms';
 import { view } from '../core/history/dynasty';
 import { bear, crownPerson, endLife, foundHouse, marry, shape } from '../core/history/edit';
 import { HEROES, LAWS, LINES, STATS, TRAITS, addTrait, ageOf, bonus, by, dropTrait, fullName, calledOf, grown, heirs, inherits, kinWord, lifeOf, living, mateOf, person, rulerOf, score, seatOf, signed, type House, type Person } from '../core/history/persons';
+import { holdings, lordTitle, lordsOf } from '../core/history/fiefs';
 import { TITLES } from '../core/history/politics';
 import { alive, type Age, type Realm } from '../core/history/types';
 import { armsDialog, armsSvg } from './arms';
@@ -22,6 +23,8 @@ export const span = (A: Age, p: Person) => (p.died === undefined ? years(ageOf(A
 export function station(A: Age, p: Person): string {
   const seat = seatOf(A, p), last = p.sits?.at(-1), R = last && A.realms[last[0]], court = p.at >= 0 ? A.realms[p.at] : undefined;
   if (seat) return `${titleFor(seat, p)} von ${seat.name}`;
+  const fief = living(p) && court ? lordTitle(A, p) : undefined;
+  if (fief) return `${fief}, ${court!.name}`;
   if (R && last) return `${titleFor(R, p)} von ${R.name}, ${last[1]} bis ${last[2]}`;
   if (living(p) && court?.ruler.regent === p.id) return `${by(p, 'Regent', 'Regentin')} von ${court.name}`;
   if (p.hero !== undefined) return `${HEROES[p.hero][p.sex]}${court ? ` aus ${court.name}` : ''}`;
@@ -56,10 +59,12 @@ export function court(P: StoryPanel, A: Age, r: Realm): HTMLElement[] {
   row(mate, mate ? by(mate, 'Ehemann', 'Ehefrau') : '');
   const at = ['Erste', 'Zweite', 'Dritte', 'Vierte'];
   line.slice(0, 4).forEach((p, i) => { const w = kinWord(p, king), seat = seatOf(A, p); row(p, `${at[i]}${by(p, 'r', '')} der Erbfolge${w ? `, ${w}` : ''}${seat ? `, herrscht in ${seat.name}` : ''}`); });
+  const lords = lordsOf(A, r.id);
   for (const p of A.people ?? []) if (p.at === r.id && p.hero !== undefined && living(p)) row(p, HEROES[p.hero][p.sex]);
   return [h('section', { class: 'court' }, h('div', { class: 'between' }, h('h2', {}, 'Am Hof'), h('button', { type: 'button', class: 'toggle', onclick: () => open(P, A, { person: king.id }) }, 'Stammbaum')),
     h('p', { class: 'hint' }, inherits(r.gov) ? `${LAWS[law]}${law === 0 || law === 3 ? `, ${LINES[r.line ?? 0]}` : ''}.${line.length ? '' : ' Es gibt niemanden, der erben könnte.'}` : `${r.gov === 3 ? 'Der Rat wählt, wer folgt.' : 'Die Priester wählen, wer folgt.'}`),
     h('div', { class: 'list' }, ...rows),
+    ...(lords.length ? [P.edit(`lehen${r.id}`, lords.length === 1 ? 'Ein Lehnsmann' : `${lords.length} Lehnsleute`, h('div', { class: 'list' }, ...lords.map(({ p, l }) => personRow(P, A, p, `${lordTitle(A, p, l)}, ${l.length === 1 ? 'eine Stadt' : `${l.length} Städte`}`))))] : []),
     ...(past.length > 1 ? [P.edit(`throne${r.id}`, `Alle ${past.length} Herrscher seit ${past[0].from < 1 ? 'Beginn' : `dem Jahr ${past[0].from}`}`, reignList(P, [...past].reverse(), (x) => (inherits(r.gov) || A.houses![x.p.house].fame > 5 ? `, Haus ${A.houses![x.p.house].name}` : '')))] : []),
     ...(inherits(r.gov) ? [P.edit(`erbe${r.id}`, 'Erbrecht ändern',
       P.pick('rc-erbe', 'Wer erbt?', LAWS.map((n, i) => [i, n]), law, (v) => P.s.editStory((B) => { B.realms[r.id].law = v; })),
@@ -88,8 +93,9 @@ export function personPage(P: StoryPanel, A: Age, p: Person): HTMLElement[] {
     });
   });
   const kids = N.kidsOf(p), sibs = N.siblingsOf(p), folks = [N.get(p.dad), N.get(p.mom)].filter((q): q is Person => !!q), quirks = p.traits.map((i) => TRAITS[i].name);
-  const meta = h('p', { class: 'meta' });
+  const meta = h('p', { class: 'meta' }), fiefs = live && !seat ? holdings(A, p.id).sort((a, b) => b.pop - a.pop) : [];
   if (seat) meta.append(`${titleFor(seat, p)} von `, P.ref('reich', seat.id, seat.name), ` seit dem Jahr ${p.sits!.at(-1)![1]}`);
+  else if (live && court && fiefs.length) meta.append(`${lordTitle(A, p, fiefs)}, Lehen von `, P.ref('reich', court.id, court.name));
   else if (live && court) meta.append(court.ruler.regent === p.id ? `${by(p, 'Regent', 'Regentin')} von ` : 'Am Hof von ', P.ref('reich', court.id, court.name));
   else meta.append(live ? 'Ohne Hof' : `Lebte ${span(A, p).includes('vor') ? '' : 'vom Jahr '}${p.born < 1 ? 'bis zum Jahr' : `${p.born} bis`} ${p.died}`);
   const reigns = (p.sits ?? []).filter((q) => q[2] !== undefined || q[0] !== seat?.id);

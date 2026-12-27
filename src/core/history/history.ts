@@ -6,17 +6,21 @@ import type { World } from '../world';
 import { faithYear } from './faith';
 import { km, type Ground } from './ground';
 import { courtYear, ensure } from './dynasty';
+import { aid, barriers, hoards, storeYear } from './estate';
 import { gifts, loreYear } from './lore';
 import { RACES, folkName, newSpeech, faithName, type Race } from './peoples';
 import { addRealm, checkRealm, cityOf, politicsYear, realmColor, realmYear } from './politics';
 import { addCity, findSites, growYear, room, sailYear, spread } from './settle';
+import { ctx } from './me';
 import { fresh, playYear } from './play';
 import { provinceYear } from './provinces';
 import { shadowYear } from './shadow';
 import { splitYear } from './split';
 import { Teller } from './teller';
 import { GOODS, needOf, tradeYear } from './trade';
+import { lawful } from './acts';
 import { TROOPS, forget, troopsOf, troopsYear } from './troops';
+import { boonsOf } from './works';
 import { NO_CITY, NO_FOLK, NO_REALM, STEP, STRATA, alive, type Age, type Happening, type Series } from './types';
 
 export interface Start { races: Race[]; cultures: number; /** höchste Zahl der Städte */ cities: number; /** Bis zu diesem Jahr läuft die Vorgeschichte, dann steht die Zeit */ origin?: number; /** Platz in `MAGIC` */ magic?: number }
@@ -60,10 +64,10 @@ export const ageName = (tech: number) => (tech < 0.18 ? 'Bronzezeit' : tech < 0.
 function cityYear(A: Age, T: Teller, on: Runs) {
   for (const c of A.cities) {
     if (!alive(c)) continue;
-    const k = A.cultures[c.culture], food = [0, 1, 2].reduce((s, g) => s + Math.max(0, c.has[g]) * [1, 0.8, 1.2][g], 0) / (c.pop / 1000 + 0.01), cap = A.realms[c.realm].capital === c.id;
-    const goal = (c.rural * (0.028 + 0.075 * k.tech) + Math.sqrt(Math.max(0, c.wealth)) * 55) * gifts(k).city * (cap ? 1.5 : 1) * clamp(0.35 + food * 0.65, 0.3, 1.25) + 200;
+    const k = A.cultures[c.culture], food = [0, 1, 2].reduce((s, g) => s + Math.max(0, c.has[g]) * [1, 0.8, 1.2][g], 0) / (c.pop / 1000 + 0.01), cap = A.realms[c.realm].capital === c.id, plus = aid(A, c);
+    const goal = (c.rural * (0.028 + 0.075 * k.tech) + Math.sqrt(Math.max(0, c.wealth)) * 55) * gifts(k).city * (cap ? 1.5 : 1) * clamp(0.35 + (food + (plus?.food ?? 0)) * 0.65, 0.3, 1.25) * (1 + (plus?.room ?? 0)) + 200;
     if (on('leute')) c.pop += (goal - c.pop) * (goal > c.pop ? 0.028 : 0.05);
-    if (on('wirtschaft')) c.wealth = c.wealth * 0.95 + c.pop * 0.012;
+    if (on('wirtschaft')) c.wealth = c.wealth * 0.95 + c.pop * 0.012 * (1 + (plus?.wealth ?? 0));
     if (on('staedte') && c.pop < 160 && c.rural < 2000 && A.year - c.founded > 40) { c.gone = A.year; T.tell('not', c.cell, 1, `{c:${c.id}} wird verlassen.`, [c.realm]); }
     // Die Stadt gleicht sich langsam ihrem Reich an
     const r = A.realms[c.realm];
@@ -80,7 +84,7 @@ function troubleYear(A: Age, G: Ground, T: Teller) {
   }
   for (const p of A.plagues) {
     const next = new Set<number>(), hit = new Set(p.now), done = new Set([...p.done, ...p.now]);
-    for (const id of p.now) { const c = A.cities[id]; c.pop *= 1 - (0.38 - 0.24 * r()) * gifts(A.cultures[c.culture]).plague; c.unrest += 0.12; }
+    for (const id of p.now) { const c = A.cities[id]; c.pop *= 1 - (0.38 - 0.24 * r()) * gifts(A.cultures[c.culture]).plague * (1 - Math.min(0.8, boonsOf(c).health + lawful(A, A.realms[c.realm]).health)); c.unrest += 0.12; }
     for (const c of G.land) if (hit.has(A.home[c])) A.pop[c] *= 0.86;
     for (const w of A.routes) if (w.worth > 0.4) for (const [a, b] of [[w.a, w.b], [w.b, w.a]]) if (hit.has(a) && !done.has(b) && r() < 0.62) next.add(b);
     p.done = [...done]; p.now = [...next];
@@ -156,7 +160,7 @@ export class Historian {
       A.dirty = false;
     }
     if (A.cities.length) {
-      tradeYear(A); cityYear(A, T, on); realmYear(A, G, T, on); troopsYear(A, on); courtYear(A, G, T, on); politicsYear(A, G, T, on);
+      tradeYear(A, barriers(A), hoards(A) ? () => { const x = ctx(A, G, T); if (x) storeYear(x); } : undefined); cityYear(A, T, on); realmYear(A, G, T, on); troopsYear(A, on); courtYear(A, G, T, on); politicsYear(A, G, T, on);
       provinceYear(A, G, T, on);
       if (on('glaube')) faithYear(A, G, T, on);
       if (on('schatten')) shadowYear(A, G, T);
@@ -184,7 +188,7 @@ export function record(A: Age, put: (key: string, value: number) => void) {
   const made = GOODS.map(() => 0), sold = GOODS.map(() => 0), price = GOODS.map(() => 0), used = GOODS.map(() => 0), realmMade = new Map<string, number>(), towns = A.cities.filter(alive);
   for (const c of towns) {
     count(c.culture, c.realm, c.pop); faith[c.faith] += c.pop; urban += c.pop; wealth += c.wealth;
-    c.made.forEach((v, g) => { made[g] += v; const n = needOf(c, g); price[g] += c.price[g] * n; used[g] += n; const key = `r${c.realm}.ware.${g}`; realmMade.set(key, (realmMade.get(key) ?? 0) + v); });
+    c.made.forEach((v, g) => { v += c.extra?.[g] ?? 0; made[g] += v; const n = needOf(c, g); price[g] += c.price[g] * n; used[g] += n; const key = `r${c.realm}.ware.${g}`; realmMade.set(key, (realmMade.get(key) ?? 0) + v); });
   }
   for (const w of A.routes) w.flow.forEach((f, g) => { sold[g] += Math.abs(f); });
   const all = race.reduce((a, b) => a + b, 0), strata = A.strata.map(() => 0), arms = TROOPS.map(() => 0);

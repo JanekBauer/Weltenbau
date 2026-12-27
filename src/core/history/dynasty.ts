@@ -4,7 +4,7 @@ import { runs } from '../powers';
 import { clamp } from '../vec';
 import { km, type Ground } from './ground';
 import { ask, inField, isMe, me, mine, played } from './me';
-import { absorb, addRealm, citiesOf, cityOf, grip, handOver, MERCHANT, realmColor, revolt, setGov, tie, warOf } from './politics';
+import { absorb, addRealm, citiesOf, cityOf, grip, passOn, MERCHANT, realmColor, revolt, setGov, tie, warOf } from './politics';
 import { BAUMEISTER, CHARME, DICHTER, EHRGEIZ, ENTDECKER, ERSTGEBURT, FELDHERR, FROMM, GELEHRT, GENUEGSAM, GIERIG, GRAUSAM, GROSSZUEGIG, GUETIG, HEROES, KAMPF, KLUG, KRANK, LEIB, LIST, MISSTRAUISCH, MUTIG, SCHOEN, TEILUNG, TOETER, addHouse, addPerson, ageOf, by, calledOf, grown, grownAt, heirs, inherits, kin, kinWord, lifeOf, living, mateOf, nameRef, person, rulerOf, seatOf, slow, type House, type Person } from './persons';
 import { paintOwners } from './settle';
 import { Teller } from './teller';
@@ -183,7 +183,7 @@ function partition(A: Age, G: Ground, T: Teller, r: Realm, p: Person, last: Pers
   const gone = C.filter((c) => c === seat || (c.id !== cap.id && km(G.S, c.cell, seat.cell) < km(G.S, c.cell, cap.cell) * 0.9)), all = r.pop + 1;
   const n = addRealm(A, T, seat, undefined, p);
   n.gov = r.gov === 4 ? 2 : r.gov; n.law = r.law; n.line = r.line; n.culture = r.culture;
-  for (const c of gone) handOver(A, c, n.id);
+  for (const c of gone) passOn(A, c, n.id);
   const part = clamp(gone.reduce((s, c) => s + c.pop + c.rural, 0) / all, 0.05, 0.9);
   n.army = r.army * part; r.army -= n.army; n.gold = Math.max(0, r.gold * part); r.gold -= n.gold; n.cities = gone.length; r.cities = C.length - gone.length;
   n.pop = r.pop * part; r.pop -= n.pop;
@@ -355,7 +355,9 @@ export function familyYear(A: Age, T: Teller, reign = true) {
       } else if (near === 0 && R.cities > 7) T.tell('familie', cap.cell, 1, `${nameRef(p)} von {r:${R.id}} heiratet ${nameRef(q)} aus dem Haus {h:${q.house}}.`, [R.id]);
     }
 
-    const crowd = clamp(1.6 - court.length / 22, 0.08, 1);
+    // Lehnsleute leben auf ihren Burgen und zählen am Hof nicht mit
+    const away = A.play ? new Set(A.cities.flatMap((c) => (c.lord !== undefined && c.realm === R.id ? [person(A, c.lord)?.house] : []))) : undefined;
+    const crowd = clamp(1.6 - (away?.size ? court.filter((p) => !away.has(p.house) || rank(A, p) < 4).length : court.length) / 22, 0.08, 1);
     for (const w of court) {
       const m = w.sex ? mateOf(A, w) : undefined;
       if (!m || m.sex || m.at !== w.at || !grown(A, w) || ageOf(A, w) > lifeOf(A, w) * 0.66) continue;

@@ -2,6 +2,7 @@ import { Biome, Ore } from '../land';
 import type { Ground } from './ground';
 import { gifts } from './lore';
 import { alive, NO_CITY, tieKey, type Age, type City } from './types';
+import { worksOut } from './works';
 
 /** `need` je 1.000 Menschen und Jahr, `heavy` erschwert den Transport, `luxury` kaufen vor allem reiche Städte */
 export interface Good { name: string; color: string; base: number; need: number; heavy: number; luxury: boolean }
@@ -49,16 +50,20 @@ export const needOf = (c: City, good: number) => {
   return (x.need * (x.luxury ? rich : 1) * (c.pop + (good < 4 ? 0 : c.rural * 0.12))) / 1000;
 };
 
-/** Ein Handelsjahr: Waren fließen dorthin, wo sie fehlen, solange sich der Weg lohnt. */
-export function tradeYear(A: Age) {
+/** Zölle und Ausfuhrverbote eines einzelnen Reichs */
+export interface Barrier { realm: number; toll: number; bans: Set<number> }
+/** Ein Handelsjahr: Waren fließen dorthin, wo sie fehlen, solange sich der Weg lohnt. `stores` darf vorher Vorräte bewegen. */
+export function tradeYear(A: Age, own?: Barrier, stores?: () => void) {
   const cities = A.cities, G = GOODS.length;
   for (const c of cities) {
     if (!alive(c)) continue;
     const race = A.races[A.cultures[c.culture].race], hands = (c.pop / 1000) * race.craft * gifts(A.cultures[c.culture]).craft;
     c.made[TUCH] = hands * 0.5; c.made[WERKZEUG] = Math.min(hands * 0.35, 0.02 * hands + (c.has[5] ?? 0) * 1.2); c.made[SCHMUCK] = Math.min(hands * 0.03, ((c.has[7] ?? 0) + (c.has[8] ?? 0) * 2 + (c.has[10] ?? 0) * 3) * 0.25);
-    c.has = c.made.slice();
+    if (c.works) c.extra = worksOut(A, c);
+    c.has = c.works ? c.made.map((v, g) => Math.max(0, v + c.extra![g])) : c.made.slice();
   }
   for (const r of A.routes) for (let k = 0; k < G; k++) { const f = r.flow[k]; if (f) { cities[r.a].has[k] -= f; cities[r.b].has[k] += f; } }
+  stores?.();
   for (const c of cities) if (alive(c)) c.price = GOODS.map((x, k) => priceOf(x.base, needOf(c, k), Math.max(0, c.has[k])));
   const foes = warPairs(A);
   for (const r of A.routes) {
@@ -66,7 +71,8 @@ export function tradeYear(A: Age) {
     r.worth = 0;
     const tie = a.realm === b.realm ? undefined : A.ties[tieKey(a.realm, b.realm)];
     const shut = a.realm !== b.realm && (foes.has(tieKey(a.realm, b.realm)) || (tie && tie.mood < -55));
-    const toll = a.realm === b.realm ? 0 : tie?.pact ? 0.04 : 0.15;
+    const mine = own && a.realm !== b.realm ? (a.realm === own.realm ? 1 : b.realm === own.realm ? -1 : 0) : 0;
+    const toll = (a.realm === b.realm ? 0 : tie?.pact ? 0.04 : 0.15) * (mine ? own!.toll : 1);
     for (let k = 0; k < G; k++) {
       let f = r.flow[k];
       if (shut) { r.flow[k] = 0; continue; }
@@ -75,7 +81,7 @@ export function tradeYear(A: Age) {
       if (gap > cost) f += Math.min(room, (room * (gap - cost)) / x.base); else if (f > 0) f *= 0.75;
       if (-gap > cost) f -= Math.min(room, (room * (-gap - cost)) / x.base); else if (f < 0) f *= 0.75;
       f = Math.min(Math.max(f, -Math.max(0, b.has[k]) * 0.45 + Math.min(0, f) * 0.4), Math.max(0, a.has[k]) * 0.45 + Math.max(0, f) * 0.4);
-      if (Math.abs(f) < 0.002) f = 0;
+      if (Math.abs(f) < 0.002 || (mine && f * mine > 0 && own!.bans.has(k))) f = 0;
       r.flow[k] = f;
       r.worth += Math.abs(f) * Math.max(0.1 * x.base, Math.abs(gap)) * skill;
     }

@@ -2,7 +2,8 @@
 import type { Session } from '../app/session';
 import { givenName, houseName } from '../core/history/peoples';
 import { STATS, TRAITS, ageOf, bonus, calledOf, fullName, inherits, living, person, score, signed, type Person, type Sex } from '../core/history/persons';
-import { freeSites, startPlay, starts, type Begin, type Seat } from '../core/history/play';
+import { RANKS } from '../core/history/fiefs';
+import { freeSites, smallTowns, startPlay, starts, type Begin, type Seat } from '../core/history/play';
 import { alive, type Age } from '../core/history/types';
 import { km } from '../core/history/ground';
 import { mulberry32 } from '../core/random';
@@ -41,7 +42,7 @@ export function heroDialog(s: Session, done: (id: number) => void, who?: number)
   let turn = 0;
   const list = h('div', { class: 'options' }), fill = () => {
     const all = starts(A, turn);
-    list.replaceChildren(...all.map((o) => { const p = person(A, o.who)!; return h('button', { type: 'button', class: 'option pick', onclick: () => begin({ who: p.id, ease: +ease.value }) }, portrait(A, p, 58), h('span', {}, h('small', { class: 'lead' }, o.title), h('b', {}, `${fullName(p)}, ${ageOf(A, p)}`), h('small', {}, o.hint))); }), ...(all.length ? [] : [h('p', { class: 'hint' }, 'In dieser Welt gibt es noch keine Herrscherhäuser. Erschaffe eine eigene Figur oder lass ein paar Jahre vergehen.')]));
+    list.replaceChildren(...all.map((o) => { const p = person(A, o.who)!; return h('button', { type: 'button', class: 'option pick', onclick: () => begin({ who: p.id, ...(o.city === undefined ? {} : { seat: { kind: 'lehen', city: o.city } }), ease: +ease.value }) }, portrait(A, p, 58), h('span', {}, h('small', { class: 'lead' }, o.title), h('b', {}, `${fullName(p)}, ${ageOf(A, p)}`), h('small', {}, o.hint))); }), ...(all.length ? [] : [h('p', { class: 'hint' }, 'In dieser Welt gibt es noch keine Herrscherhäuser. Erschaffe eine eigene Figur oder lass ein paar Jahre vergehen.')]));
   };
   fill();
   const known = h('div', { class: 'stack' }, h('p', {}, 'Tippe an, als wer du leben willst.'), list, h('button', { type: 'button', class: 'toggle', onclick: () => { turn++; fill(); d.scrollTop = 0; } }, 'Andere Vorschläge'),
@@ -102,7 +103,8 @@ function creator(s: Session, A: Age, done: (hero: NonNullable<Begin['hero']>, se
     ['thron', 'Auf einem Thron', 'Du übernimmst ein bestehendes Reich. Das bisherige Herrscherhaus verlässt das Land.', thrones.map((r) => [r.id, `${r.name}, ${size(r.cities)}`])],
     ['stadt', 'In einer freien Stadt', 'Eine Stadt macht sich unabhängig und ruft dich an die Spitze. Fünfzehn Jahre lang herrscht Waffenruhe.', towns.map((c) => [c.id, `${c.name} (${A.realms[c.realm].name})`])],
     ['land', 'In der Wildnis', 'Mit einer Handvoll Getreuer gründest du eine neue Siedlung in leerem Land.', sites.map((c) => [c, `${near(c)}${G.coast[c] ? ', an der Küste' : G.river[c] ? ', an einem Fluss' : ''}`])],
-    ['hof', 'Am Hof, ohne Thron', 'Du beginnst als Niemand und musst dich hocharbeiten, durch Dienste, Heirat oder Verrat.', realms.map((r) => [r.id, `${r.name}, ${size(r.cities)}`])],
+    ['lehen', `Als ${RANKS[1][0]} mit einer kleinen Stadt`, 'Du verwaltest eine kleine Stadt für ein fremdes Reich. Vom Baron kannst du zum Grafen, zum Herzog und bis auf einen Thron aufsteigen.', smallTowns(A).slice(0, 60).map((c) => [c.id, `${c.name}, ${Math.round(c.pop).toLocaleString('de-DE')} Einwohner (${A.realms[c.realm].name})`])],
+    ['hof', `Als ${RANKS[0][0]} ohne Land`, 'Du beginnst als Niemand an einem fremden Hof und musst dich hocharbeiten, durch Dienste, Heirat oder Verrat.', realms.map((r) => [r.id, `${r.name}, ${size(r.cities)}`])],
   ];
   const open = seats.filter(([, , , l]) => l.length), kind = h('select', { id: 'hf-start', onchange: () => place() }, ...open.map(([k, n]) => h('option', { value: k }, n))), spot = h('select', { id: 'hf-ort' }), about = h('p', { class: 'hint' });
   const place = () => { const x = open.find(([k]) => k === kind.value); if (!x) return; about.textContent = x[2]; spot.replaceChildren(...x[3].map(([v, n]) => h('option', { value: v }, n))); };
@@ -120,7 +122,7 @@ function creator(s: Session, A: Age, done: (hero: NonNullable<Begin['hero']>, se
     h('footer', {}, h('button', { type: 'submit', class: 'primary' }, 'Dieses Leben beginnen')));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const k = kind.value as Seat['kind'], v = +spot.value, seat = (k === 'stadt' ? { kind: k, city: v } : k === 'land' ? { kind: k, cell: v } : { kind: k, realm: v }) as Seat, clean = (t: string) => t.replace(/[{}|]/g, '').trim();
+    const k = kind.value as Seat['kind'], v = +spot.value, seat = (k === 'stadt' || k === 'lehen' ? { kind: k, city: v } : k === 'land' ? { kind: k, cell: v } : { kind: k, realm: v }) as Seat, clean = (t: string) => t.replace(/[{}|]/g, '').trim();
     done({ name: clean(name.value) || undefined, sex: +sex.value as Sex, folk: +folk.value, stats: base.map((x) => (x - 3) / 15), traits: traits.filter((i) => i >= 0), look, house: clean(house.value) || undefined, color: color.value }, seat);
   });
   return form;

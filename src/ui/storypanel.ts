@@ -11,7 +11,9 @@ import { faithDialog, faithSection } from './faiths';
 import { GOVS, alive, type Age, type City, type Happening, type Kind, type Nest, type Province, type Realm, type War } from '../core/history/types';
 import { annals } from '../core/history/annals';
 import { armsOf } from '../core/history/arms';
-import { calledOf, grown, inherits, rulerOf, signed } from '../core/history/persons';
+import { lordTitle } from '../core/history/fiefs';
+import { calledOf, grown, inherits, person, rulerOf, signed } from '../core/history/persons';
+import { WORKS, worksOf } from '../core/history/works';
 import { provinceOf } from '../core/history/provinces';
 import type { Vec3 } from '../core/vec';
 import { armySection } from './army';
@@ -26,6 +28,8 @@ import { playPage, role } from './play';
 import { portrait } from './portrait';
 import { provinceList, provincePage, provincePick } from './province';
 import type { Stage } from './stage';
+import { look, pips } from './stage';
+import type { Tab } from '../core/history/manage';
 import { govName, names, plain, rich, stateOf, type Ref } from './storytext';
 
 export interface StoryActions {
@@ -53,6 +57,8 @@ export interface StoryActions {
   /** Herrscher-Modus: Rolle wählen, Spieltisch, ein Jahr weiter und weiter bis zur nächsten Entscheidung */
   begin?(who?: number): void;
   stage?: Stage;
+  /** Fenster für die Verwaltung des eigenen Landes, wenn gewünscht gleich bei einer Stadt */
+  desk?(tab?: Tab, city?: number): void;
   next?(): void;
   skip?(): void;
 }
@@ -177,7 +183,7 @@ export class StoryPanel {
   /** Einstieg in den Herrscher-Modus oder der Weg zurück zur eigenen Figur */
   private playing(A: Age) {
     const me = role(A), over = A.play?.over;
-    if (me && !over) return h('section', {}, h('h2', {}, 'Du spielst'), h('button', { type: 'button', class: 'realmrow who', onclick: () => this.act.open({ kind: 'spiel', id: 0 }) }, portrait(A, me.p, 38), h('span', {}, me.title, h('small', {}, me.seat ? me.seat.name : 'ohne Thron'))));
+    if (me && !over) return h('section', {}, h('h2', {}, 'Du spielst'), h('button', { type: 'button', class: 'realmrow who', onclick: () => this.act.open({ kind: 'spiel', id: 0 }) }, portrait(A, me.p, 38), h('span', {}, me.title, h('small', {}, me.seat ? me.seat.name : me.land ?? 'ohne Thron'))));
     return h('section', {}, h('h2', {}, 'Herrscher spielen'), h('p', {}, 'Schlüpfe in eine Person dieser Welt oder erschaffe eine eigene. Deine Stärken zählen beim Würfeln, und stirbst du, spielst du deine Erben weiter.'),
       h('button', { type: 'button', class: 'primary', disabled: this.s.busy !== 'nein' || !this.s.nature, onclick: () => this.act.begin?.() }, 'Rolle wählen'), ...(over ? [this.ref('spiel', 0, 'Zum Ende deines letzten Hauses')] : []));
   }
@@ -262,9 +268,11 @@ export class StoryPanel {
     return [
       h('section', { class: 'place' }, this.head(this.name(c.name, 'Name der Stadt', (v) => s.editStory((B) => { B.cities[c.id].name = v; }))),
         h('p', { class: 'meta' }, `${r.capital === c.id ? 'Hauptstadt' : stateOf(c)} von `, this.ref('reich', r.id, r.name), ...(provinceOf(A, c) ? [', Provinz ', this.ref('provinz', c.prov!, provinceOf(A, c)!.name)] : []), `, gegründet im Jahr ${c.founded}`),
-        this.facts([['Einwohner', people(c.pop)], ['Umland', people(c.rural)], ['Volk', `${k.name} (${A.races[k.race].name})`], ['Glaube', A.faiths[c.faith].name], ['Heilige Stadt', A.faiths.filter((f) => f.holy === c.id && f.gone === undefined).map((f) => f.name).join(', ') || null], ['Wunderwerk', c.wonder], ['Stadtmauer', c.walls ? `seit dem Jahr ${c.walls}` : null], ['Unruhe', c.unrest > 0.4 ? (c.unrest > 0.9 ? 'kurz vor dem Aufstand' : 'wachsend') : null]]),
+        this.facts([['Einwohner', people(c.pop)], ['Umland', people(c.rural)], ['Volk', `${k.name} (${A.races[k.race].name})`], ['Glaube', A.faiths[c.faith].name], ['Heilige Stadt', A.faiths.filter((f) => f.holy === c.id && f.gone === undefined).map((f) => f.name).join(', ') || null], ['Wunderwerk', c.wonder], ['Stadtmauer', c.walls ? `seit dem Jahr ${c.walls}` : null], ['Lehen von', c.lord !== undefined && person(A, c.lord) ? this.ref('person', c.lord, `${lordTitle(A, person(A, c.lord)!)}, ${calledOf(person(A, c.lord)!)}`) : null], ['Unruhe', c.unrest > 0.4 ? (c.unrest > 0.9 ? 'kurz vor dem Aufstand' : 'wachsend') : null]]),
         this.act.plan && h('button', { type: 'button', class: 'primary', onclick: () => this.act.plan!(c.id) }, 'Stadtplan öffnen'),
+        this.mine(c) && h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.desk?.('bauen', c.id) }, 'Hier bauen und verwalten'),
         h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.trip?.(c.id) }, 'Reise von hier planen')),
+      ...(c.works ? [h('section', {}, h('h2', {}, 'Bauten'), h('ul', { class: 'built' }, ...worksOf(c).map(([k, n]) => h('li', {}, WORKS[k].name, pips(n, WORKS[k].most, 'Stufe')))))] : []),
       h('section', {}, h('h2', {}, 'Markt'),
         h('p', {}, rich_.length ? `Liefert vor allem ${names(rich_.map((x) => x.n))}. ` : '', rare.length ? `Knapp und teuer: ${names(rare.map((x) => `${x.n} (${nf.format(+x.f.toFixed(1))}-facher Preis)`))}.` : 'Es fehlt an nichts.'),
         ...(mates.length ? [h('p', {}, 'Handelt mit ', ...mates.flatMap((m, i) => [i ? (i === mates.length - 1 ? ' und ' : ', ') : '', this.ref('stadt', m.id, m.name)]), '.')] : [h('p', { class: 'hint' }, 'Kein Handelsweg führt hierher.')])),
@@ -280,6 +288,8 @@ export class StoryPanel {
     ];
   }
 
+  /** Verwaltet die gespielte Person diese Stadt selbst? */
+  mine(c: City) { const P = this.s.age?.play; return !!P && !P.over && !!look(this.s)?.own.some((o) => o.id === c.id); }
   private province(A: Age, p: Province) { this.last = { kind: 'provinz', id: p.id }; return provincePage(this, A, p); }
   private nest(A: Age, n: Nest) {
     this.last = { kind: 'nest', id: n.id };
