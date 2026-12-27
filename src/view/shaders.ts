@@ -70,20 +70,8 @@ void main() {
   o = vec4(mod(p, 256.0) / 255.0, floor(p / 256.0) / 255.0, 0.0, 1.0);
 }`;
 
-export const screenVert = `${HEAD}
-in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
-
-export const screenFrag = `${HEAD}
-uniform vec2 uCenter; uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uPlateMix, uSel; uniform int uGlobe;
-uniform samplerCube uHeight, uPlate, uLand, uRiver; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
-uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
-uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
-uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
-uniform vec3 uSpace;
-out vec4 o;
-const float PI = 3.14159265;
-
-vec4 noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return texture(uNoise, (i + f + 0.5) / 64.0) * 2.0 - 1.0; }
+/** Geländehöhe eines Orts samt gezeichneter Feinheiten, gemeinsam für Bildpunkte und Relief */
+const GROUND = `vec4 noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return texture(uNoise, (i + f + 0.5) / 64.0) * 2.0 - 1.0; }
 // Dreht jede Stufe des Rauschens, sonst wird dessen Würfelraster als Karomuster sichtbar
 const mat3 TURN = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
 vec3 warp(vec3 d) {
@@ -110,7 +98,22 @@ float ground(vec3 d) {
     a *= 0.54; f *= 1.93;
   }
   return h + rough * s * uDetail;
-}
+}`;
+
+export const screenVert = `${HEAD}
+in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+export const screenFrag = `${HEAD}
+uniform vec2 uCenter; uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uPlateMix, uSel; uniform int uGlobe;
+uniform samplerCube uHeight, uPlate, uLand, uRiver; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
+uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
+uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
+uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
+uniform vec3 uSpace; uniform float uFlat;
+out vec4 o;
+const float PI = 3.14159265;
+
+${GROUND}
 // w: Höhenunterschied von einem Bildpunkt zum nächsten, macht die Stufenränder glatt
 vec3 tint(float h, float w) {
   vec3 c = uTint[0];
@@ -214,7 +217,37 @@ void main() {
     col = mix(col, pc, strong * uPlateMix);
     col = mix(col, vec3(0.64, 0.10, 0.36), min(1.0, border) * uPlateMix);
   }
+  if (uFlat > 0.5) { o = vec4(col, 1.0); return; }
   if (uGlobe == 1) { col *= 0.62 + 0.38 * pow(z, 0.45); col = mix(uSpace + vec3(0.36, 0.52, 0.58) * 0.5, col, edge); }
   else col = mix(uSpace, col, edge);
   o = vec4(col, 1.0);
 }`;
+
+/** Relief: Ein Gitter über dem sichtbaren Ausschnitt wird angehoben und mit dem fertigen Kartenbild bezogen. */
+export const reliefVert = `${HEAD}
+in vec3 position;
+uniform samplerCube uHeight; uniform sampler3D uNoise; uniform float uScale, uSea, uDetail, uCell, uHalf, uLift, uFocal, uNear, uFar;
+uniform vec3 uC, uE, uN, uEye, uLook, uRight, uUp; uniform vec2 uView, uMid;
+out vec2 vAt;
+${GROUND}
+void main() {
+  vAt = position.xy;
+  vec2 q = position.xy * uHalf;
+  vec3 d = q.x * uE + q.y * uN + sqrt(max(0.0, 1.0 - dot(q, q))) * uC;
+  vec3 v = d * (1.0 + max(ground(d), uSea) * uLift) - uEye;
+  float z = dot(v, uLook);
+  gl_Position = vec4((uMid.x * 2.0 / uView.x - 1.0) * z + uFocal * dot(v, uRight) * 2.0 / uView.x, (1.0 - uMid.y * 2.0 / uView.y) * z + uFocal * dot(v, uUp) * 2.0 / uView.y,
+    (z * (uFar + uNear) - 2.0 * uFar * uNear) / (uFar - uNear), z);
+}`;
+const SKY = `uniform vec2 uSize; vec3 sky() { return mix(vec3(0.72, 0.82, 0.85), vec3(0.30, 0.47, 0.56), smoothstep(0.55, 1.05, gl_FragCoord.y / uSize.y)); }`;
+export const reliefFrag = `${HEAD}
+in vec2 vAt; uniform sampler2D uSkin; uniform vec2 uAhead; ${SKY} out vec4 o;
+void main() {
+  float ahead = dot(vAt, uAhead), side = dot(vAt, vec2(-uAhead.y, uAhead.x));
+  float fog = smoothstep(0.72, 0.98, length(vec2(side, max(ahead, 0.0))));
+  o = vec4(mix(texture(uSkin, vAt * 0.5 + 0.5).rgb, sky(), fog), 1.0);
+}`;
+export const skyFrag = `${HEAD}
+${SKY} out vec4 o; void main() { o = vec4(sky(), 1.0); }`;
+export const copyFrag = `${HEAD}
+uniform sampler2D uSkin; uniform vec2 uSize; out vec4 o; void main() { o = vec4(texture(uSkin, gl_FragCoord.xy / uSize).rgb, 1.0); }`;

@@ -76,6 +76,9 @@ export interface ClimateParams {
 }
 export const EARTHLIKE: ClimateParams = { warm: 0, wet: 1 };
 
+/** Ein gemerktes Diagramm: Thema und Form */
+export interface KeptChart { key: string; kind: string }
+
 export interface World {
   name: string;
   seed: string;
@@ -88,6 +91,7 @@ export interface World {
   events: GeoEvent[];
   /** Millionen Jahre, die zwei Kontinente schon aneinanderdrücken, Schlüssel „kleinere-größere Platten-ID“ */
   contact: Record<string, number>;
+  charts: KeptChart[];
   f: Fields;
 }
 

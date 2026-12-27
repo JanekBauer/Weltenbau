@@ -15,6 +15,7 @@ export interface PanelActions {
   sea(m: number): void;
   climate(c: Partial<ClimateParams>): void;
   goTo(e: GeoEvent): void;
+  charts(): void;
 }
 export interface PanelState { place: Vec3 | null; plateTool: boolean; selected: number; anchor: Vec3 | null; painting: boolean }
 
@@ -46,7 +47,7 @@ export class Panel {
       h('p', { class: 'hint' }, 'Du kannst auch den Pfeil auf der Karte ziehen. Beim Malen wächst diese Platte auf Kosten ihrer Nachbarn.'));
     this.plate.append(this.plateTitle, this.plateText, this.controls);
     this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, this.place, this.plate,
-      h('section', {}, h('h2', {}, 'Diese Welt'), this.facts, this.sea.el, this.warm.el, this.wet.el),
+      h('section', {}, h('h2', {}, 'Diese Welt'), this.facts, this.sea.el, this.warm.el, this.wet.el, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')),
       h('section', {}, h('h2', {}, 'Was geschah'), this.events));
   }
 

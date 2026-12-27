@@ -10,6 +10,7 @@ import type { Brush } from './core/edit';
 import { landSide, withVelocity } from './core/tectonics';
 import { clamp, toLonLat, type Vec3 } from './core/vec';
 import type { GeoEvent } from './core/world';
+import { chartDialog } from './ui/charts';
 import { choice, defaults, helpDialog, newWorldDialog, slider } from './ui/dialogs';
 import { age, h, icon, nf, setIcon, type Icon } from './ui/dom';
 import { BIOME_NAMES, ORE_NAMES } from './core/land';
@@ -50,13 +51,17 @@ const title = h('input', { class: 'title', type: 'text', maxlength: 40, 'aria-la
 title.addEventListener('change', () => { s.rename(title.value.trim()); refresh(); });
 title.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') { if (e.key === 'Escape') title.value = s.world.name; title.blur(); } });
 
-const modes = (['karte', 'globus'] as Mode[]).map((m) =>
-  h('button', { type: 'button', 'aria-pressed': 'false', title: m === 'karte' ? 'Karte' : 'Globus', onclick: () => setMode(m) }, icon(m), h('span', {}, m === 'karte' ? 'Karte' : 'Globus')));
+const MODES: [Mode, string][] = [['karte', 'Karte'], ['globus', 'Globus'], ['relief', 'Relief']];
+const modes = MODES.map(([m, text]) => h('button', { type: 'button', 'aria-pressed': 'false', title: text, onclick: () => setMode(m) }, icon(m), h('span', {}, text)));
+const turn = (yaw: number, tilt: number) => { cam.yaw += yaw; cam.tilt += tilt; cam.limit(); redraw(); };
+const swivel = h('div', { class: 'swivel', role: 'group', 'aria-label': 'Blickwinkel', hidden: true },
+  iconButton('linksrum', 'Nach links drehen (Q)', () => turn(-0.26, 0)), iconButton('rechtsrum', 'Nach rechts drehen (W)', () => turn(0.26, 0)),
+  iconButton('steiler', 'Mehr von oben (Bild auf)', () => turn(0, -0.12)), iconButton('flacher', 'Flacher über das Land (Bild ab)', () => turn(0, 0.12)));
 
 const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'], ['maus', 'Mausrad'], ['touchpad', 'Touchpad']], (setting('rad') as WheelMode) ?? 'auto', (v) => { input.wheel = v; setting('rad', v); });
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const menu = h('div', { class: 'menu', id: 'menu', hidden: true },
-  item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Bild sichern', saveImage), item('Bedienung', helpDialog),
+  item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', openCharts), item('Bild sichern', saveImage), item('Bedienung', helpDialog),
   wheel.el, h('p', { class: 'hint' }, 'Falls Zoomen und Schieben vertauscht sind, stell hier dein Gerät ein.'));
 const menuBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Menü', 'aria-expanded': 'false', 'aria-controls': 'menu', onclick: () => toggleMenu(!!menu.hidden) }, icon('menue'));
 const picker = h('input', { type: 'file', hidden: true, 'aria-label': 'Weltdatei' });
@@ -94,6 +99,7 @@ const panel = new Panel(s, {
   sea: (m) => { s.beginEdit(); s.setSea(m); refresh(); },
   climate: (c) => { s.beginEdit(); s.setClimate(c); refresh(); },
   goTo,
+  charts: openCharts,
 });
 const note = h('div', { class: 'note', role: 'status' });
 let noteTimer = 0;
@@ -105,7 +111,7 @@ function say(text: string, ms = 5000) {
 }
 
 const top = h('header', { class: 'top' }, h('div', { class: 'name' }, menuBtn, title), h('div', { class: 'modes', role: 'group', 'aria-label': 'Ansicht' }, ...modes), h('div', { class: 'right' }, undo, redo, panelBtn));
-const bottom = h('div', { class: 'bottom' }, legendBox, brushBar, dock);
+const bottom = h('div', { class: 'bottom' }, swivel, legendBox, brushBar, dock);
 app.append(map, over, top, menu, layerMenu, rail, bottom, panel.el, note, picker);
 
 /* ---------- Zeichnen: nur, wenn sich etwas geändert hat ---------- */
@@ -134,7 +140,7 @@ function tick(now: number) {
   if (glide) {
     const k = calm.matches ? 1 : 1 - Math.exp(-Math.min(gap, 50) / 180), dx = Math.atan2(Math.sin(glide[0] - cam.lon), Math.cos(glide[0] - cam.lon)), dy = glide[1] - cam.lat;
     cam.lon += dx * k; cam.lat += dy * k; cam.limit();
-    if (Math.abs(dx) + Math.abs(dy) < 0.004 || cam.mode === 'karte') glide = null; else moving = true;
+    if (Math.abs(dx) + Math.abs(dy) < 0.004 || cam.mode !== 'globus') glide = null; else moving = true;
   }
   // Ebenenwechsel: erst ausblenden, dann die neue Ebene einblenden
   // Landschaft folgt den Platten nicht schnell genug, solange sie wandern, zeigt die Karte deshalb das Gelände
@@ -186,7 +192,7 @@ function refresh() {
     toolButtons[i].setAttribute('aria-pressed', String(t === st.tool));
     toolButtons[i].disabled = !free && t !== 'ansehen' && t !== 'platten';
   }
-  for (const [i, m] of (['karte', 'globus'] as Mode[]).entries()) modes[i].setAttribute('aria-pressed', String(cam.mode === m));
+  for (const [i, [m]] of MODES.entries()) modes[i].setAttribute('aria-pressed', String(cam.mode === m));
   panelBtn.setAttribute('aria-pressed', String(st.panel));
   if (st.panel) panel.update({ place: st.place, plateTool: st.tool === 'platten', selected: st.selected, anchor: st.anchor, painting: st.paintPlate });
   target.plates = st.tool === 'platten' ? 1 : 0;
@@ -243,7 +249,7 @@ function toggleLayers(on: boolean) {
   layerMenu.style.top = up ? '' : `${Math.min(b.top, app.clientHeight - layerMenu.offsetHeight - 10)}px`;
   layerItems[LAYERS.findIndex(([k]) => k === st.layer)].focus();
 }
-function setMode(m: Mode) { cam.setMode(m); setting('ansicht', m); refresh(); }
+function setMode(m: Mode) { cam.setMode(m); setting('ansicht', m); swivel.hidden = m !== 'relief'; refresh(); }
 function setTool(t: Tool) {
   st.tool = t;
   st.paintPlate = false;
@@ -293,6 +299,7 @@ function newWorld() {
     layout();
   });
 }
+function openCharts() { if (s.world) chartDialog(s, tell); }
 async function saveFile() {
   try { await downloadWorld(s.world.name, await s.encode()); } catch (e) { tell(e); }
 }
@@ -402,8 +409,12 @@ window.addEventListener('keydown', (e) => {
   if (tool >= 0) { if (!toolButtons[tool].disabled) setTool(TOOLS[tool][0]); return; }
   switch (e.key) {
     case 'e': toggleLayers(!!layerMenu.hidden); break;
+    case 'd': openCharts(); break;
     case '1': setMode('karte'); break;
     case '2': setMode('globus'); break;
+    case '3': setMode('relief'); break;
+    case 'q': case 'w': if (cam.mode === 'relief') turn(e.key === 'q' ? -0.13 : 0.13, 0); break;
+    case 'PageUp': case 'PageDown': if (cam.mode === 'relief') turn(0, e.key === 'PageUp' ? -0.08 : 0.08); break;
     case '+': case '=': cam.zoomAt(cam.cx, cam.cy, 1.25); redraw(); break;
     case '-': cam.zoomAt(cam.cx, cam.cy, 0.8); redraw(); break;
     case 'k': case 'l': size.set(clamp(size.value + (e.key === 'l' ? 6 : -6), 0, 100)); st.km = kmOf(size.value); showBrush(); break;
@@ -446,7 +457,18 @@ async function begin() {
     return;
   }
   map.addEventListener('webglcontextrestored', () => location.reload());
-  cam.mode = setting('ansicht') === 'karte' ? 'karte' : 'globus';
+  cam.ground = (d) => {
+    const S = s.sphere, H = s.world.f.height, c = S.locate(...d);
+    let sum = 0, all = 0;
+    for (let q = S.off[c] - 1; q < S.off[c + 1]; q++) {
+      const m = q < S.off[c] ? c : S.nb[q], w = 1 / (0.15 * S.spacingKm ** 2 / 4e7 + (d[0] - S.pos[m * 3]) ** 2 + (d[1] - S.pos[m * 3 + 1]) ** 2 + (d[2] - S.pos[m * 3 + 2]) ** 2);
+      sum += w * H[m]; all += w;
+    }
+    return Math.max(sum / all, s.world.sea) / 6371000;
+  };
+  const seen = setting('ansicht') as Mode;
+  cam.mode = MODES.some(([m]) => m === seen) ? seen : 'globus';
+  swivel.hidden = cam.mode !== 'relief';
   layout();
   const saved = await loadSaved();
   if (saved) try { await s.open(saved); layout(); return; } catch { /* unlesbar: neue Welt */ }

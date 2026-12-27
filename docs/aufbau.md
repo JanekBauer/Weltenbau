@@ -74,6 +74,12 @@ Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazona
 
 Das Zellnetz wird auf die sechs Seiten eines Würfels gemalt. Danach berechnet jeder Bildpunkt selbst, auf welche Richtung der Kugel er blickt. Dadurch gibt es keine Naht und keine verzerrten Pole. Kleine Hügel und gewundene Küsten zwischen den Zellmitten sind nur gezeichnet und stehen nicht in den Daten.
 
+Im Relief wird zuerst die Karte des sichtbaren Ausschnitts von oben gezeichnet und dann auf ein angehobenes Gitter gelegt. Jede Ebene funktioniert deshalb dort ohne eigenen Code. `Camera.toDir` und `toScreen` rechnen dieselbe Ansicht für Klicks und Beschriftungen nach.
+
+## Diagramme
+
+`ui/tables.ts` liefert je Thema eine Zahlentafel, `ui/chart.ts` zeichnet jede Tafel in jeder passenden Form. Ein neues Thema braucht nur einen Eintrag in `TOPICS`.
+
 ## Weltdatei
 
 Gzip über: `WELTBAU1`, Länge des JSON-Kopfs (32 Bit), JSON-Kopf, dann je Zeitstand 12 Byte je Zelle. Dateien der Version 1 haben 10 Byte ohne Landschaft und Bodenschätze.
