@@ -1,8 +1,11 @@
+import { BIOME_NAMES, ORE_NAMES } from './land';
 import type { Vec3 } from './vec';
 import { Cause, EARTHLIKE, emptyFields, type ClimateParams, type Fields, type GeoEvent, type Params, type Plate, type World } from './world';
 
 /** Bytes je Zelle im gepackten Zustand. */
-const BYTES = 10;
+const BYTES = 12;
+/** So viele waren es in Dateien der Version 1. Neue Werte stehen immer hinten, deshalb genügt Auffüllen mit Nullen. */
+const BYTES_V1 = 10;
 
 /**
  * Packt alle Zellwerte platzsparend: Höhen auf 1 m, Zeiten auf 1 Mio. Jahre gerundet.
@@ -21,6 +24,7 @@ export function packFields(f: Fields): Uint8Array {
     out[4 * n + i] = t & 255; out[5 * n + i] = t >> 8;
   }
   out.set(f.plate, 6 * n); out.set(f.crust, 7 * n); out.set(f.cause, 8 * n); out.set(f.causeBy, 9 * n);
+  out.set(f.biome, 10 * n); out.set(f.ore, 11 * n);
   return out;
 }
 
@@ -35,7 +39,8 @@ export function unpackFields(b: Uint8Array, n: number): Fields {
     f.causeT[i] = b[4 * n + i] | (b[5 * n + i] << 8);
   }
   f.plate.set(b.subarray(6 * n, 7 * n)); f.crust.set(b.subarray(7 * n, 8 * n));
-  f.cause.set(b.subarray(8 * n, 9 * n)); f.causeBy.set(b.subarray(9 * n));
+  f.cause.set(b.subarray(8 * n, 9 * n)); f.causeBy.set(b.subarray(9 * n, 10 * n));
+  f.biome.set(b.subarray(10 * n, 11 * n)); f.ore.set(b.subarray(11 * n));
   return f;
 }
 
@@ -68,7 +73,7 @@ export function restoreSnapshot(w: World, s: Snapshot): World {
 /* ---------- Weltdatei ---------- */
 
 const MAGIC = 'WELTBAU1';
-const VERSION = 1;
+const VERSION = 2;
 const MAX_BYTES = 600e6;
 
 type FrameHead = Omit<Snapshot, 'data' | 'events'>;
@@ -114,15 +119,18 @@ export async function decodeFile(file: Uint8Array): Promise<{ world: World; fram
   let h: Head;
   try { h = JSON.parse(new TextDecoder().decode(raw.subarray(12, 12 + jl))); } catch { throw new Error(BAD); }
   if (h.version > VERSION) throw new Error('Diese Welt stammt aus einer neueren Version von Weltenbau. Lade die Seite neu und versuche es noch einmal.');
-  const size = h.cells * BYTES;
+  const size = h.cells * (h.version === 1 ? BYTES_V1 : BYTES);
   if (!Number.isInteger(h.cells) || h.cells < 1000 || h.cells > 1e6 || !h.now || !Array.isArray(h.frames)
     || !Array.isArray(h.events) || raw.length !== 12 + jl + size * (h.frames.length + 1)) throw new Error(BAD);
   const snap = (f: FrameHead, i: number): Snapshot => {
-    const data = raw.slice(12 + jl + i * size, 12 + jl + (i + 1) * size);
+    const data = new Uint8Array(h.cells * BYTES);
+    data.set(raw.subarray(12 + jl + i * size, 12 + jl + (i + 1) * size));
     // Jede Zelle muss auf eine bekannte Platte zeigen, sonst scheitert später die Drift.
     const ids = new Set(f.plates.map((p) => p.id));
     for (let c = 6 * h.cells; c < 7 * h.cells; c++) if (!ids.has(data[c])) throw new Error(BAD);
     for (let c = 8 * h.cells; c < 9 * h.cells; c++) if (data[c] > Cause.Senke) data[c] = Cause.Kern;
+    for (let c = 10 * h.cells; c < 11 * h.cells; c++) if (data[c] >= BIOME_NAMES.length) data[c] = 0;
+    for (let c = 11 * h.cells; c < 12 * h.cells; c++) if (data[c] >= ORE_NAMES.length) data[c] = 0;
     return { ...f, events: h.events.filter((e) => e.t <= f.t), data };
   };
   const now = snap(h.now, 0);

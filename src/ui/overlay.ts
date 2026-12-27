@@ -7,6 +7,11 @@ const INK = '#14303f', PAPER = '#f7fafa', MAGENTA = '#a3195b';
 /** Pfeillänge in Bildpunkten: Sockel plus Strecke je Zentimeter im Jahr */
 const ARROW0 = 16, ARROW1 = 10;
 
+/** Zeichen der Bodenschätze in der Reihenfolge von `Ore`: Buchstabe, Fläche, Schrift */
+export const ORE_MARKS: [string, string, string][] = [
+  ['', '', ''], ['', '', ''], ['E', '#6d4a3a', '#fff'], ['K', '#b8622f', '#fff'], ['Si', '#c9d3d8', '#14303f'], ['G', '#e0b52e', '#14303f'], ['C', '#2b2f33', '#fff'], ['S', '#ffffff', '#14303f'], ['D', '#8a3fa0', '#fff'], ['✦', '#1d6fb8', '#fff'],
+];
+
 export interface OverlayState {
   plates: boolean;
   selected: number;
@@ -15,6 +20,8 @@ export interface OverlayState {
   marker: Vec3 | null;
   /** Windpfeile zeigen */
   wind?: boolean;
+  /** Bodenschätze zeigen */
+  ores?: boolean;
   brush: { x: number; y: number; km: number; value: string } | null;
 }
 
@@ -72,6 +79,7 @@ export class Overlay {
     g.setTransform(k, 0, 0, k, 0, 0);
     g.clearRect(0, 0, cam.w, cam.h);
     if (st.wind) this.drawWind();
+    if (st.ores) this.drawOres();
     if (st.plates) this.drawPlates(st);
     if (st.marker) {
       const p = cam.toScreen(st.marker);
@@ -84,6 +92,18 @@ export class Overlay {
     if (st.brush) this.drawBrush(st.brush);
   }
 
+  private drawOres() {
+    const { cam, g } = this, S = this.s.sphere, L = this.s.nature?.land, near = cam.kmPerPx < 14;
+    if (!L) return;
+    g.font = '700 11px "Alegreya Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 1.2; g.strokeStyle = 'rgba(20,48,63,.8)';
+    for (let c = 0; c < L.ore.length; c++) if (L.ore[c]) {
+      const p = cam.toScreen(S.at(c));
+      if (!p || p[0] < -10 || p[1] < -10 || p[0] > cam.w + 10 || p[1] > cam.h + 10) continue;
+      const [sign, bg, fg] = ORE_MARKS[L.ore[c]];
+      g.beginPath(); g.arc(p[0], p[1], near ? 8.5 : 3.4, 0, 7); g.fillStyle = bg; g.fill(); g.stroke();
+      if (near) { g.fillStyle = fg; g.fillText(sign, p[0], p[1] + 0.5); }
+    }
+  }
   private drawWind() {
     const { cam, g } = this, S = this.s.sphere, k = this.s.nature?.climate, gap = 46;
     if (!k) return;

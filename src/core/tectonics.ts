@@ -340,6 +340,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     const p = candP[w], s = candS[w];
     G.plate[c] = p; G.crust[c] = F.crust[s];
     G.cause[c] = F.cause[s]; G.causeT[c] = F.causeT[s]; G.causeBy[c] = F.causeBy[s];
+    G.biome[c] = F.biome[s]; G.ore[c] = F.ore[s];
     // Höhe und Alter zwischen den Nachbarn derselben Platte mitteln
     const u = apply(backOf.get(p)!, v);
     let sw = 0, sh = 0, sa = 0;

@@ -1,4 +1,5 @@
 import { dab, type Brush } from '../core/edit';
+import { Ore } from '../core/land';
 import { addFrame, decodeFile, encodeFile, restoreSnapshot, takeSnapshot, type Snapshot } from '../core/pack';
 import type { Nature, NatureInput } from '../core/nature';
 import NatureWorker from '../core/nature.worker?worker&inline';
@@ -101,8 +102,8 @@ export class Session {
     }
     this.natureStale = false;
     this.natureBusy = true;
-    const w = this.world;
-    this.natureWorker.postMessage({ cells: w.cells, seed: w.seed, height: w.f.height, sea: w.sea, params: w.climate } satisfies NatureInput);
+    const w = this.world, { height, cause, crust, biome, ore } = w.f;
+    this.natureWorker.postMessage({ cells: w.cells, seed: w.seed, f: { height, cause, crust, biome, ore }, sea: w.sea, params: w.climate } satisfies NatureInput);
   }
 
   private send(m: SimRequest) {
@@ -157,8 +158,12 @@ export class Session {
   /* ---------- Bearbeiten ---------- */
 
   beginEdit() { if (!this.pending && this.busy === 'nein') this.pending = this.checkpoint(); }
-  dab(brush: Brush, d: Vec3, radiusKm: number, amount: number, plate: number) {
-    dab(this.sphere, this.world, brush, d, radiusKm, amount, plate);
+  dab(brush: Brush, d: Vec3, radiusKm: number, amount: number, value: number) {
+    dab(this.sphere, this.world, brush, d, radiusKm, amount, value);
+    // Gemaltes sofort zeigen, der Rest der Natur zieht nach dem Strich nach
+    const L = this.nature?.land, f = this.world.f;
+    if (L && brush === 'biome') f.biome.forEach((b, c) => { if (b && f.height[c] > this.world.sea) L.biome[c] = b; });
+    if (L && brush === 'ore') f.ore.forEach((o, c) => { if (o) L.ore[c] = o === Ore.Keins ? 0 : o; });
     this.touched();
   }
   setMotion(plate: number, w: Vec3) {
