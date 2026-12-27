@@ -53,10 +53,12 @@ export const giveCity = (A: Age, id: number, realm: number) => {
 };
 export function decree(A: Age, what: 'krieg' | 'frieden' | 'bund' | 'handel' | 'trennen', a: number, b: number): Happening[] {
   const T = new Teller(A), t = tie(A, a, b);
+  // Auch ein Vertrag setzt voraus, dass die beiden nicht mehr gegeneinander kämpfen
+  const makePeace = () => { for (const w of warOf(A, a)) if (w.sides.some((x) => x.includes(a) && !x.includes(b)) && w.sides.some((x) => x.includes(b) && !x.includes(a))) endWar(A, T, w, true); };
   if (what === 'krieg') startWar(A, T, a, b, 'hand', 'So wollte es der Weltenbauer.');
-  else if (what === 'frieden') { for (const w of warOf(A, a)) if (w.sides.flat().includes(b)) endWar(A, T, w, true); t.mood = Math.max(t.mood, 0); }
+  else if (what === 'frieden') { makePeace(); t.mood = Math.max(t.mood, 0); }
   else if (what === 'trennen') t.pact = undefined;
-  else { t.pact = what; t.since = A.year; t.mood = Math.max(t.mood, what === 'bund' ? 50 : 30); T.tell('bund', A.cities[A.realms[a].capital].cell, 2, `{r:${a}} und {r:${b}} schließen ${what === 'bund' ? 'ein Bündnis' : 'einen Handelsvertrag'}.`, [a, b]); }
+  else { makePeace(); t.pact = what; t.since = A.year; t.mood = Math.max(t.mood, what === 'bund' ? 50 : 30); T.tell('bund', A.cities[A.realms[a].capital].cell, 2, `{r:${a}} und {r:${b}} schließen ${what === 'bund' ? 'ein Bündnis' : 'einen Handelsvertrag'}.`, [a, b]); }
   return T.log;
 }
 export { citiesOf };

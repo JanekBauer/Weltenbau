@@ -282,7 +282,7 @@ function refresh() {
   time.disabled = !free || stands.length < 2;
   time.setAttribute('aria-valuetext', people ? `Jahr ${here}` : age(w.t));
   time.style.setProperty('--at', `${((here - from) / (to - from)) * 100}%`);
-  ticks.replaceChildren(...(people ? (A ? s.story!.log.filter((e, i, all) => e.weight === 3 && !all.slice(Math.max(0, i - 60), i).some((o) => o.weight === 3 && Math.floor((o.year / to) * 90) === Math.floor((e.year / to) * 90))).filter((e) => e.weight === 3 && e.year >= from && e.year <= to).map((e) => ({ kind: e.kind, t: e.year })) : []) : s.events.filter((e) => e.t >= from)).map((e) => h('i', { class: e.kind, style: `left:${((e.t - from) / (to - from)) * 100}%` })));
+  ticks.replaceChildren(...(people ? (A ? s.story!.log.filter((e, i, all) => e.weight === 3 && !all.slice(Math.max(0, i - 60), i).some((o) => o.weight === 3 && Math.floor((o.year / to) * 45) === Math.floor((e.year / to) * 45))).filter((e) => e.weight === 3 && e.year >= from && e.year <= to).map((e) => ({ kind: e.kind, t: e.year })) : []) : s.events.filter((e) => e.t >= from)).map((e) => h('i', { class: e.kind, style: `left:${((e.t - from) / (to - from)) * 100}%` })));
   for (const [i, [t]] of TOOLS.entries()) {
     toolButtons[i].setAttribute('aria-pressed', String(t === st.tool));
     toolButtons[i].disabled = !free && t !== 'ansehen' && t !== 'platten';
