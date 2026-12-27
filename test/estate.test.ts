@@ -131,6 +131,10 @@ describe('Lehen und Ränge', () => {
     const rank = (n: number) => { for (const c of A.cities) delete c.lord; for (const c of [A.cities[small.id], ...more].slice(0, n)) c.lord = x.m.id; return rankOf(A, x.m.id); };
     expect(rank(0)).toBe(0); expect(rank(1)).toBe(1); if (more.length >= 2) expect(rank(3)).toBeGreaterThanOrEqual(2); expect(rank(1)).toBe(1);
   });
+  it('löst eine Stadt aus ihrer Provinz, sobald sie das Reich wechselt', () => {
+    const A = baron(), seat = A.provinces!.filter((p) => alive(p) && A.cities[p.seat].realm === small.realm && A.cities.filter((c) => alive(c) && c.prov === p.id).length > 1)[0], c = A.cities.find((d) => alive(d) && d.prov === seat.id && d.id !== seat.seat)!;
+    handOver(A, c, A.realms.find((r) => alive(r) && r.id !== small.realm)!.id); tidy(A, G, new Teller(A)); expect(c.prov).toBeUndefined();
+  });
   it('behält Lehen bei friedlichem Wechsel und verliert sie bei Eroberung', () => {
     const A = baron(), x = ctx(A, G)!, to = A.realms.find((r) => alive(r) && r.id !== small.realm)!.id, B = structuredClone(A);
     passOn(A, A.cities[small.id], to); expect(A.cities[small.id].lord).toBe(x.m.id); tidy(A, G, new Teller(A)); expect(person(A, x.m.id)!.at).toBe(to); expect(ctx(A, G)!.own).toHaveLength(1);

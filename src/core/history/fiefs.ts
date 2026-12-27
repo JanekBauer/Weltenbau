@@ -137,7 +137,7 @@ export function fiefYear(x: Ctx) {
   tidyFiefs(x);
   const lords = lordsOf(A, H.id, m.id), known = new Set(lords.map(({ p }) => String(p.id)));
   for (const id of Object.keys(B.bonds)) if (!known.has(id)) delete B.bonds[id];
-  for (const { p } of lords) { const goal = clamp(50 + ties(x, p).reduce((s, [, v]) => s + v, 0), 0, 100), now = B.bonds[p.id] ?? 50; B.bonds[p.id] = now + (goal - now) * 0.2 + (T.r() - 0.5) * 5; }
+  for (const { p } of lords) { const goal = clamp(50 + ties(x, p).reduce((s, [, v]) => s + v, 0), 0, 100), now = B.bonds[p.id] ?? 50; B.bonds[p.id] = clamp(now + (goal - now) * 0.2 + (T.r() - 0.5) * 5, 0, 100); }
   if (R) {
     delete B.post;
     const angry = lords.filter(({ p }) => B.bonds[p.id] < 24);
