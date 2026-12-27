@@ -8,6 +8,8 @@ import { alive, type Age, type City, type Kind, type Realm, type War } from './t
 
 /** Ein Wurf mit dem zwanzigseitigen Würfel */
 export interface Roll { die: number; /** Zuschläge und Abzüge mit Namen */ plus: [string, number][]; dc: number; ok: boolean }
+/** „ist mit 53 Jahren an Fieber gestorben“ */
+export const passing = (end: string | undefined, age: number) => (end?.startsWith('beseitigt ') ? `wurde mit ${age} Jahren ${end.slice(10)} beseitigt` : `ist mit ${age} Jahren${end ? ` ${end}` : ''} gestorben`);
 /** Eine Ereigniskarte. Text und Auswahl entstehen aus `id` und den Angaben, gespeichert werden nur diese. */
 export interface Card { id: string; who?: number; who2?: number; realm?: number; city?: number; war?: number; n?: number; ids?: number[]; words?: string[] }
 /** Eine Tat aus eigenem Entschluss, Kürzel aus `DEEDS` */
@@ -51,6 +53,8 @@ export interface Play {
   favor: number;
   /** Reich, das zuletzt regiert wurde, und seine Größe beim Antritt */
   seat?: number; got: number;
+  /** Was im letzten Jahr nebenher geschah, mit dem Wurf dazu */
+  news: [string, Roll?][];
   /** Aus der Familie lebt niemand mehr. */
   over?: boolean;
 }
@@ -70,6 +74,13 @@ export function ask(A: Age, c: Card, first = false) {
   const l = A.play?.cards;
   if (!l || A.play!.over || l.length >= 8 || l.some((x) => x.id === c.id && x.realm === c.realm && x.who === c.who && x.war === c.war)) return;
   if (first) l.unshift(c); else l.push(c);
+}
+/** Wie `ask`, aber erst nach `years` Jahren wieder zum selben Thema */
+export function offer(A: Age, id: string, years: number, about: Omit<Card, 'id'>) {
+  const key = `${id}:${about.realm ?? about.war ?? about.who ?? ''}`;
+  if (!A.play || (A.play.wait[key] ?? 0) > A.year) return;
+  A.play.wait[key] = A.year + years;
+  ask(A, { id, ...about });
 }
 /** Steht eine Entscheidung aus? Dann wartet die Zeit. */
 export const waiting = (A: Age | undefined): boolean => !!A?.play && !A.play.over && (A.play.cards.length > 0 || !!A.play.open);
@@ -143,7 +154,7 @@ export const favor = (x: Ctx, n: number) => { x.P.favor = clamp(x.P.favor + n, 0
 export const fame = (x: Ctx, n: number) => { const h = x.A.houses?.[x.m.house]; if (h) h.fame = Math.max(0, h.fame + n); };
 /** Unruhe in allen Städten außer der Hauptstadt, negativ beruhigt */
 export function unrest(x: Ctx, v: number, only?: City) { if (x.R) for (const c of only ? [only] : citiesOf(x.A, x.R.id)) c.unrest = clamp(c.unrest + v * (c.id === x.R.capital ? 0.5 : 1), 0, 1.4); }
-export const moodOf = (x: Ctx, realm: number) => (x.R ? tie(x.A, x.R.id, realm).mood : 0);
+export const moodOf = (x: Ctx, realm: number) => (x.R && x.A.realms[realm] && realm !== x.R.id ? tie(x.A, x.R.id, realm).mood : 0);
 export function feel(x: Ctx, realm: number, v: number) { const a = x.R ?? x.H; if (a && a.id !== realm && x.A.realms[realm]) { const t = tie(x.A, a.id, realm); t.mood = clamp(t.mood + v, -100, 100); t.touch = Math.max(t.touch, x.A.year - 30); } }
 export const wound = (x: Ctx, years: number) => { x.P.hurt = Math.max(x.P.hurt ?? 0, x.A.year + Math.max(1, Math.round(years * slow(x.A, x.m) ** 0.5))); };
 /** Hebt oder senkt einen Wert um ganze Punkte auf der Skala von 3 bis 18. */
@@ -166,5 +177,29 @@ export const PLANS: Plan[] = [
   { name: 'Hinter den Mauern bleiben', hint: 'Kein Wurf. Deine Städte halten besser stand, dafür erobert ihr kaum etwas.', dc: 0 },
   { name: 'Überfälle und Hinterhalte', hint: 'List statt Kampf. Bringt Beute und zermürbt den Gegner.', stat: 3, dc: 12 },
 ];
+const RAID = 0.07;
+/** Der Wurf zum Schlachtplan, einmal im Jahr je Krieg. Er verändert Angriff und Verteidigung der eigenen Seite. */
+export function campaign(A: Age, G: Ground, T: Teller, w: War): { side: number; hit: number; hold: number } | undefined {
+  const x = A.play ? ctx(A, G, T) : undefined, side = x?.R ? w.sides.findIndex((s) => s.includes(x.R!.id)) : -1;
+  if (!x?.R || side < 0) return undefined;
+  const { P, m, R } = x, f = (P.fronts[w.id] ??= { plan: 0, hit: 1, hold: 1 }), foe = A.realms[w.sides[1 - side][0]], chief = person(A, P.council[KAMPF] ?? undefined);
+  if (f.plan === 1 && !fit(x)) f.plan = 0;
+  const plan = PLANS[f.plan];
+  if (plan.stat === undefined) { [f.hit, f.hold] = [0.3, 1.4]; return { side, ...f }; }
+  const lead: [string, number][] = f.plan ? boni(x, plan.stat) : [living(chief) ? [`${POSTS[KAMPF][chief.sex]} ${chief.name}`, bonus(chief.stats[KAMPF])] : ['Ohne Marschall', -2], ...(P.ease ? [[P.ease > 0 ? 'Leichtes Leben' : 'Hartes Leben', P.ease] as [string, number]] : [])];
+  const roll = toss(T, lead, plan.dc), top = roll.die === 20, bad = roll.die === 1;
+  [f.hit, f.hold] = f.plan === 1 ? (top ? [1.8, 1.5] : roll.ok ? [1.4, 1.2] : bad ? [0.6, 0.8] : [0.85, 0.95]) : f.plan === 3 ? (roll.ok ? [1.05, 1.2] : bad ? [0.6, 0.8] : [0.8, 0.95]) : top ? [1.5, 1.35] : roll.ok ? [1.2, 1.12] : bad ? [0.6, 0.8] : [0.85, 0.95];
+  let text = roll.ok ? (top ? `Gegen {r:${foe.id}} gelingt einfach alles.` : `Der Feldzug gegen {r:${foe.id}} läuft gut.`) : bad ? `Gegen {r:${foe.id}} geht alles schief.` : `Der Feldzug gegen {r:${foe.id}} kommt nicht voran.`;
+  if (f.plan === 3 && roll.ok) { foe.army *= 1 - RAID * (top ? 2 : 1); foe.tired += 0.08; const loot = Math.min(Math.max(0, foe.gold) * 0.2, price(x, top ? 2 : 1)); foe.gold -= loot; R.gold += loot; text = `Deine Leute überfallen Lager und Wagen von {r:${foe.id}} und kommen mit Beute zurück.`; }
+  if (f.plan === 1 && bad) { wound(x, 3); text = `Im Getümmel gegen {r:${foe.id}} trifft dich ein Schwerthieb. Man trägt dich vom Feld.`; }
+  if (f.plan === 1 && top) { fame(x, 2); if (!m.nick && R.cities > 3) m.nick = by(m, 'der Tapfere', 'die Tapfere'); text = `Du durchbrichst an der Spitze deiner Leute die Reihen von {r:${foe.id}}. Man wird davon singen.`; }
+  P.news.push([text, roll]);
+  return { side, ...f };
+}
+/** Kann die gespielte Person selbst ins Feld ziehen? */
+export const fit = (x: Ctx) => grown(x.A, x.m) && (x.P.hurt ?? 0) <= x.A.year;
+/** Führt die gespielte Person gerade ein Heer? */
+export const inField = (A: Age, r: Realm): boolean => !!A.play && myWars(A, r).some((w) => A.play!.fronts[w.id]?.plan === 1);
+
 /** Kriege, die das gespielte Reich betreffen */
 export const myWars = (A: Age, R: Realm | undefined): War[] => (R ? A.wars.filter((w) => w.end === undefined && w.sides.some((s) => s.includes(R.id))) : []);

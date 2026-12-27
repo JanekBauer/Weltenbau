@@ -3,6 +3,7 @@ import type { Runs } from '../powers';
 import { runs } from '../powers';
 import { clamp } from '../vec';
 import { km, type Ground } from './ground';
+import { ask, inField, isMe, me, mine, played } from './me';
 import { absorb, addRealm, citiesOf, cityOf, grip, handOver, MERCHANT, realmColor, revolt, setGov, tie, warOf } from './politics';
 import { BAUMEISTER, CHARME, DICHTER, EHRGEIZ, ENTDECKER, ERSTGEBURT, FELDHERR, FROMM, GELEHRT, GENUEGSAM, GIERIG, GRAUSAM, GROWN, GROSSZUEGIG, GUETIG, HEROES, KAMPF, KLUG, KRANK, LEIB, LIST, MISSTRAUISCH, MUTIG, SCHOEN, TEILUNG, TOETER, addHouse, addPerson, ageOf, by, calledOf, grown, heirs, inherits, kin, kinWord, lifeOf, living, mateOf, nameRef, person, rulerOf, seatOf, slow, type House, type Person } from './persons';
 import { paintOwners } from './settle';
@@ -169,6 +170,7 @@ function unite(A: Age, T: Teller, r: Realm, q: Realm, h: Person, last: Person): 
   if (big === r) enthrone(A, T, r, h);
   absorb(A, small.id, big.id);
   view(A, big);
+  if (played(A, big)) ask(A, { id: 'zuwachs', realm: small.id });
   return true;
 }
 /** Das Reich wird geteilt: Ein zweites Kind bekommt die fernen Städte. */
@@ -188,10 +190,11 @@ function partition(A: Age, G: Ground, T: Teller, r: Realm, p: Person, last: Pers
   T.tell('reich', seat.cell, C.length > 9 ? 3 : 2, `Nach dem Tod von ${nameRef(last)} wird {r:${r.id}} geteilt. ${nameRef(p)} erhält {c:${seat.id}}${gone.length > 1 ? ` und ${gone.length - 1 === 1 ? 'eine weitere Stadt' : `${gone.length - 1} weitere Städte`}` : ''} und regiert dort als {r:${n.id}}.`, [r.id, n.id]);
 }
 
-/** Bei einem umstrittenen Erbe greift jemand aus der Verwandtschaft nach der Krone. */
-function dispute(A: Age, G: Ground | undefined, T: Teller, r: Realm, heir: Person, line: Person[], C: City[]) {
-  const { r: dice } = T, child = !grown(A, heir), rival = line.find((p) => p !== heir && living(p) && grown(A, p) && !seatOf(A, p) && ageOf(A, p) < lifeOf(A, p) * 0.75 && !p.traits.includes(GENUEGSAM) && (p.traits.includes(EHRGEIZ) || p.stats[LIST] + p.stats[KAMPF] > 1.05));
+/** Bei einem umstrittenen Erbe greift jemand aus der Verwandtschaft nach der Krone. `self`: Den Streit entscheidet, wer dieses Haus spielt. */
+function dispute(A: Age, G: Ground | undefined, T: Teller, r: Realm, heir: Person, line: Person[], C: City[], self: boolean) {
+  const { r: dice } = T, child = !grown(A, heir), rival = line.find((p) => p !== heir && living(p) && !isMe(A, p) && grown(A, p) && !seatOf(A, p) && ageOf(A, p) < lifeOf(A, p) * 0.75 && !p.traits.includes(GENUEGSAM) && (p.traits.includes(EHRGEIZ) || p.stats[LIST] + p.stats[KAMPF] > 1.05));
   if (!rival || C.length < 2 || dice() > 0.16 + (child ? 0.3 : 0) + (heir.bast ? 0.25 : 0) + (rival.traits.includes(EHRGEIZ) ? 0.15 : 0) + (heir.stats[CHARME] < 0.25 ? 0.08 : 0)) return;
+  if (self || isMe(A, heir)) { ask(A, { id: 'streit', who: rival.id }); return; }
   const cap = cityOf(A, r), tag = kinWord(rival, heir), who = `${nameRef(rival)}${tag ? `, ${tag} von ${nameRef(heir)},` : ''}`, far = C.filter((c) => c.id !== cap.id);
   if (rival.stats[LIST] * (0.5 + dice()) > (child ? 0.35 : 0.3 + heir.stats[LIST] * 0.5 + heir.stats[CHARME] * 0.25)) {
     const dead = dice() < (rival.traits.includes(GRAUSAM) ? 0.8 : 0.4);
@@ -238,7 +241,7 @@ export function succeed(A: Age, G: Ground | undefined, T: Teller, r: Realm, grow
   }
   // Reiche mit fester Verwaltung gehen zur Erbfolge der Erstgeborenen über
   if (r.law && A.cultures[r.culture].tech > 0.4 && heir.stats[KLUG] > 0.4 && T.r() < 0.16) { r.law = ERSTGEBURT; if (many > 4) T.tell('herrscher', cap.cell, 1, `${nameRef(heir)} ändert das Erbrecht von {r:${r.id}}: Künftig erbt das älteste Kind.`, [r.id]); }
-  dispute(A, G, T, r, heir, line, C);
+  dispute(A, G, T, r, heir, line, C, A.play?.who === last.id);
 }
 const crownNext = (A: Age, G: Ground | undefined, T: Teller, r: Realm, grow = true) => { if (rulerOf(A, r)) succeed(A, G, T, r, grow); else found(A, T, r); };
 /** Besetzt jeden Thron neu, dessen Herrscher seit dem letzten Mal gestorben ist. */
@@ -251,7 +254,7 @@ export function mourn(A: Age, G: Ground | undefined, T: Teller, grow = true) {
 export function scatter(A: Age, T: Teller | undefined, r: Realm, into?: number, peaceful = false) {
   const p = rulerOf(A, r);
   if (!p) return;
-  if (living(p) && T && !peaceful && T.r() < 0.35) { kill(A, p, `beim Untergang von {r:${r.id}}`); if (r.founded < A.year - 60) T.tell('herrscher', cityOf(A, r).cell, 1, `${nameRef(p)} stirbt mit {r:${r.id}}.`, [r.id]); }
+  if (living(p) && T && !peaceful && !isMe(A, p) && T.r() < 0.35) { kill(A, p, `beim Untergang von {r:${r.id}}`); if (r.founded < A.year - 60) T.tell('herrscher', cityOf(A, r).cell, 1, `${nameRef(p)} stirbt mit {r:${r.id}}.`, [r.id]); }
   // Wer beide Reiche geerbt hat, sitzt schon auf dem anderen Thron
   if (seatOf(A, p) === r || !living(p)) closeSeat(A, p);
   const shelter = peaceful ? into : Object.entries(A.ties).filter(([k, t]) => t.pact === 'bund' && k.split('-').map(Number).includes(r.id)).map(([k]) => k.split('-').map(Number).find((x) => x !== r.id)!).find((x) => alive(A.realms[x]));
@@ -298,7 +301,9 @@ const ends = (T: Teller, p: Person, A: Age): string => {
 export function risk(A: Age, p: Person): number {
   const life = lifeOf(A, p), old = ageOf(A, p) / life;
   if (old < 0.08) return 0.03 / slow(A, p);
-  return (old < 0.6 ? 0.006 : 0.02 + 0.09 * (old - 0.6)) * (62 / life) ** 0.5 * (1.4 - 0.7 * p.stats[LEIB]);
+  // Wer sich selbst spielt, stirbt vor dem Alter meist an eigenen Entscheidungen
+  const spared = old < 0.6 && isMe(A, p) ? 0.3 : 1;
+  return spared * (old < 0.6 ? 0.006 : 0.02 + 0.09 * (old - 0.6)) * (62 / life) ** 0.5 * (1.4 - 0.7 * p.stats[LEIB]);
 }
 export const deathOf = (A: Age, T: Teller, p: Person) => kill(A, p, ends(T, p, A));
 
@@ -315,7 +320,7 @@ export function familyYear(A: Age, T: Teller, reign = true) {
     else if (home && sick.has(home.capital) && r() < PLAGUE_AT_COURT) kill(A, p, 'an der Seuche');
     if (p.died !== undefined && home && alive(home) && home.cities > 6 && rank(A, p) === 1 && heirs(A, home, rulerOf(A, home)!).every((x) => kin(x, rulerOf(A, home)!) !== 1 || x.born > p.born)) T.tell('familie', cityOf(A, home).cell, 1, `In {r:${home.id}} stirbt ${nameRef(p)}, ältestes Kind von ${nameRef(rulerOf(A, home)!)}, mit ${ageOf(A, p)} Jahren ${p.end}.`, [home.id]);
   }
-  const free = P.filter((p) => single(A, p) && p.at >= 0 && ageOf(A, p) < lifeOf(A, p) * 0.6);
+  const free = P.filter((p) => single(A, p) && p.at >= 0 && ageOf(A, p) < lifeOf(A, p) * 0.6 && !mine(A, p)), self = me(A);
   for (const R of A.realms) {
     if (!alive(R)) continue;
     const king = rulerOf(A, R), court = (courts.get(R.id) ?? []).filter(living), cap = cityOf(A, R);
@@ -328,10 +333,10 @@ export function familyYear(A: Age, T: Teller, reign = true) {
     if (lead) R.might = 1 + 0.25 * lead; else delete R.might;
     const h = housesOf(A)[king.house];
     if (h) h.fame += 0.04 * Math.sqrt(R.cities);
-    if (!inherits(R.gov)) continue;
+    if (!inherits(R.gov) && self?.at !== R.id) continue;
 
     for (const p of court) {
-      if (!single(A, p) || ageOf(A, p) > lifeOf(A, p) * (p === king ? 0.75 : 0.6)) continue;
+      if (!single(A, p) || mine(A, p) || ageOf(A, p) > lifeOf(A, p) * (p === king ? 0.75 : 0.6)) continue;
       const near = rank(A, p);
       if (near > 5 || r() > NEAR[near] / slow(A, p) ** 0.8) continue;
       const list = free.filter((q) => fits(A, p, q) && (q.at === p.at || (A.ties[tieKey(q.at, p.at)]?.mood ?? -99) > -12) && (A.cultures[q.folk].race === A.cultures[p.folk].race || r() < 0.08));
@@ -351,23 +356,23 @@ export function familyYear(A: Age, T: Teller, reign = true) {
     for (const w of court) {
       const m = w.sex ? mateOf(A, w) : undefined;
       if (!m || m.sex || m.at !== w.at || !grown(A, w) || ageOf(A, w) > lifeOf(A, w) * 0.66) continue;
-      const near = Math.min(rank(A, w), rank(A, m));
+      const near = w === self || m === self ? 0 : Math.min(rank(A, w), rank(A, m));
       if (r() > (NEAR[near] ? [0.25, 0.2, 0.12, 0.07, 0, 0][near] ?? 0 : 0) * (w.kids > 3 ? 0.4 : 1) * crowd / slow(A, w) * (A.cultures[w.folk].race === A.cultures[m.folk].race ? 1 : 0.4)) continue;
-      const own = rank(A, w) < rank(A, m) ? w : m;
+      const own = rank(A, w) < rank(A, m) || (w === self && rank(A, w) === rank(A, m)) ? w : m;
       for (let i = r() < 0.015 ? 2 : 1; i > 0; i--) {
         const c = addPerson(A, T, { folk: own.folk, house: own.house, born: A.year, at: w.at, dad: m, mom: w });
         if (near === 0 && king.kids === 1 && R.cities > 7) T.tell('familie', cap.cell, 1, `In {r:${R.id}} kommt ${nameRef(c)} zur Welt, das erste Kind von ${nameRef(king)}.`, [R.id]);
       }
-      if (r() < 0.012 && (reign || !seatOf(A, w))) { const throne = seatOf(A, w); kill(A, w, 'im Kindbett'); if (throne) T.tell('herrscher', cap.cell, throne.cities > 7 ? 2 : 1, `${nameRef(w)} von {r:${throne.id}} stirbt im Kindbett.`, [throne.id]); }
+      if (r() < 0.012 && (reign || !seatOf(A, w)) && w !== self) { const throne = seatOf(A, w); kill(A, w, 'im Kindbett'); if (throne) T.tell('herrscher', cap.cell, throne.cities > 7 ? 2 : 1, `${nameRef(w)} von {r:${throne.id}} stirbt im Kindbett.`, [throne.id]); }
     }
-    if (living(king) && grown(A, king) && ageOf(A, king) < lifeOf(A, king) * 0.62 && r() < (0.0025 + 0.004 * king.stats[CHARME]) / slow(A, king) && court.length < 34) {
+    if (living(king) && king !== self && grown(A, king) && ageOf(A, king) < lifeOf(A, king) * 0.62 && r() < (0.0025 + 0.004 * king.stats[CHARME]) / slow(A, king) && court.length < 34) {
       const c = addPerson(A, T, { folk: king.folk, house: king.house, born: A.year, at: R.id, ...(king.sex ? { mom: king } : { dad: king }) });
       c.bast = true;
       if (R.cities > 7) T.tell('intrige', cap.cell, 1, `Am Hof von {r:${R.id}} wird geflüstert: ${nameRef(c)} sei ein uneheliches Kind von ${nameRef(king)}.`, [R.id]);
     }
   }
   // Ohne Hof: Wer kann, findet bei Verwandten Zuflucht
-  for (const p of P) if (living(p) && p.at < 0 && r() < 0.06) { const host = A.realms.find((x) => alive(x) && (() => { const k = rulerOf(A, x); return !!k && (kin(p, k) > 0 || kin(k, p) > 0 || k.id === p.mate); })()); if (host) p.at = host.id; }
+  for (const p of P) if (living(p) && p.at < 0 && r() < 0.06 && p !== self && !(self && (mine(A, p) || p.id === self.mate))) { const host = A.realms.find((x) => alive(x) && (() => { const k = rulerOf(A, x); return !!k && (kin(p, k) > 0 || kin(k, p) > 0 || k.id === p.mate); })()); if (host) p.at = host.id; }
   // Häuser ohne lebende Mitglieder sind erloschen
   if (A.year % 5 === 0) {
     const count = new Set(P.filter(living).map((p) => p.house));
@@ -392,14 +397,14 @@ export function plotYear(A: Age, G: Ground, T: Teller) {
   for (const R of [...A.realms]) {
     if (!alive(R) || !inherits(R.gov) || r() > 0.009 + Math.min(0.008, R.cities * 0.0004)) continue;
     const king = rulerOf(A, R), cap = cityOf(A, R), big = R.cities > 9 ? 2 : 1;
-    if (!living(king)) continue;
-    const court = peopleOf(A).filter((p) => p.at === R.id && living(p) && grown(A, p) && p !== king && !seatOf(A, p)), next = heirs(A, R, king);
+    if (!living(king) || isMe(A, king)) continue;
+    const court = peopleOf(A).filter((p) => p.at === R.id && living(p) && grown(A, p) && p !== king && !seatOf(A, p) && !isMe(A, p)), next = heirs(A, R, king);
     // Wer am meisten zu gewinnen hat und durchtrieben genug ist, wird zuerst schwach
     const lust = (p: Person) => p.stats[LIST] * (p.traits.includes(EHRGEIZ) ? 2.2 : p.traits.includes(GENUEGSAM) ? 0.2 : 1) * (p.traits.includes(GRAUSAM) ? 1.4 : p.traits.includes(GUETIG) ? 0.3 : 1) * (p === next[0] ? 1.2 : next.indexOf(p) > 0 ? 1.4 : p.id === R.ruler.regent ? 2 : p.id === king.mate ? 0.6 : 0.8) * (0.4 + r());
     const p = court.length ? court.reduce((a, b) => (lust(b) > lust(a) ? b : a)) : undefined;
     if (!p || lust(p) < 0.55) {
       // Verfeindete Höfe schicken Mörder
-      const foe = Object.entries(A.ties).filter(([k, t]) => t.mood < -40 && A.year - t.touch < 5 && k.split('-').map(Number).includes(R.id)).map(([k]) => A.realms[k.split('-').map(Number).find((x) => x !== R.id)!]).find((q) => alive(q) && (rulerOf(A, q)?.stats[LIST] ?? 0) > 0.6);
+      const foe = Object.entries(A.ties).filter(([k, t]) => t.mood < -40 && A.year - t.touch < 5 && k.split('-').map(Number).includes(R.id)).map(([k]) => A.realms[k.split('-').map(Number).find((x) => x !== R.id)!]).find((q) => alive(q) && !played(A, q) && (rulerOf(A, q)?.stats[LIST] ?? 0) > 0.6);
       if (foe && r() < 0.3) {
         const boss = rulerOf(A, foe)!, hit = boss.stats[LIST] * (0.4 + r()) > guard(king) + 0.25, t = tie(A, foe.id, R.id);
         t.mood = clamp(t.mood - 25, -100, 100);
@@ -418,7 +423,7 @@ export function plotYear(A: Age, G: Ground, T: Teller) {
     } else if (place > 0 && place < 6) {
       // Geschwister räumen einander aus dem Weg
       const prey = next[place - 1];
-      if (seatOf(A, prey)) continue;
+      if (seatOf(A, prey) || isMe(A, prey)) continue;
       if (skill > guard(prey) * (grown(A, prey) ? 1 : 0.6)) { kill(A, prey, T.pick(POISON)); T.tell('intrige', cap.cell, big, `${nameRef(prey)} aus dem Haus {h:${prey.house}} stirbt ${prey.end}. ${found_ ? `Verdächtigt wird ${nameRef(p)}` : `Nun steht ${nameRef(p)} dem Thron von {r:${R.id}} näher`}.`, [R.id]); }
       else fall(A, T, R, p, `${who} trachtet ${nameRef(prey)} nach dem Leben und wird gefasst`, big);
     } else if ((p.hero === FELDHERR || p.id === R.ruler.regent || r() < 0.4) && R.cities > 2) {
@@ -445,7 +450,7 @@ function fall(A: Age, T: Teller, R: Realm, p: Person, text: string, weight: numb
 /** Wer sein Heer selbst führt, kann fallen. Die Nachfolge regelt `mourn` am Ende des Jahres. */
 export function battleFate(A: Age, T: Teller, side: Realm, city: City, won: boolean) {
   for (const p of [rulerOf(A, side), peopleOf(A).find((x) => x.hero === FELDHERR && x.at === side.id && living(x))]) {
-    if (!living(p) || !grown(A, p) || (p.hero !== FELDHERR && p.stats[KAMPF] < 0.55) || T.r() > (won ? 0.006 : 0.022)) continue;
+    if (!living(p) || !grown(A, p) || (isMe(A, p) ? !inField(A, side) : p.hero !== FELDHERR && p.stats[KAMPF] < 0.55) || T.r() > (won ? 0.006 : 0.022)) continue;
     kill(A, p, `in der Schlacht um {c:${city.id}}`);
     if (p.id === side.ruler.id && !p.nick && T.r() < 0.4) p.nick = NICKS.tapfer[p.sex];
     T.tell('held', city.cell, side.cities > 8 ? 2 : 1, `${nameRef(p)} von {r:${side.id}} fällt in der Schlacht um {c:${city.id}}.`, [side.id]);
@@ -456,7 +461,8 @@ export function claimThrone(A: Age, T: Teller, win: Realm, lose: Realm): string 
   const boss = rulerOf(A, win), last = rulerOf(A, lose);
   if (!living(boss) || !last) return '';
   const p = peopleOf(A).filter((x) => living(x) && x.house === boss.house && x !== boss && grown(A, x) && !seatOf(A, x) && ageOf(A, x) < lifeOf(A, x) * 0.7 && kin(x, boss)).sort((a, b) => kin(a, boss) - kin(b, boss) || a.born - b.born)[Number(T.r() < 0.6)] ?? undefined;
-  if (!p) return '';
+  // Ohne Verwandte zum Einsetzen trägt die gespielte Person beide Kronen selbst
+  if (!p) { if (!played(A, win)) return ''; absorb(A, lose.id, win.id); return `${nameRef(boss)} trägt nun beide Kronen.`; }
   const old = last.house;
   enthrone(A, T, lose, p);
   for (const x of peopleOf(A)) if (living(x) && x.at === lose.id && x.house === old && x !== p) x.at = -1;

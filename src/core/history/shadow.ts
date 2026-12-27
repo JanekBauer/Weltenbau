@@ -2,6 +2,7 @@
 import { clamp } from '../vec';
 import { km, type Ground } from './ground';
 import { ARTS, gifts, knows, ready, setArt } from './lore';
+import { played } from './me';
 import { personName } from './peoples';
 import { addRealm, citiesOf, cityOf, tie } from './politics';
 import { addCity } from './settle';
@@ -125,10 +126,10 @@ export function noMission(A: Age, what: Mission, a: number, b: number): string |
   if (what === 'kaperbrief' && !crew(A)) return 'Es gibt gerade keine Piraten, die ihr anwerben könntet.';
 }
 
-/** Schickt einen Spion von `a` zu `b`. Vorher mit `noMission` prüfen. */
-export function spy(A: Age, T: Teller, what: Mission, a: number, b: number): { done: boolean; caught: boolean } {
+/** Schickt einen Spion von `a` zu `b`. Vorher mit `noMission` prüfen. `luck` legt fest, wie es ausgeht, sonst entscheiden die Herrscher und der Zufall. */
+export function spy(A: Age, T: Teller, what: Mission, a: number, b: number, luck?: { done: boolean; caught: boolean }): { done: boolean; caught: boolean } {
   const { r } = T, x = A.realms[a], y = A.realms[b], t = tie(A, a, b), at = cityOf(A, y);
-  const skill = 0.45 + 0.35 * (x.ruler.wise - y.ruler.wise) + 0.25 * (A.cultures[x.culture].tech - A.cultures[y.culture].tech), done = r() < clamp(skill, 0.12, 0.88), caught = r() < (done ? 0.3 : 0.7);
+  const skill = 0.45 + 0.35 * (x.ruler.wise - y.ruler.wise) + 0.25 * (A.cultures[x.culture].tech - A.cultures[y.culture].tech), done = luck?.done ?? r() < clamp(skill, 0.12, 0.88), caught = luck?.caught ?? r() < (done ? 0.3 : 0.7);
   if (done) {
     if (what === 'sabotage') { y.army *= 0.82; y.gold -= Math.max(0, y.gold) * 0.2; T.tell('spion', at.cell, 1, `In den Waffenkammern von {c:${at.id}} bricht Feuer aus. Niemand glaubt an einen Zufall.`, caught ? [a, b] : [b]); }
     else if (what === 'unruhe') {
@@ -158,7 +159,7 @@ function spies(A: Age, T: Teller) {
     if (t.spy && A.year - t.spy[1] > 40) t.spy = undefined;
     if (A.year - t.touch > 5 || t.mood > 0 || t.pact === 'bund' || T.r() > 0.009 * (1 - t.mood / 60)) continue;
     const ids = key.split('-').map(Number), [a, b] = T.r() < 0.5 ? ids : ids.reverse(), x = A.realms[a], y = A.realms[b];
-    if (!alive(x) || !alive(y) || A.cultures[x.culture].tech < 0.15) continue;
+    if (!alive(x) || !alive(y) || A.cultures[x.culture].tech < 0.15 || played(A, x)) continue;
     const list = MISSIONS.filter((m) => !noMission(A, m.id, a, b) && (m.id !== 'sabotage' || t.mood < -20 || atWar(A, a, b)) && (m.id !== 'kaperbrief' || T.r() < 0.3));
     if (list.length) spy(A, T, T.pick(list).id, a, b);
   }

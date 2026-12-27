@@ -1,10 +1,11 @@
 /** Taten: was die gespielte Person aus eigenem Entschluss tun kann. Jede kostet Tatkraft, die meisten einen Wurf. */
 import { enthrone, guard, household, kill, mayWed, noble, wed } from './dynasty';
 import { km } from './ground';
-import { check, fame, favor, feel, isMe, learn, mine, moodOf, myWars, price, rest, tell, tired, unrest, wound, type Choice, type Ctx, type Deed } from './me';
-import { CHARME, GRAUSAM, GUETIG, KAMPF, KLUG, LAWS, LEIB, LINES, LIST, STATS, addTrait, ageOf, by, calledOf, grown, heirs, inherits, kin, kinWord, lifeOf, living, mateOf, nameRef, person, rulerOf, score, seatOf, slow, type Person } from './persons';
+import { POSTS, check, fame, favor, feel, isMe, learn, mine, moodOf, myWars, price, rest, tell, tired, unrest, wound, type Choice, type Ctx, type Deed } from './me';
+import { CHARME, GRAUSAM, GUETIG, KAMPF, KLUG, LAWS, LEIB, LINES, LIST, STATS, addPerson, addTrait, ageOf, bonus, by, calledOf, grown, heirs, inherits, kin, kinWord, lifeOf, living, mateOf, nameRef, person, rulerOf, score, seatOf, slow, type Person } from './persons';
 import { TITLES, absorb, addRealm, borders, checkRealm, citiesOf, endWar, handOver, motives, power, revolt, startWar, tie, warOf } from './politics';
 import { addCity, paintOwners } from './settle';
+import { MISSIONS, noMission, spy } from './shadow';
 import { alive, tieKey, type City, type Realm, type War } from './types';
 
 export type Group = 'reich' | 'familie' | 'welt' | 'krieg' | 'intrige' | 'selbst';
@@ -61,7 +62,7 @@ export function wooing(x: Ctx, p: Person, q: Person): number {
 }
 /** Hochzeit mit allem, was sie zwischen den Höfen bewirkt */
 export function join(x: Ctx, p: Person, q: Person, grand = false): string {
-  const { A } = x, from = q.at, own = (x.R ?? x.H)?.id, abroad = from >= 0 && from !== own && alive(A.realms[from]) ? A.realms[from] : undefined;
+  const { A } = x, from = q.at, was = p.at, own = (x.R ?? x.H)?.id, abroad = from >= 0 && from !== own && alive(A.realms[from]) ? A.realms[from] : undefined;
   wed(A, p, q);
   fame(x, 0.5 + (A.houses![q.house].fame ?? 0) * 0.04);
   let more = '';
@@ -70,7 +71,7 @@ export function join(x: Ctx, p: Person, q: Person, grand = false): string {
     if (grand && !t.pact && !foeOf(x, abroad)) { t.pact = 'bund'; t.since = A.year; more = ` Die Hochzeit besiegelt ein Bündnis mit {r:${abroad.id}}.`; }
   }
   tell(x, 'familie', p === x.m || abroad ? 2 : 1, `${nameRef(p)} heiratet ${nameRef(q)} aus dem Haus {h:${q.house}}.${more}`, abroad ? [abroad.id] : []);
-  return `${p === x.m ? `Du heiratest ${nameRef(q)}` : `${nameRef(p)} und ${nameRef(q)} heiraten`}.${q.at !== from ? ` ${nameRef(q)} zieht an ${x.R || p === x.m ? 'deinen' : 'den'} Hof.` : p.at !== (x.R ?? x.H)?.id && p !== x.m ? ` ${nameRef(p)} zieht an den Hof von {r:${p.at}}.` : ''}${more}`;
+  return `${p === x.m ? `Du heiratest ${nameRef(q)}` : `${nameRef(p)} und ${nameRef(q)} heiraten`}.${q.at !== from ? ` ${nameRef(q)} zieht an ${x.R || p === x.m ? 'deinen' : 'den'} Hof.` : p.at !== was && p.at >= 0 && p !== x.m ? ` ${nameRef(p)} zieht an den Hof von {r:${p.at}}.` : ''}${more}`;
 }
 /** Leere Plätze im eigenen Land, die am weitesten von allen Städten liegen und Menschen ernähren */
 function sites(x: Ctx): number[] {
@@ -145,6 +146,17 @@ export const DEEDS: DeedDef[] = [
       c.unrest = Math.min(1.4, c.unrest + (die === 1 ? 0.5 : hard ? 0.3 : 0.05));
       return hard ? `Deine Soldaten gehen in {c:${c.id}} zu weit. Jetzt sind alle gegen dich.` : `In {c:${c.id}} glaubt dir niemand ein Wort.`;
     } }; } },
+  { id: 'rat', group: 'reich', name: 'Einen klugen Kopf suchen', hint: 'Holt jemanden mit einer besonderen Gabe an deinen Hof', will: 1, asks: [['n', 'Wofür?']], fits: ruling, off: (x) => (tired(x, 'rat') ? 'Deine Boten sind noch unterwegs.' : undefined),
+    options: () => POSTS.map(([a, b], i): [number, string] => [i, `${a} oder ${b}, stark in ${STATS[i === LEIB ? KLUG : i]}`]),
+    plan: (x, d) => ({ stat: CHARME, dc: 10, cost: 0.6, go: (ok, die) => {
+      rest(x, 'rat', 3);
+      if (!ok) return die === 1 ? 'Ein Schwindler lebt drei Monate auf deine Kosten und verschwindet mit dem Silber.' : 'Niemand Brauchbares will an deinen Hof.';
+      const n = d.n!, p = noble(x.A, x.T, x.R!.culture, x.R!.id, undefined, 0.32), s = n === LEIB ? KLUG : n;
+      p.stats[s] = Math.max(p.stats[s], die === 20 ? 1 : 0.7 + die * 0.012);
+      const last = person(x.A, x.P.council[n] ?? undefined);
+      if (!living(last) || last.stats[s] < p.stats[s]) x.P.council[n] = p.id;
+      return `${nameRef(p)} kommt an deinen Hof. ${STATS[s]} ${score(p.stats[s])}, das sieht man nicht oft.${x.P.council[n] === p.id ? ` Ab jetzt berät dich ${nameRef(p)}.` : ''}`;
+    } }) },
   { id: 'gruenden', group: 'reich', name: 'Eine Stadt gründen', hint: 'Schickt Siedler in leeres Land deines Reichs', will: 2, asks: [['n', 'Wo?']], fits: ruling, off: (x) => (tired(x, 'gruenden') ? 'Deine Siedler sind gerade erst angekommen.' : x.A.cities.length > 60000 || !sites(x).length ? 'In deinem Land ist kein guter Platz mehr frei.' : undefined),
     options: (x) => sites(x).map((c) => { const t = nearest(x, c); return [c, `${Math.round(km(x.G.S, t.cell, c) / 10) * 10} km von ${t.name}${x.G.coast[c] ? ', an der Küste' : x.G.river[c] ? ', an einem Fluss' : ''}`]; }),
     plan: (x, d) => ({ stat: KLUG, dc: 10, cost: 1.5, go: (ok, die) => {
@@ -185,6 +197,17 @@ export const DEEDS: DeedDef[] = [
       tell(x, 'herrscher', 1, `${nameRef(x.m)} ändert das Erbrecht von {r:${x.R!.id}}: ${LAWS[law]}.`);
       return `So sei es: ${LAWS[law]}.`;
     } }; } },
+  { id: 'adoptieren', group: 'familie', name: 'Ein Kind annehmen', hint: 'Gehört danach zu deinem Haus und kann dich beerben', will: 1, asks: [['who', 'Wen?']], fits: (x) => grown(x.A, x.m) && !kidsOf(x).some((p) => !p.bast),
+    options: (x) => [[-1, 'Ein Waisenkind aus der Stadt'], ...(x.A.people ?? []).filter((p) => living(p) && p.at === x.m.at && p.id !== x.m.mate && !seatOf(x.A, p) && !mateOf(x.A, p) && p.dad !== x.m.id && p.mom !== x.m.id && p.born - x.m.born > lifeOf(x.A, x.m) * 0.22).map((p): [number, string] => [p.id, `${calledOf(p)}, ${ageOf(x.A, p)}, ${rankText(x, p)}`])],
+    plan: (x, d) => ({ stat: CHARME, dc: d.who === -1 ? 6 : 10, go: (ok) => {
+      if (!ok) return 'Daraus wird nichts. Der Hof findet Blut wichtiger als Herz.';
+      const { A, m } = x, p = d.who === -1 ? addPerson(A, x.T, { folk: m.folk, house: m.house, born: Math.round(A.year - lifeOf(A, m) * 0.12), at: m.at }) : person(A, d.who)!;
+      p.house = m.house; delete p.dad; delete p.mom; delete p.bast; if (m.sex) p.mom = m.id; else p.dad = m.id;
+      const k = mateOf(A, m); if (k && k.sex !== m.sex) { if (k.sex) p.mom = k.id; else p.dad = k.id; k.kids++; }
+      m.kids++; p.old = [m.dad, m.mom].filter((v) => v !== undefined);
+      tell(x, 'familie', 1, `${nameRef(m)} nimmt ${nameRef(p)} als eigenes Kind an.`);
+      return `${nameRef(p)} gehört jetzt zu deiner Familie.`;
+    } }) },
   { id: 'anerkennen', group: 'familie', name: 'Ein uneheliches Kind anerkennen', hint: 'Damit erbt es wie seine Geschwister', will: 1, asks: [['who', 'Welches Kind?']], fits: (x) => kidsOf(x).some((p) => p.bast),
     options: (x) => kidsOf(x).filter((p) => p.bast).map((p) => [p.id, `${calledOf(p)}, ${ageOf(x.A, p)}`]),
     plan: (x, d) => { const c = person(x.A, d.who)!; return { stat: CHARME, dc: 10, go: (ok) => { if (!ok) { fame(x, -1); return `Der Hof tuschelt. ${nameRef(c)} gilt weiter als ${by(c, 'Bastard', 'Bastardin')}.`; } delete c.bast; tell(x, 'familie', 1, `${nameRef(x.m)} erkennt ${nameRef(c)} als ${by(c, 'Sohn', 'Tochter')} an.`); return `Vor allen Leuten nennst du ${nameRef(c)} ${by(c, 'deinen Sohn', 'deine Tochter')}.`; } }; } },
@@ -259,6 +282,14 @@ export const DEEDS: DeedDef[] = [
     options: (x) => (x.P.plot!.id === 'umsturz' ? [[0, 'Verbannen'], [1, 'Töten']] : x.P.plot!.id === 'mord' ? [[0, 'Mit Gift'], [1, 'Mit dem Dolch']] : [[0, 'Mit einer Rede'], [1, 'Mit der Waffe in der Hand']]),
     plan: (x, d) => strike(x, d.n!) },
   { id: 'abblasen', group: 'intrige', name: 'Die Sache abblasen', hint: 'Alle Spuren verschwinden', will: 0, asks: [], fits: (x) => !!x.P.plot, plan: (x) => ({ go: () => { x.P.plot = undefined; return 'Du verbrennst die Briefe. Es ist nie etwas gewesen.'; } }) },
+  { id: 'spion', group: 'intrige', name: 'Einen Spion schicken', hint: 'Sabotage, Unruhe, gestohlenes Wissen oder ein Kaperbrief', will: 1, asks: [['realm', 'Wohin?'], ['n', 'Was soll er tun?']], fits: ruling, off: (x) => (tired(x, 'spion') ? 'Dein Spion ist noch unterwegs.' : neighbors(x).some((q) => missions(x, q.id).length) ? undefined : 'Es gibt gerade nichts auszuspähen.'),
+    options: (x, key, d) => key === 'realm' ? neighbors(x).filter((q) => missions(x, q.id).length).map((q) => [q.id, `${q.name}, ${stand(x, q)}`]) : d.realm === undefined ? [] : missions(x, d.realm),
+    plan: (x, d) => { const m = MISSIONS[d.n!], k = rulerOf(x.A, x.A.realms[d.realm!]); return { stat: LIST, dc: 11 + (k ? Math.max(0, bonus(k.stats[LIST])) : 0), cost: 0.4, hint: m.hint, go: (ok, die) => {
+      rest(x, 'spion', 2);
+      const caught = ok ? die < 9 : die < 11;
+      spy(x.A, x.T, m.id, x.R!.id, d.realm!, { done: ok, caught });
+      return `${ok ? `Der Auftrag in {r:${d.realm}} gelingt.` : `Der Auftrag in {r:${d.realm}} misslingt.`} ${caught ? 'Leider hat man deinen Spion gefasst, und jeder weiß, wer ihn geschickt hat.' : 'Niemand hat etwas bemerkt.'}`;
+    } }; } },
   { id: 'spitzel', group: 'intrige', name: 'Spitzel ausschicken', hint: 'Schützt dich ein paar Jahre vor Gift und Verrat', will: 1, asks: [], fits: () => true, off: (x) => ((x.P.watch ?? 0) > x.A.year ? `Deine Leute passen noch ${years(x.P.watch! - x.A.year)} auf.` : undefined),
     plan: (x) => ({ stat: LIST, dc: 9, cost: x.R ? 0.5 : undefined, go: (ok, die) => { if (!ok) return die === 1 ? 'Deine Spitzel lassen sich gleich am ersten Abend erkennen. Peinlich.' : 'Deine Spitzel hören nur Klatsch.'; x.P.watch = x.A.year + Math.round((die === 20 ? 12 : 6) * slow(x.A, x.m) ** 0.5); return 'In jeder Küche und in jedem Stall sitzt jetzt jemand, der dir berichtet.'; } }) },
 
@@ -292,6 +323,7 @@ export const DEEDS: DeedDef[] = [
     plan: (x) => ({ stat: LEIB, dc: 9, go: (ok) => { if (!ok) return 'Du liegst im Bett und wirst nur ungeduldig.'; x.P.hurt = undefined; return 'Schlaf, Suppe und Ruhe. Du bist wieder ganz bei Kräften.'; } }) },
 ];
 const pupil = (x: Ctx, p: Person) => living(p) && !grown(x.A, p) && ageOf(x.A, p) > lifeOf(x.A, p) * 0.07 && !isMe(x.A, p) && (p.dad === x.m.id || p.mom === x.m.id || (p.at === x.m.at && !!p.old?.includes(x.m.id)));
+const missions = (x: Ctx, realm: number) => MISSIONS.map((m, i): [number, string] => [i, m.name]).filter(([i]) => !noMission(x.A, MISSIONS[i].id, x.R!.id, realm));
 const small = (x: Ctx) => neighbors(x).filter((q) => q.pop < x.R!.pop * 0.35 && q.cities <= 6 && !foeOf(x, q) && !warOf(x.A, x.R!.id).length);
 const related = (x: Ctx, q: Realm) => { const k = rulerOf(x.A, q), m = k && mateOf(x.A, k), mate = mateOf(x.A, x.m); return !!k && (kin(k, x.m) > 0 || k.house === x.m.house || (!!m && kin(m, x.m) > 0) || (!!mate && kin(mate, k) > 0)); };
 export const side = (x: Ctx, w: War): 0 | 1 => (w.sides[0].includes(x.R!.id) ? 0 : 1);
@@ -323,7 +355,7 @@ function strike(x: Ctx, how: number): Omit<Choice, 'text'> {
   if (lost) return { go: () => { P.plot = undefined; return 'Die Sache hat sich von selbst erledigt.'; } };
   if (plot.id === 'mord') return { stat: how ? KAMPF : LIST, dc: wary(p!) + (how ? 1 : 2), plus: ready, go: (ok, die) => {
     P.plot = undefined;
-    if (!ok) return `${nameRef(p!)} überlebt. ${die < 8 || plot.seen ? exposed(x, p) : 'Zum Glück ahnt niemand, wer dahintersteckt.'}`;
+    if (!ok) return `${nameRef(p!)} überlebt. ${die < 14 - plot.step * 2 || plot.seen ? exposed(x, p) : 'Zum Glück ahnt niemand, wer dahintersteckt.'}`;
     const seat = seatOf(A, p!), close = kin(p!, x.m) > 0, open = die < 12 && plot.seen > 0;
     kill(A, p!, how ? 'durch einen Dolch im Schlaf' : 'durch Gift');
     if (close) fame(x, -2);
@@ -345,7 +377,7 @@ function strike(x: Ctx, how: number): Omit<Choice, 'text'> {
   const from = A.realms[c!.realm];
   return { stat: how ? KAMPF : CHARME, dc: Math.round(18 - c!.unrest * 6 - (c!.culture === x.m.folk ? 1 : 0)), plus: ready, go: (ok, die) => {
     P.plot = undefined;
-    if (!ok) { c!.unrest = Math.max(0, c!.unrest - 0.3); return `Der Funke springt nicht über. In {c:${c!.id}} gehen alle nach Hause. ${die < 8 ? exposed(x, rulerOf(A, from)) : ''}`.trim(); }
+    if (!ok) { c!.unrest = Math.max(0, c!.unrest - 0.3); return `Der Funke springt nicht über. In {c:${c!.id}} gehen alle nach Hause. ${die < 14 - plot.step * 2 ? exposed(x, rulerOf(A, from)) : ''}`.trim(); }
     if (x.R) {
       handOver(A, c!, x.R.id); c!.unrest = 0.2; x.R.cities++; checkRealm(A, x.T, from.id, x.R.id); paintOwners(A, x.G); feel(x, from.id, -50); fame(x, 2);
       tell(x, 'aufstand', 2, `{c:${c!.id}} sagt sich von {r:${from.id}} los und schließt sich {r:${x.R.id}} an.`, [from.id]);
