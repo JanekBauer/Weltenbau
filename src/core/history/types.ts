@@ -72,9 +72,9 @@ export interface Realm {
 }
 
 /** Verhältnis zweier Reiche, Schlüssel „kleinere-größere ID“ */
-export interface Tie { mood: number; pact?: 'handel' | 'bund'; since?: number; truce?: number; /** Reich, das etwas zurückwill, die verlorene Stadt und das Jahr */ grudge?: [number, number, number]; /** Reich, dessen Haus den Thron des anderen beansprucht, und seit wann */ claim?: number; claimed?: number; touch: number }
+export interface Tie { mood: number; pact?: 'handel' | 'bund'; since?: number; truce?: number; /** Reich, das etwas zurückwill, die verlorene Stadt und das Jahr */ grudge?: [number, number, number]; /** Reich, dessen Haus den Thron des anderen beansprucht, und seit wann */ claim?: number; claimed?: number; touch: number; /** zuletzt ertappter Spion: Auftraggeber und Jahr */ spy?: [number, number] }
 
-export type Reason = 'land' | 'schatz' | 'rache' | 'volk' | 'glaube' | 'thron' | 'zoll' | 'beute' | 'aufstand' | 'hand';
+export type Reason = 'land' | 'schatz' | 'rache' | 'volk' | 'glaube' | 'thron' | 'zoll' | 'beute' | 'aufstand' | 'hand' | 'spion';
 export interface Battle { year: number; cell: number; won: 0 | 1 }
 export interface War {
   id: number;
@@ -93,6 +93,8 @@ export interface War {
 }
 
 export interface Route { a: number; b: number; cells: number[]; days: number; sea: boolean; /** Menge je Ware, positiv von a nach b */ flow: number[]; worth: number }
+/** Piratennest */
+export interface Nest { id: number; name: string; cell: number; captain: string; since: number; gone?: number; ships: number; loot: number; /** Reich, das ihnen einen Kaperbrief gab */ boss?: number }
 export interface Plague { name: string; now: number[]; done: number[] }
 
 /** Zustand der Völker in einem Jahr. */
@@ -109,6 +111,7 @@ export interface Age {
   wars: War[];
   routes: Route[];
   plagues: Plague[];
+  nests?: Nest[];
   found: number;
   /** Wer gerade lebt oder eben erst gestorben ist, die Häuser und die nächste freie Personennummer */
   people?: Person[]; houses?: House[]; next?: number;
@@ -128,7 +131,7 @@ export interface Age {
   dirty?: boolean;
 }
 
-export type Kind = 'stadt' | 'reich' | 'krieg' | 'frieden' | 'schlacht' | 'bund' | 'herrscher' | 'seuche' | 'not' | 'wissen' | 'aufstand' | 'glaube' | 'bau' | 'hand' | 'volk' | 'familie' | 'intrige' | 'held';
+export type Kind = 'stadt' | 'reich' | 'krieg' | 'frieden' | 'schlacht' | 'bund' | 'herrscher' | 'seuche' | 'not' | 'wissen' | 'aufstand' | 'glaube' | 'bau' | 'hand' | 'volk' | 'familie' | 'intrige' | 'held' | 'pirat' | 'spion';
 /** Eintrag im Logbuch. {r:3} steht für das Reich 3, {c:7} für die Stadt 7, {k:2} für die Kultur 2, {f:1} für den Glauben 1, {h:4} für das Haus 4. Personen verlassen den Stand, wenn sie tot sind, deshalb steht ihr Name dabei: {p:12|Alrich}. */
 export interface Happening { year: number; kind: Kind; text: string; cell: number; realms: number[]; /** 1 = Randnotiz, 3 = Weltereignis */ weight: number }
 

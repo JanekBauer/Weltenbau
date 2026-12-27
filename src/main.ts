@@ -21,6 +21,7 @@ import { FATES, fate, whyNot, type Fate } from './core/history/fate';
 import { NotePage } from './ui/notes';
 import { branchDialog } from './ui/branches';
 import { bookView } from './ui/book';
+import { posterDialog } from './ui/poster';
 import { timelapseDialog } from './ui/timelapse';
 import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
@@ -92,7 +93,7 @@ const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const nameRow = h('label', { class: 'worldname' }, h('span', {}, 'Name der Welt'));
 const menu = h('div', { class: 'menu', id: 'menu', hidden: true }, nameRow,
-  item('Suchen', openSearch), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Weltbuch', openBook), item('Zeitraffer', openLapse), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Bild sichern', saveImage), item('Bedienung', helpDialog),
+  item('Suchen', openSearch), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Weltbuch', openBook), item('Zeitraffer', openLapse), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Bedienung', helpDialog),
   // Ohne Maus oder Touchpad gibt es hier nichts einzustellen
   h('div', { class: 'wheel' }, wheel.el, h('p', { class: 'hint' }, 'Falls Zoomen und Schieben vertauscht sind, stell hier dein Gerät ein.')));
 const menuBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Menü', 'aria-expanded': 'false', 'aria-controls': 'menu', onclick: () => toggleMenu(!!menu.hidden) }, icon('menue'));
@@ -169,7 +170,7 @@ function visit(r: Ref | null) {
   openPage(r);
   const n = r?.kind === 'notiz' && s.world.notes.find((x) => x.id === r.id);
   if (n) { fly(n.at); return; }
-  const A = s.age, c = r && A && (r.kind === 'stadt' ? A.cities[r.id] : r.kind === 'reich' ? A.cities[A.realms[r.id].capital] : null);
+  const A = s.age, c = r && A && (r.kind === 'stadt' ? A.cities[r.id] : r.kind === 'reich' ? A.cities[A.realms[r.id].capital] : r.kind === 'nest' ? A.nests?.[r.id] ?? null : null);
   if (c) { const p = cam.toScreen(s.sphere.at(c.cell)), m = 60; if (!p || p[0] < m || p[1] < m || p[0] > cam.w - (phone.matches ? m : 340) || p[1] > cam.h - (phone.matches ? cam.h * 0.66 : 90)) fly(s.sphere.at(c.cell)); }
   redraw();
 }
@@ -344,6 +345,7 @@ function exists(r: Ref): boolean {
   if (r.kind === 'reise') return st.era === 'voelker' && !!s.age && !!st.trip && st.trip.to >= 0 && Math.max(st.trip.from, st.trip.to) < s.world.cells;
   if (r.kind === 'notiz') return s.world.notes.some((n) => n.id === r.id);
   const A = st.era === 'voelker' ? s.age : undefined;
+  if (r.kind === 'nest') return !!A?.nests?.[r.id];
   if (A && r.kind === 'person') return !!annals(s.story, A).get(r.id);
   return !!A && !!(r.kind === 'stadt' ? A.cities : r.kind === 'reich' ? A.realms : r.kind === 'haus' ? A.houses ?? [] : A.wars)[r.id];
 }
@@ -540,6 +542,7 @@ function toldStory(): boolean {
   return true;
 }
 function openBook() { if (toldStory()) void bookView(s, small, tell).catch(tell); }
+function openPoster() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } posterDialog(s, cam, st.layer, small, st.era === 'voelker', tell); }
 function openLapse() { if (toldStory()) timelapseDialog(s, small, tell); }
 function pinNext(id: number) {
   if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }

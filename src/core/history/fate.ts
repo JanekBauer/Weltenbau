@@ -4,17 +4,19 @@ import { km, type Ground } from './ground';
 import { checkRealm, citiesOf, cityOf, revolt } from './politics';
 import { crownKin, view } from './dynasty';
 import { KAMPF, KLUG, nameRef } from './persons';
+import { addNest, shore } from './shadow';
 import { spread } from './settle';
 import { Teller } from './teller';
 import { NO_FOLK, NO_REALM, alive, type Age, type City, type Happening } from './types';
 
-export type Fate = 'vulkan' | 'beben' | 'duerre' | 'seuche' | 'aufstand' | 'ernte' | 'eroberer' | 'weise' | 'erfindung';
+export type Fate = 'vulkan' | 'beben' | 'duerre' | 'seuche' | 'aufstand' | 'ernte' | 'eroberer' | 'weise' | 'erfindung' | 'piraten';
 export const FATES: { id: Fate; name: string; hint: string; good: boolean }[] = [
   { id: 'vulkan', name: 'Vulkanausbruch', hint: 'Zerstört, was nahe liegt. Asche verdirbt die Ernte ringsum.', good: false },
   { id: 'beben', name: 'Erdbeben', hint: 'Mauern stürzen ein, Städte im Umkreis verlieren Einwohner.', good: false },
   { id: 'duerre', name: 'Große Dürre', hint: 'Hunger in weitem Umkreis, das Volk wird unruhig.', good: false },
   { id: 'seuche', name: 'Seuche', hint: 'Bricht in der nächsten Stadt aus und folgt den Handelswegen.', good: false },
   { id: 'aufstand', name: 'Aufstand', hint: 'Die nächste Stadt sagt sich von ihrem Reich los.', good: false },
+  { id: 'piraten', name: 'Piraten', hint: 'An der nächsten Küste entsteht ein Piratennest und lauert den Handelsschiffen auf.', good: false },
   { id: 'ernte', name: 'Reiche Jahre', hint: 'Volle Speicher, mehr Menschen und Ruhe im Land.', good: true },
   { id: 'eroberer', name: 'Großer Eroberer', hint: 'Das Reich an dieser Stelle bekommt einen kriegerischen Herrscher und ein großes Heer.', good: true },
   { id: 'weise', name: 'Weiser Herrscher', hint: 'Das Reich an dieser Stelle wird klug regiert, und die Unruhe legt sich.', good: true },
@@ -34,6 +36,7 @@ const canLeave = (A: Age) => (c: City) => { const r = A.realms[c.realm]; return 
 /** Warum das hier nicht geht, oder nichts */
 export function whyNot(A: Age, G: Ground, what: Fate, cell: number): string | undefined {
   if (G.wet[cell]) return 'Tippe auf Land.';
+  if (what === 'piraten') { const at = shore(G, cell); if (at < 0) return 'Piraten brauchen eine Küste in der Nähe.'; if (A.nests?.some((n) => n.gone === undefined && n.cell === at)) return 'Hier hausen schon Piraten.'; }
   if (what === 'seuche' || what === 'erfindung') { if (!nextCity(A, G, cell)) return 'In der Nähe liegt keine Stadt.'; }
   if (what === 'seuche' && A.plagues.some((p) => p.now.includes(nextCity(A, G, cell)!.id))) return 'Hier wütet schon eine Seuche.';
   if (what === 'aufstand' && !nextCity(A, G, cell, canLeave(A))) return 'Hier gibt es keine Stadt, die abfallen kann. Hauptstädte bleiben ihrem Reich treu.';
@@ -73,6 +76,9 @@ export function fate(A: Age, G: Ground, what: Fate, cell: number): Happening[] {
     for (const c of G.land) if (A.pop[c]) { const near = 1 - km(G.S, c, cell) / 1100; if (near > 0) A.pop[c] *= 1 + 0.22 * Math.sqrt(near); }
     for (const c of A.cities) if (alive(c)) { const near = 1 - km(G.S, c.cell, cell) / 1100; if (near > 0) { c.pop *= 1 + 0.18 * near; c.wealth *= 1 + 0.3 * near; c.unrest = Math.max(0, c.unrest - 0.6 * near); } }
     T.tell('not', cell, 2, `Reiche Jahre${by}: Die Speicher sind voll, und die Menschen feiern.`, here);
+  } else if (what === 'piraten') {
+    const n = addNest(A, T, shore(G, cell), 14);
+    T.tell('pirat', n.cell, 3, `${n.captain} sammelt Gesetzlose um sich. Von „${n.name}“ aus lauern sie den Handelsschiffen auf.`, here);
   } else if (what === 'seuche') {
     const c = city!, [art, name] = T.pick([['das', 'Rote Fieber'], ['der', 'Schwarze Husten'], ['der', 'Graue Tod'], ['die', 'Schwitzende Seuche'], ['das', 'Blasse Fieber']]);
     A.plagues.push({ name, now: [c.id], done: [] });

@@ -2,6 +2,7 @@
 import { Biome } from '../land';
 import { add, norm, scale, type Vec3 } from '../vec';
 import { Heap, km, type Ground } from './ground';
+import { HUNT } from './shadow';
 import { warOf } from './politics';
 import { NO_REALM, alive, type Age, type City } from './types';
 
@@ -75,6 +76,7 @@ export function travel(A: Age, G: Ground, from: number, to: number, wish: Wish):
   if (spent.Fels > 1) dangers.push({ text: `Der Weg führt ${days(spent.Fels)} durch das Hochgebirge.`, weight: 2 });
   if (spent.wild > 2) dangers.push({ text: `Es geht ${days(spent.wild)} durch herrenlose Wildnis, ohne Wachen und Gasthäuser.`, weight: spent.wild > 10 ? 2 : 1 });
   if (spent.sea > 6) dangers.push({ text: `Ihr seid ${days(spent.sea)} am Stück auf See. Stürme sind möglich.`, weight: spent.sea > 20 ? 3 : 2 });
+  for (const n of A.nests ?? []) if (n.gone === undefined && cells.some((c) => G.wet[c] && km(S, c, n.cell) < HUNT)) dangers.push({ text: `Piraten von „${n.name}“ lauern in diesen Gewässern.`, weight: n.ships > 15 ? 3 : 2 });
   if (volcano) dangers.push({ text: 'Der Weg führt an einem Vulkan vorbei.', weight: 1 });
   dangers.sort((a, b) => b.weight - a.weight);
   const load = dangers.reduce((a, x) => a + x.weight, 0);
