@@ -16,6 +16,7 @@ import { shadowYear } from './shadow';
 import { splitYear } from './split';
 import { Teller } from './teller';
 import { GOODS, needOf, tradeYear } from './trade';
+import { TROOPS, forget, troopsOf, troopsYear } from './troops';
 import { NO_CITY, NO_FOLK, NO_REALM, STEP, STRATA, alive, type Age, type Happening, type Series } from './types';
 
 export interface Start { races: Race[]; cultures: number; /** höchste Zahl der Städte */ cities: number; /** Bis zu diesem Jahr läuft die Vorgeschichte, dann steht die Zeit */ origin?: number; /** Platz in `MAGIC` */ magic?: number }
@@ -155,7 +156,7 @@ export class Historian {
       A.dirty = false;
     }
     if (A.cities.length) {
-      tradeYear(A); cityYear(A, T, on); realmYear(A, G, T, on); courtYear(A, G, T, on); politicsYear(A, G, T, on);
+      tradeYear(A); cityYear(A, T, on); realmYear(A, G, T, on); troopsYear(A, on); courtYear(A, G, T, on); politicsYear(A, G, T, on);
       provinceYear(A, G, T, on);
       if (on('glaube')) faithYear(A, G, T, on);
       if (on('schatten')) shadowYear(A, G, T);
@@ -165,6 +166,7 @@ export class Historian {
     if (on('sprachen') && A.year % 10 === 0) splitYear(A, G, T);
     playYear(A, G, T);
     // Vergessene Verhältnisse und alte Kriege sollen den Stand nicht aufblähen
+    if (A.year % 50 === 0) forget(A);
     if (A.year % 50 === 0) for (const [k, t] of Object.entries(A.ties)) if (A.year - t.touch > 60 && !t.pact) delete A.ties[k];
     return T.log;
   }
@@ -185,15 +187,17 @@ export function record(A: Age, put: (key: string, value: number) => void) {
     c.made.forEach((v, g) => { made[g] += v; const n = needOf(c, g); price[g] += c.price[g] * n; used[g] += n; const key = `r${c.realm}.ware.${g}`; realmMade.set(key, (realmMade.get(key) ?? 0) + v); });
   }
   for (const w of A.routes) w.flow.forEach((f, g) => { sold[g] += Math.abs(f); });
-  const all = race.reduce((a, b) => a + b, 0), strata = A.strata.map(() => 0);
+  const all = race.reduce((a, b) => a + b, 0), strata = A.strata.map(() => 0), arms = TROOPS.map(() => 0);
   race.forEach((v, i) => put(`rasse.${i}`, v)); folk.forEach((v, i) => put(`volk.${i}`, v)); faith.forEach((v, i) => put(`glaube.${i}`, v)); for (const k of A.cultures) if (k.gone === undefined) put(`wissen.${k.id}`, k.tech * 100);
   for (const r of A.realms) {
     if (!alive(r)) continue;
     r.strata.forEach((s, i) => { strata[i] += s * r.pop; put(`r${r.id}.schicht.${i}`, s * r.pop); });
+    troopsOf(A, r).forEach((v, i) => { arms[i] += v * r.army; });
     put(`r${r.id}.leute`, r.pop); put(`r${r.id}.land`, r.cells * 510.07e6 / A.pop.length); put(`r${r.id}.gold`, Math.max(0, r.gold)); put(`r${r.id}.heer`, r.army); put(`r${r.id}.staedte`, r.cities); put(`r${r.id}.handel`, r.trade);
   }
   strata[4] += Math.max(0, all - strata.reduce((a, b) => a + b, 0));
   strata.forEach((v, i) => put(`schicht.${i}`, v));
+  arms.forEach((v, i) => { if (v > 0) put(`truppe.${i}`, v); });
   for (const m of [realmRace, realmMade]) for (const [k, v] of m) put(k, v);
   GOODS.forEach((_, g) => { put(`ware.${g}`, made[g]); put(`handel.${g}`, sold[g]); put(`preis.${g}`, used[g] ? price[g] / used[g] : 0); });
   put('stadtvolk', urban); put('landvolk', Math.max(0, all - urban)); put('staedte', towns.length); put('reiche', A.realms.filter(alive).length); put('kriege', A.wars.filter((w) => w.end === undefined).length); put('tote', A.wars.reduce((a, w) => a + w.dead, 0)); put('vermoegen', wealth);

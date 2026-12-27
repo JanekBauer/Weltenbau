@@ -63,6 +63,12 @@ export interface Realm {
   law?: number; line?: number;
   /** wie oft ein Herrschername schon vorkam */
   names?: Record<string, number>;
+  /** Anteile der Truppenarten am Heer, Plätze in `TROOPS`, Summe 1 */
+  troops?: number[];
+  /** von Hand gewünschte Aufstellung, der das Heer sich langsam annähert */
+  wish?: number[];
+  /** Vielfaches je Truppenart durch Kasernen, Ställe und Ähnliches */
+  drill?: number[];
   /** Vielfaches der Schlagkraft durch einen großen Feldherrn */
   might?: number;
   /** von Hand gestaltetes Wappen, sonst entsteht es aus Farbe und Nummer */
@@ -77,7 +83,10 @@ export interface Realm {
 export interface Tie { mood: number; pact?: 'handel' | 'bund'; since?: number; truce?: number; /** Reich, das etwas zurückwill, die verlorene Stadt und das Jahr */ grudge?: [number, number, number]; /** Reich, dessen Haus den Thron des anderen beansprucht, und seit wann */ claim?: number; claimed?: number; touch: number; /** zuletzt ertappter Spion: Auftraggeber und Jahr */ spy?: [number, number] }
 
 export type Reason = 'land' | 'schatz' | 'rache' | 'volk' | 'glaube' | 'thron' | 'zoll' | 'beute' | 'aufstand' | 'hand' | 'spion';
-export interface Battle { year: number; cell: number; won: 0 | 1 }
+/** `won`: Seite im Krieg. `told` fehlt bei Schlachten aus älteren Dateien und bei Eroberungen von Hand. */
+export interface Battle { year: number; cell: number; won: 0 | 1; told?: Told }
+/** Was man zum Nachspielen braucht: Stadt, führende Reiche (Angreifer, Verteidiger), Köpfe, Tote, Truppenanteile in Prozent, Gelände und Mauern */
+export interface Told { city: number; who: [number, number]; men: [number, number]; lost: [number, number]; mix: [number[], number[]]; field: 0 | 1 | 2; walls: boolean }
 export interface War {
   id: number;
   name: string;
