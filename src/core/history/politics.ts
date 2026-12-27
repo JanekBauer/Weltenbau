@@ -3,6 +3,7 @@ import { clamp } from '../vec';
 import { km, type Ground } from './ground';
 import { battleFate, claimThrone, couple, deathOf, found, mourn, risk, scatter, succeed, wed } from './dynasty';
 import { schism, temper, welcome, zealous } from './faith';
+import { gifts } from './lore';
 import { landName } from './peoples';
 import { AELTESTE, ERSTGEBURT, TEILUNG, WAHL, living, nameRef, rulerOf, type Person } from './persons';
 import { addCity, paintOwners } from './settle';
@@ -80,7 +81,7 @@ export function absorb(A: Age, small: number, big: number) {
 }
 
 /** So viele Städte kann ein Hof zusammenhalten. Ein kluger Herrscher trägt ein Weltreich, sein schwacher Erbe verliert es. */
-export const grip = (A: Age, r: Realm) => (10 + 20 * A.cultures[r.culture].tech) * (0.5 + 0.9 * r.ruler.wise) * (r.gov === 4 ? 1.3 : 1);
+export const grip = (A: Age, r: Realm) => (10 + 20 * A.cultures[r.culture].tech) * (0.5 + 0.9 * r.ruler.wise) * (r.gov === 4 ? 1.3 : 1) * gifts(A.cultures[r.culture]).grip;
 
 /** Kennzahlen, Steuern, Heer, Schichten und Herrscher */
 export function realmYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
@@ -183,7 +184,7 @@ function motives(A: Age, a: Realm, b: Realm, pairs: [City, City][], worth: numbe
   return out;
 }
 const king = (A: Age, r: Realm) => { const p = rulerOf(A, r); return p ? nameRef(p) : r.ruler.name; };
-const power = (A: Age, r: Realm) => (r.might ?? 1) * r.army * (0.55 + A.cultures[r.culture].tech) * (0.75 + 0.5 * r.ruler.war) * A.races[A.cultures[r.culture].race].war ** 0.5 * clamp(1.25 - r.tired * 0.4, 0.5, 1.2);
+const power = (A: Age, r: Realm) => (r.might ?? 1) * r.army * (0.55 + A.cultures[r.culture].tech) * (0.75 + 0.5 * r.ruler.war) * A.races[A.cultures[r.culture].race].war ** 0.5 * gifts(A.cultures[r.culture]).power * clamp(1.25 - r.tired * 0.4, 0.5, 1.2);
 
 export function startWar(A: Age, T: Teller, a: number, b: number, reason: Reason, why: string, goal?: number, allies = true): War {
   const t = tie(A, a, b), w: War = { id: A.wars.length, name: '', sides: [[a], [b]], start: A.year, reason, why, goal, score: 0, dead: 0, battles: [] };

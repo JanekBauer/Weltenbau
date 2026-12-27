@@ -1,6 +1,7 @@
 /** Eingriffe von Hand in die Geschichte. Alle verändern den Stand `A` direkt. */
 import type { Vec3 } from '../vec';
 import type { Ground } from './ground';
+import { seed } from './lore';
 import { faithName, folkName, newSpeech } from './peoples';
 import { addRealm, checkRealm, citiesOf, endLost, endWar, handOver, realmColor, startWar, tie, warOf } from './politics';
 import { crownKin, enthrone, ensure, found, kill, mourn, noble, view, wed } from './dynasty';
@@ -17,6 +18,7 @@ export function addFolk(A: Age, race: number, name = '', color = ''): Culture {
   A.faiths.push({ id: A.faiths.length, name: faithName(T.r, taken), color: realmColor(A.faiths.length * 5 + 2), since: A.year });
   const best = Math.max(0.1, ...A.cultures.map((k) => k.tech * 0.8));
   const k: Culture = { id, race, name: name || folkName(T.r, speech), color: color || realmColor(id * 4 + 1), speech, faith: A.faiths.length - 1, tech: best, since: A.year };
+  seed(k, A.year);
   A.cultures.push(k);
   return k;
 }

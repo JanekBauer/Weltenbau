@@ -43,7 +43,7 @@ export function branch(A: Age, G: Ground, T: Teller, from: Culture, heart: numbe
   const id = A.cultures.length, speech = daughterSpeech(T.r, from.speech), taken = new Set(A.cultures.map((k) => k.name));
   let name = T.r() < 0.5 ? compassName(from.name, G.S.at(old), G.S.at(heart)) : '';
   for (let i = 0; i < 12 && (!name || taken.has(name)); i++) name = folkName(T.r, speech);
-  const k: Culture = { id, race: from.race, name, color: realmColor(id * 4 + 1), speech, faith: from.faith, tech: from.tech, from: from.id, since: A.year };
+  const k: Culture = { id, race: from.race, name, color: realmColor(id * 4 + 1), speech, faith: from.faith, tech: from.tech, arts: from.arts, from: from.id, since: A.year };
   A.cultures.push(k);
   for (const c of G.land) if (A.folk[c] === from.id && mine(c)) A.folk[c] = id;
   for (const c of A.cities) if (alive(c) && c.culture === from.id && mine(c.cell)) c.culture = id;
