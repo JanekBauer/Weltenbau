@@ -30,6 +30,7 @@ const PATHS = {
   steiler: '<path d="M3 17h18M12 13V5M8.5 8.500L12 5l3.5 3.5"/>',
   diagramm: '<path d="M4 4v16h16"/><path d="M8 16v-4M12.5 16V7M17 16v-6" stroke-width="2.6"/>',
   zurueck: '<path d="M8.5 4.5L4 9l4.5 4.5"/><path d="M4.5 9H14a5.5 5.5 0 010 11h-3"/>',
+  seite: '<path d="M14.5 5L8 12l6.5 7"/>',
   vor: '<path d="M15.5 4.5L20 9l-4.5 4.5"/><path d="M19.5 9H10a5.5 5.5 0 000 11h3"/>',
   menue: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   start: '<path d="M7 4.5l12 7.5-12 7.5z" fill="currentColor"/>',
@@ -55,3 +56,13 @@ export function setIcon(btn: HTMLElement, name: Icon) { btn.querySelector('svg')
 
 export const nf = new Intl.NumberFormat('de-DE');
 export const age = (t: number) => (t >= 1000 ? `${nf.format(Math.round(t / 10) / 100)} Mrd. Jahre` : `${nf.format(Math.round(t))} Mio. Jahre`);
+
+/** Meldet die Zurück-Geste auf Android, wo der Browser das kann. Liefert die Abmeldung. Am Rechner bleibt es bei der Escape-Taste. */
+export function onBack(run: () => void): (() => void) | undefined {
+  type Watcher = EventTarget & { destroy(): void };
+  const Make = (window as unknown as { CloseWatcher?: new () => Watcher }).CloseWatcher;
+  if (!Make || !matchMedia('(pointer: coarse)').matches) return undefined;
+  const w = new Make();
+  w.addEventListener('close', run);
+  return () => { w.removeEventListener('close', run); w.destroy(); };
+}

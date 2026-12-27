@@ -10,7 +10,11 @@ export interface Actions {
   pan(dx: number, dy: number): void;
   zoom(x: number, y: number, factor: number): void;
   /** Kurzes Tippen oder Klicken */
-  tap(x: number, y: number): void;
+  tap(x: number, y: number, touch: boolean): void;
+  /** Zweites Tippen kurz danach an derselben Stelle. false heißt: Es zählt als gewöhnlicher Tipp. */
+  twice?(x: number, y: number): boolean;
+  /** true heißt: Es ist noch ein Menü offen, dieses Tippen schließt es nur. */
+  busy?(): boolean;
   /** Rechtsklick oder langes Drücken */
   info(x: number, y: number): void;
   hover(x: number, y: number, over: boolean): void;
@@ -20,7 +24,7 @@ export interface Actions {
 
 interface Finger { x: number; y: number; x0: number; y0: number; type: string; }
 
-const TAP_MOVE = 9, TAP_MS = 350, HOLD_MS = 520;
+const TAP_MOVE = 12, TAP_MS = 350, HOLD_MS = 520, TWICE_MS = 330, TWICE_MOVE = 32;
 
 export class Input {
   wheel: WheelMode = 'auto';
@@ -32,6 +36,8 @@ export class Input {
   private started = 0;
   private maxFingers = 0;
   private moved = false;
+  private mute = false;
+  private lastTap = { t: -1e9, x: 0, y: 0 };
   private hold = 0;
   private space = false;
   private pinch = { x: 0, y: 0, d: 1 };
@@ -43,6 +49,8 @@ export class Input {
     el.addEventListener('pointerup', (e) => this.up(e, false));
     el.addEventListener('pointercancel', (e) => this.up(e, true));
     el.addEventListener('pointerleave', (e) => { if (!this.fingers.size) act.hover(e.offsetX, e.offsetY, false); });
+    // Ohne das schickt der Browser nach dem Tippen noch einen Klick hinterher. Der träfe das Blatt, das sich gerade geöffnet hat.
+    el.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
     // Safari meldet Zoomgesten auf dem Touchpad als eigene Ereignisse
@@ -68,6 +76,9 @@ export class Input {
       if (!this.penSeen) this.penSeen = true;
       if (!first) { this.abort(); this.fingers.clear(); }
     } else if (e.pointerType === 'touch' && this.fingers.get(this.lead)?.type === 'pen') return;
+    // Wer noch in einem Feld tippt, beendet das hier. Sonst ginge der Text beim Wechsel der Seite verloren.
+    const field = document.activeElement;
+    if (field instanceof HTMLElement && field.matches('input, select')) field.blur();
     try { this.el.setPointerCapture(e.pointerId); } catch { /* Zeiger ist schon wieder weg */ }
     this.fingers.set(e.pointerId, { x, y, x0: x, y0: y, type: e.pointerType });
     if (this.fingers.size === 1) {
@@ -75,6 +86,8 @@ export class Input {
       this.started = e.timeStamp;
       this.moved = false;
       this.maxFingers = 1;
+      this.mute = !!this.act.busy?.();
+      if (this.mute) { this.job = 'offen'; clearTimeout(this.hold); return; }
       if (e.pointerType === 'mouse' && e.button === 2) { this.job = 'schieben'; return; }
       if (e.button === 1 || this.space) { this.job = 'schieben'; this.moved = true; e.preventDefault(); return; }
       const paints = !(e.pointerType === 'touch' && this.penSeen);
@@ -84,6 +97,7 @@ export class Input {
       if (e.pointerType !== 'mouse' && this.job === 'offen') this.hold = window.setTimeout(() => {
         if (this.job !== 'offen' || this.moved) return;
         this.job = 'fertig';
+        navigator.vibrate?.(12);
         this.act.info(x, y);
       }, HOLD_MS);
       return;
@@ -92,7 +106,7 @@ export class Input {
     clearTimeout(this.hold);
     if (this.fingers.size === 2) {
       // Zweiter Finger: Ein gerade begonnener Strich war keiner.
-      if (this.job === 'strich') this.act.strokeEnd(e.timeStamp - this.started < 250);
+      if (this.job === 'strich') this.act.strokeEnd(e.timeStamp - this.started < (this.moved ? 250 : 600));
       this.job = 'zwei';
       this.pinch = this.span();
     }
@@ -134,19 +148,31 @@ export class Input {
     this.fingers.delete(e.pointerId);
     clearTimeout(this.hold);
     const quick = e.timeStamp - this.started < TAP_MS && !this.moved && !cancelled;
-    if (this.job === 'strich' && e.pointerId === this.lead) { this.act.strokeEnd(cancelled); this.job = 'fertig'; }
+    if (this.job === 'strich' && e.pointerId === this.lead) {
+      this.act.strokeEnd(cancelled); this.job = 'fertig';
+      // Auch der Griff an einem Viertel oder Pfeil kann der zweite Tipp eines Doppeltipps sein
+      if (!this.moved && !cancelled && this.again(e.timeStamp, f)) this.act.twice?.(f.x, f.y);
+    }
     else if (this.job === 'zwei') {
       if (this.fingers.size >= 2) this.pinch = this.span();
       else if (this.fingers.size === 1 && this.moved) this.job = 'schieben';
-    } else if (!this.fingers.size && !this.moved && !cancelled) {
+    } else if (!this.fingers.size && !this.moved && !cancelled && !this.mute) {
       if (e.button === 2) this.act.info(f.x, f.y);
-      else if (this.job === 'offen') this.act.tap(f.x, f.y);
+      else if (this.job === 'offen') {
+        if (!this.again(e.timeStamp, f) || !this.act.twice?.(f.x, f.y)) this.act.tap(f.x, f.y, f.type === 'touch');
+      }
     }
     if (this.fingers.size) return;
     if (this.job === 'zwei' && quick) (this.maxFingers === 2 ? this.act.undo : this.act.redo).call(this.act);
     this.job = 'nichts';
   }
 
+  /** Folgt dieses Tippen kurz auf ein anderes an derselben Stelle? */
+  private again(t: number, f: Finger): boolean {
+    const l = this.lastTap, twice = t - l.t < TWICE_MS && Math.hypot(f.x - l.x, f.y - l.y) < TWICE_MOVE;
+    this.lastTap = { t: twice ? -1e9 : t, x: f.x, y: f.y };
+    return twice;
+  }
   private abort() {
     clearTimeout(this.hold);
     if (this.job === 'strich') this.act.strokeEnd(true);

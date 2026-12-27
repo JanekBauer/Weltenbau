@@ -7,7 +7,7 @@ import { hashStr } from '../core/random';
 import { dot, type Vec3 } from '../core/vec';
 import { BIOME_COLORS } from '../view/shaders';
 import { short } from './chart';
-import { h, icon } from './dom';
+import { h, icon, onBack } from './dom';
 import { Input, type WheelMode } from './input';
 
 const TREES: Partial<Record<number, number>> = { [Biome.Regenwald]: 1, [Biome.Trockenwald]: 0.7, [Biome.Laubwald]: 0.75, [Biome.Mischwald]: 0.8, [Biome.Nadelwald]: 0.85, [Biome.Hartlaub]: 0.4, [Biome.Savanne]: 0.25, [Biome.Sumpf]: 0.5, [Biome.Grasland]: 0.2, [Biome.Steppe]: 0.08, [Biome.Wueste]: 0.02, [Biome.Tundra]: 0.06, [Biome.Eis]: 0, [Biome.Fels]: 0.12 };
@@ -51,19 +51,22 @@ export class CityView {
   private ward = -1;
   private frame = 0;
   private drag: P | null = null;
+  private from: P = [0, 0];
   private noting = false;
   private back: Element | null = null;
+  private unwatch?: () => void;
 
   constructor(private s: Session, private tell: (e: unknown) => void, private closed: () => void) {
     const close = h('button', { type: 'button', class: 'toggle', onclick: () => this.close() }, 'Zur Karte');
     this.el = h('div', { class: 'cityview', role: 'dialog', 'aria-label': 'Stadtplan', hidden: true }, this.canvas,
       h('header', {}, close, h('div', {}, this.title, this.meta), h('div', { class: 'row' }, this.undoBtn, this.redoBtn)), this.side);
     const input = new Input(this.canvas, {
-      strokeStart: (x, y) => { const w = this.plan?.wards.find((q) => q.id === this.ward); if (!w || !this.free) return false; const [a, b] = this.toScreen(w.at); if (Math.hypot(a - x, b - y) > 24) return false; this.drag = w.at; return true; },
-      strokeMove: (x, y) => { this.drag = this.toPlan(x, y); this.redraw(); },
+      strokeStart: (x, y) => { const w = this.plan?.wards.find((q) => q.id === this.ward); if (!w || !this.free) return false; const [a, b] = this.toScreen(w.at); if (Math.hypot(a - x, b - y) > 24) return false; this.drag = w.at; this.from = [x, y]; return true; },
+      strokeMove: (x, y) => { if (this.drag === null || (Math.hypot(x - this.from[0], y - this.from[1]) < 8 && this.from[0] >= 0)) return; this.from = [-1, -1]; this.drag = this.toPlan(x, y); this.redraw(); },
       strokeEnd: (cancelled) => { const to = this.drag, w = this.plan?.wards.find((q) => q.id === this.ward); this.drag = null; if (!cancelled && to && w && Math.hypot(to[0] - w.at[0], to[1] - w.at[1]) > 0.02) this.change((e) => { e.moved = { ...e.moved, [this.ward]: [+to[0].toFixed(3), +to[1].toFixed(3)] }; }); this.redraw(); },
       pan: (dx, dy) => { this.x -= dx / this.zoom; this.y -= dy / this.zoom; this.redraw(); },
       zoom: (x, y, f) => this.zoomAt(x, y, f),
+      twice: (x, y) => { if (this.noting) return false; this.zoomAt(x, y, 2); return true; },
       tap: (x, y) => this.tap(x, y), info: (x, y) => this.tap(x, y), hover: () => {},
       undo: () => this.s.undo(), redo: () => this.s.redo(),
     });
@@ -90,11 +93,12 @@ export class CityView {
     this.id = id; this.ward = -1; this.key = ''; this.noting = false;
     this.back = document.activeElement;
     this.el.hidden = false;
+    this.unwatch = onBack(() => { this.unwatch = undefined; this.close(); });
     this.refresh();
     this.fit();
     this.canvas.focus();
   }
-  close() { if (this.el.hidden) return; this.el.hidden = true; (this.back as HTMLElement | null)?.focus?.(); this.closed(); }
+  close() { if (this.el.hidden) return; this.el.hidden = true; this.unwatch?.(); this.unwatch = undefined; (this.back as HTMLElement | null)?.focus?.(); this.closed(); }
 
   /** Nach jeder Änderung an der Welt */
   refresh() {
@@ -122,7 +126,7 @@ export class CityView {
   private toPlan(x: number, y: number): P { return [(x - this.el.clientWidth / 2) / this.zoom + this.x, (y - this.el.clientHeight / 2) / this.zoom + this.y]; }
   private zoomAt(x: number, y: number, f: number) {
     const p = this.toPlan(x, y);
-    this.zoom = Math.min(1400, Math.max(38, this.zoom * f));
+    this.zoom = Math.min(1400, Math.max(24, this.zoom * f));
     const q = this.toPlan(x, y);
     this.x += p[0] - q[0]; this.y += p[1] - q[1];
     this.redraw();

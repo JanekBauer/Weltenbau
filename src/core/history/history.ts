@@ -136,7 +136,7 @@ export class Historian {
   /** Das Gelände kann sich seit dem letzten Jahr geändert haben: Was jetzt unter Wasser liegt, ist verloren. */
   private flood() {
     const { A, G } = this;
-    for (let c = 0; c < A.pop.length; c++) if (G.wet[c] && A.folk[c] !== NO_FOLK) { A.pop[c] = 0; A.folk[c] = NO_FOLK; A.owner[c] = A.claim[c] = NO_REALM; A.dirty = true; }
+    for (let c = 0; c < A.pop.length; c++) if (G.wet[c] && (A.folk[c] !== NO_FOLK || A.owner[c] !== NO_REALM)) { A.pop[c] = 0; A.folk[c] = NO_FOLK; A.owner[c] = A.claim[c] = NO_REALM; A.dirty = true; }
     for (const c of A.cities) if (alive(c)) { if (G.wet[c.cell]) { c.gone = A.year; A.dirty = true; this.T.tell('not', c.cell, 3, `Das Meer verschlingt {c:${c.id}}.`, [c.realm]); } else c.port = !!G.coast[c.cell]; }
     this.lost = this.T.log;
   }
