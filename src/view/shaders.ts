@@ -251,6 +251,11 @@ void main() {
       river = vec3(0.24, 0.46, 0.56); shoreInk = vec3(0.50, 0.70, 0.76); shore = 0.7;
     }
   }
+  // Unter Reichen und Völkern liegt ein ruhiger, einfarbiger Grund, sonst mischen sich Wald und Wüste in ihre Farben
+  if (uPaintMix > 0.0 && above > 0.0 && (uStyle == 0 || uStyle == 3)) {
+    vec3 calm = vec3(0.90, 0.885, 0.84) * clamp(0.70 + 0.30 * shade, 0.68, 1.05);
+    col = mix(col, calm, uPaintMix * 0.92);
+  }
   // Flüsse: große sieht man von weit weg, kleine erst beim Hineinzoomen
   if (above > 0.0 && uRiverKm > 0.0 && uDetail > 0.0) {
     vec4 rv = texture(uRiver, wd);
@@ -280,7 +285,7 @@ void main() {
     if (uStyle == 1) { inked = paper * mix(vec3(dot(own.rgb, vec3(0.33))), own.rgb, 0.85) * clamp(0.66 + 0.42 * shade, 0.6, 1.1) * 1.12; rim = own.rgb * 0.38 + vec3(0.06, 0.03, 0.0); }
     if (uStyle == 2) { inked = col * mix(vec3(1.0), own.rgb, 0.55); rim = vec3(0.07); }
     if (uStyle == 4) { inked = own.rgb * clamp(0.45 + 0.4 * shade, 0.4, 0.95) * 0.72; rim = mix(own.rgb, vec3(1.0), 0.45); }
-    col = mix(col, inked, own.a * uPaintMix * (uPaintEdge > 0.0 ? 0.40 + min(near, 0.45) : 0.72));
+    col = mix(col, inked, own.a * uPaintMix * (uPaintEdge > 0.0 ? 0.66 + min(near, 0.26) : 0.80));
     col = mix(col, own.a > 0.0 ? rim : vec3(0.25, 0.3, 0.3), min(cut, 1.0) * uPaintMix * uPaintEdge * 0.8);
   }
   if (uPlateMix > 0.0) {

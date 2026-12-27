@@ -608,3 +608,12 @@ dialog footer.row { display: flex; gap: 10px; } dialog footer.row .toggle { flex
 .phone .drawer.editing :is(.views, .legendbox, .more, .drawer > .hint) { display: none; }
 .phone .brush { grid-template-columns: 1fr 1fr; align-items: end; gap: 4px 14px; }
 .phone .brush .hint { grid-column: 1 / -1; }
+.swatches button { width: calc(100% + 12px); margin: 0 -6px; padding: 2px 6px; min-height: 30px; border-radius: 4px; }
+.swatches button:hover { background: var(--wash); text-decoration: underline; text-underline-offset: 3px; }
+.legend h3 { font-size: 15px; margin: 8px 0 2px; color: var(--soft); }
+.legend .hint { margin-top: 8px; font-size: 15px; }
+p.legend { line-height: 1.25; }
+.more .toggle { padding: 0 10px; }
+.towns .between { margin: 10px 0 6px; } .towns select { min-height: 42px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; font: inherit; }
+.towns .realmrow { margin: 0; width: 100%; }
+.phone .swatches button { min-height: 42px; }

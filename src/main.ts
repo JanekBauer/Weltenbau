@@ -27,6 +27,7 @@ import { calendarDialog, eraText } from './ui/calendar';
 import { exportDialog } from './ui/export';
 import { posterDialog } from './ui/poster';
 import { timelapseDialog } from './ui/timelapse';
+import { townsDialog } from './ui/towns';
 import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
 import { StoryMap, storyColors } from './ui/storymap';
@@ -41,6 +42,7 @@ import { MOST_WILL, waiting } from './core/history/me';
 import { POWERS } from './core/powers';
 import { plain, type Ref } from './ui/storytext';
 import { Ticker } from './ui/ticker';
+import { rulerOf } from './core/history/persons';
 import { annals } from './core/history/annals';
 import { moveCity, paintFolk, paintRealm, placeCity } from './core/history/edit';
 import { NO_FOLK, NO_REALM, alive, type Age } from './core/history/types';
@@ -67,7 +69,7 @@ const st = {
   /** Weltübersicht in der Seitenleiste, nur auf Wunsch */
   over: false,
   /** Bereich der linken Leiste, und ob sein Feld offen ist */
-  area: HOME.erde, open: false,
+  area: HOME.erde, open: false, allTowns: false,
   era: 'erde' as Era, page: null as Ref | null, realm: -1, folk: -1, moving: -1,
   /** Der nächste Tipp auf die Karte setzt eine Notiz (-1) oder versetzt die mit dieser Nummer. */
   pinning: null as number | null,
@@ -113,7 +115,7 @@ const menu = h('div', { class: 'menu', id: 'menu', hidden: true }, nameRow,
   item('Suchen', openSearch), item('Neue Welt', newWorld),
   group('Speichern und öffnen', item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click())),
   group('Bilder und Ausfuhr', item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Zeitraffer als Video', openLapse), item('Für andere Programme', openExport)),
-  group('Nachschlagen', item('Weltbuch', openBook), item('Diagramme', () => openCharts()), item('Kalender', openCalendar)),
+  group('Nachschlagen', item('Alle Städte', openTowns), item('Weltbuch', openBook), item('Diagramme', () => openCharts()), item('Kalender', openCalendar)),
   group('Spielen und erzählen', item('Herrscher spielen', () => openRole()), item('Was wäre wenn', openBranches), item('Notiz setzen', () => pinNext(-1))),
   group('Einstellungen', h('div', { class: 'field' }, h('label', { for: 'kartenstil' }, 'Kartenstil'), look),
     // Ohne Maus oder Touchpad gibt es hier nichts einzustellen
@@ -192,7 +194,7 @@ function visit(r: Ref | null) {
   openPage(r);
   const n = r?.kind === 'notiz' && s.world.notes.find((x) => x.id === r.id);
   if (n) { fly(n.at); return; }
-  const A = s.age, c = r && A && (r.kind === 'stadt' ? A.cities[r.id] : r.kind === 'reich' ? A.cities[A.realms[r.id].capital] : r.kind === 'nest' ? A.nests?.[r.id] ?? null : r.kind === 'provinz' ? A.cities[A.provinces![r.id].seat] : null);
+  const A = s.age, c = r && A && (r.kind === 'stadt' ? A.cities[r.id] : r.kind === 'reich' ? A.cities[A.realms[r.id].capital] : r.kind === 'nest' ? A.nests?.[r.id] ?? null : r.kind === 'provinz' ? A.cities[A.provinces![r.id].seat] : r.kind === 'volk' ? A.cities.filter((x) => alive(x) && x.culture === r.id).sort((x, y) => y.pop - x.pop)[0] : null);
   if (c) { const p = cam.toScreen(s.sphere.at(c.cell)), m = 60; if (!p || p[0] < m || p[1] < m || p[0] > cam.w - (phone.matches ? m : 340) || p[1] > cam.h - (phone.matches ? cam.h * 0.66 : 90)) fly(s.sphere.at(c.cell)); }
   redraw();
 }
@@ -242,6 +244,8 @@ const top = h('header', { class: 'top' }, nameBox, h('div', { class: 'modes', ro
 const bottom = h('div', { class: 'bottom' }, swivel, dock);
 drawer.extra.klima = [panel.warm.el, panel.wet.el];
 drawer.extra.gelaende = [panel.sea.el];
+const everyTown = h('input', { type: 'checkbox', onchange: () => { st.allTowns = everyTown.checked; redraw(); } });
+drawer.extra.staedte = [h('button', { type: 'button', class: 'toggle', onclick: () => townsDialog(s, visit) }, 'Liste aller Städte'), h('label', { class: 'check' }, everyTown, h('span', {}, 'Alle auf der Karte zeigen'))];
 app.append(map, over, top, menu, rail, drawer.el, bottom, panel.el, note, ticker.el, picker, town.el);
 
 /* ---------- Zeichnen: nur, wenn sich etwas geändert hat ---------- */
@@ -301,7 +305,7 @@ function tick(now: number) {
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
   overlay.draw({ plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
-  if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, keep: overlay.noteBoxes, trip: journey.find(st.trip), from: st.trip?.from ?? -1 });
+  if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), from: st.trip?.from ?? -1 });
   if (moving) viewDirty = true;
   if ((viewDirty || movingUntil) && !frame) frame = requestAnimationFrame(tick);
 }
@@ -376,6 +380,7 @@ function exists(r: Ref): boolean {
   if (r.kind === 'notiz') return s.world.notes.some((n) => n.id === r.id);
   const A = st.era === 'voelker' ? s.age : undefined;
   if (r.kind === 'nest') return !!A?.nests?.[r.id];
+  if (r.kind === 'volk') return !!A?.cultures[r.id];
   if (r.kind === 'provinz') return !!A?.provinces?.[r.id];
   if (r.kind === 'spiel') return !!A?.play;
   if (A && r.kind === 'person') return !!annals(s.story, A).get(r.id);
@@ -400,7 +405,7 @@ function drawLegend() {
   const A = s.age, key = [st.layer, st.area, st.open, isStory(st.layer) && A && [A.year, A.realms.length, A.cultures.length].join(), A && [...A.realms, ...A.races, ...A.cultures, ...A.faiths].map((r) => r.name + r.color).join()].join('|');
   if (key === legendKey) return;
   legendKey = key;
-  drawer.setLegend(!st.open || !areaOf(st.area).views.length || (isStory(st.layer) && !A) ? null : legend(st.layer, A));
+  drawer.setLegend(!st.open || !areaOf(st.area).views.length || (isStory(st.layer) && !A) ? null : legend(st.layer, A, { open: visit, look: (c) => fly(s.sphere.at(c)) }));
 }
 function fillWhose() {
   const A = s.age;
@@ -471,8 +476,9 @@ function setLayer(l: Layer) {
 /** Bereich öffnen. Er zeigt nur, gemalt wird erst mit einem eingeschalteten Werkzeug. */
 function openArea(id: string) {
   const a = areaOf(id);
+  // Was zum vorigen Bereich aufgeschlagen war, geht mit ihm. Auf dem Handy liegt es sonst vor dem Feld.
+  if (phone.matches || id !== st.area) { st.over = false; st.page = null; st.place = null; trail.length = 0; }
   st.area = id; st.open = true;
-  if (phone.matches) { st.panel = false; st.over = false; st.page = null; st.place = null; trail.length = 0; }
   setLayer(lastView[id] ?? a.views[0] ?? a.base!);
   setTool(a.rest ?? 'ansehen');
 }
@@ -619,6 +625,7 @@ function openSearch() {
   if (!s.world) return;
   searchDialog(s, (r) => { if (r.kind !== 'notiz') setEra('voelker'); visit(r); }, (y) => { setEra('voelker'); s.seekYear(y); refresh(); });
 }
+function openTowns() { if (!s.age) { say('Städte gibt es erst, wenn Völker die Welt besiedeln.'); return; } setEra('voelker'); townsDialog(s, visit); }
 function openBranches() {
   if (!s.age) { say('Erschaffe zuerst Völker. Danach kannst du ihre Geschichte ein zweites Mal erzählen.'); return; }
   if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }
@@ -778,6 +785,9 @@ function tapStory(x: number, y: number, touch: boolean) {
   const r = A.owner[s.sphere.locate(...d)];
   const prov = st.layer === 'provinzen' ? A.cities[A.home[s.sphere.locate(...d)]] : undefined;
   if (prov?.prov !== undefined && prov.realm === r) { openPage({ kind: 'provinz', id: prov.prov }); keepVisible(d); return; }
+  const folk = A.folk[s.sphere.locate(...d)], lord = r === NO_REALM || st.layer !== 'haeuser' ? undefined : rulerOf(A, A.realms[r]);
+  if (st.layer === 'voelker' && folk !== NO_FOLK) { openPage({ kind: 'volk', id: folk }); keepVisible(d); return; }
+  if (lord) { openPage({ kind: 'haus', id: lord.house }); keepVisible(d); return; }
   if (r !== NO_REALM && isStory(st.layer)) { openPage({ kind: 'reich', id: r }); keepVisible(d); return; }
   showPlace(x, y);
 }
