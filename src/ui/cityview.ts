@@ -7,7 +7,7 @@ import { hashStr } from '../core/random';
 import { dot, type Vec3 } from '../core/vec';
 import { BIOME_COLORS } from '../view/shaders';
 import { short } from './chart';
-import { h, icon, nf } from './dom';
+import { h, icon } from './dom';
 import { Input, type WheelMode } from './input';
 
 const TREES: Partial<Record<number, number>> = { [Biome.Regenwald]: 1, [Biome.Trockenwald]: 0.7, [Biome.Laubwald]: 0.75, [Biome.Mischwald]: 0.8, [Biome.Nadelwald]: 0.85, [Biome.Hartlaub]: 0.4, [Biome.Savanne]: 0.25, [Biome.Sumpf]: 0.5, [Biome.Grasland]: 0.2, [Biome.Steppe]: 0.08, [Biome.Wueste]: 0.02, [Biome.Tundra]: 0.06, [Biome.Eis]: 0, [Biome.Fels]: 0.12 };
@@ -109,7 +109,7 @@ export class CityView {
     this.ground = BIOME_COLORS[s.ground.biome[c.cell]] ?? '#a8b56f';
     this.title.textContent = c.name;
     const r = s.age!.realms[c.realm];
-    this.meta.textContent = `${short(c.pop)} Einwohner${c.realm !== NO_REALM && r ? `, ${r.name}` : ''}, Jahr ${nf.format(s.age!.year)}`;
+    this.meta.textContent = `${short(c.pop)} Einwohner${c.realm !== NO_REALM && r ? `, ${r.name}` : ''}, Jahr ${s.age!.year}`;
     this.panel(); this.redraw();
   }
   private fit() {

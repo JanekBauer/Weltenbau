@@ -8,7 +8,7 @@ import { BIOME_COLORS, ZONE_COLORS } from '../view/shaders';
 import { plateColor } from '../view/renderer';
 import type { Table } from './chart';
 import { ZONE_NAMES } from './describe';
-import { age, nf } from './dom';
+import { age } from './dom';
 import { ORE_MARKS } from './overlay';
 import { STRATA_COLORS } from './storypanel';
 import { lastEntry, line } from './storytext';
@@ -46,7 +46,7 @@ function pastPlates(s: Session) {
 
 const HEIGHTS: [number, string, string][] = [[-1e9, 'Tiefsee unter 4.000 m', '#2e6da3'], [-4000, 'Ozean bis 4.000 m', '#5a9bc4'], [-200, 'Flachmeer bis 200 m', '#9cc9dc'], [0, 'Tiefland bis 200 m', '#7fae5c'], [200, 'Hügelland bis 1.000 m', '#c9b96a'], [1000, 'Bergland bis 2.500 m', '#b9824c'], [2500, 'Hochgebirge darüber', '#7d4a35']];
 
-const inYear = (i: number) => `Jahr ${nf.format(i)}`;
+const inYear = (i: number) => `Jahr ${i}`;
 /** Baut eine Tafel aus aufgezeichneten Reihen. */
 function fromSeries(s: Session, title: string, unit: string, rows: [string, string | undefined, string][], whole = true): Table {
   const A = s.age!, series = s.story!.series, to = lastEntry(A), from = Math.min(to, ...rows.map(([, , k]) => series[k]?.from ?? to)), lines = rows.map(([, , k]) => line(series, k, from, to));

@@ -46,7 +46,7 @@ export function checkRealm(A: Age, T: Teller, id: number, by?: number) {
   const own = citiesOf(A, id), cap = cityOf(A, r);
   if (!own.length) {
     r.gone = A.year;
-    T.tell('reich', cap.cell, r.founded < A.year - 80 ? 3 : 2, `{r:${id}} geht nach ${A.year - r.founded} Jahren unter${by === undefined ? '' : `, {r:${by}} übernimmt den Rest`}.`, by === undefined ? [id] : [id, by]);
+    T.tell('reich', cap.cell, r.founded < A.year - 250 ? 3 : 2, `{r:${id}} geht nach ${A.year - r.founded} Jahren unter${by === undefined ? '' : `, {r:${by}} übernimmt den Rest`}.`, by === undefined ? [id] : [id, by]);
     for (const w of warOf(A, id)) for (const s of w.sides) if (s.length > 1 && s.includes(id)) s.splice(s.indexOf(id), 1);
     return;
   }
@@ -157,9 +157,9 @@ export function startWar(A: Age, T: Teller, a: number, b: number, reason: Reason
   if (t.pact) T.tell('bund', cityOf(A, A.realms[a]).cell, 1, `{r:${a}} bricht den Vertrag mit {r:${b}}.`, [a, b]);
   t.pact = undefined; t.claim = undefined; t.mood = Math.min(t.mood, -45);
   const before = A.wars.filter((x) => x.sides.flat().includes(a) && x.sides.flat().includes(b)).length;
-  w.name = reason === 'aufstand' ? `Aufstand von {r:${a}}` : reason === 'thron' ? `Erbfolgekrieg um {r:${b}}` : reason === 'glaube' ? `Glaubenskrieg gegen {r:${b}}` : reason === 'beute' ? `Raubzug gegen {r:${b}}` : before ? `${before + 1}. Krieg zwischen {r:${Math.min(a, b)}} und {r:${Math.max(a, b)}}` : goal === undefined ? `Krieg zwischen {r:${a}} und {r:${b}}` : `Krieg um {c:${goal}}`;
+  w.name = reason === 'aufstand' ? `Aufstand gegen {r:${a}}` : reason === 'thron' ? `Erbfolgekrieg um {r:${b}}` : reason === 'glaube' ? `Glaubenskrieg gegen {r:${b}}` : reason === 'beute' ? `Raubzug gegen {r:${b}}` : before ? `${before + 1}. Krieg zwischen {r:${Math.min(a, b)}} und {r:${Math.max(a, b)}}` : goal === undefined ? `Krieg zwischen {r:${a}} und {r:${b}}` : `Krieg um {c:${goal}}`;
   A.wars.push(w);
-  T.tell('krieg', cityOf(A, A.realms[b]).cell, A.realms[a].cities + A.realms[b].cities > 14 ? 3 : 2, `{r:${a}} erklärt {r:${b}} den Krieg. ${why}`, [a, b]);
+  T.tell('krieg', cityOf(A, A.realms[b]).cell, A.realms[a].cities + A.realms[b].cities > 40 ? 3 : 2, `{r:${a}} erklärt {r:${b}} den Krieg. ${why}`, [a, b]);
   for (const [key, x] of Object.entries(A.ties)) {
     if (x.pact !== 'bund') continue;
     const pair = key.split('-').map(Number);
@@ -190,7 +190,7 @@ export function endWar(A: Age, T: Teller, w: War, white = false) {
   }
   const years = Math.max(1, A.year - w.start);
   w.result = !win ? 'Unentschieden, die Grenzen bleiben.' : !alive(lose) ? `{r:${win.id}} siegt, {r:${lose.id}} hört auf zu bestehen.` : `{r:${win.id}} siegt${taken.length ? ` und behält ${taken.length > 3 ? `${taken.length} Städte` : taken.map((c) => `{c:${c.id}}`).join(', ')}` : ' und erhält Tribut'}.`;
-  T.tell('frieden', cityOf(A, win ?? rb).cell, w.dead > 60000 ? 3 : 2, `Nach ${years === 1 ? 'einem Jahr' : `${years} Jahren`} endet der Krieg zwischen {r:${a}} und {r:${b}}. ${w.result}`, [a, b]);
+  T.tell('frieden', cityOf(A, win ?? rb).cell, w.dead > 600000 ? 3 : 2, `Nach ${years === 1 ? 'einem Jahr' : `${years} Jahren`} endet der Krieg zwischen {r:${a}} und {r:${b}}. ${w.result}`, [a, b]);
 }
 
 function fight(A: Age, G: Ground, T: Teller, w: War) {
@@ -226,7 +226,7 @@ function fight(A: Age, G: Ground, T: Teller, w: War) {
     own.strata[5] = Math.min(0.4, own.strata[5] + 0.01 * (A.races[A.cultures[own.culture].race].war - 0.5)); own.strata[4] = 1 - own.strata.reduce((x, y, i) => (i === 4 ? x : x + y), 0);
     handOver(A, city, own.id);
     for (const c of G.land) if (A.home[c] === city.id) A.claim[c] = NO_REALM;
-    T.tell('schlacht', city.cell, foe.capital === city.id ? 3 : 2, `{r:${own.id}} erobert {c:${city.id}}${foe.capital === city.id ? `, die Hauptstadt von {r:${foe.id}}` : ` von {r:${foe.id}}`}.`, [own.id, foe.id]);
+    T.tell('schlacht', city.cell, foe.capital !== city.id ? 1 : foe.cities > 8 ? 3 : 2, `{r:${own.id}} erobert {c:${city.id}}${foe.capital === city.id ? `, die Hauptstadt von {r:${foe.id}}` : ` von {r:${foe.id}}`}.`, [own.id, foe.id]);
     checkRealm(A, T, foe.id, own.id);
     if (w.end === undefined && city.id === w.goal && !push && T.r() < 0.45) { endWar(A, T, w); return; }
   }
@@ -290,7 +290,7 @@ export function politicsYear(A: Age, G: Ground, T: Teller) {
     n.army = with_.concat(c).reduce((s, d) => s + (d.pop + d.rural) * 0.012 * PEOPLE, 0);
     n.cities = with_.length + 1; changed = true;
     const why = c.culture !== x.culture ? `Die {k:${c.culture}} wollen nicht länger von {r:${x.id}} beherrscht werden.` : c.price[0] > 2.6 ? 'Der Hunger treibt die Menschen auf die Straße.' : x.tired > 0.4 ? 'Das Volk ist der Kriege müde.' : 'Der Hof ist weit weg und die Steuern sind hoch.';
-    T.tell('aufstand', c.cell, with_.length > 2 ? 3 : 2, `{c:${c.id}}${with_.length ? ` und ${with_.length === 1 ? 'eine weitere Stadt' : `${with_.length} weitere Städte`}` : ''} ${with_.length ? 'erheben' : 'erhebt'} sich. {r:${n.id}} ${n === old ? 'ersteht wieder' : 'entsteht'}. ${why}`, [n.id, x.id]);
+    T.tell('aufstand', c.cell, with_.length > 6 ? 3 : 2, `{c:${c.id}}${with_.length ? ` und ${with_.length === 1 ? 'eine weitere Stadt' : `${with_.length} weitere Städte`}` : ''} ${with_.length ? 'erheben' : 'erhebt'} sich. {r:${n.id}} ${n === old ? 'ersteht wieder' : 'entsteht'}. ${why}`, [n.id, x.id]);
     if (r() < 0.65) startWar(A, T, x.id, n.id, 'aufstand', `{r:${x.id}} will die abgefallenen Städte zurückholen.`, c.id);
     else tie(A, x.id, n.id).truce = A.year + 15;
   }
