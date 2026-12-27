@@ -1,6 +1,6 @@
 import type { Session } from '../app/session';
 import { download, fileName } from '../app/storage';
-import { W, WARDS, cityPlan, inside, urban, type P, type Plan, type PlanInput } from '../core/history/cityplan';
+import { CANAL, THINGS, W, WALL, WARDS, WAYS, canMove, cityPlan, inside, middle, nearest, thin, toLine, urban, wayLine, type Block, type P, type Plan, type PlanInput } from '../core/history/cityplan';
 import { NO_REALM, alive, type City, type PlanEdit } from '../core/history/types';
 import { Biome } from '../core/land';
 import { hashStr } from '../core/random';
@@ -12,6 +12,12 @@ import { Input, type WheelMode } from './input';
 
 const TREES: Partial<Record<number, number>> = { [Biome.Regenwald]: 1, [Biome.Trockenwald]: 0.7, [Biome.Laubwald]: 0.75, [Biome.Mischwald]: 0.8, [Biome.Nadelwald]: 0.85, [Biome.Hartlaub]: 0.4, [Biome.Savanne]: 0.25, [Biome.Sumpf]: 0.5, [Biome.Grasland]: 0.2, [Biome.Steppe]: 0.08, [Biome.Wueste]: 0.02, [Biome.Tundra]: 0.06, [Biome.Eis]: 0, [Biome.Fels]: 0.12 };
 const ROOF: Record<number, string> = { [W.Markt]: '#b5673f', [W.Tempel]: '#7b6aa8', [W.Burg]: '#6d7680', [W.Adelsviertel]: '#54719c', [W.Kaufleute]: '#c07a3e', [W.Handwerker]: '#b8704f', [W.Hafen]: '#8c7a5e', [W.Gerber]: '#9a7f45', [W.Kaserne]: '#7a4a45', [W.Wohnviertel]: '#c48663', [W.Armenviertel]: '#a08a76', [W.Park]: '#5b8f8a', [W.Friedhof]: '#8d938f', [W.Gelehrte]: '#4f8480', [W.Vorstadt]: '#bd8a62', [W.Feld]: '#b98a5a', [W.Wald]: '#b98a5a' };
+/** Womit gerade gearbeitet wird. Ohne Werkzeug wird geschoben und ausgewählt. */
+type Tool = '' | 'weg' | 'bauwerk' | 'abriss' | 'schrift';
+/** Ein Griff im Plan: der Punkt zum Ziehen und was sich dadurch ändert */
+interface Grip { at: P; main: boolean; fits?: (to: P) => boolean; set: (e: PlanEdit, to: P) => void }
+const round = (p: P): P => [+p[0].toFixed(3), +p[1].toFixed(3)];
+const swap = <T>(list: T[], i: number, to: T): T[] => list.map((x, k) => (k === i ? to : x));
 const INK = '#14303f', MARK = '#a3195b';
 const tint = (a: string, b: string, t: number) => { const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16), f = (s: number) => Math.round(((x >> s) & 255) * (1 - t) + ((y >> s) & 255) * t); return `rgb(${f(16)} ${f(8)} ${f(0)})`; };
 
@@ -50,9 +56,16 @@ export class CityView {
   private x = 0; private y = 0; private zoom = 80;
   private ward = -1;
   private frame = 0;
+  private grips: Grip[] = [];
+  private held = -1;
   private drag: P | null = null;
   private from: P = [0, 0];
-  private noting = false;
+  private tool: Tool = '';
+  private wayKind = 0; private thingKind = 0;
+  /** Ausgewählter Weg oder ausgewähltes Bauwerk, Platz in der Liste von Hand */
+  private way = -1; private thing = -1;
+  private stroke: P[] | null = null;
+  private doomed = new Set<Block>();
   private back: Element | null = null;
   private unwatch?: () => void;
 
@@ -61,12 +74,12 @@ export class CityView {
     this.el = h('div', { class: 'cityview', role: 'dialog', 'aria-label': 'Stadtplan', hidden: true }, this.canvas,
       h('header', {}, close, h('div', {}, this.title, this.meta), h('div', { class: 'row' }, this.undoBtn, this.redoBtn)), this.side);
     const input = new Input(this.canvas, {
-      strokeStart: (x, y) => { const w = this.plan?.wards.find((q) => q.id === this.ward); if (!w || !this.free) return false; const [a, b] = this.toScreen(w.at); if (Math.hypot(a - x, b - y) > 24) return false; this.drag = w.at; this.from = [x, y]; return true; },
-      strokeMove: (x, y) => { if (this.drag === null || (Math.hypot(x - this.from[0], y - this.from[1]) < 8 && this.from[0] >= 0)) return; this.from = [-1, -1]; this.drag = this.toPlan(x, y); this.redraw(); },
-      strokeEnd: (cancelled) => { const to = this.drag, w = this.plan?.wards.find((q) => q.id === this.ward); this.drag = null; if (!cancelled && to && w && Math.hypot(to[0] - w.at[0], to[1] - w.at[1]) > 0.02) this.change((e) => { e.moved = { ...e.moved, [this.ward]: [+to[0].toFixed(3), +to[1].toFixed(3)] }; }); this.redraw(); },
+      strokeStart: (x, y) => this.begin(x, y),
+      strokeMove: (x, y) => this.go(x, y),
+      strokeEnd: (cancelled) => this.end(cancelled),
       pan: (dx, dy) => { this.x -= dx / this.zoom; this.y -= dy / this.zoom; this.redraw(); },
       zoom: (x, y, f) => this.zoomAt(x, y, f),
-      twice: (x, y) => { if (this.noting) return false; this.zoomAt(x, y, 2); return true; },
+      twice: (x, y) => { if (this.tool) return false; this.zoomAt(x, y, 2); return true; },
       tap: (x, y) => this.tap(x, y), info: (x, y) => this.tap(x, y), hover: () => {},
       undo: () => this.s.undo(), redo: () => this.s.redo(),
     });
@@ -74,7 +87,7 @@ export class CityView {
     this.el.addEventListener('keydown', (e) => {
       e.stopPropagation();
       const field = (e.target as HTMLElement).matches('input, select');
-      if (e.key === 'Escape') { if (field) (e.target as HTMLElement).blur(); else if (this.noting) { this.noting = false; this.panel(); } else if (this.ward >= 0) this.pick(-1); else this.close(); return; }
+      if (e.key === 'Escape') { if (field) (e.target as HTMLElement).blur(); else if (this.tool) this.use(''); else if (this.ward >= 0 || this.way >= 0 || this.thing >= 0) this.pick(-1); else this.close(); return; }
       if (field) return;
       if ((e.ctrlKey || e.metaKey) && 'zy'.includes(e.key.toLowerCase())) { e.preventDefault(); if (e.key.toLowerCase() === 'y' || e.shiftKey) this.s.redo(); else this.s.undo(); return; }
       const pan: Record<string, P> = { ArrowLeft: [-60, 0], ArrowRight: [60, 0], ArrowUp: [0, -60], ArrowDown: [0, 60] }, box = this.canvas.getBoundingClientRect();
@@ -90,7 +103,7 @@ export class CityView {
 
   open(id: number) {
     if (!this.s.age?.cities[id] || !this.s.ground) return;
-    this.id = id; this.ward = -1; this.key = ''; this.noting = false;
+    this.id = id; this.ward = this.way = this.thing = -1; this.key = ''; this.use('');
     this.back = document.activeElement;
     this.el.hidden = false;
     this.unwatch = onBack(() => { this.unwatch = undefined; this.close(); });
@@ -114,7 +127,9 @@ export class CityView {
     this.title.textContent = c.name;
     const r = s.age!.realms[c.realm];
     this.meta.textContent = `${short(c.pop)} Einwohner${c.realm !== NO_REALM && r ? `, ${r.name}` : ''}, Jahr ${s.age!.year}`;
-    this.panel(); this.redraw();
+    if (this.way >= (c.plan?.ways?.length ?? 0)) this.way = -1;
+    if (this.thing >= (c.plan?.things?.length ?? 0)) this.thing = -1;
+    this.pick(this.ward, this.way, this.thing);
   }
   private fit() {
     const w = this.el.clientWidth, H = this.el.clientHeight, narrow = w < 700, side = narrow ? 0 : 320, R = this.plan?.reach ?? 3;
@@ -132,19 +147,100 @@ export class CityView {
     this.redraw();
   }
   private tap(x: number, y: number) {
-    const p = this.toPlan(x, y);
-    if (this.noting) {
-      this.noting = false;
-      const notes = [...(this.city!.plan?.notes ?? []), { x: +p[0].toFixed(3), y: +p[1].toFixed(3), text: 'Neuer Name' }];
-      this.change((e) => { e.notes = notes; });
+    const p = this.toPlan(x, y), e = this.city?.plan;
+    if (this.tool && !this.free) return;
+    if (this.tool === 'schrift') {
+      this.use('');
+      this.change((q) => { q.notes = [...(q.notes ?? []), { x: round(p)[0], y: round(p)[1], text: 'Neuer Name' }]; });
       this.panel();
       const all = this.side.querySelectorAll<HTMLInputElement>('.notes input');
       all[all.length - 1]?.select();
       return;
     }
+    if (this.tool === 'bauwerk') {
+      const road = nearest(p, []), by = this.lines(false).map((l) => nearest(p, l)).reduce((a, b) => (b.away < a.away ? b : a), road);
+      this.change((q) => { q.things = [...(q.things ?? []), { kind: this.thingKind, at: round(p), turn: by.away < 1 ? +by.turn.toFixed(3) : 0 }]; });
+      return;
+    }
+    if (this.tool) return;
+    const things = e?.things ?? [], thing = things.reduce((out, t, i) => (Math.hypot(t.at[0] - p[0], t.at[1] - p[1]) < Math.max(THINGS[t.kind]?.half ?? 0, 12 / this.zoom) ? i : out), -1);
+    if (thing >= 0) { this.pick(-1, -1, thing); return; }
+    const way = this.plan?.ways.filter((w) => toLine(p, w.line) < Math.max(WAYS[w.kind].wide / 2, 10 / this.zoom)).at(-1);
+    if (way) { this.pick(-1, way.id); return; }
     this.pick(this.plan?.wards.find((w) => inside(p, w.poly))?.id ?? -1);
   }
-  private pick(id: number) { this.ward = id; this.panel(); this.redraw(); }
+  /** Straßen und Wege im Plan, für Mauern stattdessen die Mauern */
+  private lines(walls: boolean): P[][] {
+    const p = this.plan!;
+    return walls ? p.walls : [...p.roads, ...p.ways.filter((w) => w.kind < CANAL).map((w) => w.line)];
+  }
+  private use(tool: Tool) {
+    this.tool = tool;
+    this.canvas.style.cursor = tool ? 'crosshair' : '';
+    if (tool) this.pick(-1); else if (this.plan) { this.panel(); this.redraw(); }
+  }
+  private pick(ward: number, way = -1, thing = -1) {
+    this.ward = ward; this.way = way; this.thing = thing;
+    this.grips = this.gripsOf();
+    this.panel(); this.redraw();
+  }
+  private gripsOf(): Grip[] {
+    const e = this.city?.plan, plan = this.plan, w = plan?.wards.find((q) => q.id === this.ward), way = e?.ways?.[this.way], thing = e?.things?.[this.thing];
+    if (thing) return [{ at: thing.at, main: true, set: (q, to) => { q.things = swap(q.things!, this.thing, { ...thing, at: to }); } }];
+    if (way) return way.pts.map((at, i) => ({ at, main: false, set: (q, to) => { q.ways = swap(q.ways!, this.way, { ...way, pts: swap(way.pts, i, to) }); } }));
+    if (!w) return [];
+    return [{ at: w.at, main: true, set: (q, to) => { q.moved = { ...q.moved, [w.id]: to }; } },
+      ...w.poly.map((at, i): Grip => ({ at, main: false, fits: (to) => canMove(plan!.wards, w.keys[i], to), set: (q, to) => { q.corners = { ...q.corners, [w.keys[i]]: to }; } }))];
+  }
+
+  private begin(x: number, y: number): boolean {
+    if (!this.free || !this.plan) return false;
+    this.from = [x, y];
+    if (this.tool === 'weg') { this.stroke = [this.toPlan(x, y)]; return true; }
+    if (this.tool === 'abriss') { this.doom(x, y); return true; }
+    if (this.tool) return false;
+    let best = 24;
+    this.held = -1;
+    this.grips.forEach((g, i) => { const [a, b] = this.toScreen(g.at), d = Math.hypot(a - x, b - y); if (d < best) { best = d; this.held = i; } });
+    return this.held >= 0;
+  }
+  private go(x: number, y: number) {
+    if (this.tool === 'abriss') { this.doom(x, y); return; }
+    const p = this.toPlan(x, y);
+    if (this.stroke) {
+      const [a, b] = this.toScreen(this.stroke[this.stroke.length - 1]);
+      if (Math.hypot(a - x, b - y) > 3) { this.stroke.push(p); this.redraw(); }
+      return;
+    }
+    if (this.held < 0 || (!this.drag && Math.hypot(x - this.from[0], y - this.from[1]) < 8)) return;
+    const g = this.grips[this.held];
+    // Was die Viertel verknoten würde, geht nicht: Der Griff bleibt am letzten erlaubten Punkt.
+    if (!g.fits || g.fits(p)) this.drag = p;
+    this.redraw();
+  }
+  private end(cancelled: boolean) {
+    const line = this.stroke, doomed = [...this.doomed], g = this.grips[this.held], to = this.drag, still = this.held >= 0 && !to;
+    this.stroke = this.drag = null; this.held = -1; this.doomed.clear();
+    this.redraw();
+    if (cancelled) return;
+    if (line) {
+      const pts = thin(line, 4 / this.zoom), ends = this.lines(this.wayKind === WALL), snap = (p: P) => ends.map((l) => nearest(p, l)).reduce((a, b) => (b.away < a.away ? b : a), { at: p, away: 16 / this.zoom, turn: 0 }).at;
+      if (line.reduce((s, p, i) => s + (i ? Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0), 0) * this.zoom < 14) return;
+      if (this.wayKind !== CANAL) { pts[0] = snap(pts[0]); pts[pts.length - 1] = snap(pts[pts.length - 1]); }
+      this.change((e) => { e.ways = [...(e.ways ?? []), { kind: this.wayKind, pts: pts.map(round) }]; });
+    } else if (doomed.length) this.change((e) => {
+      const things = e.things ?? [], own = doomed.filter((b) => things.some((t) => inside(t.at, b.poly)));
+      if (own.length) e.things = things.filter((t) => !own.some((b) => inside(t.at, b.poly)));
+      if (own.length < doomed.length) e.gone = [...(e.gone ?? []), ...doomed.filter((b) => !own.includes(b)).map((b) => round(middle(b.poly)))];
+    });
+    else if (g && to) this.change((e) => g.set(e, round(to)));
+    else if (still) this.tap(...this.from);
+  }
+  /** Merkt das Haus unter dem Zeiger zum Abreißen vor. */
+  private doom(x: number, y: number) {
+    const p = this.toPlan(x, y), b = this.plan!.blocks.filter((q) => inside(p, q.poly)).at(-1);
+    if (b && !this.doomed.has(b)) { this.doomed.add(b); this.redraw(); }
+  }
   private change(job: (e: PlanEdit) => void) {
     const id = this.id;
     this.s.editStory((A) => { const c = A.cities[id]; c.plan = { ...c.plan }; job(c.plan); });
@@ -164,11 +260,34 @@ export class CityView {
       name.addEventListener('keydown', (k) => { if (k.key === 'Enter') name.blur(); });
       name.addEventListener('change', () => { const v = name.value.trim(); name.blur(); this.change((x) => { x.names = { ...x.names }; if (v) x.names[w.id] = v; else delete x.names[w.id]; }); });
       nodes.push(h('section', { class: 'place' }, h('header', {}, name, h('button', { type: 'button', class: 'icon', 'aria-label': 'Viertel abwählen', onclick: () => this.pick(-1) }, icon('zu'))),
-        h('div', { class: 'field' }, h('label', { for: 'vt-art' }, 'Art des Viertels'), kind), h('p', { class: 'hint' }, urban(w.kind) ? 'Zieh am Punkt in der Mitte, um das Viertel zu verformen. „Feld“ nimmt es aus der Stadt.' : 'Wähle eine andere Art, und die Stadt wächst hier weiter.')));
-    } else nodes.push(h('section', {}, h('p', {}, 'Tippe auf ein Viertel, um es zu benennen, umzubauen oder zu verformen.')));
-    const o = planInput(this.s, c), walls = e.walls ?? o.walls, castle = e.castle ?? o.castle;
+        h('div', { class: 'field' }, h('label', { for: 'vt-art' }, 'Art des Viertels'), kind), h('p', { class: 'hint' }, urban(w.kind) ? 'Zieh an den Ecken, um die Grenze zu ändern, oder am Punkt in der Mitte, um das Viertel zu verschieben. „Feld“ nimmt es aus der Stadt.' : 'Wähle eine andere Art, und die Stadt wächst hier weiter. An den Ecken änderst du die Grenze.'),
+        w.keys.some((k) => e.corners?.[k]) || e.moved?.[w.id] ? btn('Grenze zurücksetzen', () => this.change((x) => { x.corners = Object.fromEntries(Object.entries(x.corners ?? {}).filter(([k]) => !w.keys.includes(k))); x.moved = { ...x.moved }; delete x.moved[w.id]; })) : null));
+    }
+    const way = e.ways?.[this.way], thing = e.things?.[this.thing];
+    /** Karte für einen Weg oder ein Bauwerk von Hand */
+    const card = (what: string, it: { kind: number; name?: string }, kinds: readonly { name: string }[], put: (x: PlanEdit, to: object | null) => void, hint: string, ...more: Node[]) => {
+      const name = h('input', { type: 'text', class: 'rename', value: it.name ?? '', placeholder: kinds[it.kind]?.name, maxlength: 40, disabled: off, 'aria-label': `Name: ${what}`, autocomplete: 'off', spellcheck: 'false' });
+      name.addEventListener('keydown', (k) => { if (k.key === 'Enter') name.blur(); });
+      name.addEventListener('change', () => { const v = name.value.trim(); name.blur(); this.change((x) => put(x, { name: v || undefined })); });
+      const kind = h('select', { id: 'hd-art', disabled: off, onchange: () => { const v = +kind.value; kind.blur(); this.change((x) => put(x, { kind: v })); } }, ...kinds.map((k, i) => h('option', { value: i }, k.name)));
+      kind.value = String(it.kind);
+      nodes.push(h('section', { class: 'place' }, h('header', {}, name, h('button', { type: 'button', class: 'icon', 'aria-label': `${what} abwählen`, onclick: () => this.pick(-1) }, icon('zu'))),
+        h('div', { class: 'field' }, h('label', { for: 'hd-art' }, 'Art'), kind), h('p', { class: 'hint' }, hint),
+        h('div', { class: 'buttons' }, ...more, btn('Löschen', () => { const at = [this.way, this.thing]; this.change((x) => put(x, null)); if (at[0] === this.way && at[1] === this.thing) this.pick(-1); }))));
+    };
+    if (way) { const i = this.way; card('Weg', way, WAYS, (x, to) => { x.ways = to ? swap(x.ways!, i, { ...way, ...to }) : x.ways!.filter((_, k) => k !== i); }, 'Tippe oben, um dem Weg einen Namen zu geben. An den Punkten ziehst du ihn zurecht.'); }
+    if (thing) { const i = this.thing, put = (x: PlanEdit, to: object | null) => { x.things = to ? swap(x.things!, i, { ...thing, ...to }) : x.things!.filter((_, k) => k !== i); }; card('Bauwerk', thing, THINGS, put, 'Tippe oben, um dem Bauwerk einen Namen zu geben. Am Punkt verschiebst du es.', ...(thing.kind < 2 ? [btn('Drehen', () => this.change((x) => put(x, { turn: +((thing.turn + Math.PI / 8) % (2 * Math.PI)).toFixed(3) })))] : [])); }
+    const tool = (id: Tool, text: string) => btn(text, () => this.use(this.tool === id ? '' : id), this.tool === id);
+    const sort = (label: string, kinds: readonly { name: string }[], now: number, set: (v: number) => void) => { const f = h('select', { id: 'bau-art', disabled: off, onchange: () => { set(+f.value); f.blur(); } }, ...kinds.map((k, i) => h('option', { value: i }, k.name))); f.value = String(now); return h('div', { class: 'field' }, h('label', { for: 'bau-art' }, label), f); };
+    const shove = matchMedia('(pointer: coarse)').matches ? 'Mit zwei Fingern verschiebst du den Plan.' : 'Mit der rechten Maustaste verschiebst du den Plan.';
+    const build = h('section', {}, h('h2', {}, 'Bauen'), h('div', { class: 'buttons' }, tool('weg', 'Weg malen'), tool('bauwerk', 'Bauwerk setzen'), tool('abriss', 'Abreißen')),
+      this.tool === 'weg' ? sort('Art des Wegs', WAYS, this.wayKind, (v) => { this.wayKind = v; }) : this.tool === 'bauwerk' ? sort('Art des Bauwerks', THINGS, this.thingKind, (v) => { this.thingKind = v; }) : null,
+      h('p', { class: 'hint' }, this.tool === 'weg' ? `Zieh über den Plan. Häuser im Weg verschwinden, über Wasser entsteht eine Brücke. ${shove}` : this.tool === 'bauwerk' ? 'Tippe auf die Stelle im Plan.' : this.tool === 'abriss' ? `Tippe auf ein Haus oder streich über mehrere. ${shove}` : 'Ohne Werkzeug tippst du auf ein Viertel, einen gemalten Weg oder ein gesetztes Bauwerk, um es zu ändern.'),
+      e.gone?.length && (this.tool === 'abriss' || !this.tool) ? btn('Abgerissenes wieder aufbauen', () => this.change((x) => { delete x.gone; })) : null);
+    if (w || way || thing) nodes.push(build); else nodes.unshift(build);
+    const o = planInput(this.s, c), walls = e.walls ?? o.walls, castle = e.castle ?? o.castle, roads = e.roads !== false;
     nodes.push(h('section', {}, h('h2', {}, 'Ganze Stadt'),
-      h('div', { class: 'buttons' }, btn('Mauer', () => this.change((x) => { x.walls = !walls; }), walls), btn('Burg', () => this.change((x) => { x.castle = !castle; }), castle), btn('Neu würfeln', () => { this.ward = -1; this.change((x) => { x.seed = (x.seed ?? 0) + 1; delete x.wards; delete x.names; delete x.moved; }); }),
+      h('div', { class: 'buttons' }, btn('Mauer', () => this.change((x) => { x.walls = !walls; }), walls), btn('Burg', () => this.change((x) => { x.castle = !castle; }), castle), btn('Hauptstraßen', () => this.change((x) => { if (roads) x.roads = false; else delete x.roads; }), roads), btn('Neu würfeln', () => { this.ward = -1; this.change((x) => { x.seed = (x.seed ?? 0) + 1; delete x.wards; delete x.names; delete x.moved; delete x.corners; delete x.gone; }); }),
         ...(c.plan ? [btn('Änderungen verwerfen', () => { this.ward = -1; const id = this.id; this.s.editStory((A) => { delete A.cities[id].plan; }); this.refresh(); })] : [])),
       h('p', { class: 'hint' }, 'Mit den Jahrhunderten wächst der Plan mit. Die Viertel bleiben an ihrem Platz.')));
     const notes = e.notes ?? [];
@@ -177,7 +296,7 @@ export class CityView {
       f.addEventListener('keydown', (k) => { if (k.key === 'Enter') f.blur(); });
       f.addEventListener('change', () => { const v = f.value.trim(); f.blur(); this.change((x) => { x.notes = notes.flatMap((m, k) => (k !== i ? [m] : v ? [{ ...m, text: v }] : [])); }); });
       return h('div', { class: 'row' }, f, h('button', { type: 'button', class: 'icon', 'aria-label': `${n.text} löschen`, disabled: off, onclick: () => this.change((x) => { x.notes = notes.filter((_, k) => k !== i); }) }, icon('zu')));
-    }), this.noting ? h('p', { class: 'hint' }, 'Tippe auf die Stelle im Plan.') : btn('Beschriftung setzen', () => { this.noting = true; this.panel(); })));
+    }), tool('schrift', 'Beschriftung setzen'), this.tool === 'schrift' ? h('p', { class: 'hint' }, 'Tippe auf die Stelle im Plan.') : null));
     nodes.push(h('section', {}, h('button', { type: 'button', class: 'toggle', onclick: () => void this.image() }, 'Plan als Bild sichern')));
     // Der gedrückte Knopf verschwindet beim Neuaufbau, die Tastatur soll trotzdem weiter wirken
     const held = this.side.contains(document.activeElement);
@@ -215,15 +334,20 @@ export class CityView {
     }
     g.strokeStyle = 'rgba(90,80,40,.26)'; g.lineWidth = 0.009; g.beginPath(); for (const [a, b] of p.furrows) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
     const water = '#6fa3bf', bank = '#3f7391';
-    if (p.river) { path(p.river, false); g.strokeStyle = bank; g.lineWidth = p.stream + 0.035; g.stroke(); g.strokeStyle = water; g.lineWidth = p.stream; g.stroke(); }
+    const ways = this.stroke && live ? [...p.ways, { id: -1, kind: this.wayKind, line: this.stroke }] : p.ways, of = (kind: number) => ways.filter((q) => q.kind === kind).map((q) => q.line);
+    const streams: [P[], number][] = [...(p.river ? [[p.river, p.stream] as [P[], number]] : []), ...of(CANAL).map((q): [P[], number] => [q, WAYS[CANAL].wide])];
+    for (const [more, c] of [[0.035, bank], [0, water]] as const) for (const [q, wide] of streams) { path(q, false); g.strokeStyle = c; g.lineWidth = wide + more; g.stroke(); }
     if (p.sea) { path(p.sea); g.fillStyle = water; g.fill(); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 0.16; g.save(); g.clip(); g.stroke(); g.restore(); g.strokeStyle = bank; g.lineWidth = 0.022; g.stroke(); }
-    for (const [lw, c] of [[0.115, '#b7a582'], [0.085, '#f4ecd9']] as const) { g.strokeStyle = c; g.lineWidth = lw; for (const q of p.roads) { path(q, false); g.stroke(); } }
+    g.setLineDash([0.05, 0.055]); g.strokeStyle = '#7d6638'; g.lineWidth = WAYS[2].wide; for (const q of of(2)) { path(q, false); g.stroke(); } g.setLineDash([]);
+    // Erst alle Ränder, dann alle Flächen, damit Wege ohne Strich ineinander münden
+    for (const [edge, c] of [[0, '#b7a582'], [0.03, '#f4ecd9']] as const) { g.strokeStyle = c; for (const [kind, list] of [[0, [...p.roads, ...of(0)]], [1, of(1)]] as const) { g.lineWidth = WAYS[kind].wide - edge; for (const q of list) { path(q, false); g.stroke(); } } }
     for (const [lw, c] of [[0.15, '#6b6252'], [0.105, '#efe5cf']] as const) { g.lineCap = 'butt'; g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); for (const [a, b] of p.bridges) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke(); }
     g.strokeStyle = '#6e5a41'; g.lineWidth = 0.05; g.beginPath(); for (const [a, b] of p.piers) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke(); g.lineCap = 'round';
     const by = new Map<string, P[][]>();
     for (const b of p.blocks) { const c = (b.great ? '!' : '') + ROOF[b.kind]; (by.get(c) ?? by.set(c, []).get(c)!).push(b.poly); }
     if (z > 60 * ratio) { g.save(); g.translate(0.014, 0.018); g.fillStyle = 'rgba(20,48,63,.28)'; all(p.blocks.map((b) => b.poly)); g.fill(); g.restore(); }
     for (const [c, list] of by) { const great = c[0] === '!'; all(list); g.fillStyle = great ? tint(c.slice(1), INK, 0.22) : c; g.fill(); g.strokeStyle = 'rgba(40,28,20,.75)'; g.lineWidth = great ? 0.014 : 0.0055; g.stroke(); }
+    for (const [x, y] of p.wells) for (const [r, c] of [[0.05, '#5d6b72'], [0.036, '#dfe3e0'], [0.024, water]] as const) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = c; g.fill(); }
     for (const [d, c] of [[0.012, 'rgba(20,48,63,.3)'], [0, tint('#4f7d43', base, 0.2)]] as const) { g.fillStyle = c; g.beginPath(); for (const [x, y, r] of p.trees) { g.moveTo(x + d + r, y + d); g.arc(x + d, y + d, r, 0, 7); } g.fill(); }
     for (const q of p.keep) { path(q); g.strokeStyle = '#39434b'; g.lineWidth = 0.065; g.stroke(); g.fillStyle = '#39434b'; for (const a of q) { g.beginPath(); g.arc(a[0], a[1], 0.062, 0, 7); g.fill(); } }
     if (p.walls.length) {
@@ -231,8 +355,11 @@ export class CityView {
       g.fillStyle = '#2f393f'; g.beginPath(); for (const [x, y] of p.towers) { g.moveTo(x + 0.075, y); g.arc(x, y, 0.075, 0, 7); } g.fill();
       for (const [x, y, a] of p.gates) { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = '#2f393f'; g.fillRect(-0.09, -0.15, 0.18, 0.3); g.fillStyle = '#f4ecd9'; g.fillRect(-0.11, -0.05, 0.22, 0.1); g.restore(); }
     }
-    const chosen = live ? p.wards.find((q) => q.id === this.ward) : undefined;
-    if (chosen) { path(chosen.poly); g.fillStyle = 'rgba(163,25,91,.12)'; g.fill(); g.strokeStyle = MARK; g.lineWidth = (3 * ratio) / z; g.stroke(); }
+    if (live && this.stroke && this.wayKind === WALL) { path(this.stroke, false); g.strokeStyle = '#2f393f'; g.lineWidth = WAYS[WALL].wide; g.stroke(); }
+    if (live && this.doomed.size) { all([...this.doomed].map((b) => b.poly)); g.fillStyle = MARK; g.fill(); }
+    const chosen = live ? p.wards.find((q) => q.id === this.ward) : undefined, way = live ? this.city?.plan?.ways?.[this.way] : undefined, moved = (q: P[], first: number) => (this.drag && this.held >= first ? swap(q, this.held - first, this.drag) : q);
+    if (way) { path(wayLine(moved(way.pts, 0)), false); g.strokeStyle = MARK; g.lineWidth = (3 * ratio) / z; g.stroke(); }
+    if (chosen) { path(moved(chosen.poly, 1)); g.fillStyle = 'rgba(163,25,91,.12)'; g.fill(); g.strokeStyle = MARK; g.lineWidth = (3 * ratio) / z; g.stroke(); }
     // Schrift in Bildpunkten, damit sie immer lesbar bleibt
     g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'center'; g.textBaseline = 'middle';
     const at = (q: P): P => [w / 2 + (q[0] - cx) * z, H / 2 + (q[1] - cy) * z], used: [number, number, number, number][] = [];
@@ -244,9 +371,13 @@ export class CityView {
     };
     const serif = 'italic 700 $px "Alegreya", Georgia, serif', sans = '500 $px "Alegreya Sans", sans-serif';
     for (const n of this.city?.plan?.notes ?? []) { text([n.x, n.y], n.text, 19, serif, INK, true); }
+    if (z > 52 * ratio) {
+      for (const q of p.ways) if (q.name) text(middle([q.line[(q.line.length - 1) >> 1], q.line[q.line.length >> 1]]), q.name, 15, serif, INK, true);
+      for (const t of this.city?.plan?.things ?? []) if (t.name) text([t.at[0], t.at[1] + (THINGS[t.kind]?.half ?? 0) + (11 * ratio) / z], t.name, 15, serif, INK, true);
+    }
     for (const m of p.marks) text(m.at, m.text, 18, serif, INK);
     if (z > 52 * ratio) for (const k of [...p.wards].sort((a, b) => +!!this.city?.plan?.names?.[b.id] - +!!this.city?.plan?.names?.[a.id])) if (k.name && (urban(k.kind) || k.id === this.ward || this.city?.plan?.names?.[k.id])) text([k.at[0], k.at[1] - (k.id === this.ward ? 20 * ratio / z : 0)], k.name || WARDS[k.kind], 15, sans, k.id === this.ward ? MARK : INK, k.id === this.ward);
-    if (chosen && this.free) { const [x, y] = at(this.drag ?? chosen.at); g.beginPath(); g.arc(x, y, 9 * ratio, 0, 7); g.fillStyle = MARK; g.fill(); g.lineWidth = 3 * ratio; g.strokeStyle = '#f7fafa'; g.stroke(); }
+    if (live && this.free) this.grips.forEach((q, i) => { const [x, y] = at((i === this.held && this.drag) || q.at); g.beginPath(); g.arc(x, y, (q.main ? 9 : 6.5) * ratio, 0, 7); g.fillStyle = q.main ? MARK : '#f7fafa'; g.fill(); g.lineWidth = 3 * ratio; g.strokeStyle = q.main ? '#f7fafa' : MARK; g.stroke(); });
     // Maßstab
     const m = [20, 50, 100, 200, 500, 1000, 2000, 5000].find((v) => (v / p.unit) * z > 70 * ratio) ?? 5000, l = (m / p.unit) * z, x0 = 16 * ratio, y0 = H - 18 * ratio;
     g.lineCap = 'butt'; for (const [lw, c] of [[7, '#f7fafa'], [3, INK]] as const) { g.strokeStyle = c; g.lineWidth = lw * ratio; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + l, y0); g.stroke(); }

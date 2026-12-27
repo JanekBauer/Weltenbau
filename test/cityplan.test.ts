@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { W, cityPlan, urban, type PlanInput } from '../src/core/history/cityplan';
+import { CANAL, W, WALL, canMove, cityPlan, inside, middle, toLine, urban, type P, type PlanInput } from '../src/core/history/cityplan';
 
 const base: PlanInput = { seed: 7, pop: 60000, sea: 0.4, river: 0.2, roads: [2.6, 4.2], walls: true, castle: true, wonder: 'Große Bibliothek', trees: 0.5, farms: true };
 const city = (o: Partial<PlanInput>, e = {}) => cityPlan({ ...base, ...o }, e);
@@ -31,5 +31,36 @@ describe('Stadtplan', () => {
     expect(of(p.wards[3].id).at).toEqual([0.9, -1]);
     expect(q.walls).toHaveLength(0);
     expect(q.wards.some((w) => w.kind === W.Burg)).toBe(false);
+  });
+  it('gemalte Wege verdrängen Häuser, queren Wasser und öffnen Mauern', () => {
+    const pts: P[] = [[0.2, 0.1], [1, 4], [2, 9]], plain = city({ sea: undefined }), p = city({ sea: undefined }, { ways: [{ kind: 0, pts, name: 'Königsweg' }] }), line = p.ways[0].line;
+    expect(p.ways[0]).toMatchObject({ id: 0, kind: 0, name: 'Königsweg' });
+    expect(plain.blocks.some((b) => !b.great && toLine(middle(b.poly), line) < 0.05)).toBe(true);
+    expect(p.blocks.some((b) => !b.great && b.poly.some((q) => toLine(q, line) < 0.05))).toBe(false);
+    expect(p.gates.length).toBe(plain.gates.length + 1);
+    const across: P[] = [[-2, -3], [3, 3]], canal = city({ sea: undefined, river: undefined }, { ways: [{ kind: CANAL, pts: [[-2, 3], [3, -3]] }, { kind: 1, pts: across }] });
+    expect(canal.bridges.length).toBeGreaterThan(0);
+    const wall = city({ walls: false }, { ways: [{ kind: WALL, pts: across }, { kind: 2, pts: [[-1, 1], [1, -1]] }, { kind: 99, pts: across }] });
+    expect(wall.walls).toHaveLength(1);
+    expect(wall.gates.length).toBeGreaterThan(0);
+    expect(wall.ways).toHaveLength(2);
+  });
+  it('verschobene Ecken gelten für alle Viertel, die sich dort treffen, und verknoten nichts', () => {
+    for (let seed = 0; seed < 12; seed++) {
+      const p = city({ seed }), w = built(p)[seed % 5], key = w.keys[0], from = w.poly[0], to: P = [from[0] + (w.at[0] - from[0]) * 0.75, from[1] + (w.at[1] - from[1]) * 0.75], ok = canMove(p.wards, key, to), q = city({ seed }, { corners: { [key]: to } });
+      for (const v of q.wards) v.keys.forEach((k, i) => { if (k === key) expect(v.poly[i]).toEqual(ok ? to : from); });
+      if (ok) for (const b of q.blocks) expect(q.wards.some((v) => inside(middle(b.poly), v.poly))).toBe(true);
+      const mad: P = [from[0] + 9, from[1] + 9];
+      expect(canMove(p.wards, key, mad)).toBe(false);
+      expect(city({ seed }, { corners: { [key]: mad, 'gibt-es-nicht': [0, 0] } }).blocks).toEqual(p.blocks);
+    }
+  });
+  it('setzt Bauwerke, reißt Häuser ab und blendet Hauptstraßen aus', () => {
+    const p = city({}), house = p.blocks.find((b) => b.kind === W.Handwerker)!, at = middle(house.poly);
+    expect(city({}, { gone: [at] }).blocks).toHaveLength(p.blocks.length - 1);
+    const q = city({}, { roads: false, things: [{ kind: 1, at, turn: 0.4 }, { kind: 3, at: [3, 3], turn: 0 }] });
+    expect(q.blocks.at(-1)!.great).toBe(true);
+    expect(q.wells).toEqual([[3, 3]]);
+    expect(q.roads).toHaveLength(0);
   });
 });
