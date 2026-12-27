@@ -1,8 +1,10 @@
 /** Das Weltbuch: die ganze Geschichte zum Lesen, Drucken und Weitergeben. */
 import type { Session } from '../app/session';
 import { download, fileName } from '../app/storage';
+import { annals } from '../core/history/annals';
 import { armsOf } from '../core/history/arms';
 import { ageName } from '../core/history/history';
+import { fullName, living, rulerOf } from '../core/history/persons';
 import { TITLES, citiesOf, reasonName } from '../core/history/politics';
 import { NO_FOLK, STEP, alive, type Age, type Happening, type Realm, type Story } from '../core/history/types';
 import { landShare } from '../core/tectonics';
@@ -11,6 +13,7 @@ import { Atlas } from './atlas';
 import { short } from './chart';
 import { coords } from './describe';
 import { h, icon, nf } from './dom';
+import { houseArms, titleFor } from './family';
 import { NOTE_KINDS } from './notes';
 import { govName, line, names, plain, stateOf } from './storytext';
 import { chapters, rulersOf, spread } from './retell';
@@ -25,13 +28,20 @@ const events = (A: Age, list: Happening[]) => h('ol', { class: 'log' }, ...list.
 const facts = (list: [string, string][]) => h('dl', {}, ...list.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]));
 
 function realmPart(s: Session, A: Age, r: Realm, frames: Age[], log: Happening[]): HTMLElement {
-  const k = A.cultures[r.culture], own = citiesOf(A, r.id).sort((a, b) => b.pop - a.pop), kings = rulersOf(frames, r.id), mine = log.filter((e) => e.weight >= 2 && e.realms.includes(r.id)), wars = A.wars.filter((w) => w.sides.flat().includes(r.id));
-  const live = alive(r), titles = TITLES[r.gov];
+  const k = A.cultures[r.culture], own = citiesOf(A, r.id).sort((a, b) => b.pop - a.pop), reigns = annals(s.story, A).reigns(r.id), kings = reigns.length > 1 ? reigns.map((x) => ({ name: fullName(x.p), house: A.houses![x.p.house].name, since: x.from })) : rulersOf(frames, r.id), mine = log.filter((e) => e.weight >= 2 && e.realms.includes(r.id)), wars = A.wars.filter((w) => w.sides.flat().includes(r.id));
+  const live = alive(r), king = rulerOf(A, r), title = TITLES[r.gov][king?.sex ?? 0];
   return h('section', { class: 'realm' }, h('header', {}, armsSvg(armsOf(A, r, s.world.seed), 62), h('div', {}, h('h3', {}, r.name), h('p', { class: 'sub' }, live ? `${govName(r)} der ${k.name}, gegründet im Jahr ${r.founded}` : `Gegründet im Jahr ${r.founded}, untergegangen im Jahr ${r.gone}`))),
-    live ? p(`${people(r.pop)} leben in ${r.cities === 1 ? 'einer Stadt' : `${nf.format(r.cities)} Städten`} und auf dem Land, auf ${short(r.cells * 510.07e6 / A.pop.length)} km². Hauptstadt ist ${A.cities[r.capital].name}${own.length > 1 ? `, weitere große Städte sind ${names(own.filter((c) => c.id !== r.capital).slice(0, 3).map((c) => c.name))}` : ''}. ${titles} ist ${r.ruler.name}${r.gov === 3 ? '' : ` aus dem Haus ${r.ruler.house}`}.${wars.length ? ` Das Reich führte ${wars.length === 1 ? 'einen Krieg' : `${wars.length} Kriege`}.` : ''}`)
+    live ? p(`${people(r.pop)} leben in ${r.cities === 1 ? 'einer Stadt' : `${nf.format(r.cities)} Städten`} und auf dem Land, auf ${short(r.cells * 510.07e6 / A.pop.length)} km². Hauptstadt ist ${A.cities[r.capital].name}${own.length > 1 ? `, weitere große Städte sind ${names(own.filter((c) => c.id !== r.capital).slice(0, 3).map((c) => c.name))}` : ''}. ${title} ist ${king ? fullName(king) : r.ruler.name}${r.gov === 3 ? '' : ` aus dem Haus ${r.ruler.house}`}.${wars.length ? ` Das Reich führte ${wars.length === 1 ? 'einen Krieg' : `${wars.length} Kriege`}.` : ''}`)
       : p(`Das Reich der ${k.name} bestand ${r.gone! - r.founded} Jahre.${wars.length ? ` In dieser Zeit führte es ${wars.length === 1 ? 'einen Krieg' : `${wars.length} Kriege`}.` : ''}`),
     kings.length > 1 ? p(h('b', {}, 'Bekannte Herrscher: '), spread(kings, 9).map((x) => `${x.name}${r.gov === 3 ? '' : ` (${x.house})`} ab ${x.since}`).join(', '), '.') : '',
     mine.length ? events(A, spread(mine, 5)) : '');
+}
+
+/** Ein Herrscherhaus mit seinen bekanntesten Köpfen */
+function housePart(s: Session, A: Age, id: number): HTMLElement {
+  const N = annals(s.story, A), x = A.houses![id], all = N.thronesOf(id), first = all[0], now = all.filter((t) => t.to === undefined && living(t.p)), lands = [...new Set(all.map((t) => t.realm))], known = [...new Map(all.filter((t) => t.p.nick).map((t) => [t.p.id, t])).values()], long = all.reduce((a, b) => ((b.to ?? A.year) - b.from > (a.to ?? A.year) - a.from ? b : a));
+  return h('section', { class: 'realm' }, h('header', {}, armsSvg(houseArms(A, x, s.world.seed), 50), h('div', {}, h('h3', {}, `Haus ${x.name}`), h('p', { class: 'sub' }, `${all.length} Herrscher vom Jahr ${first.from} bis ${now.length ? 'heute' : Math.max(...all.map((t) => t.to ?? A.year))}`))),
+    p(`${fullName(first.p)} war die erste Person des Hauses auf einem Thron, in ${A.realms[first.realm].name}. ${lands.length > 1 ? `Später herrschte die Familie auch in ${names(spread(lands.filter((q) => q !== first.realm), 5).map((q) => A.realms[q].name))}. ` : ''}${now.length ? `Heute regiert sie ${names(now.map((t) => A.realms[t.realm].name))}. ` : x.gone !== undefined ? `Im Jahr ${x.gone} ist das Haus erloschen. ` : 'Heute sitzt sie auf keinem Thron. '}Am längsten herrschte ${fullName(long.p)}, ${(long.to ?? A.year) - long.from} Jahre.${known.length ? ` In Erinnerung bleiben ${names(spread(known, 5).map((t) => `${fullName(t.p)} (${titleFor(A.realms[t.realm], t.p)} von ${A.realms[t.realm].name})`))}.` : ''}`));
 }
 
 /** Baut den Inhalt. `map` liefert eine Karte als Bildadresse, `tick` lässt dem Browser zwischendurch Luft. */
@@ -70,6 +80,8 @@ export async function writeBook(s: Session, map: (A: Age | undefined) => string,
   if (!(await tick('Reiche, Kriege und Städte werden eingetragen.'))) return null;
   if (living.length) add(`Die Reiche im Jahr ${until}`, ...living.slice(0, 14).map((r) => realmPart(s, A, r, frames, log)), living.length > 14 ? p(`Daneben bestehen ${names(living.slice(14).map((r) => r.name))}.`) : '');
   if (fallen.length) add('Untergegangene Reiche', ...fallen.map((r) => realmPart(s, A, r, frames, log)));
+  const great = (A.houses ?? []).map((x) => ({ id: x.id, n: annals(S, A).thronesOf(x.id).reduce((a, t) => a + (t.to ?? A.year) - t.from, 0) })).filter((x) => x.n > 60).sort((a, b) => b.n - a.n).slice(0, 8);
+  if (great.length) add('Die großen Häuser', p('Diese Familien saßen am längsten auf den Thronen der Welt.'), ...great.map((x) => housePart(s, A, x.id)));
   if (wars.length) add('Die großen Kriege', ...wars.map((x) => h('section', { class: 'war' }, h('h3', {}, plain(A, x.name)), h('p', { class: 'sub' }, `${x.end === undefined ? `Seit dem Jahr ${x.start}` : x.end === x.start ? `Jahr ${x.start}` : `Jahr ${x.start} bis ${x.end}`}${plain(A, x.name).startsWith(reasonName(x.reason)) ? '' : `, ${reasonName(x.reason)}`}`), p(`${plain(A, x.why)} ${x.battles.length ? `In ${x.battles.length === 1 ? 'einer Schlacht' : `${x.battles.length} Schlachten`} sterben ${people(x.dead)}.` : 'Es kommt zu keiner Schlacht.'} ${x.result ? plain(A, x.result) : x.end === undefined ? 'Ein Ende ist nicht in Sicht.' : ''}`))));
   if (towns.length) add('Die größten Städte', h('div', { class: 'cols' }, ...towns.slice(0, 16).map((c) => h('section', { class: 'folk' }, h('h3', {}, c.name), p(`${stateOf(c)} in ${A.realms[c.realm].name}, gegründet im Jahr ${c.founded}, ${short(Math.round(c.pop))} Einwohner.${c.port ? ' Sie hat einen Hafen.' : ''}${c.walls !== undefined ? ` Ihre Mauern stehen seit dem Jahr ${c.walls}.` : ''}${c.wonder ? ` Berühmt für: ${c.wonder}.` : ''}`)))));
   if (w.notes.length) add('Notizen', ...w.notes.map((n) => h('section', { class: 'folk' }, h('h3', {}, n.title), h('p', { class: 'sub' }, `${NOTE_KINDS[n.kind]?.[0] ?? 'Ort'}, ${coords(n.at)}`), n.text ? h('p', { class: 'free' }, n.text) : '')));

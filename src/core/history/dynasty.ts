@@ -211,8 +211,8 @@ function dispute(A: Age, G: Ground | undefined, T: Teller, r: Realm, heir: Perso
   }
 }
 
-/** Der Herrscher eines Reichs ist tot: Wer folgt? */
-export function succeed(A: Age, G: Ground | undefined, T: Teller, r: Realm) {
+/** Der Herrscher eines Reichs ist tot: Wer folgt? `grow` ist falsch, wenn im Handbetrieb keine Kinder geboren werden. Dann taucht meist ein Verwandter auf. */
+export function succeed(A: Age, G: Ground | undefined, T: Teller, r: Realm, grow = true) {
   const last = rulerOf(A, r)!, C = citiesOf(A, r.id), cap = cityOf(A, r), many = C.length;
   nickname(A, T, r, last, many);
   if (!inherits(r.gov)) { elect(A, T, r, last, C); return; }
@@ -225,6 +225,7 @@ export function succeed(A: Age, G: Ground | undefined, T: Teller, r: Realm) {
     const t = A.ties[tieKey(q.id, r.id)];
     if (t && A.year - t.touch < 25) demand(A, T, t, q.id);
   }
+  if (!heir && !grow && T.r() < 0.85) { const p = crownKin(A, T, r); if (many > 4) T.tell('herrscher', cap.cell, 1, `In {r:${r.id}} folgt ${nameRef(p)} aus dem Haus {h:${p.house}} auf ${nameRef(last)}.`, [r.id]); return; }
   if (!heir) { lineEnds(A, T, r, last, C); return; }
   const tag = kinWord(heir, last), house = housesOf(A)[heir.house], child = !grown(A, heir), rise = heir.house !== last.house && !!house;
   enthrone(A, T, r, heir);
@@ -239,11 +240,11 @@ export function succeed(A: Age, G: Ground | undefined, T: Teller, r: Realm) {
   if (r.law && A.cultures[r.culture].tech > 0.4 && heir.stats[KLUG] > 0.4 && T.r() < 0.16) { r.law = ERSTGEBURT; if (many > 4) T.tell('herrscher', cap.cell, 1, `${nameRef(heir)} ändert das Erbrecht von {r:${r.id}}: Künftig erbt das älteste Kind.`, [r.id]); }
   dispute(A, G, T, r, heir, line, C);
 }
-const crownNext = (A: Age, G: Ground | undefined, T: Teller, r: Realm) => { if (rulerOf(A, r)) succeed(A, G, T, r); else found(A, T, r); };
+const crownNext = (A: Age, G: Ground | undefined, T: Teller, r: Realm, grow = true) => { if (rulerOf(A, r)) succeed(A, G, T, r, grow); else found(A, T, r); };
 /** Besetzt jeden Thron neu, dessen Herrscher seit dem letzten Mal gestorben ist. */
-export function mourn(A: Age, G: Ground | undefined, T: Teller) {
+export function mourn(A: Age, G: Ground | undefined, T: Teller, grow = true) {
   // Wer nachrückt, kann im selben Atemzug umkommen
-  for (let i = 0; i < 4; i++) { let all = true; for (const r of [...A.realms]) if (alive(r) && r.ruler.id !== undefined && !living(rulerOf(A, r))) { crownNext(A, G, T, r); all = false; } if (all) return; }
+  for (let i = 0; i < 4; i++) { let all = true; for (const r of [...A.realms]) if (alive(r) && r.ruler.id !== undefined && !living(rulerOf(A, r))) { crownNext(A, G, T, r, grow); all = false; } if (all) return; }
 }
 
 /** Ein Reich ist untergegangen. Der Hof fällt, flieht oder geht im Hof der Sieger auf. */
@@ -301,7 +302,8 @@ export function risk(A: Age, p: Person): number {
 export const deathOf = (A: Age, T: Teller, p: Person) => kill(A, p, ends(T, p, A));
 
 const PLAGUE_AT_COURT = 0.07;
-export function familyYear(A: Age, T: Teller) {
+/** `reign`: auch Herrscher dürfen sterben */
+export function familyYear(A: Age, T: Teller, reign = true) {
   const { r } = T, P = peopleOf(A), courts = new Map<number, Person[]>(), sick = new Set(A.plagues.flatMap((x) => x.now));
   for (const p of P) if (living(p)) { const l = courts.get(p.at); if (l) l.push(p); else courts.set(p.at, [p]); }
   // Tod. Herrscher sterben in realmYear, weil dort gleich die Nachfolge geregelt wird.
@@ -355,7 +357,7 @@ export function familyYear(A: Age, T: Teller) {
         const c = addPerson(A, T, { folk: own.folk, house: own.house, born: A.year, at: w.at, dad: m, mom: w });
         if (near === 0 && king.kids === 1 && R.cities > 7) T.tell('familie', cap.cell, 1, `In {r:${R.id}} kommt ${nameRef(c)} zur Welt, das erste Kind von ${nameRef(king)}.`, [R.id]);
       }
-      if (r() < 0.012) { const throne = seatOf(A, w); kill(A, w, 'im Kindbett'); if (throne) T.tell('herrscher', cap.cell, throne.cities > 7 ? 2 : 1, `${nameRef(w)} von {r:${throne.id}} stirbt im Kindbett.`, [throne.id]); }
+      if (r() < 0.012 && (reign || !seatOf(A, w))) { const throne = seatOf(A, w); kill(A, w, 'im Kindbett'); if (throne) T.tell('herrscher', cap.cell, throne.cities > 7 ? 2 : 1, `${nameRef(w)} von {r:${throne.id}} stirbt im Kindbett.`, [throne.id]); }
     }
     if (living(king) && grown(A, king) && ageOf(A, king) < lifeOf(A, king) * 0.62 && r() < (0.0025 + 0.004 * king.stats[CHARME]) / slow(A, king) && court.length < 34) {
       const c = addPerson(A, T, { folk: king.folk, house: king.house, born: A.year, at: R.id, ...(king.sex ? { mom: king } : { dad: king }) });
@@ -504,10 +506,10 @@ export function heroYear(A: Age, T: Teller) {
 
 /** Alles, was an den Höfen in einem Jahr geschieht. */
 export function courtYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
-  if (on('familien')) familyYear(A, T);
+  if (on('familien')) familyYear(A, T, on('herrscher'));
   if (on('helden')) heroYear(A, T);
   if (on('intrigen')) plotYear(A, G, T);
-  mourn(A, G, T);
+  mourn(A, G, T, on('familien'));
 }
 
 /** Der Herrscher tritt ab, und jemand Erwachsenes aus demselben Haus folgt. Fehlt so jemand, taucht ein Verwandter auf. */

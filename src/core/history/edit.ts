@@ -3,8 +3,8 @@ import type { Vec3 } from '../vec';
 import type { Ground } from './ground';
 import { faithName, folkName, newSpeech } from './peoples';
 import { addRealm, checkRealm, citiesOf, endLost, endWar, handOver, realmColor, startWar, tie, warOf } from './politics';
-import { crownKin, found } from './dynasty';
-import { nameRef, rulerOf } from './persons';
+import { crownKin, enthrone, ensure, found, kill, mourn, noble, view, wed } from './dynasty';
+import { GROWN, addHouse, addPerson, ageOf, by, grown, lifeOf, living, mateOf, nameRef, person, rulerOf, seatOf, type House, type Person } from './persons';
 import { addCity, room, spread } from './settle';
 import { Teller } from './teller';
 import { NO_FOLK, NO_REALM, alive, type Age, type City, type Culture, type Happening, type War } from './types';
@@ -105,6 +105,73 @@ export function settleWar(A: Age, war: number, winner: 0 | 1 | null): Happening[
 export function crown(A: Age, realm: number, sameHouse: boolean): Happening[] {
   const T = new Teller(A), r = A.realms[realm], last = rulerOf(A, r), name = last ? nameRef(last) : r.ruler.name, p = sameHouse ? crownKin(A, T, r) : found(A, T, r);
   T.tell('herrscher', A.cities[r.capital].cell, 2, `In {r:${realm}} folgt ${nameRef(p)}${sameHouse ? '' : ` aus dem Haus {h:${p.house}}`} auf ${name}.`, [realm]);
+  return T.log;
+}
+/* ---------- Personen ---------- */
+
+const home = (A: Age, p: Person) => { const r = A.realms[p.at] && alive(A.realms[p.at]) ? A.realms[p.at] : A.realms.find(alive); return { cell: r ? A.cities[r.capital].cell : 0, realms: r ? [r.id] : [] }; };
+/** Ändert eine Person und zieht nach, was davon in ihrem Amt steht. */
+export function shape(A: Age, id: number, job: (p: Person) => void) {
+  ensure(A);
+  const p = person(A, id);
+  if (!p) return;
+  job(p);
+  for (const r of A.realms) if (alive(r) && (r.ruler.id === id || r.ruler.regent === id)) view(A, r);
+}
+/** Setzt eine lebende Person auf einen Thron. */
+export function crownPerson(A: Age, realm: number, id: number): Happening[] {
+  ensure(A);
+  const T = new Teller(A), r = A.realms[realm], p = person(A, id), last = rulerOf(A, r);
+  if (!living(p) || !alive(r) || last === p) return [];
+  const old = seatOf(A, p);
+  enthrone(A, T, r, p);
+  // Wer den Thron wechselt, hinterlässt den alten seiner Familie
+  if (old && old !== r) crownKin(A, T, old);
+  T.tell('herrscher', A.cities[r.capital].cell, 2, `In {r:${realm}} folgt ${nameRef(p)} aus dem Haus {h:${p.house}}${last ? ` auf ${nameRef(last)}` : ''}.`, [realm]);
+  return T.log;
+}
+/** `mate` ohne Wert: jemand aus einem kleinen Haus im eigenen Land */
+export function marry(A: Age, id: number, mate?: number): Happening[] {
+  ensure(A);
+  const T = new Teller(A), p = person(A, id);
+  if (!living(p) || !grown(A, p)) return [];
+  const q = mate === undefined ? noble(A, T, p.folk, p.at, p.sex ? 0 : 1, Math.min(0.7, Math.max(GROWN + 0.03, ageOf(A, p) / lifeOf(A, p)))) : person(A, mate);
+  if (!living(q) || q === p) return [];
+  const { cell, realms } = home(A, p), from = q.at;
+  wed(A, p, q);
+  T.tell('familie', cell, 2, `${nameRef(p)} heiratet ${nameRef(q)} aus dem Haus {h:${q.house}}.`, [...new Set([...realms, ...(from >= 0 && alive(A.realms[from]) ? [from] : [])])]);
+  return T.log;
+}
+/** Eine Person stirbt, und die Nachfolge wird sofort geregelt. */
+export function endLife(A: Age, G: Ground | undefined, id: number): Happening[] {
+  ensure(A);
+  const T = new Teller(A), p = person(A, id);
+  if (!living(p)) return [];
+  const { cell, realms } = home(A, p), seat = seatOf(A, p);
+  kill(A, p, 'nach dem Willen des Weltenbauers');
+  T.tell(seat ? 'herrscher' : 'familie', cell, seat ? 2 : 1, `${nameRef(p)}${seat ? ` von {r:${seat.id}}` : ''} stirbt mit ${ageOf(A, p)} Jahren.`, realms);
+  mourn(A, G, T);
+  return T.log;
+}
+/** Ein Kind für diese Person, vom Ehepartner oder außer der Ehe */
+export function bear(A: Age, id: number): Happening[] {
+  ensure(A);
+  const T = new Teller(A), p = person(A, id);
+  if (!living(p) || !grown(A, p)) return [];
+  const m = mateOf(A, p), other = m && m.sex !== p.sex ? m : undefined, dad = p.sex ? other : p, mom = p.sex ? p : other, c = addPerson(A, T, { folk: p.folk, house: p.house, born: A.year, at: p.at, dad, mom }), { cell, realms } = home(A, p);
+  T.tell('familie', cell, 1, `${nameRef(p)} bekommt ${c.sex ? 'eine Tochter' : 'einen Sohn'}: ${nameRef(c)}.`, realms);
+  return T.log;
+}
+/** Eine Person gründet ihr eigenes Haus. Die Kinder kommen mit. */
+export function foundHouse(A: Age, id: number, name = '', color = ''): Happening[] {
+  ensure(A);
+  const T = new Teller(A), p = person(A, id);
+  if (!living(p)) return [];
+  const h: House = addHouse(A, T, p.folk, color || realmColor(A.houses!.length * 3 + 7), { from: p.house, first: p.id, ...(name ? { name } : {}) }), old = p.house, { cell, realms } = home(A, p);
+  const move = (x: Person) => { x.house = h.id; for (const c of A.people!) if ((c.dad === x.id || c.mom === x.id) && c.house === old && living(c)) move(c); };
+  move(p);
+  for (const r of A.realms) if (alive(r) && r.ruler.id !== undefined) view(A, r);
+  T.tell('familie', cell, 2, `${nameRef(p)} gründet ${by(p, 'sein', 'ihr')} eigenes Haus: {h:${h.id}}.`, realms);
   return T.log;
 }
 /** Eigener Eintrag in der Chronik. Geschweifte Klammern stehen dort für Verweise und fallen deshalb weg. */

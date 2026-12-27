@@ -117,7 +117,7 @@ export function realmYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     // Herrscher
     if (on('herrscher')) {
       const p = rulerOf(A, r);
-      if (p && (!living(p) || dice() < risk(A, p))) { if (living(p)) deathOf(A, T, p); succeed(A, G, T, r); if (!alive(r)) continue; C = citiesOf(A, r.id); if (!C.length) continue; }
+      if (p && (!living(p) || dice() < risk(A, p))) { if (living(p)) deathOf(A, T, p); succeed(A, G, T, r, on('familien')); if (!alive(r)) continue; C = citiesOf(A, r.id); if (!C.length) continue; }
       if (r.gov === 0 && k.tech > 0.24 && C.length > 1) setGov(A, T, r, 2);
       else if (r.gov === 0 && k.tech > 0.24) r.gov = 1;
       else if (r.gov === 1 && C.length > 3) setGov(A, T, r, r.trade > urban * MERCHANT && dice() < 0.5 ? 3 : 2);
@@ -355,7 +355,7 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     revolt(A, G, T, c);
     changed = true;
   }
-  mourn(A, G, T);
+  mourn(A, G, T, on('familien'));
   if (changed) paintOwners(A, G);
 }
 

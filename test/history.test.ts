@@ -11,6 +11,7 @@ import { buildNature } from '../src/core/nature';
 import { addFrame, decodeFile, encodeFile } from '../src/core/pack';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
+import { plain } from '../src/ui/storytext';
 
 const S = buildSphere(8000), W = createWorld(S, 'Probe', 'volk', { layout: 'pangaea', land: 0.34, plates: 10, mountains: 1, prehistory: 0 });
 for (let i = 0; i < 20; i++) driftStep(S, W);
@@ -71,7 +72,11 @@ describe('Geschichte', () => {
     expect(all('rasse.') / all('schicht.')).toBeCloseTo(1, 1);
   });
   it('verwendet in der Chronik nur gültige Verweise', () => {
-    for (const e of story.log) for (const [, k, id] of e.text.matchAll(/\{(\w):(\d+)\}/g)) expect((k === 'r' ? A.realms : k === 'c' ? A.cities : k === 'k' ? A.cultures : A.faiths)[+id]).toBeDefined();
+    for (const e of story.log) {
+      for (const [, k, id] of e.text.matchAll(/\{([rckfh]):(\d+)\}/g)) expect((k === 'r' ? A.realms : k === 'c' ? A.cities : k === 'k' ? A.cultures : k === 'h' ? A.houses! : A.faiths)[+id]).toBeDefined();
+      for (const [, id, name] of e.text.matchAll(/\{p:(\d+)\|([^}]*)\}/g)) { expect(+id).toBeLessThan(A.next!); expect(name).toBeTruthy(); }
+      expect(plain(A, e.text)).not.toMatch(/[{}|]|undefined|Unbekannt|\.\./);
+    }
   });
   it('kommt mit einer Welt ohne Land und ohne Rassen zurecht', () => {
     const o = defaultStart(S.n); o.races.forEach((r) => { r.on = false; });

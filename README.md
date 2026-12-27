@@ -17,6 +17,9 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Völker spalten sich über die Jahrhunderte auf, ihre Sprachen verändern sich und bleiben doch hörbar verwandt
 - Fester Ausgangspunkt: ein Jahr wählen, in dem Reiche, Städte und Völker schon da sind, und von dort weitererzählen
 - Geschichte Jahr für Jahr: Städte entstehen an guten Plätzen, Reiche wachsen und zerfallen, Waren wandern über Land- und Seewege, Kriege haben einen Grund, und die Chronik hält alles fest
+- Herrscherhäuser wie in echten Chroniken: Geburten, Hochzeiten, Erbfolge und Erbstreit, Regenten für Kinder auf dem Thron, geteilte und geerbte Reiche, Intrigen, Umstürze und große Leute
+- Jede Person hat Werte, Wesenszüge und ein gezeichnetes Porträt, Kinder schlagen nach ihren Eltern
+- Stammbaum zum Schieben, Zoomen und Aufklappen, Seiten für Personen und Häuser, alles von Hand änderbar: verheiraten, krönen, umbenennen, eigenes Haus gründen
 - Eingreifen, wann du willst: Reiche und Völker malen, Städte gründen, versetzen und umbenennen, Kriege erklären, Verträge schließen
 - Zu jeder Stadt ein Stadtplan mit Vierteln, Straßen, Häusern, Mauer, Hafen und Burg, der mit der Stadt wächst: Viertel umbauen, verformen und benennen, Beschriftungen setzen, als Bild sichern
 - Diagramme zu Rassen, Schichten, Waren, Preisen, Reichen und vielem mehr, auch über die Zeit
@@ -24,7 +27,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Gelände heben, senken und glätten, Platten lenken und ihre Flächen ummalen, Meeresspiegel verschieben
 - Bedienung mit Maus, Touchpad, Fingern und Stift, dazu Rückgängig und Wiederherstellen
 - Städte, Namen und Schlachten auf der Karte antippen, zweimal tippen fährt näher heran
-- Städte, Reiche, Kriege, eigene Notizen und Jahre suchen und direkt hinspringen
+- Städte, Reiche, Personen, Häuser, Kriege, eigene Notizen und Jahre suchen und direkt hinspringen
 - Eigene Notizen auf die Karte setzen: Orte, Ruinen, Schätze und Geheimnisse mit Text
 - Schicksal spielen: Vulkane, Beben, Dürren, Seuchen, Aufstände, reiche Jahre, große Herrscher und Erfindungen dort auslösen, wo du hintippst
 - Reisen planen: Weg, Dauer, Stationen und Gefahren zwischen zwei Orten, zu Fuß, zu Pferd oder mit dem Wagen, auf Wunsch mit Schiff

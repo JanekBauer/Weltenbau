@@ -9,6 +9,11 @@ import type { Teller } from './teller';
 export type Sex = 0 | 1;
 /** Die Reihenfolge steht in Weltdateien: nur hinten anfügen. */
 export const STATS = ['Kampf', 'Klugheit', 'Charme', 'List', 'Gesundheit'] as const;
+/** Werte wie auf einem Heldenbogen: 3 bis 18, 10 ist gewöhnlich. */
+export const score = (v: number) => 3 + Math.round(15 * v);
+/** Zuschlag oder Abzug auf jeden Wurf, von -4 bis +4 */
+export const bonus = (v: number) => Math.floor((score(v) - 10) / 2);
+export const signed = (n: number) => (n < 0 ? `−${-n}` : n ? `+${n}` : '±0');
 export const KAMPF = 0, KLUG = 1, CHARME = 2, LIST = 3, LEIB = 4;
 
 export interface Person {
@@ -70,7 +75,7 @@ export const TRAITS: Trait[] = [
   t('fromm', [0, 0.02, 0.04, -0.05, 0]), t('jähzornig', [0.08, -0.04, -0.06, -0.06, 0], 18), t('geduldig', [0, 0.06, 0.03, 0.05, 0], 17), t('misstrauisch', [0, 0, -0.06, 0.08, 0]),
   t('trinkfreudig', [0, -0.05, 0.05, -0.03, -0.12]), t('schön', [0, 0, 0.14, 0, 0]),
 ];
-export const MUTIG = 0, EHRGEIZ = 2, GENUEGSAM = 3, GRAUSAM = 4, GUETIG = 5, SCHARFSINN = 6, EINFALT = 7, AUFRICHTIG = 9, KRANK = 13, GIERIG = 14, GROSSZUEGIG = 15, FROMM = 16, MISSTRAUISCH = 19, SCHOEN = 21;
+export const MUTIG = 0, EHRGEIZ = 2, GENUEGSAM = 3, GRAUSAM = 4, GUETIG = 5, SCHARFSINN = 6, EINFALT = 7, AUFRICHTIG = 9, KRANK = 13, GIERIG = 14, GROSSZUEGIG = 15, FROMM = 16, MISSTRAUISCH = 19, TRINK = 20, SCHOEN = 21;
 
 /** Berufungen großer Leute, die kein Thron berühmt macht. Nur hinten anfügen. */
 export const HEROES: [string, string][] = [['Feldherr', 'Feldherrin'], ['Gelehrter', 'Gelehrte'], ['Baumeister', 'Baumeisterin'], ['Entdecker', 'Entdeckerin'], ['Dichter', 'Dichterin'], ['Ungeheuertöter', 'Ungeheuertöterin']];
@@ -156,7 +161,8 @@ export function addPerson(A: Age, T: Pick<Teller, 'r'>, o: Seed): Person {
   };
   for (const x of parents) x.kids++;
   for (const x of parents) for (const i of x.traits) if (p.traits.length < 2 && r() < 0.22) addTrait(p, i);
-  for (let i = o.traits ?? (r() < 0.5 ? 2 : 1); i > 0; i--) addTrait(p, Math.floor(r() * TRAITS.length));
+  // Kindern sieht man noch nicht alles an
+  for (let i = o.traits ?? (r() < 0.5 ? 2 : 1); i > 0; i--) { const x = Math.floor(r() * TRAITS.length); if (x !== TRINK || o.born < A.year) addTrait(p, x); }
   const list = (A.people ??= []), m = roll(A);
   list.push(p); m.set(p.id, p);
   return p;
