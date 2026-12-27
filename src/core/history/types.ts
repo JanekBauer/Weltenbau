@@ -42,7 +42,12 @@ export interface City {
   lord?: number;
 }
 /** Änderungen am erzeugten Stadtplan, der Rest entsteht immer neu aus der Stadt */
-export interface PlanEdit { seed?: number; /** Art je Viertel, Nummer in WARDS */ wards?: Record<string, number>; names?: Record<string, string>; walls?: boolean; castle?: boolean; notes?: { x: number; y: number; text: string }[]; moved?: Record<string, [number, number]> }
+export interface PlanEdit { seed?: number; /** Art je Viertel, Nummer in WARDS */ wards?: Record<string, number>; names?: Record<string, string>; walls?: boolean; castle?: boolean; notes?: { x: number; y: number; text: string }[]; moved?: Record<string, [number, number]>;
+  /** Verschobene Ecken der Viertel. Der Schlüssel nennt die drei Viertel, die sich dort treffen. */ corners?: Record<string, [number, number]>;
+  /** Von Hand gemalte Wege, `kind` ist der Platz in WAYS */ ways?: { kind: number; pts: [number, number][]; name?: string }[];
+  /** Von Hand gesetzte Bauwerke, `kind` ist der Platz in THINGS */ things?: { kind: number; at: [number, number]; turn: number; name?: string }[];
+  /** Hier wurde ein Haus abgerissen */ gone?: [number, number][];
+  /** false blendet die Hauptstraßen aus, die von selbst entstehen */ roads?: boolean }
 
 /** Das Amt. Name und Werte stehen auch in der Person `id`; solange sie minderjährig ist, zählen die Werte des Regenten. */
 export interface Ruler { name: string; house: string; born: number; since: number; /** 0 bis 1 */ war: number; wise: number; /** fehlt in Dateien aus der Zeit vor den Dynastien */ id?: number; /** Städte beim Antritt */ got?: number; /** Person, die für ein Kind regiert */ regent?: number }
