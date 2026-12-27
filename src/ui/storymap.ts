@@ -1,0 +1,138 @@
+/** Zeichnet Städte, Wege, Schlachten und Namen der Geschichte über die Karte und liefert die Flächenfarben. */
+import type { Session } from '../app/session';
+import { GOODS } from '../core/history/trade';
+import { NO_CITY, NO_FOLK, NO_REALM, alive, type Age, type City } from '../core/history/types';
+import { add, norm, scale, type Vec3 } from '../core/vec';
+import type { Camera } from '../view/camera';
+import type { StoryLayer } from './layers';
+
+const INK = '#14303f', PAPER = '#f7fafa', RED = '#a3195b';
+const num = (hex: string) => parseInt(hex.slice(1), 16);
+export const DENSITY: [number, string][] = [[0.3, '#f3ead3'], [1, '#e8cf9a'], [3, '#dba65c'], [8, '#c4713b'], [16, '#96402f'], [30, '#5b1f2b']];
+export const BREAD: [number, string][] = [[0, '#3f8f6b'], [0.6, '#9fc08a'], [1, '#ece2b0'], [1.6, '#dd9a57'], [2.4, '#b23f3a']];
+const step = (s: [number, string][], v: number) => { let c = 0; for (const [at, hex] of s) if (v >= at) c = num(hex); return c; };
+
+/** Farbe je Zelle für die gewählte Ebene */
+export function storyColors(A: Age, layer: StoryLayer, area: number): Uint32Array {
+  const out = new Uint32Array(A.pop.length), realm = A.realms.map((r) => num(r.color)), folk = A.cultures.map((k) => num(k.color)), bread = A.cities.filter(alive).map((c) => c.price[0]).sort((a, b) => a - b), usual = bread[bread.length >> 1] || GOODS[0].base, race = A.races.map((r) => num(r.color)), faith = A.faiths.map((f) => num(f.color));
+  for (let c = 0; c < out.length; c++) {
+    if (layer === 'reiche' || layer === 'handel') { if (A.owner[c] !== NO_REALM) out[c] = realm[A.owner[c]]; continue; }
+    if (A.folk[c] === NO_FOLK) continue;
+    const k = A.cultures[A.folk[c]];
+    out[c] = layer === 'voelker' ? folk[k.id] : layer === 'rassen' ? race[k.race] : layer === 'glaube' ? faith[A.home[c] === NO_CITY ? k.faith : A.cities[A.home[c]].faith] : layer === 'menschen' ? step(DENSITY, A.pop[c] / area) : A.home[c] === NO_CITY ? 0 : step(BREAD, A.cities[A.home[c]].price[0] / usual);
+  }
+  return out;
+}
+
+interface Label { id: number; name: string; at: Vec3; size: number }
+export class StoryMap {
+  private g: CanvasRenderingContext2D;
+  private of?: Age;
+  private labels: Label[] = [];
+  private order: City[] = [];
+  private ways: { pts: Vec3[]; sea: boolean; worth: number }[] = [];
+  /** zuletzt gezeichnete Städte für das Antippen */
+  private spots: [number, number, number, number][] = [];
+
+  constructor(canvas: HTMLCanvasElement, private cam: Camera, private s: Session) { this.g = canvas.getContext('2d')!; }
+  forget() { this.of = undefined; }
+
+  private prepare(A: Age) {
+    this.of = A;
+    const S = this.s.sphere, sum = A.realms.map(() => [0, 0, 0] as Vec3), n = A.realms.map(() => 0);
+    for (let c = 0; c < A.owner.length; c++) { const o = A.owner[c]; if (o !== NO_REALM) { const w = 1; sum[o][0] += S.pos[c * 3] * w; sum[o][1] += S.pos[c * 3 + 1] * w; sum[o][2] += S.pos[c * 3 + 2] * w; n[o]++; } }
+    this.labels = A.realms.filter((r) => alive(r) && n[r.id]).map((r) => {
+      // Liegt die Mitte im Ausland oder im Meer, rückt der Name zur nächsten eigenen Stadt
+      let at = norm(sum[r.id]);
+      const c = S.locate(...at);
+      if (A.owner[c] !== r.id) { const own = A.cities.filter((x) => alive(x) && x.realm === r.id).map((x) => S.at(x.cell)); if (own.length) at = own.reduce((a, b) => (a[0] * at[0] + a[1] * at[1] + a[2] * at[2] > b[0] * at[0] + b[1] * at[1] + b[2] * at[2] ? a : b)); }
+      return { id: r.id, name: r.name, at, size: Math.sqrt(n[r.id] * 510.07e6 / A.owner.length) };
+    }).sort((a, b) => b.size - a.size);
+    this.order = A.cities.filter(alive).sort((a, b) => b.pop - a.pop);
+    this.ways = A.routes.filter((r) => r.worth > 0.4).map((r) => {
+      const p = r.cells.map((c) => S.at(c)), pts = p.map((x, i) => (i && i < p.length - 1 ? norm(add(scale(x, 0.5), scale(add(p[i - 1], p[i + 1]), 0.25))) : x));
+      return { pts, sea: r.sea, worth: r.worth };
+    });
+  }
+  /** Stadt unter dem Bildpunkt */
+  cityAt(x: number, y: number, reach: number): number {
+    let best = -1, d = reach;
+    for (const [id, px, py, r] of this.spots) { const e = Math.hypot(px - x, py - y) - r; if (e < d) { d = e; best = id; } }
+    return best;
+  }
+
+  draw(o: { layer: string; city: number; realm: number }) {
+    const { g, cam } = this, A = this.s.age, S = this.s.sphere;
+    this.spots = [];
+    if (!A) return;
+    if (this.of !== A) this.prepare(A);
+    const near = cam.kmPerPx, on = (p: [number, number] | null, m = 20): p is [number, number] => !!p && p[0] > -m && p[1] > -m && p[0] < cam.w + m && p[1] < cam.h + m;
+    g.lineCap = g.lineJoin = 'round';
+    // Wege: das Netz erst aus der Nähe, in der Handelsebene immer und nach Wert gewichtet
+    const trade = o.layer === 'handel', top = Math.max(1, ...this.ways.map((w) => w.worth));
+    if (trade || near < 13) for (const w of this.ways) {
+      if (!trade && near > 7 && w.worth < 300) continue;
+      let on_ = false;
+      g.beginPath();
+      let last: [number, number] | null = null;
+      for (const q of w.pts) { const p = cam.toScreen(q); if (p && last && Math.hypot(p[0] - last[0], p[1] - last[1]) < cam.w * 0.5) { g.lineTo(p[0], p[1]); on_ ||= on(p); } else if (p) g.moveTo(p[0], p[1]); last = p; }
+      if (!on_) continue;
+      const thick = trade ? 0.7 + 5.5 * Math.sqrt(w.worth / top) : 1.4;
+      g.setLineDash(w.sea ? [5, 5] : []);
+      if (trade || !w.sea) { g.strokeStyle = trade ? 'rgba(247,250,250,.75)' : 'rgba(247,250,250,.4)'; g.lineWidth = thick + 1.6; g.stroke(); }
+      g.strokeStyle = w.sea ? 'rgba(20,48,63,.6)' : trade ? '#8a4b1f' : 'rgba(92,58,32,.85)'; g.lineWidth = thick; g.stroke();
+    }
+    g.setLineDash([]);
+    // Schlachten der letzten zehn Jahre
+    for (const w of A.wars) if ((w.end ?? A.year) > A.year - 10) for (const b of w.battles) if (b.year > A.year - 10) {
+      const p = cam.toScreen(S.at(b.cell));
+      if (!on(p)) continue;
+      const [x, y] = [p[0] + 11, p[1] - 11];
+      for (const [lw, c] of [[5, PAPER], [2.2, RED]] as const) { g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x + 5, y - 5); g.lineTo(x - 5, y + 5); g.stroke(); }
+    }
+    // Städte: je näher, desto mehr
+    const sick = new Set(A.plagues.flatMap((p) => p.now)), boxes: [number, number, number, number][] = [], most = Math.round(Math.min(this.order.length, 26 * (16 / near) ** 1.5 + 8)), capital = new Set(A.realms.filter(alive).map((r) => r.capital));
+    const names: [City, number, number, number][] = [];
+    this.order.forEach((c, rank) => {
+      const cap = capital.has(c.id), show = rank < most || (cap && near < 40) || c.id === o.city;
+      if (!show) return;
+      const p = cam.toScreen(S.at(c.cell));
+      if (!on(p)) return;
+      const r = Math.max(2.2, Math.min(8, (1.1 + Math.log10(c.pop / 1500 + 1) * 2) * Math.min(1.25, (20 / near) ** 0.35)));
+      g.fillStyle = sick.has(c.id) ? RED : cap ? INK : PAPER; g.strokeStyle = c.id === o.city ? RED : cap ? PAPER : INK; g.lineWidth = c.id === o.city ? 3 : 1.6;
+      g.beginPath(); if (cap) g.rect(p[0] - r, p[1] - r, 2 * r, 2 * r); else g.arc(p[0], p[1], r, 0, 7);
+      g.fill(); g.stroke();
+      this.spots.push([c.id, p[0], p[1], r]);
+      boxes.push([p[0] - r, p[1] - r, p[0] + r, p[1] + r]);
+      names.push([c, p[0], p[1], r]);
+    });
+    const free = (b: [number, number, number, number]) => boxes.every((q) => b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]);
+    // Namen der Reiche zuerst, sie dürfen Städte überdecken, aber nicht einander
+    g.textBaseline = 'middle'; g.textAlign = 'center';
+    const lands: [number, number, number, number][] = [];
+    if (o.layer === 'reiche' || o.layer === 'handel') for (const l of this.labels) {
+      const p = cam.toScreen(l.at), wide = l.size / near, px = Math.min(34, Math.max(15, (wide / Math.max(4, l.name.length)) * 1.25));
+      if (!on(p, 80) || (wide < 46 && l.id !== o.realm)) continue;
+      g.font = `italic 700 ${px}px "Alegreya", Georgia, serif`;
+      const w = g.measureText(l.name).width / 2 + 3, b: [number, number, number, number] = [p[0] - w, p[1] - px * 0.6, p[0] + w, p[1] + px * 0.6];
+      if (lands.some((q) => !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]))) continue;
+      lands.push(b);
+      g.lineWidth = 4.5; g.strokeStyle = 'rgba(247,250,250,.82)'; g.strokeText(l.name, p[0], p[1]);
+      g.fillStyle = l.id === o.realm ? RED : INK; g.fillText(l.name, p[0], p[1]);
+    }
+    boxes.push(...lands);
+    g.textAlign = 'left';
+    let left = near < 5 ? 90 : 26;
+    for (const [c, x, y, r] of names) {
+      if (!left && c.id !== o.city) break;
+      const px = Math.min(18, 13.5 + r * 0.45);
+      g.font = `500 ${px}px "Alegreya Sans", sans-serif`;
+      const w = g.measureText(c.name).width, sides: [number, number, number, number][] = [[x + r + 3, y - px * 0.55, x + r + 5 + w, y + px * 0.55], [x - r - 5 - w, y - px * 0.55, x - r - 3, y + px * 0.55], [x - w / 2, y - r - px - 2, x + w / 2, y - r - 2]];
+      const b = sides.find(free) ?? (c.id === o.city ? sides[0] : undefined);
+      if (!b) continue;
+      boxes.push(b); left--;
+      g.lineWidth = 3.5; g.strokeStyle = 'rgba(247,250,250,.88)'; g.strokeText(c.name, b[0], (b[1] + b[3]) / 2);
+      g.fillStyle = c.id === o.city ? RED : INK; g.fillText(c.name, b[0], (b[1] + b[3]) / 2);
+    }
+  }
+}

@@ -1,0 +1,125 @@
+import type { Race, Speech } from './peoples';
+
+export const NO_CITY = 65535, NO_REALM = 65535, NO_FOLK = 255;
+
+export interface Culture { id: number; race: number; name: string; color: string; speech: Speech; faith: number; /** Können von 0 (Steinzeit) bis etwa 1 (Buchdruck) */ tech: number }
+export interface Faith { id: number; name: string; color: string; since: number }
+
+export interface City {
+  id: number;
+  name: string;
+  cell: number;
+  founded: number;
+  /** Jahr, in dem sie verlassen oder zerstört wurde */
+  gone?: number;
+  culture: number;
+  faith: number;
+  realm: number;
+  pop: number;
+  wealth: number;
+  unrest: number;
+  port: boolean;
+  /** Jahr des Mauerbaus */
+  walls?: number;
+  wonder?: string;
+  /** Herrscher über die Zeit: Jahr und Reich */
+  under: [number, number][];
+  /** Vorrat, Bedarf und Preis je Ware, vom letzten Jahr */
+  made: number[]; has: number[]; price: number[];
+  /** Landbevölkerung im Umland */
+  rural: number;
+  /** von Hand geänderter Stadtplan */
+  plan?: PlanEdit;
+}
+/** Änderungen am erzeugten Stadtplan, der Rest entsteht immer neu aus der Stadt */
+export interface PlanEdit { seed?: number; wards?: Record<string, number>; walls?: boolean; castle?: boolean; notes?: { x: number; y: number; text: string }[]; moved?: Record<string, [number, number]> }
+
+export interface Ruler { name: string; house: string; born: number; since: number; /** 0 bis 1 */ war: number; wise: number }
+export const GOVS = ['Stammesbund', 'Freie Stadt', 'Königreich', 'Republik', 'Kaiserreich', 'Priesterstaat'] as const;
+export const STRATA = ['Adel', 'Klerus', 'Bürger', 'Handwerker', 'Bauern', 'Unfreie'] as const;
+
+export interface Realm {
+  id: number;
+  name: string;
+  color: string;
+  culture: number;
+  faith: number;
+  capital: number;
+  founded: number;
+  gone?: number;
+  gov: number;
+  ruler: Ruler;
+  gold: number;
+  army: number;
+  /** Kriegsmüdigkeit, ab 1 will das Volk Frieden */
+  tired: number;
+  /** Anteile der Schichten, Summe 1 */
+  strata: number[];
+  /** Kennzahlen, jedes Jahr neu */
+  pop: number; cities: number; cells: number; trade: number;
+}
+
+/** Verhältnis zweier Reiche, Schlüssel „kleinere-größere ID“ */
+export interface Tie { mood: number; pact?: 'handel' | 'bund'; since?: number; truce?: number; /** Reich, das etwas zurückwill, die verlorene Stadt und das Jahr */ grudge?: [number, number, number]; claim?: number; touch: number }
+
+export type Reason = 'land' | 'schatz' | 'rache' | 'volk' | 'glaube' | 'thron' | 'zoll' | 'beute' | 'aufstand' | 'hand';
+export interface Battle { year: number; cell: number; won: 0 | 1 }
+export interface War {
+  id: number;
+  name: string;
+  sides: [number[], number[]];
+  start: number;
+  end?: number;
+  reason: Reason;
+  /** Begründung mit Platzhaltern wie im Logbuch */
+  why: string;
+  goal?: number;
+  score: number;
+  dead: number;
+  battles: Battle[];
+  result?: string;
+}
+
+export interface Route { a: number; b: number; cells: number[]; days: number; sea: boolean; /** Menge je Ware, positiv von a nach b */ flow: number[]; worth: number }
+export interface Plague { name: string; now: number[]; done: number[] }
+
+/** Zustand der Völker in einem Jahr. */
+export interface Age {
+  year: number;
+  /** Zustand des Zufalls, damit jeder Stand gleich weiterläuft */
+  dice: number;
+  races: Race[];
+  cultures: Culture[];
+  faiths: Faith[];
+  cities: City[];
+  realms: Realm[];
+  ties: Record<string, Tie>;
+  wars: War[];
+  routes: Route[];
+  plagues: Plague[];
+  found: number;
+  /** Namen der sechs Schichten */
+  strata: string[];
+  /** je Zelle: Landbevölkerung, Kultur, Stadt des Umlands, Reich, von Hand gemaltes Reich */
+  pop: Float32Array;
+  folk: Uint8Array;
+  home: Uint16Array;
+  owner: Uint16Array;
+  claim: Uint16Array;
+  /** von Hand geändert: Umland und Wege im nächsten Jahr neu berechnen */
+  dirty?: boolean;
+}
+
+export type Kind = 'stadt' | 'reich' | 'krieg' | 'frieden' | 'schlacht' | 'bund' | 'herrscher' | 'seuche' | 'not' | 'wissen' | 'aufstand' | 'glaube' | 'bau' | 'hand';
+/** Eintrag im Logbuch. {r:3} steht für das Reich 3, {c:7} für die Stadt 7, {k:2} für die Kultur 2, {f:1} für den Glauben 1. */
+export interface Happening { year: number; kind: Kind; text: string; cell: number; realms: number[]; /** 1 = Randnotiz, 3 = Weltereignis */ weight: number }
+
+/** Alles Zählbare im Abstand von `STEP` Jahren. Eine Reihe beginnt beim Eintrag `from`. */
+export const STEP = 5;
+export type Series = Record<string, { from: number; v: number[] }>;
+
+/** `t` ist das Weltalter in Mio. Jahren, zu dem diese Geschichte spielt */
+export interface Story { t: number; now: Age; log: Happening[]; series: Series; frames: Age[] }
+
+export const tieKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+export const alive = <T extends { gone?: number }>(x: T) => x.gone === undefined;

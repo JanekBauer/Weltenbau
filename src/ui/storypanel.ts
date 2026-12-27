@@ -1,0 +1,145 @@
+import type { Session } from '../app/session';
+import { decree, giveCity, removeCity } from '../core/history/edit';
+import { ageName } from '../core/history/history';
+import { TITLES, citiesOf, reasonName, warOf } from '../core/history/politics';
+import { GOODS } from '../core/history/trade';
+import { alive, type Age, type City, type Happening, type Kind, type Realm, type War } from '../core/history/types';
+import type { Vec3 } from '../core/vec';
+import { short } from './chart';
+import { slider } from './dialogs';
+import { h, icon, nf } from './dom';
+import { govName, names, plain, rich, stateOf, type Ref } from './storytext';
+
+export interface StoryActions {
+  open(r: Ref | null): void;
+  look(at: Vec3): void;
+  charts(realm?: number): void;
+  peoples(): void;
+  plan?(city: number): void;
+  /** Der nächste Tipp auf die Karte versetzt diese Stadt. */
+  move(city: number): void;
+}
+const FILTERS: [string, string, (e: Happening) => boolean][] = [
+  ['wichtig', 'Wichtiges', (e) => e.weight >= 2], ['welt', 'Nur Weltereignisse', (e) => e.weight >= 3], ['alles', 'Alles', () => true],
+  ...([['krieg', 'Kriege und Frieden', ['krieg', 'frieden', 'schlacht', 'aufstand']], ['bund', 'Verträge', ['bund']], ['reich', 'Reiche und Herrscher', ['reich', 'herrscher']], ['stadt', 'Städte und Bauten', ['stadt', 'bau']], ['wissen', 'Wissen und Glauben', ['wissen', 'glaube']], ['not', 'Seuchen und Not', ['seuche', 'not']]] as [string, string, Kind[]][])
+    .map(([k, n, kinds]): [string, string, (e: Happening) => boolean] => [k, n, (e) => kinds.includes(e.kind)]),
+];
+export const STRATA_COLORS = ['#6a4ce2', '#ee7fac', '#257de0', '#f2a600', '#008a17', '#8b9ba2'];
+const people = (n: number) => short(Math.round(n));
+const mood = (m: number) => (m > 45 ? 'eng befreundet' : m > 18 ? 'freundlich' : m > -12 ? 'kühl' : m > -40 ? 'gespannt' : 'verfeindet');
+
+/** Seitenleiste der Geschichte: Welt, Reich, Stadt oder Krieg */
+export class StoryPanel {
+  readonly el = h('div', { class: 'story' });
+  private filter = 'wichtig';
+  private more = 40;
+  private key = '';
+  private allRealms = false;
+  constructor(private s: Session, private act: StoryActions) {}
+
+  update(page: Ref | null) {
+    const A = this.s.age, key = `${page?.kind}${page?.id}`, typing = this.el.contains(document.activeElement) && (document.activeElement as HTMLElement).matches('input, select');
+    // Wer gerade etwas eintippt oder auswählt, dem wird das Feld nicht unter der Hand ersetzt
+    if (typing && key === this.key) return;
+    if (key !== this.key) this.more = 40;
+    this.key = key;
+    if (!A) { this.el.replaceChildren(h('section', {}, h('h2', {}, 'Noch keine Völker'), h('p', {}, 'Diese Welt ist leer. Setz die ersten Stämme aus und sieh zu, wie Städte, Reiche und Handelswege entstehen.'), h('button', { type: 'button', class: 'primary', disabled: this.s.busy !== 'nein' || !this.s.nature, onclick: () => this.act.peoples() }, 'Völker erschaffen'))); return; }
+    this.el.replaceChildren(...(page?.kind === 'reich' && A.realms[page.id] ? this.realm(A, A.realms[page.id]) : page?.kind === 'stadt' && A.cities[page.id] ? this.city(A, A.cities[page.id]) : page?.kind === 'krieg' && A.wars[page.id] ? this.war(A, A.wars[page.id]) : this.world(A)));
+  }
+
+  private head(title: Node) { return h('header', {}, title, h('button', { type: 'button', class: 'icon', 'aria-label': 'Zurück zur Übersicht', onclick: () => this.act.open(null) }, icon('zu'))); }
+  private facts(list: [string, string | Node | null | undefined][]) { return h('dl', { class: 'facts' }, ...list.filter(([, b]) => b).flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b as string)])); }
+  private ref(kind: Ref['kind'], id: number, text: string) { return h('button', { type: 'button', class: 'ref', onclick: () => this.act.open({ kind, id }) }, text); }
+  private chip(r: Realm) { return h('button', { type: 'button', class: 'realmrow', onclick: () => this.act.open({ kind: 'reich', id: r.id }) }, h('i', { style: `background:${r.color}` }), h('span', {}, r.name), h('b', {}, people(r.pop))); }
+  private name(value: string, label: string, save: (v: string) => void) {
+    const i = h('input', { type: 'text', class: 'rename', value, maxlength: 40, 'aria-label': label, disabled: this.s.busy !== 'nein', autocomplete: 'off', spellcheck: 'false' });
+    i.addEventListener('change', () => { const v = i.value.trim(); i.blur(); if (v && v !== value) save(v); else i.value = value; });
+    i.addEventListener('keydown', (e) => { if (e.key === 'Enter') i.blur(); });
+    return i;
+  }
+
+  private log(list: Happening[], A: Age, empty: string) {
+    const S = this.s.sphere, now = A.year, back = list.slice(-this.more).reverse();
+    return h('ol', { class: 'events chron' }, ...(back.length ? back.map((e) => h('li', { class: `${e.year > now ? 'later ' : ''}w${e.weight}` },
+      h('button', { type: 'button', class: 'when', title: 'Dort hinsehen', onclick: () => this.act.look(S.at(e.cell)) }, nf.format(e.year)), h('p', {}, ...rich(A, e.text, this.act.open)))) : [h('li', { class: 'hint' }, empty)]),
+      ...(list.length > this.more ? [h('li', {}, h('button', { type: 'button', class: 'link', onclick: () => { this.more += 80; this.update(this.last); } }, 'Ältere Einträge zeigen'))] : []));
+  }
+  private last: Ref | null = null;
+
+  private world(A: Age) {
+    this.last = null;
+    const R = A.realms.filter(alive).sort((a, b) => b.pop - a.pop), wars = A.wars.filter((w) => w.end === undefined), log = this.s.story!.log, all = R.reduce((a, r) => a + r.pop, 0), test = FILTERS.find(([k]) => k === this.filter)![2];
+    const pick = h('select', { 'aria-label': 'Chronik filtern', onchange: () => { this.filter = pick.value; this.more = 40; pick.blur(); this.update(null); } }, ...FILTERS.map(([k, n]) => h('option', { value: k }, n)));
+    pick.value = this.filter;
+    return [
+      h('section', {}, h('h2', {}, `Jahr ${nf.format(A.year)}`), this.facts([['Zeitalter', ageName(Math.max(0, ...A.cultures.map((k) => k.tech)))], ['Menschen und andere', people(all || A.pop.reduce((a, b) => a + b, 0))], ['Städte', nf.format(A.cities.filter(alive).length)], ['Reiche', nf.format(R.length)]]),
+        h('div', { class: 'row' }, h('button', { type: 'button', class: 'toggle', onclick: () => this.act.charts() }, 'Diagramme'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.peoples() }, 'Völker'))),
+      ...(wars.length ? [h('section', {}, h('h2', {}, 'Im Krieg'), h('div', { class: 'list' }, ...wars.map((w) => this.ref('krieg', w.id, plain(A, w.name)))))] : []),
+      h('section', {}, h('h2', {}, 'Reiche'), h('div', { class: 'list' }, ...R.slice(0, 8).map((r) => this.chip(r))), ...(R.length > 8 ? [h('details', { open: this.allRealms, ontoggle: (e: Event) => { this.allRealms = (e.target as HTMLDetailsElement).open; } }, h('summary', {}, `${R.length - 8} weitere`), h('div', { class: 'list' }, ...R.slice(8).map((r) => this.chip(r))))] : [])),
+      h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Chronik'), pick), this.log(log.filter((e) => e.year <= A.year && test(e)), A, 'Noch nichts geschehen.')),
+    ];
+  }
+
+  private realm(A: Age, r: Realm) {
+    this.last = { kind: 'reich', id: r.id };
+    const s = this.s, free = s.busy === 'nein', C = citiesOf(A, r.id).sort((a, b) => b.pop - a.pop), k = A.cultures[r.culture], log = s.story!.log.filter((e) => e.year <= A.year && e.realms.includes(r.id));
+    const color = h('input', { type: 'color', value: r.color, 'aria-label': 'Farbe auf der Karte', disabled: !free, onchange: () => { color.blur(); s.editStory((B) => { B.realms[r.id].color = color.value; }); } });
+    const rename = this.name(r.name, 'Name des Reichs', (v) => s.editStory((B) => { B.realms[r.id].name = v; }));
+    if (!alive(r)) return [h('section', { class: 'place' }, this.head(h('h2', {}, r.name)), h('p', { class: 'meta' }, `Bestand vom Jahr ${nf.format(r.founded)} bis ${nf.format(r.gone!)}.`)), h('section', {}, h('h2', {}, 'Chronik'), this.log(log, A, 'Keine Einträge.'))];
+    const foes = new Set(warOf(A, r.id).flatMap((w) => (w.sides[0].includes(r.id) ? w.sides[1] : w.sides[0])));
+    const ties = Object.entries(A.ties).filter(([key, t]) => key.split('-').map(Number).includes(r.id) && (A.year - t.touch < 12 || t.pact || foes.size)).map(([key, t]) => ({ t, o: A.realms[key.split('-').map(Number).find((x) => x !== r.id)!] })).filter(({ o, t }) => alive(o) && (A.year - t.touch < 12 || t.pact || foes.has(o.id))).sort((a, b) => b.t.mood - a.t.mood);
+    const relation = ({ t, o }: (typeof ties)[number]) => {
+      const war = foes.has(o.id), pick = h('select', { 'aria-label': `Verhältnis zu ${o.name} ändern`, disabled: !free, onchange: () => { const v = pick.value as never; pick.blur(); s.editStory((B) => decree(B, v, r.id, o.id)); } },
+        h('option', { value: '' }, war ? 'im Krieg' : t.pact === 'bund' ? 'verbündet' : t.pact === 'handel' ? 'Handelsvertrag' : mood(t.mood)),
+        ...(war ? [h('option', { value: 'frieden' }, 'Frieden schließen')] : [h('option', { value: 'krieg' }, 'Krieg erklären'), ...(t.pact !== 'bund' ? [h('option', { value: 'bund' }, 'Verbünden')] : []), ...(!t.pact ? [h('option', { value: 'handel' }, 'Handelsvertrag schließen')] : [h('option', { value: 'trennen' }, 'Vertrag auflösen')])]));
+      return h('div', { class: `tie ${war ? 'war' : ''}` }, h('i', { style: `background:${o.color}` }), this.ref('reich', o.id, o.name), pick);
+    };
+    const S = r.strata, ruler = r.ruler;
+    return [
+      h('section', { class: 'place' }, this.head(rename), h('p', { class: 'meta' }, `${govName(r)} der `, `${k.name} (${A.races[k.race].name}), gegründet im Jahr ${nf.format(r.founded)}`),
+        h('p', {}, `${TITLES[r.gov]} ist ${ruler.name}${r.gov === 3 ? '' : ` aus dem Haus ${ruler.house}`}, ${A.year - ruler.born} Jahre alt, ${ruler.war > 0.65 ? 'kriegerisch' : ruler.war < 0.35 ? 'friedliebend' : 'besonnen'} und ${ruler.wise > 0.6 ? 'klug' : ruler.wise < 0.3 ? 'verschwenderisch' : 'redlich'}.`),
+        this.facts([['Bevölkerung', people(r.pop)], ['Städte', nf.format(r.cities)], ['Fläche', `${short(r.cells * 510.07e6 / A.pop.length)} km²`], ['Heer', people(r.army)], ['Staatsschatz', r.gold < 0 ? 'Schulden' : short(r.gold)], ['Handel im Jahr', short(r.trade)], ['Glaube', A.faiths[r.faith].name], ['Kriegsmüde', r.tired > 0.15 ? `${Math.min(100, Math.round(r.tired * 100))} %` : null]]),
+        h('div', { class: 'between' }, h('span', {}, 'Farbe auf der Karte'), color)),
+      h('section', {}, h('h2', {}, 'Schichten'), h('div', { class: 'strata', 'aria-hidden': 'true' }, ...S.map((v, i) => h('i', { style: `flex:${v};background:${STRATA_COLORS[i]}` }))),
+        h('dl', { class: 'facts' }, ...S.flatMap((v, i) => [h('dt', {}, h('i', { class: 'dot', style: `background:${STRATA_COLORS[i]}` }), A.strata[i]), h('dd', {}, `${nf.format(+(v * 100).toFixed(1))} %`)])),
+        h('button', { type: 'button', class: 'toggle', onclick: () => this.act.charts(r.id) }, 'Diagramme zu diesem Reich')),
+      h('section', {}, h('h2', {}, 'Nachbarn'), ...(ties.length ? ties.map(relation) : [h('p', { class: 'hint' }, 'Noch kein Kontakt zu anderen Reichen.')])),
+      h('section', {}, h('h2', {}, 'Städte'), h('div', { class: 'list' }, ...C.slice(0, 12).map((c) => h('button', { type: 'button', class: 'realmrow', onclick: () => this.act.open({ kind: 'stadt', id: c.id }) }, h('span', {}, c.name + (c.id === r.capital ? ' (Hauptstadt)' : '')), h('b', {}, people(c.pop)))))),
+      h('section', {}, h('h2', {}, 'Chronik'), this.log(log, A, 'Keine Einträge.')),
+    ];
+  }
+
+  private city(A: Age, c: City) {
+    this.last = { kind: 'stadt', id: c.id };
+    const s = this.s, free = s.busy === 'nein', r = A.realms[c.realm], k = A.cultures[c.culture], log = s.story!.log.filter((e) => e.year <= A.year && e.text.includes(`{c:${c.id}}`));
+    if (!alive(c)) return [h('section', { class: 'place' }, this.head(h('h2', {}, c.name)), h('p', {}, `Bestand vom Jahr ${nf.format(c.founded)} bis ${nf.format(c.gone!)}.`)), h('section', {}, h('h2', {}, 'Chronik'), this.log(log, A, 'Keine Einträge.'))];
+    const dear = GOODS.map((g, i) => ({ n: g.name, f: c.price[i] / g.base })), rare = dear.filter((x) => x.f > 2).sort((a, b) => b.f - a.f).slice(0, 3), rich_ = GOODS.map((g, i) => ({ n: g.name, v: c.made[i] * g.base, f: c.price[i] / g.base })).filter((x) => x.f < 1 && x.v > 1).sort((a, b) => b.v - a.v).slice(0, 3);
+    const mates = A.routes.filter((w) => (w.a === c.id || w.b === c.id) && w.worth > 1).sort((a, b) => b.worth - a.worth).slice(0, 4).map((w) => A.cities[w.a === c.id ? w.b : w.a]);
+    const owner = h('select', { id: 'st-reich', disabled: !free, onchange: () => { const v = +owner.value; owner.blur(); s.editStory((B) => giveCity(B, c.id, v)); } }, ...A.realms.filter(alive).sort((a, b) => a.name.localeCompare(b.name)).map((x) => h('option', { value: x.id }, x.name)), h('option', { value: -1 }, 'Eigenes Reich gründen'));
+    owner.value = String(c.realm);
+    const at = Math.round(Math.log10(c.pop / 200) * 25), size = slider('Einwohner', { min: 0, max: 100, value: at, text: (v) => people(v === at ? c.pop : 200 * 10 ** (v / 25)), change: (v) => { size.input.blur(); s.editStory((B) => { B.cities[c.id].pop = Math.round(200 * 10 ** (v / 25)); }); } });
+    size.input.disabled = !free;
+    return [
+      h('section', { class: 'place' }, this.head(this.name(c.name, 'Name der Stadt', (v) => s.editStory((B) => { B.cities[c.id].name = v; }))),
+        h('p', { class: 'meta' }, `${r.capital === c.id ? 'Hauptstadt' : stateOf(c)} von `, this.ref('reich', r.id, r.name), `, gegründet im Jahr ${nf.format(c.founded)}`),
+        this.facts([['Einwohner', people(c.pop)], ['Umland', people(c.rural)], ['Volk', `${k.name} (${A.races[k.race].name})`], ['Glaube', A.faiths[c.faith].name], ['Wunderwerk', c.wonder], ['Stadtmauer', c.walls ? `seit ${nf.format(c.walls)}` : null], ['Unruhe', c.unrest > 0.4 ? (c.unrest > 0.9 ? 'kurz vor dem Aufstand' : 'wachsend') : null]]),
+        this.act.plan && h('button', { type: 'button', class: 'primary', onclick: () => this.act.plan!(c.id) }, 'Stadtplan öffnen')),
+      h('section', {}, h('h2', {}, 'Markt'),
+        h('p', {}, rich_.length ? `Liefert vor allem ${names(rich_.map((x) => x.n))}. ` : '', rare.length ? `Knapp und teuer: ${names(rare.map((x) => `${x.n} (${nf.format(+x.f.toFixed(1))}-facher Preis)`))}.` : 'Es fehlt an nichts.'),
+        ...(mates.length ? [h('p', {}, 'Handelt mit ', ...mates.flatMap((m, i) => [i ? (i === mates.length - 1 ? ' und ' : ', ') : '', this.ref('stadt', m.id, m.name)]), '.')] : [h('p', { class: 'hint' }, 'Kein Handelsweg führt hierher.')])),
+      h('section', {}, h('h2', {}, 'Ändern'), size.el, h('div', { class: 'field' }, h('label', { for: 'st-reich' }, 'Gehört zu'), owner),
+        h('div', { class: 'row' }, h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.move(c.id) }, 'Versetzen'), h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => { s.editStory((B) => removeCity(B, c.id)); this.act.open(null); } }, 'Entfernen'))),
+      h('section', {}, h('h2', {}, 'Chronik'), ...(c.under.length > 1 ? [h('p', {}, 'Herrscher: ', ...c.under.flatMap(([y, id], i) => [i ? ', ' : '', this.ref('reich', id, A.realms[id].name), ` (ab ${nf.format(y)})`]))] : []), this.log(log, A, 'Keine Einträge.')),
+    ];
+  }
+
+  private war(A: Age, w: War) {
+    this.last = { kind: 'krieg', id: w.id };
+    const side = (ids: number[]) => ids.flatMap((id, i) => [i ? ', ' : '', this.ref('reich', id, A.realms[id].name)]);
+    return [h('section', { class: 'place' }, this.head(h('h2', {}, plain(A, w.name))), h('p', { class: 'meta' }, w.end === undefined ? `Seit dem Jahr ${nf.format(w.start)}` : `Jahr ${nf.format(w.start)} bis ${nf.format(w.end)}`),
+      h('h3', {}, `Grund: ${reasonName(w.reason)}`), h('p', {}, ...rich(A, w.why, this.act.open)),
+      h('h3', {}, 'Angreifer'), h('p', {}, ...side(w.sides[0])), h('h3', {}, 'Verteidiger'), h('p', {}, ...side(w.sides[1])),
+      this.facts([['Schlachten', nf.format(w.battles.length)], ['Tote', people(w.dead)], ['Stand', w.end === undefined ? (Math.abs(w.score) < 1 ? 'offen' : w.score > 0 ? 'Angreifer im Vorteil' : 'Verteidiger im Vorteil') : null]]),
+      ...(w.result ? [h('p', {}, ...rich(A, w.result, this.act.open))] : []))];
+  }
+}

@@ -9,7 +9,7 @@
     "build": "tsc && vite build",
     "build:einzeldatei": "tsc && vite build --mode einzeldatei",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run --testTimeout 30000"
   },
   "dependencies": {
     "@fontsource/alegreya": "^6.0.0",

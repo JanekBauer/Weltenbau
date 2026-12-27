@@ -34,7 +34,7 @@ export const cubeVert = `${HEAD}
 in vec3 position;
 uniform sampler2D uPos; uniform sampler2D uData; uniform int uFace; uniform vec3 uBiome[${BIOME_COLORS.length}];
 ${FACE}
-out vec4 vH; out vec4 vLand; flat out vec3 vPlate; out vec3 vBary;
+out vec4 vH; out vec4 vLand; flat out vec3 vPlate, vPaint; out vec3 vBary;
 const int W = 512;
 vec4 cell(sampler2D t, float i) { int k = int(i + 0.5); return texelFetch(t, ivec2(k % W, k / W), 0); }
 void main() {
@@ -44,6 +44,7 @@ void main() {
   // y enthält Platte + 256 × Klimazone + 4096 × Jahresschwankung + 2^18 × Landschaft + 2^22 × Fruchtbarkeit
   vH = vec4(d.x / 1000.0, d.z / 10.0, d.w / 1000.0, mod(floor(d.y / 4096.0), 64.0) / 10.0);
   vPlate = mod(vec3(cell(uData, position.x).y, cell(uData, position.y).y, cell(uData, position.z).y), 4096.0);
+  vPaint = vec3(cell(uPos, position.x).w, cell(uPos, position.y).w, cell(uPos, position.z).w);
   vBary = vec3(corner == 0, corner == 1, corner == 2);
   vLand = vec4(uBiome[int(d.y / 262144.0) % 16], floor(d.y / 4194304.0) / 3.0);
   gl_Position = onFace(p, uFace);
@@ -52,6 +53,13 @@ void main() {
 export const heightFrag = `${HEAD}
 in vec4 vH; flat in vec3 vPlate; in vec3 vBary; out vec4 o;
 void main() { o = vH; }`;
+/** Farbe der nächsten Zelle für Reiche, Völker und Ähnliches, Deckkraft 0 heißt niemand */
+export const paintFrag = `${HEAD}
+flat in vec3 vPaint; in vec3 vBary; out vec4 o;
+void main() {
+  float p = vBary.x > vBary.y ? (vBary.x > vBary.z ? vPaint.x : vPaint.z) : (vBary.y > vBary.z ? vPaint.y : vPaint.z);
+  o = p <= 0.0 ? vec4(0.0) : vec4(mod(floor(p / 65536.0), 256.0), mod(floor(p / 256.0), 256.0), mod(p, 256.0), 255.0) / 255.0;
+}`;
 /** Farbe der Landschaft und Fruchtbarkeit, zwischen den Zellmitten verlaufend */
 export const landFrag = `${HEAD}
 in vec4 vLand; out vec4 o; void main() { o = vLand; }`;
@@ -105,7 +113,7 @@ in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 export const screenFrag = `${HEAD}
 uniform vec2 uCenter; uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uPlateMix, uSel; uniform int uGlobe;
-uniform samplerCube uHeight, uPlate, uLand, uRiver; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
+uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaintMix, uPaintEdge; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
@@ -205,6 +213,21 @@ void main() {
   // Küstenlinie
   float line = 1.0 - smoothstep(0.5, 1.5, abs(above) / perPx);
   col = mix(col, vec3(0.16, 0.36, 0.45), line * 0.75);
+  if (uPaintMix > 0.0 && above > 0.0) {
+    vec4 own = texture(uPaint, wd);
+    // Je näher an der Grenze, desto kräftiger die Farbe, wie in alten Atlanten
+    float near = 0.0, cut = 0.0;
+    if (uPaintEdge > 0.0) for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.785398;
+      vec3 way = (cos(a) * e + sin(a) * n) * px;
+      if (distance(texture(uPaint, wd + way * 1.3), own) > 0.004) cut += 0.34;
+      if (distance(texture(uPaint, wd + way * 4.5), own) > 0.004) near += 0.09;
+      if (distance(texture(uPaint, wd + way * 9.0), own) > 0.004) near += 0.05;
+    }
+    vec3 inked = own.rgb * clamp(0.6 + 0.4 * shade, 0.62, 1.1);
+    col = mix(col, inked, own.a * uPaintMix * (uPaintEdge > 0.0 ? 0.40 + min(near, 0.45) : 0.72));
+    col = mix(col, own.a > 0.0 ? own.rgb * 0.42 : vec3(0.25, 0.3, 0.3), min(cut, 1.0) * uPaintMix * uPaintEdge * 0.8);
+  }
   if (uPlateMix > 0.0) {
     vec3 w = warp(d);
     float id = floor(texture(uPlate, w).r * 255.0 + 0.5), border = 0.0;

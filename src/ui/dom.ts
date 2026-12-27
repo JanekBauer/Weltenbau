@@ -37,6 +37,9 @@ const PATHS = {
   zu: '<path d="M6 6l12 12M18 6L6 18"/>',
   welt: '<path d="M4 5h16M4 10h10M4 15h16M4 20h7"/>',
   ebenen: '<path d="M12 3.5l9 4.7-9 4.7-9-4.7z"/><path d="M3.5 12.2l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"/>',
+  reich: '<path d="M6 21V3.500M6 4.500c4-2.500 7 2.500 12.500 0v8.500c-5.500 2.500-8.500-2.500-12.500 0"/>',
+  volk: '<circle cx="8.500" cy="8" r="3.200"/><path d="M2.500 19.500c0-4 2.500-6 6-6s6 2 6 6"/><path d="M15 5a3.200 3.200 0 010 6M17 13.800c2.800.6 4.500 2.500 4.500 5.700"/>',
+  stadt: '<path d="M3 20.500h18M4.500 20.500V10l3.500-3.500L11.500 10v10.500M11.500 20.500V4.500h2V7h2V4.500h2v16M8 13.500v2.500"/>',
   wuerfel: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8.5" cy="8.5" r="1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
 } as const;
 export type Icon = keyof typeof PATHS;

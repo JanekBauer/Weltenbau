@@ -69,7 +69,7 @@ describe('Weltdatei', () => {
     await expect(decodeFile(new Uint8Array())).rejects.toThrow('keine Weltenbau-Datei');
     await expect(decodeFile(ok.slice(0, ok.length / 2))).rejects.toThrow('keine Weltenbau-Datei');
     const raw = new Uint8Array(await new Response(new Blob([ok as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-    const mark = [...new TextEncoder().encode('"version":2')];
+    const mark = [...new TextEncoder().encode('"version":3')];
     const at = raw.findIndex((_, i) => mark.every((x, k) => raw[i + k] === x));
     raw[at + mark.length - 1] = '9'.charCodeAt(0);
     const gz = new Uint8Array(await new Response(new Blob([raw as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());

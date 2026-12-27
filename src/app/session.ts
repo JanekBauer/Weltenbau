@@ -1,6 +1,13 @@
 import { dab, type Brush } from '../core/edit';
 import { Ore } from '../core/land';
 import { addFrame, decodeFile, encodeFile, restoreSnapshot, takeSnapshot, type Snapshot } from '../core/pack';
+import { settleEdit } from '../core/history/edit';
+import { buildGround, type Ground } from '../core/history/ground';
+import type { Start } from '../core/history/history';
+import StoryWorker from '../core/history/history.worker?worker&inline';
+import type { StoryReply, StoryRequest } from '../core/history/history.worker';
+import { addAge, rewind } from '../core/history/pack';
+import { STEP, type Age, type Happening, type Story } from '../core/history/types';
 import type { Nature, NatureInput } from '../core/nature';
 import NatureWorker from '../core/nature.worker?worker&inline';
 import type { SimReply, SimRequest } from '../core/sim.worker';
@@ -20,9 +27,11 @@ interface Checkpoint {
   base: World;
   now: Snapshot;
   frames: Snapshot[];
+  story?: Story;
 }
 
-export type Busy = 'nein' | 'entsteht' | 'läuft';
+/** 'erzählt': Die Geschichte der Völker läuft */
+export type Busy = 'nein' | 'entsteht' | 'läuft' | 'erzählt';
 
 /** Die offene Welt samt Zeitleiste und Rückgängig. Kennt keine Oberfläche. */
 export class Session {
@@ -30,6 +39,9 @@ export class Session {
   world!: World;
   frames: Snapshot[] = [];
   busy: Busy = 'nein';
+  /** Geschichte der Völker, sobald es eine gibt */
+  story?: Story;
+  pace = 5;
   progress = 0;
   /** Klima und Natur zum Gelände, kurz nach jeder Änderung wieder aktuell */
   nature?: Nature;
@@ -43,6 +55,8 @@ export class Session {
   onChange = () => {};
   /** Ein Bearbeitungsschritt ist abgeschlossen: merken */
   onCommit = () => {};
+  /** Städte, Reiche oder Völker haben sich geändert */
+  onStory = () => {};
   onError = (_message: string) => {};
   /** Eine Änderung in der Vergangenheit hat die spätere Zeit ersetzt */
   onFutureDropped = () => {};
@@ -76,7 +90,7 @@ export class Session {
     this.sphere = this.sphereFor(w.cells);
     this.world = w;
   }
-  private checkpoint(): Checkpoint { return { base: this.world, now: takeSnapshot(this.world), frames: this.frames }; }
+  private checkpoint(): Checkpoint { return { base: this.world, now: takeSnapshot(this.world), frames: this.frames, story: this.story }; }
   private remember(c: Checkpoint) {
     this.undoList.push(c);
     if (this.undoList.length > MAX_UNDO) this.undoList.shift();
@@ -139,6 +153,9 @@ export class Session {
     if (this.world) this.remember(this.checkpoint());
     if (this.busy !== 'nein') { this.worker?.terminate(); this.worker = undefined; }
     this.frames = [];
+    this.storyWorker?.terminate(); this.storyWorker = undefined;
+    this.story = undefined;
+    this.onStory();
     this.busy = 'entsteht';
     this.progress = 0;
     this.send({ cmd: 'create', name, seed, cells, params });
@@ -149,11 +166,13 @@ export class Session {
     this.remember(this.checkpoint());
     if (this.world.t < this.end) this.onFutureDropped();
     this.frames = addFrame(this.frames, this.world);
+    this.story = undefined;
+    this.onStory();
     this.busy = 'läuft';
     this.send({ cmd: 'drift', world: this.world, steps: RUN_STEPS });
     this.onChange();
   }
-  stop() { if (this.busy !== 'nein') this.send({ cmd: 'stop' }); }
+  stop() { if (this.busy === 'erzählt') this.storyWorker?.postMessage({ cmd: 'stop' } satisfies StoryRequest); else if (this.busy !== 'nein') this.send({ cmd: 'stop' }); }
 
   /* ---------- Bearbeiten ---------- */
 
@@ -201,7 +220,9 @@ export class Session {
   private load(c: Checkpoint) {
     this.adopt(restoreSnapshot(c.base, c.now));
     this.frames = c.frames;
+    this.story = c.story;
     this.touched();
+    this.onStory();
     this.onChange();
   }
   undo() { this.swap(this.undoList, this.redoList); }
@@ -227,15 +248,111 @@ export class Session {
     this.onChange();
   }
 
+  /* ---------- Geschichte der Völker ---------- */
+
+  /** Die Geschichte gehört zu einem Weltalter. Beim Zurückspulen der Erde ist sie verborgen. */
+  get age(): Age | undefined { return this.story?.t === this.world?.t ? this.story?.now : undefined; }
+  private groundOf?: { nature: Nature; ground: Ground };
+  get ground(): Ground | undefined {
+    if (!this.nature) return undefined;
+    if (this.groundOf?.nature !== this.nature) this.groundOf = { nature: this.nature, ground: buildGround(this.sphere, this.world, this.nature) };
+    return this.groundOf.ground;
+  }
+  private storyWorker?: Worker;
+  /** Beginnt eine neue Geschichte oder erzählt die vorhandene weiter. */
+  tellStory(start?: Start, until = (start ? 0 : this.story?.now.year ?? 0) + 5000) {
+    if (this.busy !== 'nein' || !this.nature) return;
+    this.remember(this.checkpoint());
+    const old = start ? undefined : this.age && this.story;
+    if (old) {
+      const s = rewind(old, STEP);
+      if (s !== old) this.onFutureDropped();
+      this.story = { ...s, log: s.log.slice(), series: Object.fromEntries(Object.entries(s.series).map(([k, v]) => [k, { from: v.from, v: v.v.slice() }])), frames: addAge(s.frames, structuredClone(s.now)) };
+    } else this.story = undefined;
+    this.busy = 'erzählt';
+    this.storyWorker ??= new StoryWorker();
+    const W = this.storyWorker, w = this.world;
+    W.onerror = () => this.storyFailed('Die Geschichte ist abgebrochen. Deine Welt bleibt erhalten.');
+    W.onmessage = (e: MessageEvent<StoryReply>) => {
+      const m = e.data;
+      if (this.busy !== 'erzählt') return;
+      if (m.type === 'error') { this.storyFailed(m.message); return; }
+      const s = (this.story ??= { t: w.t, now: m.now, log: [], series: {}, frames: [structuredClone(m.now)] });
+      s.now = m.now;
+      s.log.push(...m.log);
+      for (const [at, row] of m.rows) for (const [k, v] of Object.entries(row)) {
+        const line = (s.series[k] ??= { from: at, v: [] });
+        while (line.from + line.v.length < at) line.v.push(0);
+        line.v[at - line.from] = v >= 1000 ? Math.round(v) : +v.toPrecision(3);
+      }
+      const last = s.frames.at(-1)?.year ?? 0;
+      if (m.done || m.now.year - last >= 10) s.frames = addAge(s.frames, m.now);
+      if (m.done) this.busy = 'nein';
+      this.onStory();
+      this.onChange();
+      if (m.done) this.onCommit();
+    };
+    const { height, cause } = w.f;
+    W.postMessage({ cmd: 'run', cells: w.cells, seed: w.seed, sea: w.sea, f: { height, cause } as never, nature: { land: this.nature.land, rivers: this.nature.rivers }, now: this.story?.now, start, until, pace: this.pace } satisfies StoryRequest);
+    this.onChange();
+  }
+  setPace(p: number) { this.pace = p; if (this.busy === 'erzählt') this.storyWorker?.postMessage({ cmd: 'pace', pace: p } satisfies StoryRequest); }
+  private storyFailed(message: string) {
+    this.storyWorker?.terminate(); this.storyWorker = undefined;
+    this.busy = 'nein';
+    this.onError(message); this.onChange();
+  }
+  seekYear(y: number) {
+    const s = this.story;
+    if (this.busy !== 'nein' || !s?.frames.length) return;
+    const f = s.frames.reduce((a, b) => (Math.abs(b.year - y) < Math.abs(a.year - y) ? b : a));
+    if (f.year === s.now.year) return;
+    this.story = { ...s, now: f };
+    this.onStory(); this.onChange();
+  }
+  private strokeOf?: Checkpoint;
+  /** Ein Eingriff von Hand. `stroke` hält mehrere zusammen, bis `endStory` kommt. */
+  editStory(job: (A: Age, G: Ground) => Happening[] | void, stroke = false) {
+    const G = this.ground;
+    if (this.busy !== 'nein' || !this.age || !G || !this.story) return;
+    if (!this.strokeOf) {
+      this.strokeOf = this.checkpoint();
+      const s = rewind(this.story, STEP);
+      if (s !== this.story) this.onFutureDropped();
+      this.story = { ...s, now: structuredClone(s.now), log: s.log.slice() };
+    }
+    this.story.log.push(...(job(this.story.now, G) ?? []));
+    if (stroke) { this.onStory(); return; }
+    this.endStory();
+  }
+  cancelStory() {
+    const c = this.strokeOf;
+    if (!c) return;
+    this.strokeOf = undefined;
+    this.story = c.story;
+    this.onStory(); this.onChange();
+  }
+  endStory() {
+    if (!this.strokeOf || !this.story || !this.ground) return;
+    const now = this.story.now;
+    if (now.dirty) { this.story.log.push(...settleEdit(now, this.ground)); now.dirty = true; }
+    this.story.frames = addAge(this.story.frames, now);
+    this.remember(this.strokeOf);
+    this.strokeOf = undefined;
+    this.onStory(); this.onChange(); this.onCommit();
+  }
+
   /* ---------- Datei ---------- */
 
-  encode() { return encodeFile(this.world, this.frames); }
+  encode() { return encodeFile(this.world, this.frames, this.story); }
   async open(bytes: Uint8Array) {
-    const { world, frames } = await decodeFile(bytes);
+    const { world, frames, story } = await decodeFile(bytes);
     if (this.world) this.remember(this.checkpoint());
     this.adopt(world);
     this.frames = frames.length ? frames : addFrame([], world);
+    this.story = story;
     this.touched();
+    this.onStory();
     this.onChange();
     this.onCommit();
   }

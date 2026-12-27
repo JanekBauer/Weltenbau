@@ -18,6 +18,7 @@
 | `src/core/nature.ts` | alles, was sich aus dem Gelände ergibt; `nature.worker.ts` rechnet es im Hintergrund |
 | `src/core/rivers.ts` | Flüsse und ihre Täler |
 | `src/core/land.ts` | Landschaften, Fruchtbarkeit und Bodenschätze |
+| `src/core/history/` | Völker, Städte, Handel, Reiche und Kriege, ein Jahr je Schritt |
 | `src/core/edit.ts` | Pinsel |
 | `src/core/pack.ts` | Zeitleiste und Weltdatei |
 | `src/core/sim.worker.ts` | führt die Zeitschritte im Hintergrund aus |
@@ -70,6 +71,17 @@ Auch sie werden immer neu gerechnet. Gespeichert wird nur, was jemand von Hand g
 
 Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazonas liegt, mit 89.000 m³/s (echt: rund 200.000).
 
+## Geschichte
+
+Eine Geschichte (`Story`) gehört zu genau einem Weltalter. Läuft die Erde weiter, endet sie. `Age` ist der Stand eines Jahres, `Historian.year()` rechnet das nächste:
+
+1. `settle.ts`: Das Landvolk wächst bis zu dem, was Boden, Klima und Technik tragen, und wandert in leere Nachbarzellen. Neue Städte entstehen, wo viele Menschen, Flüsse, Küsten oder Erze sind. Jede Stadt versorgt das Land, das von ihr aus am schnellsten zu erreichen ist, dadurch folgen Grenzen den Gebirgen.
+2. `trade.ts`: Jede Stadt erzeugt Waren aus ihrem Umland und verarbeitet sie. Der Preis ergibt sich aus Bedarf und Vorrat. Auf jedem Weg fließt eine Ware, wenn der Preisunterschied Fracht und Zoll übersteigt.
+3. `politics.ts`: Steuern, Heer, Herrscher und Schichten. `motives` sammelt mögliche Kriegsgründe aus dem Zustand der Welt. Ein Krieg ohne Grund kann nicht entstehen.
+4. `history.ts`: Technik, Glauben und Seuchen, dazu die Reihen für die Diagramme alle fünf Jahre.
+
+In Texten der Chronik stehen Verweise wie `{c:12}` statt Namen, damit Umbenennen überall wirkt. Alle Eingriffe von Hand stehen in `edit.ts`. Städte, Reiche und Völker werden nie aus ihren Listen gelöscht, ihre Nummern sind Adressen.
+
 ## Zeichnen
 
 Das Zellnetz wird auf die sechs Seiten eines Würfels gemalt. Danach berechnet jeder Bildpunkt selbst, auf welche Richtung der Kugel er blickt. Dadurch gibt es keine Naht und keine verzerrten Pole. Kleine Hügel und gewundene Küsten zwischen den Zellmitten sind nur gezeichnet und stehen nicht in den Daten.
@@ -82,4 +94,4 @@ Im Relief wird zuerst die Karte des sichtbaren Ausschnitts von oben gezeichnet u
 
 ## Weltdatei
 
-Gzip über: `WELTBAU1`, Länge des JSON-Kopfs (32 Bit), JSON-Kopf, dann je Zeitstand 12 Byte je Zelle. Dateien der Version 1 haben 10 Byte ohne Landschaft und Bodenschätze.
+Gzip über: `WELTBAU1`, Länge des JSON-Kopfs (32 Bit), JSON-Kopf, dann je Zeitstand 12 Byte je Zelle. Dateien der Version 1 haben 10 Byte ohne Landschaft und Bodenschätze. Ab Version 3 steht im Kopf auch die Geschichte, ihre Zellwerte folgen hinter dem Gelände mit 9 Byte je Zelle und Stand.

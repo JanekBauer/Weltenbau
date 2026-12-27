@@ -1,0 +1,154 @@
+import { clamp } from '../vec';
+import { Heap, isOre, km, type Ground } from './ground';
+import { cityName } from './peoples';
+import { GOODS, harvest } from './trade';
+import { NO_CITY, NO_FOLK, NO_REALM, alive, type Age, type City, type Route } from './types';
+import type { Teller } from './teller';
+
+/** Menschen, die eine Zelle ernährt */
+export function room(A: Age, G: Ground, c: number, folk: number): number {
+  const k = A.cultures[folk], like = A.races[k.race].likes[G.biome[c]], f = G.fertile[c];
+  return G.area * like * (f ** 1.15 * (6 + 15 * k.tech) + (G.coast[c] ? 0.7 : 0) + (isOre(G.ore[c]) ? 0.5 : 0) + 0.12);
+}
+
+/** Landvolk wächst, bis der Boden voll ist, und zieht dann weiter. */
+export function growYear(A: Age, G: Ground, T: Teller) {
+  const { S } = G, { pop, folk, home } = A, wander = clamp(10 / S.spacingKm, 0.01, 0.3);
+  for (const c of G.land) {
+    const p = pop[c];
+    if (p <= 0) continue;
+    const f = folk[c], race = A.races[A.cultures[f].race], cap = room(A, G, c, f) + 1;
+    pop[c] = p * (1 + clamp(0.022 * race.growth * (1 - p / cap), -0.05, 0.03));
+    if (pop[c] < 5) { pop[c] = 0; folk[c] = NO_FOLK; continue; }
+    if (p < 0.1 * cap || T.r() > wander) continue;
+    const m = S.nb[S.off[c] + Math.floor(T.r() * (S.off[c + 1] - S.off[c]))];
+    if (G.wet[m]) continue;
+    const there = room(A, G, m, f), go = p * 0.14;
+    if (folk[m] === NO_FOLK) { if (there > G.area * 0.12) { pop[m] = go; folk[m] = f; pop[c] -= go; } }
+    else if (folk[m] === f) { if (pop[m] / there < (p / cap) * 0.7) { pop[m] += go; pop[c] -= go; } }
+    else if (pop[m] < go) { pop[m] += go; folk[m] = f; pop[c] -= go; }
+    else if (home[m] !== NO_CITY && home[c] !== NO_CITY) {
+      // An der Sprachgrenze setzt sich langsam das Volk der Herrscher durch
+      const mine = A.realms[A.cities[home[m]].realm].culture === f, same = A.cultures[folk[m]].race === A.cultures[f].race;
+      if (mine && T.r() < (same ? 0.22 : 0.05)) folk[m] = f;
+    }
+  }
+}
+
+/** Hafenstädte schicken Siedler an leere Küsten. */
+export function sailYear(A: Age, G: Ground, T: Teller) {
+  const ports = A.cities.filter((c) => alive(c) && c.port && c.pop > 2500);
+  for (const c of ports) {
+    const k = A.cultures[c.culture];
+    if (T.r() > 0.05 * (0.3 + k.tech)) continue;
+    const far = 500 + 5200 * k.tech ** 1.5;
+    let best = -1, most = G.area * 0.35;
+    for (let i = 0; i < 60; i++) {
+      const m = G.land[Math.floor(T.r() * G.land.length)];
+      if (!G.coast[m] || A.folk[m] !== NO_FOLK || km(G.S, c.cell, m) > far) continue;
+      const v = room(A, G, m, c.culture);
+      if (v > most) { most = v; best = m; }
+    }
+    if (best < 0) continue;
+    A.folk[best] = c.culture; A.pop[best] = Math.min(4000, most * 0.3);
+    if (km(G.S, c.cell, best) > 1500) T.tell('stadt', best, 1, `Siedler aus {c:${c.id}} landen an einer fernen Küste.`, [c.realm]);
+  }
+}
+
+export function addCity(A: Age, G: Ground, T: Teller, cell: number, culture: number, realm: number, name?: string): City {
+  const k = A.cultures[culture], taken = new Set(A.cities.map((c) => c.name));
+  let n = name ?? cityName(T.r, k.speech);
+  for (let i = 0; !name && i < 8 && taken.has(n); i++) n = cityName(T.r, k.speech);
+  const c: City = {
+    id: A.cities.length, name: n, cell, founded: A.year, culture, faith: k.faith, realm, pop: 400 + 0.02 * A.pop[cell], wealth: 100, unrest: 0, port: !!G.coast[cell],
+    under: [[A.year, realm]], made: GOODS.map(() => 0), has: GOODS.map(() => 0), price: GOODS.map((g) => g.base), rural: 0,
+  };
+  A.cities.push(c);
+  return c;
+}
+
+/** Sucht Plätze für neue Städte: viel Volk, Fluss, Küste oder Erz, und weit genug von der nächsten. */
+export function findSites(A: Age, G: Ground, most: number, habitable: number): number[] {
+  const { S } = G, towns = A.cities.filter(alive), tech = Math.max(0, ...A.cultures.map((k) => k.tech));
+  if (towns.length >= most) return [];
+  const gap = 0.72 * Math.sqrt(habitable / most) * (1.3 - 0.5 * Math.min(1, tech * 1.4)), list: [number, number][] = [];
+  for (const c of G.land) {
+    if (A.pop[c] < G.area * 0.6) continue;
+    let p = A.pop[c], k = 1;
+    for (let q = S.off[c]; q < S.off[c + 1]; q++) { p += A.pop[S.nb[q]]; k++; }
+    const v = (p / k / G.area) * (1 + 0.8 * G.river[c] + 0.5 * G.coast[c] + (isOre(G.ore[c]) ? 0.45 : 0)) * (G.height[c] > 2500 ? 0.6 : 1);
+    if (v > 1.3) list.push([v, c]);
+  }
+  list.sort((a, b) => b[0] - a[0]);
+  const out: number[] = [], spots = towns.map((t) => t.cell), room = Math.max(2, Math.round(most / 30));
+  for (const [, c] of list) {
+    if (out.length >= room || towns.length + out.length >= most) break;
+    if (spots.every((s) => km(S, s, c) > gap)) { out.push(c); spots.push(c); }
+  }
+  return out;
+}
+
+/** Verteilt das Land auf die nächste Stadt nach Reisezeit. Grenzen folgen dadurch Gebirgen und Wüsten. Findet nebenbei die Wege zwischen Nachbarstädten. */
+// Reisezeiten werden als float32 verglichen, deshalb überall Math.fround: sonst gälte ein Weg als veraltet, nur weil er gerundet wurde.
+export function spread(A: Age, G: Ground) {
+  const { S } = G, n = S.n, dist = new Float32Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), heap = new Heap(), towns = A.cities.filter(alive);
+  A.home.fill(NO_CITY);
+  for (const c of towns) { dist[c.cell] = 0; A.home[c.cell] = c.id; heap.push(0, c.cell); }
+  while (heap.size) {
+    const [d, c] = heap.pop();
+    if (d > dist[c]) continue;
+    const id = A.home[c], city = A.cities[id], pull = 1.25 - 0.09 * Math.log10(city.pop + 10), reach = 9 + 14 * A.cultures[city.culture].tech;
+    for (let q = S.off[c]; q < S.off[c + 1]; q++) {
+      const m = S.nb[q];
+      if (G.wet[m]) continue;
+      const claim = A.claim[m];
+      if (claim !== NO_REALM && claim !== city.realm) continue;
+      const v = Math.fround(d + (G.days[c] + G.days[m]) * 0.5 * pull);
+      if (v < dist[m] && v < reach) { dist[m] = v; from[m] = c; A.home[m] = id; heap.push(v, m); }
+    }
+  }
+  const old = new Map(A.routes.map((r) => [`${r.a}-${r.b}`, r.flow])), best = new Map<string, [number, number, number, boolean]>();
+  const meet = (where: ArrayLike<number>, D: Float32Array, sea: boolean) => {
+    for (let c = 0; c < n; c++) {
+      const a = where[c];
+      if (a === NO_CITY || (sea ? !G.wet[c] : G.wet[c])) continue;
+      for (let q = S.off[c]; q < S.off[c + 1]; q++) {
+        const m = S.nb[q], b = where[m];
+        if (b <= a || b === NO_CITY || (sea ? !G.wet[m] : G.wet[m])) continue;
+        const v = D[c] + D[m] + (G.days[c] + G.days[m]) * 0.5 + (sea ? 5 : 0), key = `${a}-${b}`, now = best.get(key);
+        if (!now || v < now[0]) best.set(key, [v, c, m, sea]);
+      }
+    }
+  };
+  meet(A.home, dist, false);
+  // Dasselbe über das Meer, von allen Häfen aus
+  const seaDist = new Float32Array(n).fill(Infinity), seaFrom = new Int32Array(n).fill(-1), port = new Uint16Array(n).fill(NO_CITY);
+  for (const c of towns) if (c.port) for (let q = S.off[c.cell]; q < S.off[c.cell + 1]; q++) {
+    const m = S.nb[q];
+    if (G.wet[m] && seaDist[m] > G.days[m]) { seaDist[m] = G.days[m]; seaFrom[m] = c.cell; port[m] = c.id; heap.push(G.days[m], m); }
+  }
+  while (heap.size) {
+    const [d, c] = heap.pop();
+    if (d > seaDist[c]) continue;
+    const id = port[c], reach = 4 + 26 * A.cultures[A.cities[id].culture].tech;
+    for (let q = S.off[c]; q < S.off[c + 1]; q++) {
+      const m = S.nb[q], v = Math.fround(d + (G.days[c] + G.days[m]) * 0.5);
+      if (G.wet[m] && v < seaDist[m] && v < reach) { seaDist[m] = v; seaFrom[m] = c; port[m] = id; heap.push(v, m); }
+    }
+  }
+  const landWays = new Map(best);
+  best.clear();
+  meet(port, seaDist, true);
+  for (const [key, v] of landWays) { const s = best.get(key); if (!s || v[0] <= s[0]) best.set(key, v); }
+  const walk = (c: number, back: Int32Array) => { const out = []; for (let x = c; x >= 0; x = back[x]) { out.push(x); if (!G.wet[x] && back === seaFrom) break; } return out; };
+  A.routes = [...best].filter(([, [d]]) => d < 40).map(([key, [d, c, m, sea]]): Route => {
+    const [a, b] = key.split('-').map(Number), back = sea ? seaFrom : from;
+    return { a, b, cells: [...walk(c, back).reverse(), ...walk(m, back)], days: d, sea, flow: old.get(key) ?? GOODS.map(() => 0), worth: 0 };
+  });
+  paintOwners(A, G);
+  harvest(A, G);
+}
+
+export function paintOwners(A: Age, G: Ground) {
+  for (const c of G.land) A.owner[c] = A.claim[c] !== NO_REALM ? A.claim[c] : A.home[c] === NO_CITY ? NO_REALM : A.cities[A.home[c]].realm;
+}
