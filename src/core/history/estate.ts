@@ -4,7 +4,7 @@ import { AREAS, HERRSCHAFT, actsOf, lawful, sumActs, type Effects } from './acts
 import { boni, booksOf, help, pay_, toss, wealthOf, type Ctx, type Play, type Site } from './me';
 import { BAUMEISTER, CHARME, FROMM, GIERIG, GRAUSAM, GUETIG, KAMPF, KLUG, LIST, bonus, living, person, type Person } from './persons';
 import { citiesOf, grip } from './politics';
-import { GOODS, needOf } from './trade';
+import { GOODS, HUNGER, needOf } from './trade';
 import { TROOPS, pay as wage } from './troops';
 import { STRATA, alive, type Age, type City, type Realm } from './types';
 import { BOONS, PACES, WORKS, boonsOf, costOf, levelOf, noSite, raise, trade, worthOf, type Boons } from './works';
@@ -17,7 +17,7 @@ export const TOLLS = ['Keiner', 'Üblich', 'Hoch', 'Sehr hoch'], TOLL = [0, 1, 1
 export const BORDER = [0.3, 1, 2, 3.4];
 export const COURT = ['Karg', 'Angemessen', 'Prächtig', 'Verschwenderisch'], COURT_COST = [0, 0.02, 0.055, 0.11];
 export const CLERKS = ['Wenige', 'Üblich', 'Viele', 'Ein ganzes Heer'], CLERK_COST = [0, 0.02, 0.05, 0.095], CLERK_GAIN = [-2, 0, 2.5, 5.5];
-export const DUES = ['Keine', 'Leicht', 'Üblich', 'Schwer'], DUE = [0, 0.18, 0.28, 0.4];
+export const DUES = ['Keine', 'Leicht', 'Üblich', 'Schwer'], DUE = [0, 0.18, 0.28, 0.46];
 /** Erlasse für eine einzelne Stadt. Nummern stehen in Weltdateien: nur hinten anfügen. */
 export const EDICTS: { name: string; hint: string; cost: number }[] = [
   { name: 'Kein Erlass', hint: 'Es gilt, was überall gilt.', cost: 0 }, { name: 'Steuern erlassen', hint: 'Diese Stadt zahlt nur die Hälfte und beruhigt sich schnell.', cost: 0 }, { name: 'Freier Markt', hint: 'Kaum Marktzoll, dafür wächst der Wohlstand.', cost: 0 },
@@ -126,7 +126,7 @@ export function feelings(x: Ctx): [string, number][][] {
   const all = worthAll(own) || 1, build = every(0);
   for (const c of own) for (const [k, n, pace] of c.works ?? []) { const f = (worthOf(c) / all) * Math.sqrt(n) * 1.15; WORKS[k].likes?.forEach((v, i) => { build[i] += v * f; }); if (pace === 2) { build[3] -= 3 * f; build[4] -= 2 * f; build[5] -= 3 * f; } }
   add('Gebäude', build.map((v) => clamp(v, -18, 18)));
-  const bread = clamp((dear(x, 0) - 1.5) * 9, -5, 22);
+  const bread = clamp((dear(x, 0) - 0.8) * 16, -5, 22);
   add(bread > 0 ? 'Teures Brot' : 'Billiges Brot', [0, 0, -0.4, -0.9, 0.25, -1.1].map((f) => f * bread));
   const goods = WANTS.map((l) => (l.reduce((s, g) => s + clamp(1.25 - dear(x, g), -1.1, 0.75), 0) / l.length) * 11);
   add('Waren auf den Märkten', goods);
@@ -282,7 +282,7 @@ export function storeYear(x: Ctx) {
   });
   // Bei Hunger öffnen sich die Speicher von selbst
   for (const c of [...own].sort((a, b) => (b.price[0] ?? 1) - (a.price[0] ?? 1))) {
-    if ((c.price[0] ?? 1) < 2.2 || B.stock[0] < 0.5) break;
+    if ((c.price[0] ?? 0) < HUNGER || B.stock[0] < 0.5) break;
     const q = Math.min(B.stock[0], needOf(c, 0) * 0.6);
     c.has[0] += q; B.stock[0] -= q; c.unrest = Math.max(0, c.unrest - 0.05);
   }

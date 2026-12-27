@@ -67,7 +67,8 @@ function cityYear(A: Age, T: Teller, on: Runs) {
     const k = A.cultures[c.culture], food = [0, 1, 2].reduce((s, g) => s + Math.max(0, c.has[g]) * [1, 0.8, 1.2][g], 0) / (c.pop / 1000 + 0.01), cap = A.realms[c.realm].capital === c.id, plus = aid(A, c);
     const goal = (c.rural * (0.028 + 0.075 * k.tech) + Math.sqrt(Math.max(0, c.wealth)) * 55) * gifts(k).city * (cap ? 1.5 : 1) * clamp(0.35 + (food + (plus?.food ?? 0)) * 0.65, 0.3, 1.25) * (1 + (plus?.room ?? 0)) + 200;
     if (on('leute')) c.pop += (goal - c.pop) * (goal > c.pop ? 0.028 : 0.05);
-    if (on('wirtschaft')) c.wealth = c.wealth * 0.95 + c.pop * 0.012 * (1 + (plus?.wealth ?? 0));
+    // Wohlstand aus Gebäuden und Gesetzen: Das Geld bleibt länger in der Stadt, am Ende sammelt sich genau dieser Anteil mehr an
+    if (on('wirtschaft')) c.wealth = c.wealth * (1 - 0.05 / (1 + (plus?.wealth ?? 0))) + c.pop * 0.012;
     if (on('staedte') && c.pop < 160 && c.rural < 2000 && A.year - c.founded > 40) { c.gone = A.year; T.tell('not', c.cell, 1, `{c:${c.id}} wird verlassen.`, [c.realm]); }
     // Die Stadt gleicht sich langsam ihrem Reich an
     const r = A.realms[c.realm];

@@ -84,6 +84,18 @@ In Texten der Chronik stehen Verweise wie `{c:12}` statt Namen, damit Umbenennen
 
 Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern den Stand über dieselben Größen wie die Simulation (Einwohner, Unruhe, Herrscher), damit die Folgen von selbst weiterlaufen. `travel.ts` sucht Reisewege auf denselben Reisetagen (`Ground.days`), aus denen auch Umland und Handelswege entstehen.
 
+### Balance
+
+Zielwerte, gemessen an 24 Welten mit 8000 Zellen über je 1500 Jahre. `test/balance.test.ts` prüft die wichtigsten davon in zwei kleineren Läufen. Wer an Kriegen, Waren, Truppen oder Rassen dreht, misst nach.
+
+- Angreifer gewinnen 60 bis 70 % der Kriege, Verteidiger 20 bis 25 %. Ein Krieg dauert im Schnitt drei Jahre, je 100 Jahre gibt es etwa 27. Dafür sorgen drei Regeln in `politics.ts`: Im eigenen Land hilft die Landwehr (`defence`), gegen hoffnungslos Unterlegene zieht kaum jemand (`prize`), und wer mehr als `LOOMING` mal so stark ist wie das Opfer, bekommt es mit dessen Nachbarn zu tun (`counterweight`).
+- Keine Rasse hält im Jahr 1000 je Startvolk weniger als 0,6 oder mehr als 1,3 mal so viele Städte wie der Durchschnitt. Kampflust wirkt deshalb schwächer auf Heer und Kriegslust, Handwerk stärker auf das Wissen.
+- Getreide kostet meist 0,4 bis 0,9. Über `DEAR` wird Brot knapp, über `HUNGER` hungern die Leute. Das trifft zu jeder Zeit wenige Städte.
+- Volle Kassen vergrößern das Heer, leere verkleinern es.
+- Zu jeder Truppenart gibt es für denselben Sold eine bessere Mischung (`blend`).
+
+Der Herrscher-Modus wurde mit rund 250 simulierten Leben über je 100 Jahre gemessen. Vom Ritter oder Baron zum Grafen dauert es im Mittel 6 bis 12 Jahre, zum Herzog 13 bis 20. Wer dann das eigene Land vom Hof löst, trägt im Mittel nach 15 bis 40 Jahren eine Krone. Wer sich mit einer einzigen Stadt lossagt, bleibt klein oder verliert alles. Ein Umsturz gelingt im Mittel nach 13 bis 16 Jahren und kann den Kopf kosten. Der Wurf hängt an der Größe des Reichs und am eigenen Rang.
+
 ## Herrscherhäuser
 
 `persons.ts` sagt, was eine Person und ein Haus sind, wie sie heißen und wer mit wem verwandt ist. `dynasty.ts` lässt daraus Jahr für Jahr etwas geschehen: Geburt, Hochzeit, Tod, Erbfolge, Intrigen, große Leute. `annals.ts` schlägt über Lebende und Tote hinweg nach (Kinder, frühere Herrscher, Mitglieder eines Hauses).
@@ -128,7 +140,7 @@ Alles hängt an `Play.books` (`Books` in `me.ts`) und fehlt damit ohne Rolle. `r
 - Reiche horten über Jahrhunderte. Wer einen Thron besteigt, findet deshalb vier Jahreseinnahmen vor, der Rest liegt im Kronschatz (`seal`) und kehrt am Ende der Rolle zurück. Fremde Schätze gehen über `plunder`.
 - Das Fenster liegt in `ui/desk.ts` und den Dateien `desk…`. Es zeichnet sich nach jeder Änderung neu und findet das bediente Feld über `data-k` wieder, jedes Bedienelement braucht also ein eigenes `data-k`.
 
-Kontrolle mit überlegten Mitspielern, je 60 Jahre in drei Welten: vom Ritter zum Baron nach 1 bis 10 Jahren, Graf nach 10 bis 20, Herzog nach 20 bis 40, ein eigener Thron gelingt nur manchen. Wer nichts verwaltet, hält sich, wächst aber kaum.
+Kontrolle mit simulierten Mitspielern steht unter „Balance“.
 
 ## Abspaltung der Völker und Ausgangspunkt
 

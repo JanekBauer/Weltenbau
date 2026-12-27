@@ -144,7 +144,7 @@ export function boonsOf(c: City): Readonly<Boons> {
   const out = { ...NONE };
   for (const b of c.works) { const x = WORKS[b[0]]; if (x?.gives) for (const [k, v] of Object.entries(x.gives)) out[k as Boon] += v * b[1] * (b[2] === 1 ? 0.8 : 1); }
   // Auch die beste Pflege rettet nicht alle, und irgendwann ist jede Straße voll
-  out.health = Math.min(0.75, out.health); out.room = Math.min(0.8, out.room); out.food = Math.min(0.35, out.food); out.wealth = Math.min(1.5, out.wealth); out.hold = Math.min(1, out.hold);
+  out.health = Math.min(0.75, out.health); out.room = Math.min(0.8, out.room); out.food = Math.min(0.35, out.food); out.wealth = Math.min(1, out.wealth); out.hold = Math.min(1, out.hold);
   return out;
 }
 export const BOONS: Record<Boon, (v: number) => string> = {

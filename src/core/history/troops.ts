@@ -9,9 +9,9 @@ import { alive, type Age, type City, type Culture, type Realm } from './types';
 export interface Troop { name: string; hint: string; color: string; /** Sold je Kopf, 1 = üblich */ cost: number; /** Kraft in offenem Land, unwegsamem Land, Wald oder Sumpf, beim Sturm auf Mauern, hinter eigenen Mauern */ on: [number, number, number, number, number]; /** Kampfkunst oder Zauber, ohne den es sie nicht gibt */ art?: number }
 /** Weltdateien merken sich Plätze in dieser Liste: neue nur hinten anfügen. */
 export const TROOPS: Troop[] = [
-  { name: 'Fußvolk', color: '#257de0', cost: 0.7, on: [0.85, 0.95, 0.95, 0.9, 1], hint: 'Bauern mit Speer und Beil. Billig, überall zu gebrauchen, nirgends stark.' },
+  { name: 'Fußvolk', color: '#257de0', cost: 0.6, on: [0.88, 0.95, 0.95, 0.9, 1], hint: 'Bauern mit Speer und Beil. Billig, überall zu gebrauchen, nirgends stark.' },
   { name: 'Spießträger', color: '#f47230', cost: 0.9, on: [1.05, 1, 0.9, 0.85, 1.15], hint: 'Dichte Reihen mit langen Spießen. Sie halten Reiter auf.' },
-  { name: 'Schützen', color: '#00b894', cost: 1, on: [1, 1.15, 1.1, 0.9, 1.4], hint: 'Stark aus der Höhe, aus dem Wald und von Mauern. Reiter überrennen sie.' },
+  { name: 'Schützen', color: '#00b894', cost: 1, on: [0.9, 1.05, 1.05, 0.75, 1.3], hint: 'Stark aus der Höhe, aus dem Wald und von Mauern. Reiter überrennen sie.' },
   { name: 'Reiter', color: '#f2a600', cost: 1.8, on: [1.45, 0.75, 0.6, 0.45, 0.7], hint: 'Im offenen Land gefürchtet, im Gebirge und vor Mauern kaum zu gebrauchen.' },
   { name: 'Schwere Truppen', color: '#ee7fac', cost: 2, on: [1.35, 1.1, 0.95, 1.25, 1.25], hint: 'Gepanzert und geübt. Sie brauchen Eisen und viel Gold.' },
   { name: 'Belagerungszug', color: '#008a17', cost: 1.8, on: [0.7, 0.45, 0.4, 2.6, 1], art: 7, hint: 'Rammen, Türme und Schleudern, später Kanonen. Gegen Mauern unersetzlich.' },
@@ -79,7 +79,9 @@ export function worth(i: number, foe: readonly number[], field: Field, walls: bo
   const on = TROOPS[i].on, place = walls ? (attacks ? on[3] : on[4]) : on[field];
   return place * (1 + (BEATS[i] ?? []).reduce((a, [j, v]) => a + v * (foe[j] ?? 0), 0));
 }
-export const strength = (mix: readonly number[], foe: readonly number[], field: Field, walls: boolean, attacks: boolean) => mix.reduce((a, v, i) => a + v * worth(i, foe, field, walls, attacks), 0);
+/** Ein Heer aus vielen Arten kämpft besser, weil jede die Schwächen der anderen deckt. */
+export const blend = (mix: readonly number[]) => 0.9 + 0.2 * (1 - mix.reduce((a, v) => a + v * v, 0));
+export const strength = (mix: readonly number[], foe: readonly number[], field: Field, walls: boolean, attacks: boolean) => blend(mix) * mix.reduce((a, v, i) => a + v * worth(i, foe, field, walls, attacks), 0);
 /** Vorteil des Angreifers aus der Zusammensetzung beider Heere, 1 = ausgeglichen */
 export const edge = (atk: readonly number[], def: readonly number[], field: Field, walls: boolean) => {
   // Der Vorteil von Mauern selbst steckt schon in der Verteidigung, hier zählt nur, wer besser aufgestellt ist als ein gewöhnliches Heer
