@@ -5,7 +5,7 @@ import '@fontsource/alegreya/latin-500-italic.css';
 import '@fontsource/alegreya/latin-700-italic.css';
 import './style.css';
 import { Session } from './app/session';
-import { download, fileName, loadSaved, save, setting } from './app/storage';
+import { download, downloadWorld, fileName, loadSaved, readWorld, save, setting } from './app/storage';
 import type { Brush } from './core/edit';
 import { withVelocity } from './core/tectonics';
 import { clamp, type Vec3 } from './core/vec';
@@ -248,7 +248,7 @@ function newWorld() {
   });
 }
 async function saveFile() {
-  try { await download(fileName(s.world.name, '.welt'), new Blob([(await s.encode()) as BlobPart], { type: 'application/octet-stream' })); } catch (e) { tell(e); }
+  try { await downloadWorld(s.world.name, await s.encode()); } catch (e) { tell(e); }
 }
 async function saveImage() {
   try { await download(fileName(s.world.name, '.png'), await view.image()); } catch (e) { tell(e); }
@@ -257,7 +257,7 @@ async function saveImage() {
 async function openFile(f: File) {
   if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }
   try {
-    await s.open(new Uint8Array(await f.arrayBuffer()));
+    await s.open(await readWorld(f));
     st.place = null; st.selected = -1;
     cam.reset();
     layout();
@@ -265,7 +265,6 @@ async function openFile(f: File) {
   } catch (e) { tell(e); }
 }
 function tell(e: unknown) {
-  if (e && typeof e === 'object' && 'code' in e && /declin|cancel|abort/i.test(String(e.code))) return;
   say(e instanceof Error ? e.message : 'Das hat nicht geklappt.', 8000);
 }
 

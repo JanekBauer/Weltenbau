@@ -45,7 +45,10 @@ export async function download(filename: string, data: Blob): Promise<void> {
   if (window.claude) {
     const d = await downloads;
     if (!d) throw new Error('In dieser Ansicht sind Downloads gesperrt. Öffne Weltenbau in einem eigenen Browserfenster.');
-    await d.save({ filename, data });
+    try { await d.save({ filename, data }); } catch (e) {
+      if ((e as { code?: string }).code === 'declined') return;
+      throw new Error('Das Sichern hat hier nicht geklappt. Öffne Weltenbau in einem Browser am Computer und versuche es noch einmal.');
+    }
     return;
   }
   const a = document.createElement('a');
@@ -58,3 +61,16 @@ export async function download(filename: string, data: Blob): Promise<void> {
 }
 
 export const fileName = (name: string, ext: string) => (name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'Welt') + ext;
+
+/** claude.ai lässt nur bekannte Dateiendungen zu. Dort steckt die Weltdatei in einem JSON-Umschlag, `readWorld` öffnet beides. */
+export async function downloadWorld(name: string, bytes: Uint8Array): Promise<void> {
+  if (!window.claude) return download(fileName(name, '.welt'), new Blob([bytes as BlobPart], { type: 'application/octet-stream' }));
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return download(fileName(name, '.welt.json'), new Blob([JSON.stringify({ weltenbau: btoa(text) })], { type: 'application/json' }));
+}
+export async function readWorld(file: Blob): Promise<Uint8Array> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes[0] !== 123 /* { */) return bytes;
+  try { return Uint8Array.from(atob(JSON.parse(new TextDecoder().decode(bytes)).weltenbau), (c) => c.charCodeAt(0)); } catch { return new Uint8Array(); }
+}
