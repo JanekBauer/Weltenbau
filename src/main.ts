@@ -20,6 +20,8 @@ import { JourneyPage, type Trip } from './ui/journey';
 import { FATES, fate, whyNot, type Fate } from './core/history/fate';
 import { NotePage } from './ui/notes';
 import { branchDialog } from './ui/branches';
+import { bookView } from './ui/book';
+import { timelapseDialog } from './ui/timelapse';
 import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
 import { StoryMap, storyColors } from './ui/storymap';
@@ -81,7 +83,7 @@ const swivel = h('div', { class: 'swivel', role: 'group', 'aria-label': 'Blickwi
 const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'], ['maus', 'Mausrad'], ['touchpad', 'Touchpad']], (setting('rad') as WheelMode) ?? 'auto', (v) => { input.wheel = v; town.wheel(v); setting('rad', v); });
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const menu = h('div', { class: 'menu', id: 'menu', hidden: true },
-  item('Suchen', openSearch), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Bild sichern', saveImage), item('Bedienung', helpDialog),
+  item('Suchen', openSearch), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Weltbuch', openBook), item('Zeitraffer', openLapse), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Bild sichern', saveImage), item('Bedienung', helpDialog),
   wheel.el, h('p', { class: 'hint' }, 'Falls Zoomen und Schieben vertauscht sind, stell hier dein Gerät ein.'));
 const menuBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Menü', 'aria-expanded': 'false', 'aria-controls': 'menu', onclick: () => toggleMenu(!!menu.hidden) }, icon('menue'));
 const picker = h('input', { type: 'file', hidden: true, 'aria-label': 'Weltdatei' });
@@ -150,7 +152,7 @@ function visit(r: Ref | null) {
 const town = new CityView(s, tell, () => { layout(); });
 const chapters = new StoryPanel(s, {
   plan: (id) => { toggleMenu(false); town.open(id); },
-  open: visit, look: (at) => fly(at), back: () => (trail.length ? goBack : undefined), said: say, search: openSearch, whatIf: openBranches, trip: (id) => { const c = s.age!.cities[id]; setTool('reise'); startTrip(c.cell); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
+  open: visit, look: (at) => fly(at), back: () => (trail.length ? goBack : undefined), said: say, search: openSearch, whatIf: openBranches, book: openBook, lapse: openLapse, trip: (id) => { const c = s.age!.cities[id]; setTool('reise'); startTrip(c.cell); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
   move: (id) => { st.moving = id; if (phone.matches) st.panel = false; layout(); say('Tippe auf die neue Stelle für die Stadt.', 8000); },
 });
 const journey = new JourneyPage(s, {
@@ -331,7 +333,7 @@ function fillWhose() {
   const A = s.age;
   if (!A || (st.tool !== 'reich' && st.tool !== 'volk')) return;
   const realm = st.tool === 'reich', list = realm ? A.realms.filter(alive).sort((a, b) => b.pop - a.pop) : A.cultures;
-  if (realm && !list.some((r) => r.id === st.realm) && st.realm !== NO_REALM) st.realm = st.page?.kind === 'reich' ? st.page.id : list[0]?.id ?? NO_REALM;
+  if (realm && !list.some((r) => r.id === st.realm) && st.realm !== NO_REALM) { const open = st.page?.kind === 'reich' ? st.page.id : -1; st.realm = (list.find((r) => r.id === open) ?? list[0])?.id ?? NO_REALM; }
   if (!realm && st.folk < 0) st.folk = 0;
   whose.replaceChildren(...list.map((x) => h('option', { value: x.id }, x.name)), h('option', { value: realm ? NO_REALM : NO_FOLK }, realm ? 'Wie von selbst' : 'Unbesiedelt'));
   whose.value = String(realm ? st.realm : st.folk);
@@ -461,6 +463,14 @@ function openBranches() {
   setEra('voelker');
   branchDialog(s, say, () => { trail.length = 0; st.page = null; st.trip = null; });
 }
+/** Buch und Film brauchen eine Geschichte, die gerade stillsteht. */
+function toldStory(): boolean {
+  if (!s.age || s.story!.frames.length < 2) { say('Dafür braucht es eine Geschichte. Erschaffe Völker und lass ein paar Jahrhunderte vergehen.', 7000); return false; }
+  if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return false; }
+  return true;
+}
+function openBook() { if (toldStory()) void bookView(s, small, tell).catch(tell); }
+function openLapse() { if (toldStory()) timelapseDialog(s, small, tell); }
 function pinNext(id: number) {
   if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }
   if (st.tool !== 'ansehen') setTool('ansehen');
@@ -590,7 +600,7 @@ function tapStory(x: number, y: number, touch: boolean) {
 function paintAt(x: number, y: number, p: number) {
   const d = cam.toDir(x, y);
   if (!d) return;
-  if (st.tool === 'reich') { s.editStory((A, G) => paintRealm(A, G, d, st.km, st.realm), true); return; }
+  if (st.tool === 'reich') { if (st.realm !== NO_REALM && !(s.age?.realms[st.realm] && alive(s.age.realms[st.realm]))) fillWhose(); s.editStory((A, G) => paintRealm(A, G, d, st.km, st.realm), true); return; }
   if (st.tool === 'volk') { s.editStory((A, G) => paintFolk(A, G, d, st.km, st.folk), true); return; }
   if (st.tool === 'natur') { s.dab(st.stuff[0] === 'o' ? 'ore' : 'biome', d, st.km, 1, +st.stuff.slice(1)); return; }
   const brush: Brush = st.tool === 'platten' ? 'platte' : (st.tool as Brush);

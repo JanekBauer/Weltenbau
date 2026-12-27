@@ -25,6 +25,8 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Schicksal spielen: Vulkane, Beben, Dürren, Seuchen, Aufstände, reiche Jahre, große Herrscher und Erfindungen dort auslösen, wo du hintippst
 - Reisen planen: Weg, Dauer, Stationen und Gefahren zwischen zwei Orten, zu Fuß, zu Pferd oder mit dem Wagen, auf Wunsch mit Schiff
 - Was wäre wenn: die Geschichte ab einem Jahr ein zweites Mal erzählen, zwischen bis zu vier Verläufen wechseln und sie vergleichen
+- Weltbuch: die ganze Geschichte als lesbares Buch mit Karten, Herrschern und Kriegen, als PDF oder als einzelne Datei
+- Zeitraffer: sehen, wie Reiche wachsen und zerfallen, und den Film als Video aufnehmen und teilen
 - Jedes Reich trägt ein Wappen, das sich umgestalten lässt
 - Welt als `.welt`-Datei sichern und öffnen, Ansicht als PNG sichern
 

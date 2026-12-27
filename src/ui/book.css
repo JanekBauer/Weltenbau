@@ -1,0 +1,41 @@
+.book { max-width: 860px; margin: 0 auto; padding: 48px 48px 90px; background: #fff; color: #14303f; font: 400 18px/1.5 'Alegreya Sans', 'Segoe UI', sans-serif; -webkit-user-select: text; user-select: text; }
+.book h1, .book h2, .book h3 { font-family: 'Alegreya', Georgia, serif; font-style: italic; font-weight: 700; line-height: 1.15; margin: 0; break-after: avoid; }
+.book h1 { font-size: clamp(44px, 9vw, 76px); }
+.book h2 { font-size: 34px; margin: 0 0 14px; }
+.book h3 { font-size: 23px; }
+.book p { margin: 0 0 12px; max-width: 66ch; }
+.book .sub { color: #46606d; margin: 2px 0 8px; }
+.book .cover .sub { font-size: 21px; margin: 6px 0 24px; }
+.book figure { margin: 18px 0 24px; break-inside: avoid; }
+.book img { display: block; width: 100%; height: auto; border: 1px solid #14303f; }
+.book figcaption { color: #46606d; font-size: 16px; margin-top: 6px; }
+.book .toc { margin: 40px 0 0; }
+.book .toc ol { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 32px; }
+.book .toc li { margin: 0 0 6px; }
+.book a { color: #1f5f80; }
+.book .part { margin-top: 56px; padding-top: 28px; border-top: 2px solid #14303f; }
+.book .log { list-style: none; margin: 0 0 16px; padding: 0; }
+.book .log li { display: grid; grid-template-columns: 56px 1fr; gap: 10px; padding: 4px 0; line-height: 1.35; break-inside: avoid; }
+.book .log b { font-weight: 500; color: #46606d; font-variant-numeric: tabular-nums; }
+.book .log .big span { font-weight: 700; }
+.book .realm { margin: 0 0 30px; }
+.book .realm header { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; break-inside: avoid; break-after: avoid; }
+.book .realm header .sub { margin: 2px 0 0; }
+.book svg { flex: none; }
+.book .arms { fill: initial; stroke: none; }
+.book .war, .book .folk { margin: 0 0 18px; break-inside: avoid; }
+.book .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 32px; }
+.book .folk i { display: inline-block; width: 15px; height: 15px; border-radius: 3px; margin-right: 9px; }
+.book .free { white-space: pre-wrap; }
+.book dl { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 5px 28px; margin: 0; }
+.book dd { margin: 0; font-weight: 700; }
+@media (max-width: 600px) { .book { padding: 26px 18px 70px; } .book .toc ol { columns: 1; } .book h2 { font-size: 29px; } }
+@media print {
+  @page { size: A4; margin: 17mm 16mm; }
+  .book { max-width: none; padding: 0; font-size: 11.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .book h1 { font-size: 44pt; } .book h2 { font-size: 22pt; } .book h3 { font-size: 15pt; }
+  .book a { color: inherit; text-decoration: none; }
+  .book .part { margin-top: 26pt; break-inside: auto; }
+  .book .toc { break-after: page; }
+  .book .part > h2 + p { break-after: avoid; }
+}

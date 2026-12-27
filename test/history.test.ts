@@ -172,3 +172,18 @@ describe('Reise', () => {
     expect(land).toBeGreaterThan(0); expect(sea).toBeGreaterThan(0);
   });
 });
+
+describe('Alte Fallen', () => {
+  it('übersteht Eingriffe, während Städte unter Wasser liegen', () => {
+    const A = fresh(), port = A.cities.filter((c) => alive(c) && c.port).slice(0, 6), wet = G.wet.slice();
+    for (const c of port) wet[c.cell] = 1;
+    settleEdit(A, { ...G, wet, land: G.land.filter((c) => !wet[c]) });
+    expect(A.routes.every((r) => r.cells.length < S.n)).toBe(true);
+    expect(port.some((c) => A.home.includes(c.id))).toBe(false);
+  });
+  it('malt kein Land für ein untergegangenes Reich', () => {
+    const A = fresh(), dead = A.realms.find((r) => !alive(r))!, c = A.cities.find(alive)!, was = c.realm;
+    paintRealm(A, G, S.at(c.cell), 500, dead.id);
+    expect(c.realm).toBe(was);
+  });
+});

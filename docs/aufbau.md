@@ -102,6 +102,8 @@ Das Zellnetz wird auf die sechs Seiten eines Würfels gemalt. Danach berechnet j
 
 Im Relief wird zuerst die Karte des sichtbaren Ausschnitts von oben gezeichnet und dann auf ein angehobenes Gitter gelegt. Jede Ebene funktioniert deshalb dort ohne eigenen Code. `Camera.toDir` und `toScreen` rechnen dieselbe Ansicht für Klicks und Beschriftungen nach.
 
+`ui/atlas.ts` zeichnet flache Weltkarten abseits des Bildschirms, mit denselben Zeichnern wie die Hauptansicht. Weltbuch (`ui/book.ts`) und Zeitraffer (`ui/timelapse.ts`) benutzen ihn und müssen ihn mit `dispose` wieder freigeben, denn Browser erlauben nur wenige WebGL-Zeichner zugleich. Das Buch trägt sein eigenes Stilblatt (`book.css`), weil es auch als einzelne Datei lesbar sein muss.
+
 ## Diagramme
 
 `ui/tables.ts` liefert je Thema eine Zahlentafel, `ui/chart.ts` zeichnet jede Tafel in jeder passenden Form. Ein neues Thema braucht nur einen Eintrag in `TOPICS`.

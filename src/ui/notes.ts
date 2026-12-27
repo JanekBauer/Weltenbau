@@ -45,8 +45,11 @@ export class NotePage {
   private get note(): Note | undefined { return this.s.world.notes.find((x) => x.id === this.id); }
   private change(to: Partial<Note>) { const id = this.id; this.s.editNotes((l) => l.map((n) => (n.id === id ? { ...n, ...to } : n))); }
   update(id: number | null) {
+    // Wer eine andere Seite öffnet, hat fertig getippt. Erst sichern, dann umbauen, sonst käme die Änderung mitten im Umbau an.
+    const f = document.activeElement;
+    if (id !== this.id && f instanceof HTMLElement && this.el.contains(f)) f.blur();
     this.el.hidden = id === null;
-    if (id === null) { this.sheet.remove(); return; }
+    if (id === null) { this.sheet.remove(); this.id = -1; return; }
     if (!this.sheet.isConnected) this.el.append(this.sheet);
     const other = id !== this.id;
     this.id = id;
