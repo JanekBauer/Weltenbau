@@ -8,7 +8,7 @@ import { ORE_MARKS } from './overlay';
 import { ZONE_NAMES } from './describe';
 
 /** Ebenen der Geschichte: Schlüssel und Name. Sie färben Flächen über der Landschaft. */
-export const STORY_LAYERS = [['reiche', 'Reiche'], ['haeuser', 'Herrscherhäuser'], ['voelker', 'Völker'], ['rassen', 'Rassen'], ['glaube', 'Glauben'], ['menschen', 'Bevölkerung'], ['preise', 'Brotpreis'], ['handel', 'Handelswege']] as const;
+export const STORY_LAYERS = [['reiche', 'Reiche'], ['provinzen', 'Provinzen'], ['haeuser', 'Herrscherhäuser'], ['voelker', 'Völker'], ['rassen', 'Rassen'], ['glaube', 'Glauben'], ['menschen', 'Bevölkerung'], ['preise', 'Brotpreis'], ['handel', 'Handelswege']] as const;
 export type StoryLayer = (typeof STORY_LAYERS)[number][0];
 export const isStory = (l: string): l is StoryLayer => STORY_LAYERS.some(([k]) => k === l);
 export const LAYERS = [
@@ -37,6 +37,7 @@ export function legend(l: Layer, A?: Age): HTMLElement | null {
       h('span', {}, ...SOIL_TINTS.map((c) => h('i', { style: `background:${c}` }))),
       ...ORE_NAMES.slice(2).map((n, i) => h('span', {}, h('em', { style: `background:${ORE_MARKS[i + 2][1]};color:${ORE_MARKS[i + 2][2]}` }, ORE_MARKS[i + 2][0]), n))));
     case 'reiche': case 'handel': return null;
+    case 'provinzen': return A?.provinces ? null : h('p', { class: 'legend' }, 'Provinzen entstehen, sobald die Geschichte weiterläuft.');
     case 'voelker': return A ? swatches('Völker und ihre Sprachen', A.cultures.filter((k) => k.gone === undefined).map((k) => [k.color, `${k.name} (${A.races[k.race].name})`])) : null;
     case 'haeuser': {
       const size = new Map<number, number>();

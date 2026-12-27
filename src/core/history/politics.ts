@@ -291,7 +291,7 @@ function fight(A: Age, G: Ground, T: Teller, w: War) {
 /** Eine Stadt sagt sich los und reißt unruhige Nachbarn mit. `lead` führt den Aufstand an, sonst jemand von dort. Mit `calm` bleibt es dabei, niemand greift zu den Waffen. */
 export function revolt(A: Age, G: Ground, T: Teller, c: City, lead?: Person, calm = false): Realm {
   const { r } = T, x = A.realms[c.realm], cap = cityOf(A, x);
-  const with_ = citiesOf(A, x.id).filter((d) => d.id !== cap.id && d.id !== c.id && (d.unrest > 0.7 || (d.unrest > 0.35 && d.culture === c.culture && c.culture !== x.culture)) && km(G.S, c.cell, d.cell) < 1700).slice(0, 9);
+  const with_ = citiesOf(A, x.id).filter((d) => d.id !== cap.id && d.id !== c.id && (d.unrest > 0.7 || (d.prov !== undefined && d.prov === c.prov && d.unrest > 0.2) || (d.unrest > 0.35 && d.culture === c.culture && c.culture !== x.culture)) && km(G.S, c.cell, d.cell) < 1700).slice(0, 9);
   const old = lead ? undefined : A.realms.find((q) => !alive(q) && q.culture === c.culture && c.under.some(([, u]) => u === q.id));
   let n: Realm, back: Person | undefined;
   if (old && r() < 0.6) { old.gone = undefined; old.capital = c.id; old.gold = 200; old.army = c.pop * 0.06; old.tired = 0; n = old; back = exiled(A, old); found(A, T, old, back); } else n = addRealm(A, T, c, undefined, lead);

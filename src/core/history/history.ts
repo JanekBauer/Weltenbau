@@ -11,6 +11,7 @@ import { RACES, folkName, newSpeech, faithName, type Race } from './peoples';
 import { addRealm, checkRealm, cityOf, politicsYear, realmColor, realmYear } from './politics';
 import { addCity, findSites, growYear, room, sailYear, spread } from './settle';
 import { fresh, playYear } from './play';
+import { provinceYear } from './provinces';
 import { shadowYear } from './shadow';
 import { splitYear } from './split';
 import { Teller } from './teller';
@@ -155,6 +156,7 @@ export class Historian {
     }
     if (A.cities.length) {
       tradeYear(A); cityYear(A, T, on); realmYear(A, G, T, on); courtYear(A, G, T, on); politicsYear(A, G, T, on);
+      provinceYear(A, G, T, on);
       if (on('glaube')) faithYear(A, G, T, on);
       if (on('schatten')) shadowYear(A, G, T);
       if (on('unglueck')) troubleYear(A, G, T);

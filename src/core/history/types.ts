@@ -31,6 +31,8 @@ export interface City {
   made: number[]; has: number[]; price: number[];
   /** Landbevölkerung im Umland */
   rural: number;
+  /** Provinz, zu der sie gehört */
+  prov?: number;
   /** von Hand geänderter Stadtplan */
   plan?: PlanEdit;
 }
@@ -93,6 +95,8 @@ export interface War {
 }
 
 export interface Route { a: number; b: number; cells: number[]; days: number; sea: boolean; /** Menge je Ware, positiv von a nach b */ flow: number[]; worth: number }
+/** Teil eines Reichs mit einem Hauptort (Stadt `seat`). `fixed`: von Hand geformt, wird nicht von selbst zusammengelegt */
+export interface Province { id: number; name: string; seat: number; since: number; gone?: number; fixed?: boolean }
 /** Piratennest */
 export interface Nest { id: number; name: string; cell: number; captain: string; since: number; gone?: number; ships: number; loot: number; /** Reich, das ihnen einen Kaperbrief gab */ boss?: number }
 export interface Plague { name: string; now: number[]; done: number[] }
@@ -107,6 +111,8 @@ export interface Age {
   faiths: Faith[];
   cities: City[];
   realms: Realm[];
+  /** fehlt in Dateien aus der Zeit vor den Provinzen */
+  provinces?: Province[];
   ties: Record<string, Tie>;
   wars: War[];
   routes: Route[];

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { townsOf } from '../src/core/history/provinces';
 import { decree, giveCity, moveCity, paintFolk, paintRealm, placeCity, removeCity, settleEdit } from '../src/core/history/edit';
 import { citiesOf, grip } from '../src/core/history/politics';
 import { FATES, fate, whyNot } from '../src/core/history/fate';
@@ -219,6 +220,11 @@ function broken(A: Age): string[] {
   if (A.routes.some((r) => !alive(C[r.a]) || !alive(C[r.b]))) o.push('Weg zu einer toten Stadt');
   if (open.some((w) => w.sides[0].some((r) => w.sides[1].includes(r)))) o.push('Krieg gegen sich selbst');
   if (open.some((w) => w.sides[0].some((a) => w.sides[1].some((b) => A.ties[a < b ? `${a}-${b}` : `${b}-${a}`]?.pact === 'bund')))) o.push('Krieg unter Verbündeten');
+  for (const p of A.provinces ?? []) if (alive(p)) {
+    const seat = C[p.seat], own = townsOf(A, p.id);
+    if (!own.includes(seat)) o.push('Provinz ohne Hauptort'); else if (own.some((c) => c.realm !== seat.realm)) o.push('Provinz in zwei Reichen');
+  }
+  if (C.some((c) => alive(c) && !(c.prov !== undefined && alive(A.provinces![c.prov])))) o.push('Stadt ohne Provinz');
   return o;
 }
 describe('Eingriffe hintereinander', () => {

@@ -7,10 +7,11 @@ import { GOODS } from '../core/history/trade';
 import { crewText, pirateSection, smokeOut, spyDialog } from './shadow';
 import { loreDialog } from './lore';
 import { faithDialog, faithSection } from './faiths';
-import { GOVS, alive, type Age, type City, type Happening, type Kind, type Nest, type Realm, type War } from '../core/history/types';
+import { GOVS, alive, type Age, type City, type Happening, type Kind, type Nest, type Province, type Realm, type War } from '../core/history/types';
 import { annals } from '../core/history/annals';
 import { armsOf } from '../core/history/arms';
 import { calledOf, grown, inherits, rulerOf, signed } from '../core/history/persons';
+import { provinceOf } from '../core/history/provinces';
 import type { Vec3 } from '../core/vec';
 import { armsDialog, armsSvg } from './arms';
 import { short } from './chart';
@@ -20,6 +21,7 @@ import { court, housePage, past, personPage, titleFor } from './family';
 import { handSection, writeDialog } from './hand';
 import { playPage, role } from './play';
 import { portrait } from './portrait';
+import { provinceList, provincePage, provincePick } from './province';
 import type { Stage } from './stage';
 import { govName, names, plain, rich, stateOf, type Ref } from './storytext';
 
@@ -40,6 +42,8 @@ export interface StoryActions {
   /** Fenster für mehrere Verläufe */
   whatIf?(): void;
   book?(): void;
+  /** Kartenebene der Provinzen einschalten, ohne Funktion ist sie es schon */
+  counties?(): (() => void) | undefined;
   lapse?(): void;
   /** Reise planen, die in dieser Stadt beginnt */
   trip?(city: number): void;
@@ -71,7 +75,7 @@ export class StoryPanel {
   private opened = new Set<string>(['taten-reich', 'taten-familie', 'taten-selbst']);
   private mute = false;
   constructor(readonly s: Session, readonly act: StoryActions) { this.el.addEventListener('change', (e) => { if (this.mute) e.stopPropagation(); }, true); }
-  private known() { const A = this.s.age, l = this.last; return !!A && (!l || !!(l.kind === 'spiel' ? A.play : l.kind === 'nest' ? A.nests?.[l.id] : l.kind === 'reich' ? A.realms[l.id] : l.kind === 'stadt' ? A.cities[l.id] : l.kind === 'person' ? annals(this.s.story, A).get(l.id) : l.kind === 'haus' ? A.houses?.[l.id] : A.wars[l.id])); }
+  private known() { const A = this.s.age, l = this.last; return !!A && (!l || !!(l.kind === 'spiel' ? A.play : l.kind === 'nest' ? A.nests?.[l.id] : l.kind === 'provinz' ? A.provinces?.[l.id] : l.kind === 'reich' ? A.realms[l.id] : l.kind === 'stadt' ? A.cities[l.id] : l.kind === 'person' ? annals(this.s.story, A).get(l.id) : l.kind === 'haus' ? A.houses?.[l.id] : A.wars[l.id])); }
 
   update(page: Ref | null) {
     let A = this.s.age;
@@ -86,7 +90,7 @@ export class StoryPanel {
     if (page?.kind === 'spiel' && A.play) { this.last = page; this.el.replaceChildren(...playPage(this, A)); return; }
     const who = page?.kind === 'person' ? annals(this.s.story, A).get(page.id) : undefined, house = page?.kind === 'haus' ? A.houses?.[page.id] : undefined;
     if (who || house) { this.last = page; this.el.replaceChildren(...(who ? personPage(this, A, who) : housePage(this, A, house!))); return; }
-    this.el.replaceChildren(...(page?.kind === 'reich' && A.realms[page.id] ? this.realm(A, A.realms[page.id]) : page?.kind === 'stadt' && A.cities[page.id] ? this.city(A, A.cities[page.id]) : page?.kind === 'krieg' && A.wars[page.id] ? this.war(A, A.wars[page.id]) : page?.kind === 'nest' && A.nests?.[page.id] ? this.nest(A, A.nests[page.id]) : this.world(A)));
+    this.el.replaceChildren(...(page?.kind === 'reich' && A.realms[page.id] ? this.realm(A, A.realms[page.id]) : page?.kind === 'stadt' && A.cities[page.id] ? this.city(A, A.cities[page.id]) : page?.kind === 'krieg' && A.wars[page.id] ? this.war(A, A.wars[page.id]) : page?.kind === 'nest' && A.nests?.[page.id] ? this.nest(A, A.nests[page.id]) : page?.kind === 'provinz' && A.provinces?.[page.id] ? this.province(A, A.provinces[page.id]) : this.world(A)));
   }
 
   head(title: Node) { const back = this.act.back?.(); return h('header', {}, back && h('button', { type: 'button', class: 'icon', 'aria-label': 'Eine Seite zurück', onclick: back }, icon('seite')), title, h('button', { type: 'button', class: 'icon', 'aria-label': 'Zurück zur Übersicht', onclick: () => this.act.open(null) }, icon('zu'))); }
@@ -235,6 +239,7 @@ export class StoryPanel {
         h('dl', { class: 'facts' }, ...S.flatMap((v, i) => [h('dt', {}, h('i', { class: 'dot', style: `background:${STRATA_COLORS[i]}` }), A.strata[i]), h('dd', {}, `${nf.format(+(v * 100).toFixed(1))} %`)])),
         h('button', { type: 'button', class: 'toggle', onclick: () => this.act.charts(r.id) }, 'Diagramme zu diesem Reich')),
       h('section', {}, h('h2', {}, 'Nachbarn'), ...(ties.length ? ties.map(relation) : [h('p', { class: 'hint' }, 'Noch kein Kontakt zu anderen Reichen.')]), ...(ties.length ? [h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => spyDialog(s, r.id, ties.map((t) => t.o.id), (t) => this.act.said?.(t)) }, 'Spion aussenden')] : [])),
+      ...provinceList(this, A, r),
       h('section', {}, h('h2', {}, 'Städte'), h('div', { class: 'list' }, ...C.slice(0, 12).map((c) => h('button', { type: 'button', class: 'realmrow', onclick: () => this.act.open({ kind: 'stadt', id: c.id }) }, h('span', {}, c.name + (c.id === r.capital ? ' (Hauptstadt)' : '')), h('b', {}, people(c.pop)))))),
       h('section', {}, h('h2', {}, 'Chronik'), this.log(log, A, 'Keine Einträge.'), this.writer(A.cities[r.capital].cell, [r.id], r.name)),
     ];
@@ -252,14 +257,14 @@ export class StoryPanel {
     size.input.disabled = !free;
     return [
       h('section', { class: 'place' }, this.head(this.name(c.name, 'Name der Stadt', (v) => s.editStory((B) => { B.cities[c.id].name = v; }))),
-        h('p', { class: 'meta' }, `${r.capital === c.id ? 'Hauptstadt' : stateOf(c)} von `, this.ref('reich', r.id, r.name), `, gegründet im Jahr ${c.founded}`),
+        h('p', { class: 'meta' }, `${r.capital === c.id ? 'Hauptstadt' : stateOf(c)} von `, this.ref('reich', r.id, r.name), ...(provinceOf(A, c) ? [', Provinz ', this.ref('provinz', c.prov!, provinceOf(A, c)!.name)] : []), `, gegründet im Jahr ${c.founded}`),
         this.facts([['Einwohner', people(c.pop)], ['Umland', people(c.rural)], ['Volk', `${k.name} (${A.races[k.race].name})`], ['Glaube', A.faiths[c.faith].name], ['Heilige Stadt', A.faiths.filter((f) => f.holy === c.id && f.gone === undefined).map((f) => f.name).join(', ') || null], ['Wunderwerk', c.wonder], ['Stadtmauer', c.walls ? `seit dem Jahr ${c.walls}` : null], ['Unruhe', c.unrest > 0.4 ? (c.unrest > 0.9 ? 'kurz vor dem Aufstand' : 'wachsend') : null]]),
         this.act.plan && h('button', { type: 'button', class: 'primary', onclick: () => this.act.plan!(c.id) }, 'Stadtplan öffnen'),
         h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.trip?.(c.id) }, 'Reise von hier planen')),
       h('section', {}, h('h2', {}, 'Markt'),
         h('p', {}, rich_.length ? `Liefert vor allem ${names(rich_.map((x) => x.n))}. ` : '', rare.length ? `Knapp und teuer: ${names(rare.map((x) => `${x.n} (${nf.format(+x.f.toFixed(1))}-facher Preis)`))}.` : 'Es fehlt an nichts.'),
         ...(mates.length ? [h('p', {}, 'Handelt mit ', ...mates.flatMap((m, i) => [i ? (i === mates.length - 1 ? ' und ' : ', ') : '', this.ref('stadt', m.id, m.name)]), '.')] : [h('p', { class: 'hint' }, 'Kein Handelsweg führt hierher.')])),
-      h('section', {}, h('h2', {}, 'Ändern'), size.el, h('div', { class: 'field' }, h('label', { for: 'st-reich' }, 'Gehört zu'), owner),
+      h('section', {}, h('h2', {}, 'Ändern'), size.el, h('div', { class: 'field' }, h('label', { for: 'st-reich' }, 'Gehört zu'), owner), provincePick(this, A, c),
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.move(c.id) }, 'Versetzen'), h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => { s.editStory((B) => removeCity(B, c.id)); this.act.open(null); this.act.said?.(`${c.name} ist entfernt. Rückgängig holt die Stadt zurück.`); } }, 'Entfernen')),
         this.edit('stadt', 'Volk, Glaube und Bauten ändern',
           this.pick('st-volk', 'Volk', A.cultures.map((x) => [x.id, x.name]), c.culture, (v) => s.editStory((B) => { B.cities[c.id].culture = v; })),
@@ -271,6 +276,7 @@ export class StoryPanel {
     ];
   }
 
+  private province(A: Age, p: Province) { this.last = { kind: 'provinz', id: p.id }; return provincePage(this, A, p); }
   private nest(A: Age, n: Nest) {
     this.last = { kind: 'nest', id: n.id };
     const live = n.gone === undefined, free = this.s.busy === 'nein', log = this.s.story!.log.filter((e) => e.year <= A.year && e.kind === 'pirat' && e.text.includes(`„${n.name}“`));

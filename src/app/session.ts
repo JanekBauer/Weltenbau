@@ -456,7 +456,7 @@ export class Session {
   endStory() {
     if (!this.strokeOf || !this.story || !this.ground) return;
     const now = this.story.now;
-    if (now.dirty) { this.story.log.push(...settleEdit(now, this.ground)); now.dirty = true; }
+    if (now.dirty) { this.story.log.push(...settleEdit(now, this.ground, this.world.self)); now.dirty = true; }
     // Stirbt die gespielte Person von Hand oder verliert sie ihren Thron, geht das Spiel gleich mit den Erben weiter
     if (now.play) { const T = new Teller(now); tidy(now, this.ground, T); this.story.log.push(...T.log); }
     (this.story.dead ??= []).push(...bury(now));

@@ -5,6 +5,7 @@ import { annals } from '../core/history/annals';
 import { RULES } from '../core/history/faith';
 import { armsOf } from '../core/history/arms';
 import { ageName } from '../core/history/history';
+import { provincesOf } from '../core/history/provinces';
 import { fullName, living, rulerOf } from '../core/history/persons';
 import { TITLES, citiesOf, reasonName } from '../core/history/politics';
 import { NO_FOLK, STEP, alive, type Age, type Happening, type Realm, type Story } from '../core/history/types';
@@ -35,6 +36,7 @@ function realmPart(s: Session, A: Age, r: Realm, frames: Age[], log: Happening[]
   return h('section', { class: 'realm' }, h('header', {}, armsSvg(armsOf(A, r, s.world.seed), 62), h('div', {}, h('h3', {}, r.name), h('p', { class: 'sub' }, live ? `${govName(r)} der ${k.name}, gegründet im Jahr ${r.founded}` : `Gegründet im Jahr ${r.founded}, untergegangen im Jahr ${r.gone}`))),
     live ? p(`${people(r.pop)} leben in ${r.cities === 1 ? 'einer Stadt' : `${nf.format(r.cities)} Städten`} und auf dem Land, auf ${short(r.cells * 510.07e6 / A.pop.length)} km². Hauptstadt ist ${A.cities[r.capital].name}${own.length > 1 ? `, weitere große Städte sind ${names(own.filter((c) => c.id !== r.capital).slice(0, 3).map((c) => c.name))}` : ''}. ${title} ist ${king ? fullName(king) : r.ruler.name}${r.gov === 3 ? '' : ` aus dem Haus ${r.ruler.house}`}.${wars.length ? ` Das Reich führte ${wars.length === 1 ? 'einen Krieg' : `${wars.length} Kriege`}.` : ''}`)
       : p(`Das Reich der ${k.name} bestand ${r.gone! - r.founded} Jahre.${wars.length ? ` In dieser Zeit führte es ${wars.length === 1 ? 'einen Krieg' : `${wars.length} Kriege`}.` : ''}`),
+    live && provincesOf(A, r.id).length > 1 ? p(h('b', {}, 'Provinzen: '), provincesOf(A, r.id).map((x) => `${x.name} (${A.cities[x.seat].name})`).join(', '), '.') : '',
     kings.length > 1 ? p(h('b', {}, 'Bekannte Herrscher: '), spread(kings, 9).map((x) => `${x.name}${r.gov === 3 ? '' : ` (${x.house})`} ab ${x.since}`).join(', '), '.') : '',
     mine.length ? events(A, spread(mine, 5)) : '');
 }
