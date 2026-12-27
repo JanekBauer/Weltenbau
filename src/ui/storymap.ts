@@ -165,7 +165,7 @@ export class StoryMap {
     for (const q of [j.pts[0], j.pts[j.pts.length - 1]]) this.flag(cam.toScreen(q.at));
   }
 
-  draw(o: { layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; from: number; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
+  draw(o: { layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
     const { g, cam } = this, A = this.s.age, S = this.s.sphere;
     this.spots = []; this.signs = [];
     ({ ink: INK, paper: PAPER, mark: RED, halo: HALO } = STYLES[this.style]);
@@ -208,7 +208,7 @@ export class StoryMap {
       g.fillStyle = PAPER; g.beginPath(); g.arc(x + 5, y - 15, 2, 0, 7); g.fill();
     }
     // Städte: je näher, desto mehr
-    const sick = new Set(A.plagues.flatMap((p) => p.now)), boxes: [number, number, number, number][] = [], most = Math.round(Math.min(this.order.length, (26 * (16 / near) ** 1.5 + 8) * (o.more ?? 1))), capital = new Set(A.realms.filter(alive).map((r) => r.capital));
+    const sick = new Set(A.plagues.flatMap((p) => p.now)), boxes: [number, number, number, number][] = [], most = o.all ? this.order.length : Math.round(Math.min(this.order.length, (26 * (16 / near) ** 1.5 + 8) * (o.more ?? 1))), capital = new Set(A.realms.filter(alive).map((r) => r.capital));
     const names: [City, number, number, number][] = [];
     this.order.forEach((c, rank) => {
       const cap = capital.has(c.id), show = rank < most || (cap && near < 40) || c.id === o.city;
@@ -227,6 +227,8 @@ export class StoryMap {
     // Namen der Reiche zuerst, sie dürfen Städte überdecken, aber nicht einander
     g.textBaseline = 'middle'; g.textAlign = 'center';
     const lands: [number, number, number, number][] = [...o.keep];
+    // In der Ansicht der Herrscherhäuser führt das Wappen zum Haus, sonst zum Reich
+    const holder = (id: number): Ref => { const p = o.layer === 'haeuser' ? rulerOf(A, A.realms[id]) : undefined; return p ? { kind: 'haus', id: p.house } : { kind: 'reich', id }; };
     if (o.layer === 'reiche' || o.layer === 'handel' || o.layer === 'haeuser') for (const l of this.labels) {
       const p = cam.toScreen(l.at), wide = l.size / near, px = Math.min(34, Math.max(15, (wide / Math.max(4, l.name.length)) * 1.25));
       if (!on(p, 80) || (wide < 46 && l.id !== o.realm)) continue;
@@ -238,7 +240,7 @@ export class StoryMap {
       g.lineWidth = 4.5; g.strokeStyle = `rgba(${HALO},.82)`; g.strokeText(l.name, p[0], p[1]);
       g.fillStyle = l.id === o.realm ? RED : INK; g.fillText(l.name, p[0], p[1]);
       // Auf großen Flächen steht das Wappen über dem Namen
-      if (wide > 130) { const size = Math.min(44, px * 1.15), y = b[1] - size * 0.62; drawArms(g, armsOf(A, A.realms[l.id], this.s.world.seed), p[0], y, size); const q: typeof b = [p[0] - size / 2, y - size * 0.6, p[0] + size / 2, b[1]]; lands.push(q); this.signs.push({ to: { kind: 'reich', id: l.id }, box: q }); }
+      if (wide > 130) { const size = Math.min(44, px * 1.15), y = b[1] - size * 0.62; drawArms(g, armsOf(A, A.realms[l.id], this.s.world.seed), p[0], y, size); const q: typeof b = [p[0] - size / 2, y - size * 0.6, p[0] + size / 2, b[1]]; lands.push(q); this.signs.push({ to: holder(l.id), box: q }); }
     }
     const folk = o.layer === 'voelker';
     if (o.layer === 'provinzen' || folk) for (const l of folk ? this.folks : this.counties) {
@@ -250,7 +252,7 @@ export class StoryMap {
       const w = g.measureText(l.name).width / 2 + 3, b: [number, number, number, number] = [p[0] - w, p[1] - px * 0.6, p[0] + w, p[1] + px * 0.6];
       if (lands.some((q) => !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]))) continue;
       lands.push(b);
-      if (!folk) this.signs.push({ to: { kind: 'provinz', id: l.id }, box: b });
+      this.signs.push({ to: { kind: folk ? 'volk' : 'provinz', id: l.id }, box: b });
       g.lineWidth = 4; g.strokeStyle = `rgba(${HALO},.82)`; g.strokeText(l.name, p[0], p[1]);
       g.fillStyle = !folk && l.id === o.province ? RED : INK; g.fillText(l.name, p[0], p[1]);
     }
