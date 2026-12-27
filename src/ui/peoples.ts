@@ -43,7 +43,7 @@ export function peoplesDialog(s: Session, begin: (o: Start) => void) {
   const yearRow = h('div', { class: 'field' }, h('label', { for: 'vk-jahr' }, 'Ausgangspunkt, Jahr'), year), whenHint = h('p', { class: 'hint' });
   const showWhen = () => {
     const own = homes.value === 'hand', still = own && byHand, ready = when.value === 'fertig' && !still;
-    go.textContent = own ? 'Völker setzen' : 'Geschichte beginnen';
+    if (!A) go.textContent = own ? 'Völker setzen' : 'Geschichte beginnen';
     cultures.el.hidden = own; when.el.hidden = still;
     yearRow.hidden = !ready; year.disabled = !ready;
     whenHint.textContent = own && !still ? `Du setzt zuerst alle Völker auf die leere Karte. ${ready ? 'Danach läuft die Zeit bis zu diesem Jahr und hält dort an.' : 'Danach siehst du zu, wie sie sich ausbreiten.'}` : ready ? `Reiche, Städte und Völker sind dann schon da, samt ihrer Vorgeschichte.${byHand ? ' Ab diesem Jahr entscheidest du.' : ' In diesem Jahr hält die Zeit an, und von dort geht alles weiter.'}` : byHand ? 'Du setzt alles selbst, vom Jahr 1 an.' : 'Du siehst zu, wie die ersten Völker sich ausbreiten.';
