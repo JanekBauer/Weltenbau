@@ -44,6 +44,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Zeitraffer: sehen, wie Reiche wachsen und zerfallen, und den Film als Video aufnehmen und teilen
 - Jedes Reich trägt ein Wappen, das sich umgestalten lässt
 - Welt als `.welt`-Datei sichern und öffnen, Ansicht als PNG sichern
+- Fünf Kartenstile: Atlas, altes Pergament, Tuschezeichnung, aus dem All und Nachtkarte, auf Karte, Globus, Relief und im gesicherten Bild
 - Karte als großes Bild bis 8192 Bildpunkte Breite, ganz oder als Ausschnitt, wahlweise mit Quadraten oder Sechsecken für Spieltische wie Foundry und Roll20
 
 ## Auf dem eigenen Rechner starten
