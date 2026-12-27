@@ -1,4 +1,5 @@
 /** Rechnet Welten im Hintergrund, damit Karte und Bedienung flüssig bleiben. */
+import { Gate } from './gate';
 import { buildSphere, type Sphere } from './sphere';
 import { STEP_MYR, createWorld, driftStep } from './tectonics';
 import type { Template } from './template';
@@ -7,7 +8,9 @@ import type { Params, World } from './world';
 export type SimRequest =
   | { cmd: 'create'; cells: number; name: string; seed: string; params: Params; template?: Template }
   | { cmd: 'drift'; world: World; steps: number }
-  | { cmd: 'stop' };
+  | { cmd: 'stop' }
+  /** Die Anzeige hat einen Schritt übernommen */
+  | { cmd: 'seen' };
 export type SimReply =
   | { type: 'step'; world: World; done: boolean; progress: number }
   | { type: 'error'; message: string };
@@ -15,20 +18,25 @@ export type SimReply =
 const post = (m: SimReply) => (self as unknown as Worker).postMessage(m);
 let sphere: Sphere | undefined;
 let stop = false;
+const gate = new Gate();
 const pause = () => new Promise((r) => setTimeout(r, 0));
 
 async function run(world: World, steps: number) {
-  stop = false;
-  for (let i = 0; i < steps && !stop; i++) {
+  stop = false; gate.reset();
+  for (let i = 0; i < steps; i++) {
+    await gate.room();
     driftStep(sphere!, world, STEP_MYR);
     await pause(); // lässt eine Stopp-Nachricht durch
     post({ type: 'step', world, done: stop || i === steps - 1, progress: (i + 1) / steps });
+    gate.sent();
+    if (stop) return;
   }
 }
 
 self.onmessage = async (e: MessageEvent<SimRequest>) => {
   const m = e.data;
-  if (m.cmd === 'stop') { stop = true; return; }
+  if (m.cmd === 'stop') { stop = true; gate.free(); return; }
+  if (m.cmd === 'seen') { gate.seen(); return; }
   try {
     const cells = m.cmd === 'create' ? m.cells : m.world.cells;
     if (sphere?.n !== cells) sphere = buildSphere(cells);

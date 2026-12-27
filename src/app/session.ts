@@ -144,7 +144,7 @@ export class Session {
   private send(m: SimRequest) {
     if (!this.worker) {
       this.worker = new SimWorker();
-      this.worker.onmessage = (e: MessageEvent<SimReply>) => this.receive(e.data);
+      this.worker.onmessage = (e: MessageEvent<SimReply>) => { this.receive(e.data); this.worker?.postMessage({ cmd: 'seen' } satisfies SimRequest); };
       this.worker.onerror = () => this.fail('Die Berechnung ist abgebrochen. Lade die Seite neu, deine Welt bleibt erhalten.');
     }
     this.worker.postMessage(m);
@@ -396,6 +396,7 @@ export class Session {
     W.onerror = () => this.storyFailed('Die Geschichte ist abgebrochen. Deine Welt bleibt erhalten.');
     W.onmessage = (e: MessageEvent<StoryReply>) => {
       const m = e.data;
+      W.postMessage({ cmd: 'seen' } satisfies StoryRequest);
       if (this.busy !== 'erzählt') return;
       if (m.type === 'error') { this.storyFailed(m.message); return; }
       const s = (this.story ??= { ...(start?.origin ? { origin: start.origin } : {}), t: w.t, now: m.now, log: [], series: {}, frames: [structuredClone(m.now)] });
