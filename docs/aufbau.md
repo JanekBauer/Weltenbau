@@ -78,13 +78,13 @@ Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen 
 
 Auch sie werden immer neu gerechnet. Gespeichert wird nur, was jemand von Hand gemalt hat (`Fields.biome`, `Fields.ore`, 0 heißt automatisch).
 
-1. Vom Meer aus wird das Land in der Reihenfolge seiner Höhe geflutet. So findet jede Zelle einen Weg zum Wasser, auch aus Senken.
+1. Vom Meer aus wird das Land in der Reihenfolge seiner Höhe geflutet. So findet jede Zelle einen Weg zum Wasser, auch aus Senken. Eingeschlossene Wasserflächen unter 0,4 % der Kugel sind Seen (`Rivers.lake`): Fließt mehr hinein, als verdunstet, laufen sie an ihrer niedrigsten Stelle über, sonst sind sie Endseen. Tiefe Senken in Trockengebieten bleiben Salzpfannen, in denen Flüsse versiegen. Dort liegt auch Salz.
 2. Regen, der nicht verdunstet, sammelt sich entlang dieser Wege. Ab 220 m³/s gilt ein Lauf als Fluss.
 3. Viel Wasser und Gefälle graben Täler (`Rivers.carve`). Das Tal liegt über der gespeicherten Höhe und verschwindet, wenn der Fluss verschwindet.
 4. Aus Klima, Höhe, Hang und Wasser folgt die Landschaft, daraus die Fruchtbarkeit.
 5. Bodenschätze liegen dort, wo ihre Entstehung passt: Kupfer an Vulkanbögen, Eisen in alten Kernen, Salz in Trockengebieten.
 
-Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazonas liegt, mit 89.000 m³/s (echt: rund 200.000).
+Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazonas liegt, mit 89.000 m³/s (echt: rund 200.000). In erzeugten Welten fließen 1,1 bis 1,8 Mio. m³/s ins Meer (Erde: rund 1,2 Mio.), 9 bis 14 % des Landes entwässern nicht ins Meer (Erde: rund 18 %).
 
 ## Geschichte
 
@@ -210,6 +210,8 @@ Notizen gehören zur Welt (`World.notes`), nicht zur Geschichte. Sie bleiben bei
 ## Zeichnen
 
 Das Zellnetz wird auf die sechs Seiten eines Würfels gemalt. Danach berechnet jeder Bildpunkt selbst, auf welche Richtung der Kugel er blickt. Dadurch gibt es keine Naht und keine verzerrten Pole. Kleine Hügel und gewundene Küsten zwischen den Zellmitten sind nur gezeichnet und stehen nicht in den Daten.
+
+Flüsse stehen im Würfel als Richtung zur Flussmitte, nicht als Entfernung (`riverFrag`). So bleiben auch dünne Läufe beim Hineinzoomen ganz. Ihre Schlingen im Flachland sind nur gezeichnet.
 
 Im Relief wird zuerst die Karte des sichtbaren Ausschnitts von oben gezeichnet und dann auf ein angehobenes Gitter gelegt. Jede Ebene funktioniert deshalb dort ohne eigenen Code. `Camera.toDir` und `toScreen` rechnen dieselbe Ansicht für Klicks und Beschriftungen nach.
 

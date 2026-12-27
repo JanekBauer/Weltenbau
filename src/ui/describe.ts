@@ -102,9 +102,10 @@ export function natureText(w: World, N: Nature, c: number, name: (d: number) => 
   const f = L.fertile[c];
   out.push(`${w.f.biome[c] ? 'Von dir gemalt' : 'Hier wächst'}: ${BIOME_NAMES[L.biome[c]]}. Der Boden ist ${f > 0.7 ? 'sehr fruchtbar' : f > 0.45 ? 'fruchtbar' : f > 0.2 ? 'mäßig fruchtbar' : 'karg'}.`);
   if (R.flow[c] >= RIVER) {
-    const path = downstream(R, c), end = path[path.length - 1], q = R.flow[c], km = Math.round((path.length * w.cells ** -0.5 * 22585) / 50) * 50;
-    out.push(`Ein ${q > 12000 ? 'gewaltiger Strom' : q > 2500 ? 'großer Fluss' : 'Fluss'} führt hier ${nf.format(+q.toPrecision(2))} m³ Wasser je Sekunde und mündet nach ${nf.format(km)} km ${name(end)}.`);
+    const path = downstream(R, c), end = path[path.length - 1], q = R.flow[c], through = path.some((x) => R.lake[x] === 1), km = Math.round((path.length * w.cells ** -0.5 * 22585) / 50) * 50;
+    out.push(`Ein ${q > 12000 ? 'gewaltiger Strom' : q > 2500 ? 'großer Fluss' : 'Fluss'} führt hier ${nf.format(+q.toPrecision(2))} m³ Wasser je Sekunde${through ? ', durchquert einen See' : ''} und ${R.lake[end] === 3 ? (end === c ? 'endet hier: In der trockenen Luft verdunstet alles' : `endet nach ${nf.format(km)} km in einer Salzpfanne, wo alles verdunstet`) : `mündet nach ${nf.format(km)} km ${R.lake[end] === 2 ? 'in einen See ohne Abfluss' : name(end)}`}.`);
   }
+  if (R.lake[c] === 3 && R.flow[c] < RIVER) out.push('In dieser Senke sammelt sich nach seltenem Regen Wasser und verdunstet wieder. Zurück bleibt Salz.');
   if (L.ore[c]) out.push(`Im Boden ${w.f.ore[c] ? 'hast du' : 'liegt'} ${ORE_NAMES[L.ore[c]]}${w.f.ore[c] ? ' versteckt' : ''}. ${ORE_WHY[L.ore[c]]}`);
   return out.join(' ');
 }

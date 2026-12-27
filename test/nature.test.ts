@@ -13,13 +13,26 @@ const build = () => buildNature(S, { cells: S.n, seed: W.seed, f: W.f, sea: W.se
 const N = build(), land = (c: number) => W.f.height[c] > W.sea;
 
 describe('Flüsse', () => {
-  it('führen von jeder Landzelle ohne Kreis bis ans Wasser', () => {
+  it('führen von jeder Landzelle ohne Kreis ans Wasser oder in eine Salzpfanne', () => {
     for (let c = 0; c < S.n; c++) {
-      if (!land(c)) { expect(N.rivers.to[c]).toBe(-1); continue; }
-      const path = downstream(N.rivers, c);
+      if (!land(c) && !N.rivers.lake[c]) { expect(N.rivers.to[c]).toBe(-1); continue; }
+      const path = downstream(N.rivers, c), end = path[path.length - 1];
       expect(path.length).toBeLessThan(400);
-      expect(land(path[path.length - 1])).toBe(false);
+      expect(land(end)).toBe(N.rivers.lake[end] === 3);
+      if (land(end)) expect(N.climate.rain[end]).toBeLessThan(420);
     }
+  });
+  it('fließen durch Seen hindurch, wenn mehr hineinfließt, als verdunstet', () => {
+    const { lake, to, flow } = N.rivers;
+    let open = 0, closed = 0;
+    for (let c = 0; c < S.n; c++) if (lake[c] === 1 || lake[c] === 2) {
+      expect(land(c)).toBe(false);
+      const path = downstream(N.rivers, c), end = path[path.length - 1];
+      if (lake[c] === 1) { open++; expect(lake[end] === 2 || end !== c).toBe(true); if (land(to[c])) expect(flow[to[c]]).toBeGreaterThan(0); }
+      else { closed++; expect(lake[end]).toBe(2); for (const x of path) expect(lake[x]).toBe(2); }
+    }
+    expect(open).toBeGreaterThan(0);
+    expect(open + closed).toBeLessThan(S.n * 0.02);
   });
   it('fließen nie bergauf, nachdem sie ihr Tal gegraben haben, außer durch flache Senken', () => {
     let up = 0, all = 0;
@@ -29,7 +42,7 @@ describe('Flüsse', () => {
       if (land(d) && h(d) > h(c) + 80) up++;
     }
     expect(all).toBeGreaterThan(50);
-    expect(up / all).toBeLessThan(0.08);
+    expect(up / all).toBeLessThan(0.02);
   });
   it('graben, ohne Land unter den Meeresspiegel zu drücken', () => {
     for (let c = 0; c < S.n; c++) if (land(c)) expect(W.f.height[c] + N.rivers.carve[c]).toBeGreaterThan(W.sea);

@@ -78,7 +78,7 @@ export class WorldRenderer {
     };
     this.heightCube = kit.cube(size, true, true);
     this.plateCube = kit.cube(size, false); this.paintOn = kit.cube(size, false);
-    this.landCube = kit.cube(size, true); this.riverCube = kit.cube(size, true);
+    this.landCube = kit.cube(size, true); this.riverCube = kit.cube(size, true, false, true);
     const wide = small ? 1280 : 2048;
     this.skin = kit.flat(wide, wide);
 
@@ -155,17 +155,17 @@ export class WorldRenderer {
     if (R) {
       const mid = (a: Vec3, b: Vec3) => norm(add(a, b));
       const curve = (a: Vec3, b: Vec3, c: Vec3, from: number, to: number) => {
-        let last: [Vec3, Vec3, number] | undefined;
+        let last: [Vec3, Vec3, number, number, number] | undefined;
         for (let i = 0; i <= 5; i++) {
           const t = i / 5, u = 1 - t;
           const p = norm(add(add(scale(a, u * u), scale(b, 2 * u * t)), scale(c, t * t))), d = add(scale(sub(b, a), u), scale(sub(c, b), t));
-          const s = scale(norm(cross(p, d)), reach), big = from + (to - from) * t;
+          const over = norm(cross(p, d)), s = scale(over, reach), big = from + (to - from) * t, [e, no] = eastNorth(p), x = dot(over, e), y = dot(over, no);
           if (last) {
-            const [q, r, w] = last, A = add(q, r), B = sub(q, r), C = add(p, s), D = sub(p, s);
+            const [q, r, w, u, v] = last, A = add(q, r), B = sub(q, r), C = add(p, s), D = sub(p, s);
             pos.push(...A, ...B, ...C, ...C, ...B, ...D);
-            side.push(1, w, -1, w, 1, big, 1, big, -1, w, -1, big);
+            side.push(1, w, u, v, -1, w, u, v, 1, big, x, y, 1, big, x, y, -1, w, u, v, -1, big, x, y);
           }
-          last = [p, s, big];
+          last = [p, s, big, x, y];
         }
       };
       const big = (c: number) => Math.min(1, Math.log10(Math.max(1, R.flow[c] / RIVER)) / 3), fed = new Uint8Array(S.n);
@@ -178,13 +178,14 @@ export class WorldRenderer {
       }
     }
     const { kit } = this, { gl } = kit, mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined;
-    gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE);
+    // Wo sich Bänder überdecken, zählt der nächste Fluss
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     this.riverCube.faces.forEach((f, face) => {
       kit.target(f, this.riverCube.size, this.riverCube.size);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       if (mesh) { this.u.uFace = face; this.prog.river.use(this.u); kit.draw(mesh); }
     });
-    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
     kit.drop(mesh);
     this.u.uRiverKm = mesh ? km : 0;
   }

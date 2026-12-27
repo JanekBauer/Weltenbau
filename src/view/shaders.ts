@@ -65,13 +65,22 @@ void main() {
 /** Farbe der Landschaft und Fruchtbarkeit, zwischen den Zellmitten verlaufend */
 export const landFrag = `${HEAD}
 in vec4 vLand; out vec4 o; void main() { o = vLand; }`;
-/** Flüsse als Bänder: rot = Nähe zur Flussmitte, grün = Größe des Flusses */
+/**
+ * Flüsse als Bänder: rot und grün = Weg zur Flussmitte nach Osten und Norden, blau = Größe des Flusses, Deckkraft = Nähe zur Mitte.
+ * Ein Weg mit Richtung wechselt über dem Fluss das Vorzeichen und trifft deshalb auch zwischen zwei Texeln genau die Mitte.
+ * Eine bloße Entfernung täte das nicht, dünne Flüsse zerfielen beim Hineinzoomen in Striche.
+ */
 export const riverVert = `${HEAD}
-in vec3 position; in vec2 side; uniform int uFace; out vec2 vSide;
+in vec3 position; in vec4 side; uniform int uFace; out vec4 vSide;
 ${FACE}
 void main() { vSide = side; gl_Position = onFace(position, uFace); }`;
 export const riverFrag = `${HEAD}
-in vec2 vSide; out vec4 o; void main() { o = vec4(1.0 - abs(vSide.x), vSide.y, 0.0, 1.0); }`;
+in vec4 vSide; out vec4 o;
+void main() {
+  float far = min(abs(vSide.x), 1.0);
+  o = vec4((-vSide.x * normalize(vSide.zw) * 127.0 + 128.0) / 255.0, vSide.y, 1.0 - far);
+  gl_FragDepth = far;
+}`;
 /** Plattennummer und Klimazone der nächsten Zelle */
 export const plateFrag = `${HEAD}
 in vec4 vH; flat in vec3 vPlate; in vec3 vBary; out vec4 o;
@@ -260,10 +269,15 @@ void main() {
   }
   // Flüsse: große sieht man von weit weg, kleine erst beim Hineinzoomen
   if (above > 0.0 && uRiverKm > 0.0 && uDetail > 0.0) {
-    vec4 rv = texture(uRiver, wd);
-    if (rv.r > 0.02) {
-      float big = rv.g * 3.0, dist = max(0.0, (1.0 - rv.r) * uRiverKm - 5.0) / (6371.0 * px);
-      float wide = max(0.45 + 0.75 * big, (3.0 + 5.0 * big) / (6371.0 * px) * 0.5);
+    // Schlingen im flachen Land, im Gebirge folgt der Lauf geradewegs seinem Tal
+    float bend = 1.0 - 0.75 * smoothstep(250.0, 1400.0, above);
+    vec3 rd = TURN * d * (0.62 / uCell);
+    vec4 rv = texture(uRiver, wd + (noise(rd * 1.7 + 11.0).yzw * 0.10 + noise(rd * 4.6).yzw * 0.045) * uCell * bend);
+    if (rv.a > 0.02) {
+      float big = rv.b * 3.0, away = 1.0 - rv.a, exact = length((rv.rg * 255.0 - 128.0) / 127.0);
+      // Mitten zwischen zwei Flüssen heben sich die Richtungen auf. Dort zählt die bloße Entfernung, ebenso am Pol ohne Himmelsrichtungen.
+      float dist = (away > 0.42 || abs(d.y) > 0.996 ? away : min(exact, away)) * uRiverKm / (6371.0 * px);
+      float wide = max(0.45 + 0.75 * big, (1.2 + 2.6 * big * big) / (6371.0 * px) * 0.5);
       float show = smoothstep(-0.25, 0.25, big - 0.9 + 0.75 * log2(max(uScale, 60.0) / 420.0));
       float a = (1.0 - smoothstep(wide - 0.6, wide + 0.6, dist)) * show * uDetail;
       col = mix(col, river, a * (uLayer > 0 && uLayer < 4 ? 1.0 - 0.45 * uLayerMix : 1.0) * (1.0 - 0.7 * snow));
