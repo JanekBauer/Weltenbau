@@ -1,5 +1,5 @@
 /** Was im Handbetrieb trotzdem von selbst geschehen darf. Die Kürzel stehen in Weltdateien. */
-export type Power = 'platten' | 'wetter' | 'leute' | 'staedte' | 'wirtschaft' | 'herrscher' | 'politik' | 'kriege' | 'glaube' | 'sprachen' | 'schatten' | 'unglueck';
+export type Power = 'platten' | 'wetter' | 'leute' | 'staedte' | 'wirtschaft' | 'herrscher' | 'politik' | 'kriege' | 'glaube' | 'sprachen' | 'schatten' | 'unglueck' | 'familien' | 'intrigen' | 'helden';
 
 export const POWERS: { id: Power; earth: boolean; name: string; hint: string }[] = [
   { id: 'platten', earth: true, name: 'Platten lenken sich selbst', hint: 'Sie ziehen und bremsen einander, brechen und verwachsen. Sonst behalten sie die Richtung, die du ihnen gibst.' },
@@ -8,6 +8,9 @@ export const POWERS: { id: Power; earth: boolean; name: string; hint: string }[]
   { id: 'staedte', earth: false, name: 'Städte entstehen und verfallen', hint: 'Auch Mauern und Wunderwerke werden von selbst gebaut.' },
   { id: 'wirtschaft', earth: false, name: 'Steuern, Heere und Reichtum', hint: 'Staatsschatz, Heer und Schichten richten sich nach Volk und Handel.' },
   { id: 'herrscher', earth: false, name: 'Herrscher sterben und werden ersetzt', hint: 'Dabei kann sich auch die Regierungsform ändern.' },
+  { id: 'familien', earth: false, name: 'Familien wachsen', hint: 'An den Höfen wird geheiratet, geboren und gestorben. Sonst bestimmst du das im Stammbaum.' },
+  { id: 'intrigen', earth: false, name: 'Höfe spinnen Intrigen', hint: 'Morde, Umstürze und Skandale geschehen auch ohne dich.' },
+  { id: 'helden', earth: false, name: 'Große Leute treten auf', hint: 'Feldherren, Gelehrte und Ungeheuertöter machen sich einen Namen.' },
   { id: 'politik', earth: false, name: 'Reiche handeln selbst', hint: 'Sie schließen Verträge, erklären Kriege, vereinen sich, und unruhige Städte fallen ab.' },
   { id: 'kriege', earth: false, name: 'Erklärte Kriege werden ausgefochten', hint: 'Sonst entscheidest du auf der Seite des Kriegs, wer siegt.' },
   { id: 'glaube', earth: false, name: 'Glaube und Wissen breiten sich aus', hint: 'Neue Lehren und Erfindungen entstehen.' },

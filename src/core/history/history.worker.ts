@@ -5,14 +5,16 @@ import { buildSphere, type Sphere } from '../sphere';
 import type { Fields } from '../world';
 import { buildGround } from './ground';
 import { Historian, begin, record, type Start } from './history';
+import { bury } from './dynasty';
+import type { Person } from './persons';
 import { STEP, type Age, type Happening } from './types';
 
 export type StoryRequest =
   | { cmd: 'run'; cells: number; seed: string; sea: number; f: Pick<Fields, 'height' | 'cause'>; nature: Pick<Nature, 'land' | 'rivers'>; now?: Age; start?: Start; until: number; pace: number; self?: Power[] }
   | { cmd: 'pace'; pace: number }
   | { cmd: 'stop' };
-/** `rows`: Eintrag der Reihen und die Werte dazu */
-export type StoryReply = { type: 'age'; now: Age; log: Happening[]; rows: [number, Record<string, number>][]; done: boolean } | { type: 'error'; message: string };
+/** `rows`: Eintrag der Reihen und die Werte dazu, `dead`: wer seit dem letzten Mal gestorben ist */
+export type StoryReply = { type: 'age'; now: Age; log: Happening[]; dead: Person[]; rows: [number, Record<string, number>][]; done: boolean } | { type: 'error'; message: string };
 
 let sphere: Sphere | undefined, halt = false, pace = 5;
 const post = (m: StoryReply) => (self as unknown as Worker).postMessage(m);
@@ -33,7 +35,7 @@ self.onmessage = async (e: MessageEvent<StoryRequest>) => {
       const from = performance.now(), done = halt || now.year >= m.until;
       if (!done) for (let i = 0; i < pace && now.year < m.until; i++) { log.push(...H.year()); if (now.year % STEP === 0) note(); }
       const over = halt || now.year >= m.until;
-      post({ type: 'age', now, log, rows, done: over });
+      post({ type: 'age', now, log, dead: bury(now), rows, done: over });
       log = []; rows = [];
       if (over) return;
       // Der Anzeige Luft lassen; die Pause lässt auch „Anhalten“ durch

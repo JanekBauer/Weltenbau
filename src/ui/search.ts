@@ -1,11 +1,15 @@
 import type { Session } from '../app/session';
 import { armsOf } from '../core/history/arms';
+import { annals } from '../core/history/annals';
+import { fullName, seatOf } from '../core/history/persons';
 import { alive } from '../core/history/types';
 import { armsSvg } from './arms';
 import { short } from './chart';
 import { dialog } from './dialogs';
 import { h } from './dom';
+import { houseArms, station } from './family';
 import { NOTE_KINDS } from './notes';
+import { portrait } from './portrait';
 import { govName, plain, stateOf, type Ref } from './storytext';
 
 export interface Hit { title: string; info: string; ref?: Ref; year?: number; rank: number; mark?: () => Node }
@@ -19,6 +23,10 @@ export function searchList(s: Session): Hit[] {
   if (!A) return out;
   for (const r of A.realms) out.push({ title: r.name, info: alive(r) ? `${govName(r)}, ${short(r.pop)} Menschen` : `Reich bis zum Jahr ${r.gone}`, ref: { kind: 'reich', id: r.id }, rank: alive(r) ? 1e9 + r.pop : 2, mark: () => armsSvg(armsOf(A, r, s.world.seed), 20) });
   for (const c of A.cities) out.push({ title: c.name, info: alive(c) ? `${stateOf(c)} in ${A.realms[c.realm]?.name ?? 'niemandes Land'}, ${short(c.pop)} Einwohner` : `Stadt, verlassen im Jahr ${c.gone}`, ref: { kind: 'stadt', id: c.id }, rank: alive(c) ? 10 + c.pop : 1, mark: dot(A.realms[c.realm]?.color ?? '#8b9ba2') });
+  const N = annals(s.story, A);
+  for (const x of A.houses ?? []) if (!x.low || N.members(x.id).length) out.push({ title: `Haus ${x.name}`, info: x.gone !== undefined ? `Adelshaus bis zum Jahr ${x.gone}` : `Adelshaus der ${A.cultures[x.folk].name}`, ref: { kind: 'haus', id: x.id }, rank: x.gone === undefined ? 8 + x.fame : 1.5, mark: () => armsSvg(houseArms(A, x, s.world.seed), 20) });
+  // Lebende und alle, die einen Thron oder einen Ruf hatten
+  for (const p of N.all.values()) if (p.died === undefined || p.sits || p.hero !== undefined) out.push({ title: fullName(p), info: station(A, p), ref: { kind: 'person', id: p.id }, rank: seatOf(A, p) ? 9e8 : p.died === undefined ? 6 : 1 + p.born / 1e5, mark: () => portrait(A, p, 24) });
   for (const w of A.wars) out.push({ title: plain(A, w.name), info: w.end === undefined ? `Krieg seit dem Jahr ${w.start}` : `Krieg, Jahr ${w.start} bis ${w.end}`, ref: { kind: 'krieg', id: w.id }, rank: 5 + w.start / 1e4, mark: dot('#a3195b') });
   for (const n of A.nests ?? []) out.push({ title: n.name, info: n.gone === undefined ? `Piratennest von ${n.captain}` : `Piratennest, Jahr ${n.since} bis ${n.gone}`, ref: { kind: 'nest', id: n.id }, rank: n.gone === undefined ? 9 : 1, mark: dot('#14303f') });
   return out;
@@ -31,7 +39,7 @@ export function find(list: Hit[], text: string, most = 40): Hit[] {
 }
 
 export function searchDialog(s: Session, open: (r: Ref) => void, year: (y: number) => void) {
-  const all = searchList(s), A = s.age, input = h('input', { type: 'search', id: 'suche', 'aria-label': 'Suchen', placeholder: A ? 'Stadt, Reich, Krieg, Notiz oder Jahr' : 'Name einer Notiz', enterkeyhint: 'go', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+  const all = searchList(s), A = s.age, input = h('input', { type: 'search', id: 'suche', 'aria-label': 'Suchen', placeholder: A ? 'Stadt, Reich, Person, Haus oder Jahr' : 'Name einer Notiz', enterkeyhint: 'go', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   const list = h('div', { class: 'hits' }), go = (x: Hit) => { d.close(); if (x.ref) open(x.ref); else if (x.year !== undefined) year(x.year); };
   const draw = () => {
     const y = /^\s*(?:jahr\s*)?(\d{1,5})\s*$/i.exec(input.value), hits = find(all, input.value), last = s.story?.frames.at(-1)?.year ?? 0;

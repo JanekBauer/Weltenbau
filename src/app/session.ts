@@ -1,6 +1,7 @@
 import { dab, type Brush } from '../core/edit';
 import { Ore } from '../core/land';
 import { addFrame, decodeFile, encodeFile, restoreSnapshot, takeSnapshot, type Snapshot } from '../core/pack';
+import { bury, ensure } from '../core/history/dynasty';
 import { settleEdit } from '../core/history/edit';
 import { buildGround, type Ground } from '../core/history/ground';
 import type { Start } from '../core/history/history';
@@ -342,7 +343,7 @@ export class Session {
     if (old) {
       const s = rewind(old, STEP);
       if (s !== old) this.onFutureDropped();
-      this.story = { ...s, log: s.log.slice(), series: Object.fromEntries(Object.entries(s.series).map(([k, v]) => [k, { from: v.from, v: v.v.slice() }])), frames: addAge(s.frames, structuredClone(s.now), s.origin) };
+      this.story = { ...s, log: s.log.slice(), dead: s.dead?.slice(), series: Object.fromEntries(Object.entries(s.series).map(([k, v]) => [k, { from: v.from, v: v.v.slice() }])), frames: addAge(s.frames, structuredClone(s.now), s.origin) };
     } else { this.story = undefined; this.others = []; }
     this.busy = 'erzählt';
     this.storyWorker ??= new StoryWorker();
@@ -355,6 +356,7 @@ export class Session {
       const s = (this.story ??= { ...(start?.origin ? { origin: start.origin } : {}), t: w.t, now: m.now, log: [], series: {}, frames: [structuredClone(m.now)] });
       s.now = m.now;
       s.log.push(...m.log);
+      (s.dead ??= []).push(...m.dead);
       for (const [at, row] of m.rows) for (const [k, v] of Object.entries(row)) {
         const line = (s.series[k] ??= { from: at, v: [] });
         while (line.from + line.v.length < at) line.v.push(0);
@@ -398,7 +400,7 @@ export class Session {
     const last = old.frames.at(-1), cut = rewind(old, STEP), now = structuredClone(old.now);
     if (newLuck) now.dice = hashStr(`${old.now.dice}:${name}`) | 0;
     this.others = [...this.others, { ...old, name: old.name ?? 'Erster Verlauf', now: last && last.year > old.now.year ? last : old.now }];
-    this.story = { ...cut, name, split: now.year, now, log: cut.log.slice(), frames: addAge(cut.frames, now, cut.origin) };
+    this.story = { ...cut, name, split: now.year, now, log: cut.log.slice(), dead: cut.dead?.slice(), frames: addAge(cut.frames, now, cut.origin) };
     this.onStory(); this.onChange(); this.onCommit();
   }
   /** Zeigt einen anderen Verlauf, der bisherige tritt an seine Stelle. */
@@ -433,7 +435,8 @@ export class Session {
       this.strokeOf = this.checkpoint();
       const s = rewind(this.story, STEP);
       if (s !== this.story) this.onFutureDropped();
-      this.story = { ...s, now: structuredClone(s.now), log: s.log.slice() };
+      this.story = { ...s, now: structuredClone(s.now), log: s.log.slice(), dead: s.dead?.slice() };
+      ensure(this.story.now);
     }
     this.story.log.push(...(job(this.story.now, G) ?? []));
     if (stroke) { this.onStory(); return; }
@@ -450,6 +453,7 @@ export class Session {
     if (!this.strokeOf || !this.story || !this.ground) return;
     const now = this.story.now;
     if (now.dirty) { this.story.log.push(...settleEdit(now, this.ground)); now.dirty = true; }
+    (this.story.dead ??= []).push(...bury(now));
     this.story.frames = addAge(this.story.frames, now, this.story.origin);
     this.remember(this.strokeOf);
     this.strokeOf = undefined;
@@ -469,6 +473,8 @@ export class Session {
     this.file++;
     this.adopt(world);
     this.frames = frames.length ? frames : addFrame([], world);
+    // Welten aus der Zeit vor den Dynastien bekommen Personen zu ihren Herrschern
+    for (const x of [story, ...others]) if (x) ensure(x.now);
     this.story = story;
     this.others = others;
     this.touched();

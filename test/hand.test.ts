@@ -72,7 +72,7 @@ describe('Handbetrieb', () => {
       for (let i = 0; i < 150; i++) H.year();
       if (p.id === 'leute') expect(A.pop.reduce((a, b) => a + b)).toBeGreaterThan(pop); else expect(A.pop.reduce((a, b) => a + b)).toBeLessThanOrEqual(pop + 1);
       if (p.id === 'staedte') expect(A.cities.length).toBeGreaterThanOrEqual(towns); else expect(A.cities.length).toBe(towns);
-      if (p.id !== 'herrscher' && p.id !== 'politik') expect(A.realms.slice(0, 2).map((r) => r.ruler.name).join()).toBe(rulers);
+      if (!['herrscher', 'politik', 'intrigen'].includes(p.id)) expect(A.realms.slice(0, 2).map((r) => r.ruler.name).join()).toBe(rulers);
     }
   });
   it('führt Kriege so, wie man es entscheidet', () => {

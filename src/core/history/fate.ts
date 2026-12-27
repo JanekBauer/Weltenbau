@@ -1,7 +1,9 @@
 /** Schicksalsschläge und Glücksfälle, die von Hand ausgelöst werden. */
 import { clamp } from '../vec';
 import { km, type Ground } from './ground';
-import { checkRealm, citiesOf, cityOf, newRuler, revolt } from './politics';
+import { checkRealm, citiesOf, cityOf, revolt } from './politics';
+import { crownKin, view } from './dynasty';
+import { KAMPF, KLUG, nameRef } from './persons';
 import { addNest, shore } from './shadow';
 import { spread } from './settle';
 import { Teller } from './teller';
@@ -91,12 +93,12 @@ export function fate(A: Age, G: Ground, what: Fate, cell: number): Happening[] {
     revolt(A, G, T, c);
     spread(A, G);
   } else {
-    const r = realmAt(A, G, cell)!, last = r.ruler, war = what === 'eroberer';
-    r.ruler = { ...newRuler(A, T, r.culture, last.house), war: war ? 1 : 0.1, wise: war ? 0.75 : 1 };
+    const r = realmAt(A, G, cell)!, war = what === 'eroberer', p = crownKin(A, T, r);
+    p.stats[KAMPF] = war ? 1 : 0.1; p.stats[KLUG] = war ? 0.75 : 1; view(A, r);
     r.tired = 0;
     if (war) { r.army = r.army * 1.8 + r.pop * 0.006; r.gold = Math.max(r.gold, 0) + r.pop * 0.02; } else r.gold = Math.max(r.gold, 0) + r.pop * 0.01;
     for (const c of citiesOf(A, r.id)) c.unrest = Math.max(0, c.unrest - (war ? 0.3 : 0.9));
-    T.tell('herrscher', cityOf(A, r).cell, 3, war ? `${r.ruler.name} aus dem Haus ${r.ruler.house} besteigt den Thron von {r:${r.id}} und sammelt ein gewaltiges Heer.` : `${r.ruler.name} aus dem Haus ${r.ruler.house} regiert {r:${r.id}} mit Weisheit. Das Land kommt zur Ruhe.`, [r.id]);
+    T.tell('herrscher', cityOf(A, r).cell, 3, war ? `${nameRef(p)} aus dem Haus {h:${p.house}} besteigt den Thron von {r:${r.id}} und sammelt ein gewaltiges Heer.` : `${nameRef(p)} aus dem Haus {h:${p.house}} regiert {r:${r.id}} mit Weisheit. Das Land kommt zur Ruhe.`, [r.id]);
   }
   if (what === 'vulkan' && A.dirty) { for (const r of A.realms) if (alive(r)) checkRealm(A, T, r.id); spread(A, G); }
   return T.log;

@@ -2,23 +2,35 @@ import { STEP, alive, type Age, type City, type Realm, type Series } from '../co
 import { GOVS } from '../core/history/types';
 import { h } from './dom';
 
-export type Ref = { kind: 'stadt' | 'reich' | 'krieg' | 'notiz' | 'reise' | 'nest'; id: number };
+export type Ref = { kind: 'stadt' | 'reich' | 'krieg' | 'notiz' | 'reise' | 'person' | 'haus' | 'nest'; id: number };
 export type Open = (r: Ref) => void;
-const PLACE = /\{([rckf]):(\d+)\}/g;
-const nameOf = (A: Age, k: string, id: number) => (k === 'r' ? A.realms : k === 'c' ? A.cities : k === 'k' ? A.cultures : A.faiths)[id]?.name ?? 'Unbekannt';
+const PLACE = /\{([rckfhp]):(\d+)(?:\|([^}]*))?\}/g;
+const KINDS: Record<string, Ref['kind'] | undefined> = { r: 'reich', c: 'stadt', h: 'haus', p: 'person' };
+const nameOf = (A: Age, k: string, id: number, said?: string) => (k === 'p' ? said : (k === 'r' ? A.realms : k === 'c' ? A.cities : k === 'k' ? A.cultures : k === 'h' ? A.houses ?? [] : A.faiths)[id]?.name) ?? 'Unbekannt';
+/** „Alrich II.“ am Satzende bringt seinen Punkt schon mit. */
+const tail = (name: string, text: string, at: number) => (name.endsWith('.') && text[at] === '.' ? at + 1 : at);
 /** Setzt die heutigen Namen in einen Text mit Platzhaltern ein. */
-export const plain = (A: Age, text: string) => text.replace(PLACE, (_, k, id) => nameOf(A, k, +id));
-/** Dasselbe, aber Städte und Reiche lassen sich antippen. */
+export function plain(A: Age, text: string): string {
+  let out = '', at = 0;
+  for (const m of text.matchAll(PLACE)) { const name = nameOf(A, m[1], +m[2], m[3]); out += text.slice(at, m.index) + name; at = tail(name, text, m.index + m[0].length); }
+  return out + text.slice(at);
+}
+/** Dasselbe, aber Städte, Reiche, Häuser und Personen lassen sich antippen. */
 export function rich(A: Age, text: string, open: Open): (Node | string)[] {
   const out: (Node | string)[] = [];
   let at = 0;
   for (const m of text.matchAll(PLACE)) {
-    out.push(text.slice(at, m.index)); at = m.index + m[0].length;
-    const name = nameOf(A, m[1], +m[2]);
-    out.push(m[1] === 'r' || m[1] === 'c' ? h('button', { type: 'button', class: 'ref', onclick: () => open({ kind: m[1] === 'r' ? 'reich' : 'stadt', id: +m[2] }) }, name) : name);
+    const name = nameOf(A, m[1], +m[2], m[3]), kind = KINDS[m[1]];
+    out.push(text.slice(at, m.index)); at = tail(name, text, m.index + m[0].length);
+    out.push(kind ? h('button', { type: 'button', class: 'ref', onclick: () => open({ kind, id: +m[2] }) }, name) : name);
   }
   out.push(text.slice(at));
   return out;
+}
+/** Ein umbenannter Mensch heißt auch in der Chronik so. Die alten Einträge bleiben unverändert, weil Rückgängig sie noch braucht. */
+export function renameIn(log: { text: string }[], id: number, name: string) {
+  const from = new RegExp(`\\{p:${id}\\|[^}]*\\}`, 'g');
+  log.forEach((e, i) => { if (e.text.includes(`{p:${id}|`)) log[i] = { ...e, text: e.text.replace(from, () => `{p:${id}|${name}}`) }; });
 }
 export const govName = (r: Realm) => GOVS[r.gov];
 const list = new Intl.ListFormat('de');
