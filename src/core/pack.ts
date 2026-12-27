@@ -1,3 +1,4 @@
+import { readCalendar, type Calendar } from './calendar';
 import { BIOME_NAMES, ORE_NAMES } from './land';
 import { AGE_BYTES, ageHead, packAge, unpackAge } from './history/pack';
 import { GOODS } from './history/trade';
@@ -88,6 +89,7 @@ interface Head {
   events: GeoEvent[];
   charts?: KeptChart[];
   notes?: Note[];
+  calendar?: Calendar;
   self?: Power[];
   now: FrameHead;
   frames: FrameHead[];
@@ -124,7 +126,7 @@ export async function encodeFile(w: World, frames: Snapshot[], story?: Story, ot
   const short = (x: Tale): Tale => JSON.parse(JSON.stringify(x, (_, v) => (typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(6) : v)));
   const tale = story && short(told(story, true)), rest = story && others.length ? others.map((x) => short(told(x, false))) : undefined;
   const json = new TextEncoder().encode(JSON.stringify({
-    version: rest ? VERSION : 3, name: w.name, seed: w.seed, cells: w.cells, params: w.params, events: allEvents(w, frames), charts: w.charts, notes: w.notes, self: w.self,
+    version: rest ? VERSION : 3, name: w.name, seed: w.seed, cells: w.cells, params: w.params, events: allEvents(w, frames), charts: w.charts, notes: w.notes, calendar: w.calendar, self: w.self,
     now: head(now), frames: frames.map(head),
     story: tale, others: rest,
   } satisfies Head));
@@ -164,7 +166,7 @@ export async function decodeFile(file: Uint8Array): Promise<{ world: World; fram
   };
   const now = snap(h.now, 0);
   const notes = (Array.isArray(h.notes) ? h.notes : []).filter((x) => Array.isArray(x?.at) && x.at.length === 3 && x.at.every(Number.isFinite)).map((x, i): Note => ({ id: Number.isInteger(x.id) ? x.id : i, at: x.at, title: String(x.title ?? ''), text: String(x.text ?? ''), kind: Number.isInteger(x.kind) && x.kind >= 0 ? x.kind : 0 }));
-  const base = { notes, self: readPowers(h.self), name: String(h.name), seed: String(h.seed), cells: h.cells, params: h.params, charts: Array.isArray(h.charts) ? h.charts.map((c) => ({ key: String(c.key), kind: String(c.kind), ...(Number.isInteger(c.realm) ? { realm: c.realm } : {}) })) : [] } as unknown as World;
+  const calendar = readCalendar(h.calendar), base = { notes, ...(calendar ? { calendar } : {}), self: readPowers(h.self), name: String(h.name), seed: String(h.seed), cells: h.cells, params: h.params, charts: Array.isArray(h.charts) ? h.charts.map((c) => ({ key: String(c.key), kind: String(c.kind), ...(Number.isInteger(c.realm) ? { realm: c.realm } : {}) })) : [] } as unknown as World;
   const [story, ...others] = readStories(tales, raw.subarray(12 + jl + size * (h.frames.length + 1)), h.cells);
   return { world: restoreSnapshot(base, now), frames: h.frames.map((f, i) => snap(f, i + 1)), story, others };
 }

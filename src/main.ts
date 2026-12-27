@@ -22,6 +22,7 @@ import { FATES, fate, whyNot, type Fate } from './core/history/fate';
 import { NotePage } from './ui/notes';
 import { branchDialog } from './ui/branches';
 import { bookView } from './ui/book';
+import { calendarDialog, eraText } from './ui/calendar';
 import { exportDialog } from './ui/export';
 import { posterDialog } from './ui/poster';
 import { timelapseDialog } from './ui/timelapse';
@@ -103,7 +104,7 @@ const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const nameRow = h('label', { class: 'worldname' }, h('span', {}, 'Name der Welt'));
 const menu = h('div', { class: 'menu', id: 'menu', hidden: true }, nameRow,
-  item('Suchen', openSearch), item('Herrscher spielen', () => openRole()), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Weltbuch', openBook), item('Zeitraffer', openLapse), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Für andere Programme', openExport), item('Bedienung', helpDialog),
+  item('Suchen', openSearch), item('Herrscher spielen', () => openRole()), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Weltbuch', openBook), item('Kalender', openCalendar), item('Zeitraffer', openLapse), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Für andere Programme', openExport), item('Bedienung', helpDialog),
   // Ohne Maus oder Touchpad gibt es hier nichts einzustellen
   h('div', { class: 'wheel' }, wheel.el, h('p', { class: 'hint' }, 'Falls Zoomen und Schieben vertauscht sind, stell hier dein Gerät ein.')));
 const menuBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Menü', 'aria-expanded': 'false', 'aria-controls': 'menu', onclick: () => toggleMenu(!!menu.hidden) }, icon('menue'));
@@ -333,6 +334,7 @@ function refresh() {
   const from = stands[0] ?? 0, to = Math.max(people ? Math.max(here, stands.at(-1) ?? 0) : s.end, from + 5);
   time.min = String(from); time.max = String(to); time.step = people ? '1' : '5'; time.value = String(here);
   time.disabled = !free || stands.length < 2;
+  clock.title = people && A ? eraText(s, A.year) : '';
   time.setAttribute('aria-valuetext', people ? `Jahr ${here}` : age(w.t));
   time.style.setProperty('--at', `${((here - from) / (to - from)) * 100}%`);
   ticks.replaceChildren(...(people ? (A ? s.story!.log.filter((e, i, all) => e.weight === 3 && !all.slice(Math.max(0, i - 60), i).some((o) => o.weight === 3 && Math.floor((o.year / to) * 45) === Math.floor((e.year / to) * 45))).filter((e) => e.weight === 3 && e.year >= from && e.year <= to).map((e) => ({ kind: e.kind, t: e.year })) : []) : s.events.filter((e) => e.t >= from)).map((e) => h('i', { class: e.kind, style: `left:${((e.t - from) / (to - from)) * 100}%` })), ...(people && A && s.story!.origin !== undefined && s.story!.origin >= from && s.story!.origin <= to ? [h('i', { class: 'origin', title: `Ausgangspunkt, Jahr ${s.story!.origin}`, style: `left:${((s.story!.origin - from) / (to - from)) * 100}%` })] : []));
@@ -623,6 +625,7 @@ function toldStory(): boolean {
 }
 function openBook() { if (toldStory()) void bookView(s, small, tell).catch(tell); }
 function openPoster() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } posterDialog(s, cam, st.layer, small, st.era === 'voelker', view.style, tell); }
+function openCalendar() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } calendarDialog(s, st.era === 'voelker', say); }
 function openExport() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } exportDialog(s, st.era === 'voelker', tell); }
 function openLapse() { if (toldStory()) timelapseDialog(s, small, tell); }
 function pinNext(id: number) {

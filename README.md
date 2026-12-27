@@ -48,6 +48,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Welt als `.welt`-Datei sichern und öffnen, Ansicht als PNG sichern
 - Fünf Kartenstile: Atlas, altes Pergament, Tuschezeichnung, aus dem All und Nachtkarte, auf Karte, Globus, Relief und im gesicherten Bild
 - Karte als großes Bild bis 8192 Bildpunkte Breite, ganz oder als Ausschnitt, wahlweise mit Quadraten oder Sechsecken für Spieltische wie Foundry und Roll20
+- Eigener Kalender mit Monaten, Wochentagen, Festen und Zeitaltern, auf Wunsch in der Sprache eines Volkes. Jedes Ereignis der Chronik bekommt einen Tag
 - Eigene Karte als Vorlage: aus einer gezeichneten Karte oder einer Höhenkarte entsteht eine neue Welt, als ganze Welt oder als Teil davon
 - Für andere Programme: Höhenkarte mit 16 Bit (Blender, Unity, Unreal), Kartendaten als GeoJSON (QGIS), Städte und Reiche als Tabelle (Excel)
 

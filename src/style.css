@@ -573,3 +573,21 @@ dialog.battlefield { width: min(620px, calc(100vw - 20px)); }
 .sign { width: 20px; height: 20px; flex: none; }
 .troops dt { display: flex; align-items: center; gap: 8px; }
 @media (max-width: 600px) { .battle .field { height: clamp(200px, 32vh, 300px); } }
+
+/* Kalender */
+.kalender, .kalender .stack, .kalender details[open], .calview { grid-template-columns: minmax(0, 1fr); }
+.calview { display: grid; gap: 8px; }
+.kalender select { min-width: 0; } .kalender details[open] { gap: 6px; }
+.calhead { text-align: center; } .calhead h3 { margin: 0; } .calhead .hint { margin: 0; min-height: 1.3em; }
+.calgrid { display: grid; gap: 3px; text-align: center; font-variant-numeric: tabular-nums; }
+.calgrid b { font-size: 14px; color: var(--soft); font-weight: 500; }
+.calgrid span { min-height: 32px; display: grid; place-items: center; border-radius: 4px; background: rgb(20 48 63 / .06); font-size: 15px; min-width: 0; }
+.calgrid .none { background: none; }
+.calgrid .taten { box-shadow: inset 0 -3px 0 var(--ink); }
+.calgrid .feast { background: var(--mark); color: var(--paper); font-weight: 700; }
+.caldays { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 170px; overflow: auto; }
+.caldays li { display: grid; grid-template-columns: 34px 1fr; line-height: 1.3; }
+.caldays b { font-weight: 500; color: var(--soft); } .caldays .feast span { color: var(--mark); font-weight: 700; }
+.calrow { align-items: end; } .calrow > input[type="text"] { flex: 1 1 120px; min-width: 0; } .calrow > input[type="number"] { flex: 0 0 74px; width: 74px; } .calrow > select { flex: 0 1 130px; min-width: 0; } .calrow > .field { flex: 1; }
+dialog footer.row { display: flex; gap: 10px; } dialog footer.row .toggle { flex: 0 0 auto; }
+.chron .day { display: block; color: var(--soft); font-size: 14px; font-weight: 400; }
