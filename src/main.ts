@@ -15,6 +15,7 @@ import { choice, defaults, helpDialog, newWorldDialog, slider } from './ui/dialo
 import { age, h, icon, nf, setIcon, type Icon } from './ui/dom';
 import { BIOME_NAMES, ORE_NAMES } from './core/land';
 import { LAYERS, STORY_LAYERS, isStory, layerNumber, legend, type Layer } from './ui/layers';
+import { CityView } from './ui/cityview';
 import { peoplesDialog } from './ui/peoples';
 import { StoryMap, storyColors } from './ui/storymap';
 import { StoryPanel } from './ui/storypanel';
@@ -69,7 +70,7 @@ const swivel = h('div', { class: 'swivel', role: 'group', 'aria-label': 'Blickwi
   iconButton('linksrum', 'Nach links drehen (Q)', () => turn(-0.26, 0)), iconButton('rechtsrum', 'Nach rechts drehen (W)', () => turn(0.26, 0)),
   iconButton('steiler', 'Mehr von oben (Bild auf)', () => turn(0, -0.12)), iconButton('flacher', 'Flacher über das Land (Bild ab)', () => turn(0, 0.12)));
 
-const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'], ['maus', 'Mausrad'], ['touchpad', 'Touchpad']], (setting('rad') as WheelMode) ?? 'auto', (v) => { input.wheel = v; setting('rad', v); });
+const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'], ['maus', 'Mausrad'], ['touchpad', 'Touchpad']], (setting('rad') as WheelMode) ?? 'auto', (v) => { input.wheel = v; town.wheel(v); setting('rad', v); });
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const menu = h('div', { class: 'menu', id: 'menu', hidden: true },
   item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Bild sichern', saveImage), item('Bedienung', helpDialog),
@@ -122,7 +123,9 @@ function visit(r: Ref | null) {
   if (c) { const p = cam.toScreen(s.sphere.at(c.cell)), m = 60; if (!p || p[0] < m || p[1] < m || p[0] > cam.w - (phone.matches ? m : 340) || p[1] > cam.h - (phone.matches ? cam.h * 0.55 : 90)) cam.centerOn(s.sphere.at(c.cell)); }
   redraw();
 }
+const town = new CityView(s, tell, () => { layout(); });
 const chapters = new StoryPanel(s, {
+  plan: (id) => { toggleMenu(false); town.open(id); },
   open: visit, look: (at) => { cam.centerOn(at); redraw(); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
   move: (id) => { st.moving = id; if (phone.matches) st.panel = false; layout(); say('Tippe auf die neue Stelle für die Stadt.', 8000); },
 });
@@ -148,7 +151,7 @@ function say(text: string, ms = 5000) {
 
 const top = h('header', { class: 'top' }, h('div', { class: 'name' }, menuBtn, title), h('div', { class: 'modes', role: 'group', 'aria-label': 'Ansicht' }, ...modes), h('div', { class: 'right' }, undo, redo, panelBtn));
 const bottom = h('div', { class: 'bottom' }, swivel, legendBox, brushBar, dock);
-app.append(map, over, top, menu, layerMenu, rail, bottom, panel.el, note, picker);
+app.append(map, over, top, menu, layerMenu, rail, bottom, panel.el, note, picker, town.el);
 
 /* ---------- Zeichnen: nur, wenn sich etwas geändert hat ---------- */
 
@@ -243,6 +246,7 @@ function refresh() {
   for (const [i, [e]] of ERAS.entries()) eraButtons[i].setAttribute('aria-pressed', String(e === st.era));
   if (st.page && !(A && (st.page.kind === 'stadt' ? A.cities : st.page.kind === 'reich' ? A.realms : A.wars)[st.page.id])) st.page = null;
   drawLegend();
+  town.refresh();
   for (const [i, [m]] of MODES.entries()) modes[i].setAttribute('aria-pressed', String(cam.mode === m));
   panelBtn.setAttribute('aria-pressed', String(st.panel));
   // Solange im Blatt gedrückt oder mit der Tastatur gewählt wird, bleibt es stehen, sonst ginge der Klick ins Leere
@@ -534,10 +538,11 @@ const input = new Input(over, {
   redo: () => s.redo(),
 });
 input.wheel = (setting('rad') as WheelMode) ?? 'auto';
+town.wheel(input.wheel);
 
 window.addEventListener('keydown', (e) => {
   const at = e.target as HTMLElement;
-  if (at.closest('dialog')) return;
+  if (at.closest('dialog') || town.isOpen) return;
   if (e.key === 'Escape') { if (!layerMenu.hidden) { toggleLayers(false); layerBtn.focus(); } else if (!menu.hidden) { toggleMenu(false); menuBtn.focus(); } else if (st.moving >= 0) { st.moving = -1; note.classList.remove('on'); } else if (st.place) { st.place = null; layout(); } else if (st.page) openPage(null); return; }
   if (at.matches('input[type=text], select')) return;
   if (e.ctrlKey || e.metaKey) {
@@ -625,4 +630,4 @@ async function begin() {
   say('Ziehe, um die Welt zu drehen. Tippe auf einen Ort und erfahre, wie er entstanden ist.', 9000);
 }
 void begin();
-if (import.meta.env.DEV) Object.assign(window, { wb: { s, cam, st, overlayTip: () => overlay.tip({ plates: true, selected: st.selected, anchor: st.anchor, marker: null, brush: null }) } });
+if (import.meta.env.DEV) Object.assign(window, { wb: { s, cam, st, town, overlayTip: () => overlay.tip({ plates: true, selected: st.selected, anchor: st.anchor, marker: null, brush: null }) } });
