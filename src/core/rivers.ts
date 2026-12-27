@@ -142,14 +142,14 @@ export function buildRivers(S: Sphere, height: Float32Array, sea: number, k: Cli
       const c = order[i], d = to[c];
       if (id[c] || d < 0) continue;
       const base = Math.max(sea, height[d] <= sea ? sea : h[d]), cut = 0.045 * Math.sqrt(Math.min(flow[c], 20000) / 100);
-      if (h[c] > base) h[c] = Math.max(sea + 3, (h[c] + cut * base) / (1 + cut));
+      if (h[c] > base) h[c] = Math.max(sea + 12, (h[c] + cut * base) / (1 + cut));
     }
   }
   route();
   // Wo ein Fluss eine Senke oder einen See verlässt, hat er die Schwelle davor längst durchbrochen
   for (let i = count - 1; i >= 0; i--) {
     const c = order[i], d = to[c];
-    if (flow[c] >= RIVER && d >= 0 && height[d] > sea) h[d] = Math.max(sea + 3, h[d] - 700, Math.min(h[d], id[c] ? sea + 3 : h[c]));
+    if (flow[c] >= RIVER && d >= 0 && height[d] > sea) h[d] = Math.max(sea + 12, h[d] - 700, Math.min(h[d], id[c] ? sea + 12 : h[c]));
   }
   for (let c = 0; c < n; c++) carve[c] = height[c] > sea ? h[c] - height[c] : 0;
   return { to, flow, carve, order: order.slice(0, count).reverse(), lake };
