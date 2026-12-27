@@ -68,6 +68,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .place h2 { font-size: 23px; }
 .place h3 { margin-top: 4px; }
 .plate h2 { font: italic 700 25px/1.1 'Alegreya', Georgia, serif; color: var(--mark); }
+.plate .rename { color: var(--mark); }
 .stack { display: grid; gap: 10px; }
 .link { justify-self: start; color: var(--blue); text-decoration: underline; text-underline-offset: 3px; padding: 8px 0; margin-bottom: -8px; text-align: left; font-weight: 500; }
 .toggle, .primary { min-height: 44px; border-radius: 4px; padding: 0 16px; font-weight: 700; }

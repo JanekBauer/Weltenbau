@@ -47,6 +47,7 @@ import { folkDialog, strideName } from './ui/hand';
 import { Input, type WheelMode } from './ui/input';
 import { Overlay } from './ui/overlay';
 import { Panel } from './ui/panel';
+import type { PlateDraft } from './ui/plates';
 import { Camera, fromHeading, type Mode } from './view/camera';
 import { Pace } from './view/pace';
 import { WorldRenderer } from './view/renderer';
@@ -67,7 +68,7 @@ const slim = matchMedia('(max-width: 520px)');
 
 const s = new Session(), cam = new Camera();
 const st = {
-  tool: 'ansehen' as Tool, layer: 'landschaft' as Layer, km: 450, strength: 4, paintPlate: false, selected: -1, stuff: 'b2',
+  tool: 'ansehen' as Tool, layer: 'landschaft' as Layer, km: 450, strength: 4, paintPlate: false, selected: -1, draft: null as PlateDraft | null, stuff: 'b2',
   place: null as Vec3 | null, panel: !phone.matches,
   era: 'erde' as Era, askedLegend: false, earthLayer: 'landschaft' as Layer, page: null as Ref | null, realm: -1, folk: -1, moving: -1,
   /** Der nächste Tipp auf die Karte setzt eine Notiz (-1) oder versetzt die mit dieser Nummer. */
@@ -210,6 +211,15 @@ const panel = new Panel(s, {
   showPlate: (id) => { st.place = null; setTool('platten'); selectPlate(id); },
   setMotion: (deg, speed) => steer(deg, speed),
   commit: () => s.endEdit(),
+  draft: (d) => {
+    const other = !st.draft !== !d;
+    st.draft = d; st.paintPlate = false;
+    layout();
+    if (other) panel.el.scrollTop = 0;
+    if (d?.way === 'setzen') showBrush();
+  },
+  renamePlate: (name) => { s.renamePlate(st.selected, name); refresh(); },
+  dissolvePlate: () => { const p = s.world.plates.find((q) => q.id === st.selected); say(s.dissolvePlate(st.selected) ? `${p?.name} ist aufgelöst, die Nachbarn teilen sich die Fläche. Rückgängig holt sie zurück.` : 'Die letzte Platte lässt sich nicht auflösen.', 5000); layout(); },
   paintPlate: (on) => { st.paintPlate = on; if (on && phone.matches) st.panel = false; layout(); },
   sea: (m) => { s.beginEdit(); s.setSea(m); refresh(); },
   climate: (c) => { s.beginEdit(); s.setClimate(c); refresh(); },
@@ -298,9 +308,10 @@ function tick(now: number) {
 }
 
 function brushRing() {
-  if (!painting()) return null;
+  const plate = placing();
+  if (!painting() && !plate) return null;
   const at = stroke ?? st.hover ?? (ringUntil > performance.now() ? { x: cam.cx, y: cam.cy } : null);
-  return at && { x: at.x, y: at.y, km: st.km, value: '' };
+  return at && { x: at.x, y: at.y, km: plate?.km ?? st.km, value: '' };
 }
 let ringUntil = 0;
 function showBrush() { ringUntil = performance.now() + 900; redraw(); setTimeout(redraw, 950); }
@@ -309,7 +320,7 @@ function showBrush() { ringUntil = performance.now() + 900; redraw(); setTimeout
 
 function refresh() {
   if (!s.world) return;
-  if (st.selected >= 0 && !s.world.plates.some((p) => p.id === st.selected && p.alive)) st.selected = -1;
+  if (st.selected >= 0 && !s.world.plates.some((p) => p.id === st.selected && p.alive)) { st.selected = -1; st.paintPlate = false; }
   const w = s.world, free = s.busy === 'nein' || s.single;
   if (document.activeElement !== title) title.value = w.name;
   document.title = `${w.name} – Weltenbau`;
@@ -356,7 +367,7 @@ function refresh() {
   // Solange im Blatt gedrückt oder mit der Tastatur gewählt wird, bleibt es stehen, sonst ginge der Klick ins Leere
   const still = s.busy === 'nein' || s.busy === 'erzählt', resting = s.busy === 'erzählt' && samePage();
   panel.canBack = !!st.page && trail.length > 0;
-  if (st.panel && !resting) panel.update({ story: people, page: st.page, place: st.place, trip: st.trip, plateTool: st.tool === 'platten', selected: st.selected, anchor: overlay.centerOf(st.selected), painting: st.paintPlate });
+  if (st.panel && !resting) panel.update({ story: people, page: st.page, place: st.place, trip: st.trip, plateTool: st.tool === 'platten', selected: st.selected, anchor: overlay.centerOf(st.selected), painting: st.paintPlate, draft: st.draft });
   target.plates = st.tool === 'platten' ? 1 : 0;
   target.detail = still ? 1 : 0;
   redraw();
@@ -450,7 +461,9 @@ function toggleMenu(on: boolean) { menu.hidden = !on; menuBtn.setAttribute('aria
 
 /* ---------- Handlungen ---------- */
 
-const painting = () => s.busy === 'nein' && (st.tool === 'land' || st.tool === 'heben' || st.tool === 'senken' || st.tool === 'glaetten' || st.tool === 'natur' || ((st.tool === 'reich' || st.tool === 'volk') && !!s.age && !!s.nature) || (st.tool === 'platten' && st.paintPlate && st.selected >= 0));
+const painting = () => s.busy === 'nein' && (st.tool === 'land' || st.tool === 'heben' || st.tool === 'senken' || st.tool === 'glaetten' || st.tool === 'natur' || ((st.tool === 'reich' || st.tool === 'volk') && !!s.age && !!s.nature) || (st.tool === 'platten' && (st.draft?.way === 'malen' || (st.paintPlate && st.selected >= 0))));
+/** Eine neue Platte wartet darauf, eingesetzt zu werden */
+const placing = () => st.tool === 'platten' && st.draft?.way === 'setzen' && s.busy === 'nein' ? st.draft : null;
 
 function setLayer(l: Layer, asked = true) {
   st.layer = l;
@@ -475,7 +488,7 @@ function setTool(t: Tool) {
   if (stroke) { stroke = null; s.endStory(); s.endEdit(); }
   st.tool = t;
   if (t !== 'reise' && st.page?.kind !== 'reise' && !trail.some((x) => x.page.kind === 'reise')) st.trip = null;
-  st.paintPlate = false; st.moving = -1; st.pinning = null;
+  st.paintPlate = false; st.draft = null; st.moving = -1; st.pinning = null;
   if (t === 'reich') { if (st.page?.kind === 'reich') st.realm = st.page.id; setLayer('reiche'); }
   if (t === 'volk') setLayer('voelker');
   if (t === 'stadt') say('Tippe auf Land, um eine Stadt zu gründen. Ziehe eine Stadt, um sie zu versetzen.', 7000);
@@ -491,10 +504,11 @@ function setTool(t: Tool) {
 function selectPlate(id: number) {
   // Eine offene Notiz würde sonst die Angaben zur Platte verdecken
   st.page = null; trail.length = 0;
-  st.selected = id;
+  st.selected = id; st.draft = null;
   st.panel = true;
   note.classList.remove('on');
   layout();
+  panel.el.scrollTop = 0;
   // Name und Pfeil sitzen immer in der Mitte der Platte. Liegt sie außerhalb des Bilds, fährt die Karte hin.
   const mid = overlay.centerOf(id), at = mid && cam.toScreen(mid);
   if (mid && (!at || at[0] < 40 || at[1] < 70 || at[0] > cam.w - 40 || at[1] > cam.h - 70)) { turnToLand = false; fly(mid); } else keepVisible(mid);
@@ -509,6 +523,13 @@ function showPlace(x: number, y: number) {
   layout();
   panel.el.scrollTop = 0;
   keepVisible(d);
+}
+const NO_ROOM = 'Diese Welt hatte schon 255 Platten, mehr kann sie sich nicht merken.';
+function dropPlate(d: Vec3, { km, fill }: PlateDraft) {
+  const id = s.placePlate(d, km, fill);
+  if (id < 0) { say(NO_ROOM, 5000); return; }
+  selectPlate(id);
+  say('Ziehe am Pfeil, um der Platte Richtung und Tempo zu geben.', 5000);
 }
 function steer(deg: number, speed: number) {
   const p = s.world.plates.find((q) => q.id === st.selected), mid = overlay.centerOf(st.selected);
@@ -824,7 +845,8 @@ const input = new Input(over, {
   strokeStart(x, y, p) {
     if (!s.world) return false;
     toggleMenu(false);
-    if (st.tool === 'platten' && !st.paintPlate) {
+    if (st.tool === 'platten' && !painting()) {
+      if (st.draft) return false;
       const t = overlay.tip({ plates: true, selected: st.selected, marker: null, brush: null });
       dragging = !!t && s.busy === 'nein' && Math.hypot(t[0] - x, t[1] - y) < 30;
       return dragging;
@@ -832,6 +854,11 @@ const input = new Input(over, {
     if (st.tool === 'stadt') { if (s.busy === 'nein' && s.age) { carried = storyMap.cityAt(x, y, 18); carriedFrom = [x, y]; } return carried >= 0; }
     if (!painting() || !cam.toDir(x, y)) return false;
     if (st.tool === 'reich' && st.realm === FRESH && !foundRealm(cam.toDir(x, y)!)) return false;
+    if (st.tool === 'platten' && st.draft) {
+      const id = s.startPlate(cam.toDir(x, y)!);
+      if (id < 0) { say(NO_ROOM, 5000); return false; }
+      st.selected = id; st.draft = null; st.paintPlate = true;
+    }
     stroke = { x, y, p, path: [], last: performance.now() };
     paintAt(x, y, p);
     redraw();
@@ -879,13 +906,15 @@ const input = new Input(over, {
     if (st.era === 'voelker' && s.age) { tapStory(x, y, touch); return; }
     if (st.tool !== 'platten') { showPlace(x, y); return; }
     const d = cam.toDir(x, y);
-    if (d && s.world) selectPlate(s.world.f.plate[s.sphere.locate(...d)]);
+    const plate = placing();
+    if (d && plate) { dropPlate(d, plate); return; }
+    if (d && s.world && !st.draft) selectPlate(s.world.f.plate[s.sphere.locate(...d)]);
   },
   info: showPlace,
   hover(x, y, on) {
     st.hover = on ? { x, y } : null;
     over.style.cursor = on && st.era === 'voelker' && s.age && st.tool === 'ansehen' && storyMap.hit(x, y, 9) || on && st.tool === 'ansehen' && overlay.noteAt(x, y, 2) >= 0 ? 'pointer' : '';
-    if (painting()) redraw();
+    if (painting() || placing()) redraw();
   },
   undo() { if (s.canUndo) { s.undo(); say('Rückgängig gemacht.', 1600); } },
   redo() { if (s.canRedo) { s.redo(); say('Wiederhergestellt.', 1600); } },
@@ -899,7 +928,7 @@ window.addEventListener('keydown', (e) => {
   if (at.matches('input[type=text], textarea')) return;
   // Mitten im Strich oder beim Ziehen einer Stadt gelten keine Tasten
   if (stroke || dragging || carried >= 0) return;
-  if (e.key === 'Escape') { if (!layerMenu.hidden) { toggleLayers(false); layerBtn.focus(); } else if (!menu.hidden) { toggleMenu(false); menuBtn.focus(); } else if (st.pinning !== null) { st.pinning = null; note.classList.remove('on'); } else if (st.moving >= 0) { st.moving = -1; note.classList.remove('on'); } else if (st.place) { st.place = null; layout(); } else if (st.page) openPage(null); return; }
+  if (e.key === 'Escape') { if (!layerMenu.hidden) { toggleLayers(false); layerBtn.focus(); } else if (!menu.hidden) { toggleMenu(false); menuBtn.focus(); } else if (st.pinning !== null) { st.pinning = null; note.classList.remove('on'); } else if (st.moving >= 0) { st.moving = -1; note.classList.remove('on'); } else if (st.draft) { st.draft = null; layout(); } else if (st.place) { st.place = null; layout(); } else if (st.page) openPage(null); return; }
   if (at.matches('select')) return;
   if (e.ctrlKey || e.metaKey) {
     const k = e.key.toLowerCase();
@@ -929,7 +958,7 @@ window.addEventListener('keydown', (e) => {
     case '-': cam.zoomAt(cam.cx, cam.cy, 0.8); redraw(); break;
     case 'k': case 'l': size.set(clamp(size.value + (e.key === 'l' ? 6 : -6), 0, 100)); st.km = kmOf(size.value); showBrush(); break;
     case 'Enter': if (at === over || at === document.body) play.click(); break;
-    case ' ': if (at === over) showPlace(cam.cx, cam.cy); break;
+    case ' ': if (at === over) { const d = cam.toDir(cam.cx, cam.cy), plate = placing(); if (d && plate) dropPlate(d, plate); else showPlace(cam.cx, cam.cy); } break;
   }
 });
 document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target as Node) && !menuBtn.contains(e.target as Node)) toggleMenu(false); if (!layerMenu.hidden && !layerMenu.contains(e.target as Node) && !layerBtn.contains(e.target as Node)) toggleLayers(false); });
