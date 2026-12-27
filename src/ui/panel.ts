@@ -3,6 +3,8 @@ import { landShare } from '../core/tectonics';
 import { R2D, toLonLat, type Vec3 } from '../core/vec';
 import type { ClimateParams, GeoEvent } from '../core/world';
 import { age, h, icon, nf } from './dom';
+import type { StoryPanel } from './storypanel';
+import { rich, type Open, type Ref } from './storytext';
 import { slider } from './dialogs';
 import { ZONE_NAMES, natureText, climateFacts, climateWhy, coords, eventText, motion, motionText, plateName, terrain, why } from './describe';
 
@@ -17,9 +19,10 @@ export interface PanelActions {
   goTo(e: GeoEvent): void;
   charts(): void;
 }
-export interface PanelState { place: Vec3 | null; plateTool: boolean; selected: number; anchor: Vec3 | null; painting: boolean }
+export interface PanelState { story: boolean; page: Ref | null; place: Vec3 | null; plateTool: boolean; selected: number; anchor: Vec3 | null; painting: boolean }
 
 const LIST = 40;
+const w0 = (s: Session, c: number) => s.world.f.height[c] <= s.world.sea;
 
 /** Rechte Seitenleiste, auf dem Handy ein Blatt von unten: Ort, Platte und Welt. */
 export class Panel {
@@ -33,9 +36,10 @@ export class Panel {
   private facts = h('dl', { class: 'facts' });
   private events = h('ol', { class: 'events' });
   private eventKey = '';
+  private earth: HTMLElement[];
   readonly el: HTMLElement;
 
-  constructor(private s: Session, private act: PanelActions) {
+  constructor(private s: Session, private act: PanelActions, private story: StoryPanel, private open: Open) {
     const steer = () => act.setMotion(this.deg.value, this.speed.value / 10);
     this.deg = slider('Richtung', { min: 0, max: 355, step: 5, value: 0, text: (v) => `${v}°`, input: steer, change: act.commit });
     this.speed = slider('Tempo', { min: 0, max: 90, value: 0, text: (v) => `${nf.format(v / 10)} cm/Jahr`, input: steer, change: act.commit });
@@ -46,14 +50,17 @@ export class Panel {
     this.controls.append(this.deg.el, this.speed.el, this.paint,
       h('p', { class: 'hint' }, 'Du kannst auch den Pfeil auf der Karte ziehen. Beim Malen wächst diese Platte auf Kosten ihrer Nachbarn.'));
     this.plate.append(this.plateTitle, this.plateText, this.controls);
-    this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, this.place, this.plate,
-      h('section', {}, h('h2', {}, 'Diese Welt'), this.facts, this.sea.el, this.warm.el, this.wet.el, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')),
-      h('section', {}, h('h2', {}, 'Was geschah'), this.events));
+    this.earth = [h('section', {}, h('h2', {}, 'Diese Welt'), this.facts, this.sea.el, this.warm.el, this.wet.el, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')),
+      h('section', {}, h('h2', {}, 'Was geschah'), this.events)];
+    this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, this.place, this.plate, story.el, ...this.earth);
   }
 
   update(st: PanelState) {
     const { s } = this, w = s.world, free = s.busy === 'nein';
     this.drawPlace(st);
+    this.story.el.hidden = !st.story;
+    for (const e of this.earth) e.hidden = st.story;
+    if (st.story) { this.plate.hidden = true; this.story.update(st.page); return; }
     this.plate.hidden = !st.plateTool;
     if (st.plateTool) {
       const p = w.plates.find((q) => q.id === st.selected && q.alive);
@@ -89,10 +96,18 @@ export class Panel {
     this.place.replaceChildren(
       h('header', {}, h('h2', {}, terrain(w, c)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: this.act.closePlace }, icon('zu'))),
       h('p', { class: 'meta' }, `${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}`),
+      ...this.dwellers(st, c),
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
       ...(land ? [h('h3', {}, 'Natur'), h('p', {}, natureText(w, this.s.nature!, c, (d) => (this.inland(d) ? 'in ein Binnenmeer' : 'ins Meer')))] : []),
       ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), h('p', {}, climateWhy(w, k, toLonLat(st.place)[1] * R2D, c))] : []),
       h('button', { type: 'button', class: 'link', onclick: () => this.act.showPlate(id) }, `Platte ${plateName(w, id)} ansehen`));
+  }
+  private dwellers(st: PanelState, c: number): Node[] {
+    const A = this.s.age;
+    if (!st.story || !A || w0(this.s, c)) return [];
+    const k = A.cultures[A.folk[c]], r = A.realms[A.owner[c]], t = A.cities[A.home[c]], area = 510.07e6 / A.pop.length;
+    return [h('h3', {}, 'Wer hier lebt'), h('p', {}, k ? `${k.name} (${A.races[k.race].name}), etwa ${nf.format(+(A.pop[c] / area).toPrecision(2))} je km².` : 'Niemand, das Land ist unbesiedelt.', ' ',
+      ...(r ? rich(A, `Das Land gehört zu {r:${r.id}}${t ? ` und versorgt {c:${t.id}}` : ''}.`, this.open) : k ? ['Kein Reich herrscht über sie.'] : []))];
   }
   /** Gehört die Wasserzelle zu einem kleinen, abgeschlossenen Becken? */
   private inland(c: number): boolean {

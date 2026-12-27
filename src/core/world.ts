@@ -77,7 +77,7 @@ export interface ClimateParams {
 export const EARTHLIKE: ClimateParams = { warm: 0, wet: 1 };
 
 /** Ein gemerktes Diagramm: Thema und Form */
-export interface KeptChart { key: string; kind: string }
+export interface KeptChart { key: string; kind: string; /** nur für dieses Reich */ realm?: number }
 
 export interface World {
   name: string;

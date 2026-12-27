@@ -14,17 +14,26 @@ import { chartDialog } from './ui/charts';
 import { choice, defaults, helpDialog, newWorldDialog, slider } from './ui/dialogs';
 import { age, h, icon, nf, setIcon, type Icon } from './ui/dom';
 import { BIOME_NAMES, ORE_NAMES } from './core/land';
-import { LAYERS, layerNumber, legend, type Layer } from './ui/layers';
+import { LAYERS, STORY_LAYERS, isStory, layerNumber, legend, type Layer } from './ui/layers';
+import { peoplesDialog } from './ui/peoples';
+import { StoryMap, storyColors } from './ui/storymap';
+import { StoryPanel } from './ui/storypanel';
+import type { Ref } from './ui/storytext';
+import { moveCity, paintFolk, paintRealm, placeCity } from './core/history/edit';
+import { NO_FOLK, NO_REALM, alive } from './core/history/types';
 import { Input, type WheelMode } from './ui/input';
 import { Overlay } from './ui/overlay';
 import { Panel } from './ui/panel';
 import { Camera, fromHeading, type Mode } from './view/camera';
 import { WorldRenderer } from './view/renderer';
 
-type Tool = 'ansehen' | 'heben' | 'senken' | 'glaetten' | 'natur' | 'platten';
+type Tool = 'ansehen' | 'heben' | 'senken' | 'glaetten' | 'natur' | 'platten' | 'reich' | 'volk' | 'stadt';
+/** Zwei Zeitalter der Bedienung: die Erde in Millionen Jahren, die Völker in Jahren */
+type Era = 'erde' | 'voelker';
 const TOOLS: [Tool, Icon, string, string][] = [
   ['ansehen', 'ansehen', 'Ansehen', 'V'], ['heben', 'heben', 'Heben', 'H'], ['senken', 'senken', 'Senken', 'S'], ['glaetten', 'glaetten', 'Glätten', 'G'], ['natur', 'natur', 'Natur', 'N'], ['platten', 'platten', 'Platten', 'P'],
 ];
+const STORY_TOOLS: typeof TOOLS = [['ansehen', 'ansehen', 'Ansehen', 'V'], ['reich', 'reich', 'Reiche', 'R'], ['volk', 'volk', 'Völker', 'B'], ['stadt', 'stadt', 'Stadt', 'T']];
 const app = document.getElementById('app')!;
 const small = Math.min(screen.width, screen.height) < 700;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -34,6 +43,7 @@ const s = new Session(), cam = new Camera();
 const st = {
   tool: 'ansehen' as Tool, layer: 'landschaft' as Layer, km: 450, strength: 4, paintPlate: false, selected: -1, stuff: 'b2',
   anchor: null as Vec3 | null, place: null as Vec3 | null, panel: !phone.matches,
+  era: 'erde' as Era, askedLegend: false, earthLayer: 'landschaft' as Layer, page: null as Ref | null, realm: -1, folk: -1, moving: -1,
   hover: null as { x: number; y: number } | null,
 };
 
@@ -41,6 +51,7 @@ const st = {
 
 const map = h('canvas', { class: 'map', 'aria-hidden': 'true' }), over = h('canvas', { class: 'over', tabindex: 0, role: 'application', 'aria-label': 'Karte der Welt. Pfeiltasten schieben, Plus und Minus zoomen, Leertaste zeigt den Ort in der Bildmitte.' });
 const overlay = new Overlay(over, cam, s);
+const storyMap = new StoryMap(over, cam, s);
 let view: WorldRenderer;
 
 const iconButton = (name: Icon, label: string, on: () => void) => h('button', { type: 'button', class: 'icon', 'aria-label': label, title: label, onclick: on }, icon(name));
@@ -61,17 +72,19 @@ const swivel = h('div', { class: 'swivel', role: 'group', 'aria-label': 'Blickwi
 const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'], ['maus', 'Mausrad'], ['touchpad', 'Touchpad']], (setting('rad') as WheelMode) ?? 'auto', (v) => { input.wheel = v; setting('rad', v); });
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const menu = h('div', { class: 'menu', id: 'menu', hidden: true },
-  item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', openCharts), item('Bild sichern', saveImage), item('Bedienung', helpDialog),
+  item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Bild sichern', saveImage), item('Bedienung', helpDialog),
   wheel.el, h('p', { class: 'hint' }, 'Falls Zoomen und Schieben vertauscht sind, stell hier dein Gerät ein.'));
 const menuBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Menü', 'aria-expanded': 'false', 'aria-controls': 'menu', onclick: () => toggleMenu(!!menu.hidden) }, icon('menue'));
 const picker = h('input', { type: 'file', hidden: true, 'aria-label': 'Weltdatei' });
 picker.addEventListener('change', () => { const f = picker.files?.[0]; picker.value = ''; if (f) void openFile(f); });
 
 const toolButtons = TOOLS.map(([t, ic, text, key]) => h('button', { type: 'button', 'aria-pressed': 'false', title: `${text} (${key})`, onclick: () => setTool(t) }, icon(ic), h('span', {}, text)));
-const layerItems = LAYERS.map(([k, text]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': 'false', onclick: () => { setLayer(k); toggleLayers(false); layerBtn.focus(); } }, text));
+const storyButtons = STORY_TOOLS.map(([t, ic, text, key]) => h('button', { type: 'button', 'aria-pressed': 'false', title: `${text} (${key})`, onclick: () => setTool(t) }, icon(ic), h('span', {}, text)));
+const ALL_LAYERS = [...STORY_LAYERS, ...LAYERS].map(([k, text]) => [k, text] as [Layer, string]);
+const layerItems = ALL_LAYERS.map(([k, text]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': 'false', onclick: () => { setLayer(k); toggleLayers(false); layerBtn.focus(); } }, text));
 const layerMenu = h('div', { class: 'menu layers', role: 'menu', id: 'ebenen', 'aria-label': 'Karte zeigt', hidden: true }, ...layerItems);
 const layerBtn = h('button', { type: 'button', class: 'layer', 'aria-expanded': 'false', 'aria-controls': 'ebenen', title: 'Ebenen (E)', onclick: () => toggleLayers(!!layerMenu.hidden) }, icon('ebenen'), h('span', {}, 'Ebenen'));
-const rail = h('nav', { class: 'tools', 'aria-label': 'Werkzeuge' }, ...toolButtons, layerBtn);
+const rail = h('nav', { class: 'tools', 'aria-label': 'Werkzeuge' }, ...toolButtons, ...storyButtons, layerBtn);
 const legendBox = h('div', { class: 'legendbox', hidden: true });
 
 const kmOf = (v: number) => Math.round((80 * 40 ** (v / 100)) / 10) * 10, vOf = (km: number) => (Math.log(km / 80) / Math.log(40)) * 100;
@@ -81,15 +94,38 @@ const option = (kind: string) => (n: string, i: number) => h('option', { value: 
 const stuff = h('select', { 'aria-label': 'Was gemalt wird', onchange: () => { st.stuff = stuff.value; setLayer(st.stuff[0] === 'o' ? 'boden' : 'landschaft'); } },
   h('optgroup', { label: 'Landschaft' }, ...BIOME_NAMES.map(option('b')).filter((_, i) => i !== 1)), h('optgroup', { label: 'Bodenschatz' }, ...ORE_NAMES.map(option('o'))));
 stuff.value = st.stuff;
-const brushBar = h('div', { class: 'brush', role: 'group', 'aria-label': 'Pinsel' }, stuff, size.el, strength.el);
+const whose = h('select', { 'aria-label': 'Was gemalt wird', onchange: () => { if (st.tool === 'reich') st.realm = +whose.value; else st.folk = +whose.value; } });
+const brushBar = h('div', { class: 'brush', role: 'group', 'aria-label': 'Pinsel' }, stuff, whose, size.el, strength.el);
 
-const play = h('button', { type: 'button', class: 'play', onclick: () => (s.busy === 'nein' ? s.run() : s.stop()) }, icon('start'), h('span', {}, 'Weiterlaufen'));
+const play = h('button', { type: 'button', class: 'play', onclick: () => playOrStop() }, icon('start'), h('span', {}, 'Weiterlaufen'));
 const clock = h('output', { class: 'clock' }), ticks = h('div', { class: 'ticks', 'aria-hidden': 'true' });
 const time = h('input', { type: 'range', min: 0, max: 1, step: 5, value: 0, 'aria-label': 'Zeitleiste' });
-time.addEventListener('input', () => { s.seek(+time.value); });
+time.addEventListener('input', () => { if (st.era === 'voelker') s.seekYear(+time.value); else s.seek(+time.value); });
 time.addEventListener('change', () => refresh());
-const dock = h('div', { class: 'dock', role: 'group', 'aria-label': 'Zeit' }, play, clock, h('div', { class: 'track' }, ticks, time));
+const ERAS: [Era, string][] = [['erde', 'Erde'], ['voelker', 'Völker']];
+const eraButtons = ERAS.map(([e, text]) => h('button', { type: 'button', 'aria-pressed': 'false', title: `${text} (Z)`, onclick: () => setEra(e) }, text));
+const eras = h('div', { class: 'eras', role: 'group', 'aria-label': 'Was du gestaltest' }, ...eraButtons);
+const pace = h('select', { class: 'pace', 'aria-label': 'Tempo', onchange: () => s.setPace(+pace.value) }, h('option', { value: 1 }, 'Langsam'), h('option', { value: 5 }, 'Normal'), h('option', { value: 25 }, 'Schnell'));
+pace.value = '5';
+const dock = h('div', { class: 'dock', role: 'group', 'aria-label': 'Zeit' }, eras, pace, play, clock, h('div', { class: 'track' }, ticks, time));
 
+function openPage(r: Ref | null) {
+  st.page = r; st.place = null; st.moving = -1;
+  if (r) st.panel = true;
+  layout();
+  panel.el.scrollTop = 0;
+}
+/** Aus Listen und Texten heraus: Seite aufschlagen und hinsehen */
+function visit(r: Ref | null) {
+  openPage(r);
+  const A = s.age, c = r && A && (r.kind === 'stadt' ? A.cities[r.id] : r.kind === 'reich' ? A.cities[A.realms[r.id].capital] : null);
+  if (c) { const p = cam.toScreen(s.sphere.at(c.cell)), m = 60; if (!p || p[0] < m || p[1] < m || p[0] > cam.w - (phone.matches ? m : 340) || p[1] > cam.h - (phone.matches ? cam.h * 0.55 : 90)) cam.centerOn(s.sphere.at(c.cell)); }
+  redraw();
+}
+const chapters = new StoryPanel(s, {
+  open: visit, look: (at) => { cam.centerOn(at); redraw(); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
+  move: (id) => { st.moving = id; if (phone.matches) st.panel = false; layout(); say('Tippe auf die neue Stelle für die Stadt.', 8000); },
+});
 const panel = new Panel(s, {
   closePlace: () => { st.place = null; if (phone.matches && st.tool !== 'platten') st.panel = false; layout(); },
   showPlate: (id) => { const at = st.place; st.place = null; setTool('platten'); selectPlate(id, at); },
@@ -99,8 +135,8 @@ const panel = new Panel(s, {
   sea: (m) => { s.beginEdit(); s.setSea(m); refresh(); },
   climate: (c) => { s.beginEdit(); s.setClimate(c); refresh(); },
   goTo,
-  charts: openCharts,
-});
+  charts: () => openCharts(),
+}, chapters, visit);
 const note = h('div', { class: 'note', role: 'status' });
 let noteTimer = 0;
 function say(text: string, ms = 5000) {
@@ -116,8 +152,8 @@ app.append(map, over, top, menu, layerMenu, rail, bottom, panel.el, note, picker
 
 /* ---------- Zeichnen: nur, wenn sich etwas geändert hat ---------- */
 
-let viewDirty = true, fieldsDirty = false, frame = 0, lastFrame = 0, slow = 0, idle = 0;
-const target = { plates: 0, detail: 1, layer: 0 };
+let viewDirty = true, fieldsDirty = false, storyDirty = false, frame = 0, lastFrame = 0, slow = 0, idle = 0;
+const target = { paint: 0, plates: 0, detail: 1, layer: 0 };
 /** Eine frisch entstandene Welt dreht am Ende ihre Landseite nach vorn, außer man hat sie schon selbst gedreht. */
 let turnToLand = false, glide: [number, number] | null = null;
 function redraw() { viewDirty = true; if (!frame) frame = requestAnimationFrame(tick); }
@@ -134,7 +170,10 @@ function tick(now: number) {
   clearTimeout(idle);
   if (view.quality < 1) idle = window.setTimeout(() => { view.quality = 1; lastFrame = 0; redraw(); }, 220);
   if (stroke) paintFrame(now);
-  if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature, s.busy === 'nein'); fieldsDirty = false; }
+  const still = s.busy === 'nein' || s.busy === 'erzählt', A = st.era === 'voelker' ? s.age : undefined;
+  if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature, still); fieldsDirty = false; storyDirty = true; }
+  if (storyDirty && A && isStory(st.layer)) { view.paint(storyColors(A, st.layer, 510.07e6 / s.world.cells)); view.paintEdge = st.layer === 'menschen' || st.layer === 'preise' ? 0 : 1; storyDirty = false; }
+  target.paint = A && isStory(st.layer) ? 1 : 0;
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
   let moving = !!stroke;
   if (glide) {
@@ -144,10 +183,10 @@ function tick(now: number) {
   }
   // Ebenenwechsel: erst ausblenden, dann die neue Ebene einblenden
   // Landschaft folgt den Platten nicht schnell genug, solange sie wandern, zeigt die Karte deshalb das Gelände
-  const layer = layerNumber(st.layer === 'landschaft' && (s.busy !== 'nein' || !s.nature) ? 'gelaende' : st.layer);
+  const layer = layerNumber((st.layer === 'landschaft' || isStory(st.layer)) && (!still || !s.nature) ? 'gelaende' : st.layer);
   if (view.layer !== layer && (view.layerMix <= 0 || layer > 0)) view.layer = layer || view.layer;
   target.layer = layer ? 1 : 0;
-  for (const [key, goal] of [['layerMix', target.layer], ['plateMix', target.plates], ['detail', target.detail]] as const) {
+  for (const [key, goal] of [['paintMix', target.paint], ['layerMix', target.layer], ['plateMix', target.plates], ['detail', target.detail]] as const) {
     const d = goal - view[key];
     if (Math.abs(d) <= step || (key === 'detail' && goal === 0)) view[key] = goal;
     else { view[key] += Math.sign(d) * step; moving = true; }
@@ -156,6 +195,7 @@ function tick(now: number) {
   viewDirty = false;
   view.draw();
   overlay.draw({ plates: st.tool === 'platten', selected: st.selected, anchor: st.anchor, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', brush: brushRing() });
+  if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : -1 });
   if (moving || viewDirty) redraw();
 }
 
@@ -178,35 +218,82 @@ function refresh() {
   document.title = `${w.name} – Weltenbau`;
   undo.disabled = !s.canUndo; redo.disabled = !s.canRedo;
   setIcon(play, free ? 'start' : 'pause');
-  const label = free ? 'Zeit laufen lassen' : 'Anhalten';
+  const people = st.era === 'voelker', A = s.age;
+  const label = !free ? 'Anhalten' : !people ? 'Zeit laufen lassen' : A ? 'Geschichte weiter' : 'Völker erschaffen';
+  play.disabled = people && free && !s.nature;
+  pace.hidden = !people || !A;
   play.lastChild!.textContent = label; play.setAttribute('aria-label', label);
   play.classList.toggle('running', !free);
-  clock.textContent = s.busy === 'entsteht' ? `Die Welt entsteht, ${age(w.t)}` : age(w.t);
-  const from = s.frames[0]?.t ?? 0, to = Math.max(s.end, from + 5);
-  time.min = String(from); time.max = String(to); time.value = String(w.t);
-  time.disabled = !free || s.frames.length < 2;
-  time.setAttribute('aria-valuetext', age(w.t));
-  time.style.setProperty('--at', `${((w.t - from) / (to - from)) * 100}%`);
-  ticks.replaceChildren(...s.events.filter((e) => e.t >= from).map((e) => h('i', { class: e.kind, style: `left:${((e.t - from) / (to - from)) * 100}%` })));
+  clock.textContent = s.busy === 'entsteht' ? `Die Welt entsteht, ${age(w.t)}` : !people ? age(w.t) : A ? `Jahr ${nf.format(A.year)}` : 'Noch keine Völker';
+  const stands = people ? (A ? s.story!.frames : []).map((f) => f.year) : s.frames.map((f) => f.t), here = people ? A?.year ?? 0 : w.t;
+  const from = stands[0] ?? 0, to = Math.max(people ? Math.max(here, stands.at(-1) ?? 0) : s.end, from + 5);
+  time.min = String(from); time.max = String(to); time.step = people ? '1' : '5'; time.value = String(here);
+  time.disabled = !free || stands.length < 2;
+  time.setAttribute('aria-valuetext', people ? `Jahr ${here}` : age(w.t));
+  time.style.setProperty('--at', `${((here - from) / (to - from)) * 100}%`);
+  ticks.replaceChildren(...(people ? (A ? s.story!.log.filter((e, i, all) => e.weight === 3 && !all.slice(Math.max(0, i - 60), i).some((o) => o.weight === 3 && Math.floor((o.year / to) * 90) === Math.floor((e.year / to) * 90))).filter((e) => e.weight === 3 && e.year >= from && e.year <= to).map((e) => ({ kind: e.kind, t: e.year })) : []) : s.events.filter((e) => e.t >= from)).map((e) => h('i', { class: e.kind, style: `left:${((e.t - from) / (to - from)) * 100}%` })));
   for (const [i, [t]] of TOOLS.entries()) {
     toolButtons[i].setAttribute('aria-pressed', String(t === st.tool));
     toolButtons[i].disabled = !free && t !== 'ansehen' && t !== 'platten';
   }
+  for (const [i, [t]] of STORY_TOOLS.entries()) {
+    storyButtons[i].setAttribute('aria-pressed', String(t === st.tool));
+    storyButtons[i].disabled = t !== 'ansehen' && (!free || !A || !s.nature);
+  }
+  for (const [i, [e]] of ERAS.entries()) eraButtons[i].setAttribute('aria-pressed', String(e === st.era));
+  if (st.page && !(A && (st.page.kind === 'stadt' ? A.cities : st.page.kind === 'reich' ? A.realms : A.wars)[st.page.id])) st.page = null;
+  drawLegend();
   for (const [i, [m]] of MODES.entries()) modes[i].setAttribute('aria-pressed', String(cam.mode === m));
   panelBtn.setAttribute('aria-pressed', String(st.panel));
-  if (st.panel) panel.update({ place: st.place, plateTool: st.tool === 'platten', selected: st.selected, anchor: st.anchor, painting: st.paintPlate });
+  // Solange im Blatt gedrückt oder mit der Tastatur gewählt wird, bleibt es stehen, sonst ginge der Klick ins Leere
+  const still = s.busy === 'nein' || s.busy === 'erzählt', resting = s.busy === 'erzählt' && samePage();
+  if (st.panel && !resting) panel.update({ story: people, page: st.page, place: st.place, plateTool: st.tool === 'platten', selected: st.selected, anchor: st.anchor, painting: st.paintPlate });
   target.plates = st.tool === 'platten' ? 1 : 0;
-  target.detail = free ? 1 : 0;
+  target.detail = still ? 1 : 0;
   redraw();
 }
 
+let pressed = false, lastPanel = 0, lastPage = '';
+panel.el.addEventListener('pointerdown', () => { pressed = true; });
+for (const e of ['pointerup', 'pointercancel']) window.addEventListener(e, () => { setTimeout(() => { pressed = false; }, 50); });
+function samePage() {
+  const now = [st.era, st.page?.kind, st.page?.id, st.place?.join()].join();
+  if (now === lastPage && (pressed || performance.now() - lastPanel < 700 || panel.el.matches(':has(:focus-visible)'))) return true;
+  lastPage = now; lastPanel = performance.now();
+  return false;
+}
+let legendKey = '';
+function drawLegend() {
+  const A = s.age, key = [st.layer, A?.faiths.length, A?.cultures.length, A && A.races.map((r) => r.name + r.color).join()].join('|');
+  if (key === legendKey) return;
+  // Kommt nur ein Glaube dazu, bleibt eine geschlossene Erklärung zu
+  const closed = legendBox.hidden && legendKey.split('|')[0] === st.layer;
+  legendKey = key;
+  const box = isStory(st.layer) && !A ? null : legend(st.layer, A);
+  legendBox.hidden = !box || closed || (st.layer === 'landschaft' && !st.askedLegend);
+  legendBox.replaceChildren(...(box ? [box, iconButton('zu', 'Farberklärung schließen', () => { legendBox.hidden = true; layout(); })] : []));
+}
+function fillWhose() {
+  const A = s.age;
+  if (!A || (st.tool !== 'reich' && st.tool !== 'volk')) return;
+  const realm = st.tool === 'reich', list = realm ? A.realms.filter(alive).sort((a, b) => b.pop - a.pop) : A.cultures;
+  if (realm && !list.some((r) => r.id === st.realm) && st.realm !== NO_REALM) st.realm = st.page?.kind === 'reich' ? st.page.id : list[0]?.id ?? NO_REALM;
+  if (!realm && st.folk < 0) st.folk = 0;
+  whose.replaceChildren(...list.map((x) => h('option', { value: x.id }, x.name)), h('option', { value: realm ? NO_REALM : NO_FOLK }, realm ? 'Wie von selbst' : 'Unbesiedelt'));
+  whose.value = String(realm ? st.realm : st.folk);
+}
 function layout() {
   const isPhone = phone.matches;
   panel.el.hidden = !st.panel;
   brushBar.hidden = !painting();
-  layerBtn.classList.toggle('on', st.layer !== 'landschaft');
-  LAYERS.forEach(([k], i) => layerItems[i].setAttribute('aria-checked', String(k === st.layer)));
-  strength.el.hidden = st.tool === 'platten' || st.tool === 'natur';
+  const people = st.era === 'voelker';
+  layerBtn.classList.toggle('on', st.layer !== (people ? 'reiche' : 'landschaft'));
+  ALL_LAYERS.forEach(([k], i) => { layerItems[i].setAttribute('aria-checked', String(k === st.layer)); layerItems[i].hidden = isStory(k) && !people; });
+  for (const b of toolButtons) b.hidden = people;
+  for (const b of storyButtons) b.hidden = !people;
+  whose.hidden = st.tool !== 'reich' && st.tool !== 'volk';
+  if (!whose.hidden) fillWhose();
+  strength.el.hidden = !['heben', 'senken', 'glaetten'].includes(st.tool);
   stuff.hidden = st.tool !== 'natur';
   app.classList.toggle('phone', isPhone);
   const w = app.clientWidth, height = app.clientHeight, box = (e: HTMLElement) => e.getBoundingClientRect();
@@ -229,14 +316,13 @@ function toggleMenu(on: boolean) { menu.hidden = !on; menuBtn.setAttribute('aria
 
 /* ---------- Handlungen ---------- */
 
-const painting = () => s.busy === 'nein' && (st.tool === 'heben' || st.tool === 'senken' || st.tool === 'glaetten' || st.tool === 'natur' || (st.tool === 'platten' && st.paintPlate && st.selected >= 0));
+const painting = () => s.busy === 'nein' && (st.tool === 'heben' || st.tool === 'senken' || st.tool === 'glaetten' || st.tool === 'natur' || ((st.tool === 'reich' || st.tool === 'volk') && !!s.age && !!s.nature) || (st.tool === 'platten' && st.paintPlate && st.selected >= 0));
 
 function setLayer(l: Layer) {
   st.layer = l;
   s.followNature = l !== 'gelaende' && l !== 'landschaft';
-  const box = legend(l);
-  legendBox.hidden = !box;
-  legendBox.replaceChildren(...(box ? [box, iconButton('zu', 'Farberklärung schließen', () => { legendBox.hidden = true; layout(); })] : []));
+  storyDirty = true; legendKey = ''; st.askedLegend = true;
+  drawLegend();
   layout();
 }
 function toggleLayers(on: boolean) {
@@ -247,12 +333,15 @@ function toggleLayers(on: boolean) {
   const b = layerBtn.getBoundingClientRect(), up = phone.matches;
   layerMenu.style.left = up ? '' : `${b.right + 8}px`;
   layerMenu.style.top = up ? '' : `${Math.min(b.top, app.clientHeight - layerMenu.offsetHeight - 10)}px`;
-  layerItems[LAYERS.findIndex(([k]) => k === st.layer)].focus();
+  layerItems[ALL_LAYERS.findIndex(([k]) => k === st.layer)].focus();
 }
 function setMode(m: Mode) { cam.setMode(m); setting('ansicht', m); swivel.hidden = m !== 'relief'; refresh(); }
 function setTool(t: Tool) {
   st.tool = t;
-  st.paintPlate = false;
+  st.paintPlate = false; st.moving = -1;
+  if (t === 'reich') { if (st.page?.kind === 'reich') st.realm = st.page.id; setLayer('reiche'); }
+  if (t === 'volk') setLayer('voelker');
+  if (t === 'stadt') say('Tippe auf Land, um eine Stadt zu gründen. Ziehe eine Stadt, um sie zu versetzen.', 7000);
   if (t === 'platten') { if (!phone.matches) st.panel = true; else if (st.selected < 0) say('Tippe eine Platte an, um sie zu lenken.'); }
   else if (phone.matches && t !== 'ansehen') { st.panel = false; st.place = null; }
   if (t === 'natur') setLayer(st.stuff[0] === 'o' ? 'boden' : 'landschaft');
@@ -294,12 +383,31 @@ function newWorld() {
   newWorldDialog(w ? { ...defaults(small), cells: w.cells, params: { ...w.params } } : defaults(small), (n) => {
     st.place = null; st.selected = -1;
     turnToLand = true;
+    setEra('erde');
     s.create(n.name, n.seed, n.cells, n.params);
     cam.reset();
     layout();
   });
 }
-function openCharts() { if (s.world) chartDialog(s, tell); }
+function openCharts(start?: Parameters<typeof chartDialog>[2]) { if (s.world) chartDialog(s, tell, start ?? (st.era === 'voelker' && s.age ? { key: 'rasse' } : {})); }
+function openPeoples() {
+  if (s.busy !== 'nein' || !s.nature) return;
+  peoplesDialog(s, (o) => { st.page = null; if (phone.matches) st.panel = false; setLayer('reiche'); s.tellStory(o); });
+}
+function playOrStop() {
+  if (s.busy !== 'nein') { s.stop(); return; }
+  if (st.era === 'voelker') { if (s.age) s.tellStory(); else openPeoples(); return; }
+  if (s.age) say('Die Erde bewegt sich, damit endet die Geschichte der Völker. Rückgängig holt sie zurück.', 9000);
+  s.run();
+}
+function setEra(e: Era) {
+  if (e === st.era) return;
+  if (!isStory(st.layer)) st.earthLayer = st.layer;
+  st.era = e; st.place = null; st.page = null; st.moving = -1;
+  setTool('ansehen');
+  if (phone.matches) st.panel = e === 'voelker' && !s.age;
+  setLayer(e === 'voelker' ? 'reiche' : st.earthLayer);
+}
 async function saveFile() {
   try { await downloadWorld(s.world.name, await s.encode()); } catch (e) { tell(e); }
 }
@@ -311,6 +419,7 @@ async function openFile(f: File) {
   if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }
   try {
     await s.open(await readWorld(f));
+    st.page = null; setEra(s.age ? 'voelker' : 'erde');
     st.place = null; st.selected = -1;
     cam.reset();
     layout();
@@ -325,10 +434,41 @@ function tell(e: unknown) {
 
 let stroke: { x: number; y: number; p: number; path: { x: number; y: number; p: number }[]; last: number } | null = null;
 let dragging = false;
+/** Stadt, die gerade gezogen wird */
+let carried = -1;
+/** Landzelle an dieser Stelle oder eine Meldung, warum es nicht geht */
+function landAt(d: Vec3): number {
+  const c = s.sphere.locate(...d);
+  if (s.world.f.height[c] > s.world.sea) return c;
+  say('Städte brauchen festes Land.');
+  return -1;
+}
+function carry(id: number, at: Vec3) { const c = landAt(at); if (c >= 0) { s.editStory((A, G) => moveCity(A, G, id, c)); openPage({ kind: 'stadt', id }); } }
+function tapStory(x: number, y: number) {
+  const A = s.age!, d = cam.toDir(x, y);
+  if (!d) return;
+  if (st.moving >= 0) { const id = st.moving; st.moving = -1; carry(id, d); return; }
+  const city = storyMap.cityAt(x, y, 14);
+  if (city >= 0) { openPage({ kind: 'stadt', id: city }); return; }
+  if (st.tool === 'stadt' && s.busy === 'nein') {
+    const c = landAt(d);
+    if (c < 0) return;
+    let id = -1;
+    s.editStory((B, G) => { id = placeCity(B, G, c).id; });
+    if (id >= 0) openPage({ kind: 'stadt', id });
+    return;
+  }
+  const r = A.owner[s.sphere.locate(...d)];
+  if (r !== NO_REALM && isStory(st.layer)) { openPage({ kind: 'reich', id: r }); return; }
+  st.page = null;
+  showPlace(x, y);
+}
 
 function paintAt(x: number, y: number, p: number) {
   const d = cam.toDir(x, y);
   if (!d) return;
+  if (st.tool === 'reich') { s.editStory((A, G) => paintRealm(A, G, d, st.km, st.realm), true); return; }
+  if (st.tool === 'volk') { s.editStory((A, G) => paintFolk(A, G, d, st.km, st.folk), true); return; }
   if (st.tool === 'natur') { s.dab(st.stuff[0] === 'o' ? 'ore' : 'biome', d, st.km, 1, +st.stuff.slice(1)); return; }
   const brush: Brush = st.tool === 'platten' ? 'platte' : (st.tool as Brush);
   s.dab(brush, d, st.km, brush === 'glaetten' ? 0.07 * st.strength * p : 28 * st.strength * p, st.selected);
@@ -359,26 +499,31 @@ const input = new Input(over, {
       dragging = !!t && s.busy === 'nein' && Math.hypot(t[0] - x, t[1] - y) < 30;
       return dragging;
     }
+    if (st.tool === 'stadt') { if (s.busy === 'nein' && s.age) carried = storyMap.cityAt(x, y, 16); return carried >= 0; }
     if (!painting() || !cam.toDir(x, y)) return false;
-    s.beginEdit();
+    if (st.era === 'erde') s.beginEdit();
     stroke = { x, y, p, path: [], last: performance.now() };
     paintAt(x, y, p);
     redraw();
     return true;
   },
   strokeMove(x, y, p) {
-    if (dragging) { const m = overlay.motionTo(st.anchor!, x, y); if (m) steer(m.deg, m.speed); }
+    if (carried >= 0) { st.place = cam.toDir(x, y); redraw(); }
+    else if (dragging) { const m = overlay.motionTo(st.anchor!, x, y); if (m) steer(m.deg, m.speed); }
     else if (stroke) { stroke.path.push({ x, y, p }); redraw(); }
   },
   strokeEnd(cancelled) {
     if (stroke && !cancelled) paintFrame(stroke.last);
     stroke = null; dragging = false;
+    if (carried >= 0) { const id = carried, at = st.place; carried = -1; st.place = null; if (at && !cancelled) carry(id, at); else if (!cancelled) openPage({ kind: 'stadt', id }); redraw(); return; }
+    if (st.era === 'voelker') { if (cancelled) s.cancelStory(); else s.endStory(); return; }
     if (cancelled) s.cancelEdit(); else s.endEdit();
   },
   pan(dx, dy) { turnToLand = false; glide = null; cam.panBy(dx, dy); redraw(); },
   zoom(x, y, f) { turnToLand = false; glide = null; cam.zoomAt(x, y, f); redraw(); },
   tap(x, y) {
     toggleMenu(false);
+    if (st.era === 'voelker' && s.age) { tapStory(x, y); return; }
     if (st.tool !== 'platten') { showPlace(x, y); return; }
     const d = cam.toDir(x, y);
     if (d && s.world) selectPlate(s.world.f.plate[s.sphere.locate(...d)], d);
@@ -393,8 +538,8 @@ input.wheel = (setting('rad') as WheelMode) ?? 'auto';
 window.addEventListener('keydown', (e) => {
   const at = e.target as HTMLElement;
   if (at.closest('dialog')) return;
-  if (e.key === 'Escape') { if (!layerMenu.hidden) { toggleLayers(false); layerBtn.focus(); } else if (!menu.hidden) { toggleMenu(false); menuBtn.focus(); } else if (st.place) { st.place = null; layout(); } return; }
-  if (at.matches('input[type=text]')) return;
+  if (e.key === 'Escape') { if (!layerMenu.hidden) { toggleLayers(false); layerBtn.focus(); } else if (!menu.hidden) { toggleMenu(false); menuBtn.focus(); } else if (st.moving >= 0) { st.moving = -1; note.classList.remove('on'); } else if (st.place) { st.place = null; layout(); } else if (st.page) openPage(null); return; }
+  if (at.matches('input[type=text], select')) return;
   if (e.ctrlKey || e.metaKey) {
     const k = e.key.toLowerCase();
     if (k === 'z') { e.preventDefault(); if (e.shiftKey) s.redo(); else s.undo(); }
@@ -405,9 +550,10 @@ window.addEventListener('keydown', (e) => {
   if (e.altKey) return;
   const pan: Record<string, [number, number]> = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] };
   if (pan[e.key]) { if (at.matches('input')) return; e.preventDefault(); cam.panBy(...pan[e.key]); redraw(); return; }
-  const tool = TOOLS.findIndex(([, , , k]) => k.toLowerCase() === e.key.toLowerCase());
-  if (tool >= 0) { if (!toolButtons[tool].disabled) setTool(TOOLS[tool][0]); return; }
+  const set = st.era === 'erde' ? TOOLS : STORY_TOOLS, tool = set.findIndex(([, , , k]) => k.toLowerCase() === e.key.toLowerCase());
+  if (tool >= 0) { if (!(st.era === 'erde' ? toolButtons : storyButtons)[tool].disabled) setTool(set[tool][0]); return; }
   switch (e.key) {
+    case 'z': setEra(st.era === 'erde' ? 'voelker' : 'erde'); break;
     case 'e': toggleLayers(!!layerMenu.hidden); break;
     case 'd': openCharts(); break;
     case '1': setMode('karte'); break;
@@ -431,6 +577,7 @@ phone.addEventListener('change', () => { st.panel = !phone.matches; layout(); })
 /* ---------- Welt und Merken ---------- */
 
 s.onFields = () => { overlay.forgetCenters(); fieldsDirty = true; redraw(); };
+s.onStory = () => { storyMap.forget(); storyDirty = true; redraw(); };
 s.onNature = () => { fieldsDirty = true; refresh(); };
 s.onChange = () => {
   if (turnToLand && s.busy === 'entsteht' && s.world.t === 0) cam.centerOn(landSide(s.sphere, s.world));
@@ -471,7 +618,7 @@ async function begin() {
   swivel.hidden = cam.mode !== 'relief';
   layout();
   const saved = await loadSaved();
-  if (saved) try { await s.open(saved); layout(); return; } catch { /* unlesbar: neue Welt */ }
+  if (saved) try { await s.open(saved); if (s.age) setEra('voelker'); layout(); return; } catch { /* unlesbar: neue Welt */ }
   const d = defaults(small);
   turnToLand = true;
   s.create(d.name, d.seed, d.cells, d.params);

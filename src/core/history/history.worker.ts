@@ -1,0 +1,42 @@
+/** Lässt die Jahre im Hintergrund vergehen und schickt den Stand in kleinen Schritten zurück. */
+import type { Nature } from '../nature';
+import { buildSphere, type Sphere } from '../sphere';
+import type { Fields } from '../world';
+import { buildGround } from './ground';
+import { Historian, begin, record, type Start } from './history';
+import { STEP, type Age, type Happening } from './types';
+
+export type StoryRequest =
+  | { cmd: 'run'; cells: number; seed: string; sea: number; f: Pick<Fields, 'height' | 'cause'>; nature: Pick<Nature, 'land' | 'rivers'>; now?: Age; start?: Start; until: number; pace: number }
+  | { cmd: 'pace'; pace: number }
+  | { cmd: 'stop' };
+/** `rows`: Eintrag der Reihen und die Werte dazu */
+export type StoryReply = { type: 'age'; now: Age; log: Happening[]; rows: [number, Record<string, number>][]; done: boolean } | { type: 'error'; message: string };
+
+let sphere: Sphere | undefined, halt = false, pace = 5;
+const post = (m: StoryReply) => (self as unknown as Worker).postMessage(m);
+
+self.onmessage = async (e: MessageEvent<StoryRequest>) => {
+  const m = e.data;
+  if (m.cmd === 'stop') { halt = true; return; }
+  if (m.cmd === 'pace') { pace = m.pace; return; }
+  halt = false; pace = m.pace;
+  try {
+    if (sphere?.n !== m.cells) sphere = buildSphere(m.cells);
+    const G = buildGround(sphere, m as never, m.nature);
+    let now = m.now, log: Happening[] = [], rows: [number, Record<string, number>][] = [];
+    const note = () => { const row: Record<string, number> = {}; record(now!, (k, v) => { row[k] = v; }); rows.push([Math.floor(now!.year / STEP), row]); };
+    if (!now) { const b = begin(G, m, m.start!); now = b.now; log = b.log; note(); }
+    const H = new Historian(now, G);
+    for (;;) {
+      const from = performance.now(), done = halt || now.year >= m.until;
+      if (!done) for (let i = 0; i < pace && now.year < m.until; i++) { log.push(...H.year()); if (now.year % STEP === 0) note(); }
+      const over = halt || now.year >= m.until;
+      post({ type: 'age', now, log, rows, done: over });
+      log = []; rows = [];
+      if (over) return;
+      // Der Anzeige Luft lassen; die Pause lässt auch „Anhalten“ durch
+      await new Promise((ok) => setTimeout(ok, Math.max(25, (pace >= 25 ? 110 : 220) - (performance.now() - from))));
+    }
+  } catch (err) { post({ type: 'error', message: `Die Geschichte ist abgebrochen (${err instanceof Error ? err.message : err}). Deine Welt bleibt erhalten.` }); }
+};

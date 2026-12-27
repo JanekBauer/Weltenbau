@@ -1,4 +1,5 @@
 import type { Session } from '../app/session';
+import { alive } from '../core/history/types';
 import { download, fileName } from '../app/storage';
 import { KINDS, chart, chartImage, fits, short, type Kind, type Table } from './chart';
 import { choice, dialog } from './dialogs';
@@ -6,16 +7,23 @@ import { h } from './dom';
 import { TOPICS } from './tables';
 
 /** Fenster, in dem man sich ein Diagramm zusammenstellt, ansieht, merkt und als Bild sichert. */
-export function chartDialog(s: Session, tell: (e: unknown) => void, start: { key?: string; kind?: Kind } = {}) {
+export function chartDialog(s: Session, tell: (e: unknown) => void, start: { key?: string; kind?: Kind; realm?: number } = {}) {
+  const A = s.age, topics = TOPICS.filter((t) => !t.story || A).sort((a, b) => +!!b.story - +!!a.story);
+  let realm = start.realm;
   let kind: Kind = start.kind ?? 'balken', svg: SVGSVGElement, table: Table;
-  const groups = [...new Set(TOPICS.map((t) => t.group))];
-  const topic = h('select', { id: 'dg-was', onchange: () => draw() }, ...groups.map((g) => h('optgroup', { label: g }, ...TOPICS.filter((t) => t.group === g).map((t) => h('option', { value: t.key }, t.name)))));
+  const groups = [...new Set(topics.map((t) => t.group))];
+  const topic = h('select', { id: 'dg-was', onchange: () => draw() }, ...groups.map((g) => h('optgroup', { label: g }, ...topics.filter((t) => t.group === g).map((t) => h('option', { value: t.key }, t.name)))));
   if (start.key) topic.value = start.key;
+  const where = h('select', { id: 'dg-wo', onchange: () => { realm = where.value ? +where.value : undefined; draw(); } }, h('option', { value: '' }, 'Ganze Welt'), ...(A?.realms ?? []).filter((r) => alive(r) || r.id === realm).sort((a, b) => b.pop - a.pop).map((r) => h('option', { value: r.id }, r.name)));
+  if (realm !== undefined) where.value = String(realm);
+  const place = h('div', { class: 'field' }, h('label', { for: 'dg-wo' }, 'Wo'), where);
   const form = choice<Kind>('Form', KINDS, kind, (k) => { kind = k; draw(); });
   const title = h('h3'), plot = h('div', { class: 'plot' }), tip = h('div', { class: 'tip', hidden: true }), hint = h('p', { class: 'hint' });
   const rows = h('details', { class: 'numbers' }), kept = h('div', { class: 'kept' });
   const draw = () => {
-    table = TOPICS.find((t) => t.key === topic.value)!.table(s);
+    const now = topics.find((t) => t.key === topic.value)!;
+    place.hidden = !now.scoped;
+    table = now.table(s, realm);
     for (const i of form.el.querySelectorAll<HTMLInputElement>('input')) i.disabled = !fits(i.value as Kind, table);
     const k = fits(kind, table) ? kind : 'balken';
     form.el.querySelector<HTMLInputElement>(`[value=${k}]`)!.checked = true;
@@ -35,17 +43,17 @@ export function chartDialog(s: Session, tell: (e: unknown) => void, start: { key
     rows.replaceChildren(h('summary', {}, 'Zahlen als Tabelle'), h('table', {}, h('tbody', {}, ...table.parts.filter((p) => p.value).sort((a, b) => b.value - a.value).map((p) => h('tr', {}, h('th', { scope: 'row' }, p.name), h('td', {}, `${short(p.value)} ${table.unit}`))))));
   };
   const listKept = () => {
-    const list = s.world.charts;
+    const list = s.world.charts.filter((c) => topics.some((t) => t.key === c.key));
     kept.hidden = !list.length;
-    kept.replaceChildren(h('h3', {}, 'Gemerkte Diagramme'), ...list.map((c, i) => h('div', { class: 'row' },
-      h('button', { type: 'button', class: 'link', onclick: () => { topic.value = c.key; kind = c.kind as Kind; draw(); } }, `${TOPICS.find((t) => t.key === c.key)?.name ?? c.key}, ${KINDS.find(([k]) => k === c.kind)?.[1]}`),
-      h('button', { type: 'button', class: 'link', 'aria-label': 'Dieses Diagramm vergessen', onclick: () => { s.keepCharts(list.filter((_, k) => k !== i)); listKept(); } }, 'Entfernen'))));
+    kept.replaceChildren(h('h3', {}, 'Gemerkte Diagramme'), ...list.map((c) => h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'link', onclick: () => { topic.value = c.key; kind = c.kind as Kind; realm = c.realm; where.value = String(realm ?? ''); draw(); } }, `${TOPICS.find((t) => t.key === c.key)?.name ?? c.key}, ${KINDS.find(([k]) => k === c.kind)?.[1]}${c.realm === undefined || !A?.realms[c.realm] ? '' : ` (${A.realms[c.realm].name})`}`),
+      h('button', { type: 'button', class: 'link', 'aria-label': 'Dieses Diagramm vergessen', onclick: () => { s.keepCharts(s.world.charts.filter((x) => x !== c)); listKept(); } }, 'Entfernen'))));
   };
   const d = dialog('Diagramme', h('div', { class: 'charts' },
-    h('div', { class: 'pick' }, h('div', { class: 'field' }, h('label', { for: 'dg-was' }, 'Was'), topic), form.el),
+    h('div', { class: 'pick' }, h('div', { class: 'field' }, h('label', { for: 'dg-was' }, 'Was'), topic), place, form.el),
     title, plot, hint, rows,
     h('div', { class: 'row' },
-      h('button', { type: 'button', class: 'toggle', onclick: () => { if (!s.world.charts.some((c) => c.key === topic.value && c.kind === kind)) s.keepCharts([...s.world.charts, { key: topic.value, kind }]); listKept(); } }, 'Merken'),
+      h('button', { type: 'button', class: 'toggle', onclick: () => { const r = topics.find((t) => t.key === topic.value)!.scoped ? realm : undefined; if (!s.world.charts.some((c) => c.key === topic.value && c.kind === kind && c.realm === r)) s.keepCharts([...s.world.charts, { key: topic.value, kind, ...(r === undefined ? {} : { realm: r }) }]); listKept(); } }, 'Merken'),
       h('button', { type: 'button', class: 'toggle', onclick: () => { chartImage(svg, `${table.title}, ${s.world.name}`).then((b) => download(fileName(`${s.world.name} ${table.title}`, '.png'), b)).catch(tell); } }, 'Als Bild sichern')),
     kept));
   d.classList.add('wide');

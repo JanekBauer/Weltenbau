@@ -11,12 +11,16 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Flüsse, die aus dem Regen entstehen und Täler graben, dazu Landschaften, fruchtbare Böden und Bodenschätze, alles auch selbst zu malen
 - Zeit laufen lassen, anhalten, zurückspulen und ab jedem Punkt neu entscheiden
 - Karte, Globus und schwenkbares 3D-Relief aus denselben Daten, mit Zoom bis ins Gebirge
+- Völker erschaffen: Rassen auswählen, eigene hinzufügen und ihre Eigenarten einstellen, jedes Volk spricht seine eigene Sprache
+- Geschichte Jahr für Jahr: Städte entstehen an guten Plätzen, Reiche wachsen und zerfallen, Waren wandern über Land- und Seewege, Kriege haben einen Grund, und die Chronik hält alles fest
+- Eingreifen, wann du willst: Reiche und Völker malen, Städte gründen, versetzen und umbenennen, Kriege erklären, Verträge schließen
+- Diagramme zu Rassen, Schichten, Waren, Preisen, Reichen und vielem mehr, auch über die Zeit
 - Diagramme als Balken, Kreis, Verlauf oder Anteile, zum Merken und als Bild
 - Gelände heben, senken und glätten, Platten lenken und ihre Flächen ummalen, Meeresspiegel verschieben
 - Bedienung mit Maus, Touchpad, Fingern und Stift, dazu Rückgängig und Wiederherstellen
 - Welt als `.welt`-Datei sichern und öffnen, Ansicht als PNG sichern
 
-Geplant sind danach Völker und Reiche, die laufende Geschichte mit Handel und Kriegen und Städte.
+Als Nächstes kommen Stadtpläne.
 
 ## Auf dem eigenen Rechner starten
 

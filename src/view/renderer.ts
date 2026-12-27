@@ -7,7 +7,7 @@ import type { Nature } from '../core/nature';
 import { R2D, add, cross, dot, eastNorth, norm, scale, smooth, sub, toLonLat, type Vec3 } from '../core/vec';
 import type { World } from '../core/world';
 import type { Camera } from './camera';
-import { copyFrag, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
+import { paintFrag, copyFrag, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
 export const SPACE = '#153243';
@@ -35,6 +35,12 @@ export class WorldRenderer {
   private riverMat: THREE.RawShaderMaterial;
   private landCube: THREE.WebGLCubeRenderTarget;
   private riverCube: THREE.WebGLCubeRenderTarget;
+  private paintMat: THREE.RawShaderMaterial;
+  private paintOn: THREE.WebGLCubeRenderTarget;
+  private pos = new Float32Array(0);
+  /** Flächenfarbe für Reiche, Völker und Ähnliches; `paintEdge` 1 zeichnet Grenzen */
+  paintMix = 0;
+  paintEdge = 1;
   private riverScene = new THREE.Scene();
   private rivers?: Nature['rivers'];
   private landFresh = false;
@@ -72,10 +78,12 @@ export class WorldRenderer {
       new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     const rgb = (hex: string) => new THREE.Vector3(...[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255));
     const smoothCube = () => new THREE.WebGLCubeRenderTarget(size, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false });
+    this.paintOn = new THREE.WebGLCubeRenderTarget(size, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
     this.landCube = smoothCube(); this.riverCube = smoothCube();
     const shared = { uPos: { value: null }, uData: { value: null }, uFace: { value: 0 }, uBiome: { value: BIOME_COLORS.map(rgb) } };
     this.heightMat = raw(cubeVert, heightFrag, shared);
     this.plateMat = raw(cubeVert, plateFrag, shared);
+    this.paintMat = raw(cubeVert, paintFrag, shared);
     this.landMat = raw(cubeVert, landFrag, shared);
     this.riverMat = raw(riverVert, riverFrag, { uFace: { value: 0 } });
     Object.assign(this.riverMat, { transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
@@ -93,7 +101,7 @@ export class WorldRenderer {
     this.screen = raw(screenVert, screenFrag, {
       uCenter: { value: new THREE.Vector2() }, uScale: { value: 1 }, uLon: { value: 0 }, uLat: { value: 0 }, uKx: { value: 1 }, uGlobe: { value: 1 },
       uSea: { value: 0 }, uDetail: { value: 1 }, uCell: { value: 0.014 }, uPlateMix: { value: 0 }, uSel: { value: -1 }, uSpace: { value: rgb(SPACE) }, uFlat: { value: 0 },
-      uHeight: { value: this.heightCube.texture }, uPlate: { value: this.plateCube.texture }, uLand: { value: this.landCube.texture }, uRiver: { value: this.riverCube.texture }, uRiverKm: { value: 0 }, uSoil: { value: SOIL_TINTS.map(rgb) }, uNoise: { value: noise }, uPlateCol: { value: colors },
+      uHeight: { value: this.heightCube.texture }, uPlate: { value: this.plateCube.texture }, uLand: { value: this.landCube.texture }, uRiver: { value: this.riverCube.texture }, uRiverKm: { value: 0 }, uPaint: { value: this.paintOn.texture }, uPaintMix: { value: 0 }, uPaintEdge: { value: 1 }, uSoil: { value: SOIL_TINTS.map(rgb) }, uNoise: { value: noise }, uPlateCol: { value: colors },
       uLayer: { value: 0 }, uLayerMix: { value: 0 }, uZone: { value: ZONE_COLORS.map(rgb) },
       uTemp: { value: TEMP_TINTS.map(([, c]) => rgb(c)) }, uTempStep: { value: TEMP_TINTS.map(([v]) => v) }, uRain: { value: RAIN_TINTS.map(([, c]) => rgb(c)) }, uRainStep: { value: RAIN_TINTS.map(([v]) => v) },
       uTint: { value: TINTS.map(([, c]) => rgb(c)) }, uStep: { value: TINTS.map(([h]) => h) },
@@ -132,7 +140,7 @@ export class WorldRenderer {
       t.needsUpdate = true;
       return t;
     };
-    const pos = new Float32Array(DATA_W * rows * 4);
+    const pos = (this.pos = new Float32Array(DATA_W * rows * 4));
     for (let c = 0; c < S.n; c++) for (let k = 0; k < 3; k++) pos[c * 4 + k] = S.pos[c * 3 + k];
     this.posTex.dispose(); this.dataTex.dispose();
     this.data = new Float32Array(DATA_W * rows * 4);
@@ -151,6 +159,18 @@ export class WorldRenderer {
     this.heightMat.uniforms.uData.value = this.plateMat.uniforms.uData.value = this.dataTex;
   }
 
+  /** Farbe je Zelle als 0xRRGGBB, 0 = keine. Wasser übernimmt die Farbe der Küste, sonst blieben dort Lücken. */
+  paint(colors: Uint32Array) {
+    const S = this.sphere!, f = this.pos;
+    for (let c = 0; c < S.n; c++) {
+      let v = colors[c];
+      if (!v) for (let q = S.off[c]; q < S.off[c + 1] && !v; q++) if (this.data[c * 4] <= this.screen.uniforms.uSea.value) v = colors[S.nb[q]];
+      f[c * 4 + 3] = v;
+    }
+    this.posTex.needsUpdate = true;
+    this.skinAt = '';
+    this.paintCube(this.paintOn, this.paintMat);
+  }
   /** Nach jeder Änderung an Höhen, Platten oder Natur aufrufen. Solange das Klima noch rechnet, gilt der Breitengrad. `settled` ist false, während Platten wandern: Dann passen die alten Täler nicht mehr. */
   upload(W: World, N?: Nature, settled = true) {
     const f = W.f, S = this.sphere!, k = N?.climate, cut = settled ? N?.rivers.carve : undefined;
@@ -238,7 +258,7 @@ export class WorldRenderer {
     const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k));
     if (this.canvas.width !== w || this.canvas.height !== h) this.gl.setSize(w, h, false);
     u.uDetail.value = this.detail; u.uPlateMix.value = this.plateMix; u.uSel.value = this.selected;
-    u.uLayer.value = this.layer; u.uLayerMix.value = this.layerMix;
+    u.uLayer.value = this.layer; u.uLayerMix.value = this.layerMix; u.uPaintMix.value = this.paintMix; u.uPaintEdge.value = this.paintEdge;
     if (c.mode === 'relief') { this.drawRelief(w, h); return; }
     u.uFlat.value = 0;
     u.uCenter.value.set(c.cx * k, (c.h - c.cy) * k);
@@ -258,7 +278,7 @@ export class WorldRenderer {
     const c = this.cam, r = c.relief(), low = smooth(0.85, 1.25, c.tilt), u = this.screen.uniforms, m = this.relief.uniforms;
     const half = Math.min(0.68, r.dist * (1.2 + 1.3 * low) * Math.max(1, c.w / c.h / 1.6)), mid = norm(add(r.c, scale(r.ahead, Math.min(0.5, r.dist * (0.28 + 1.1 * low))))), [lon, lat] = toLonLat(mid), [e, n] = eastNorth(mid);
     // Beim Bewegen gröber, damit es flüssig bleibt
-    const size = Math.round((this.quality < 1 ? 0.5 : 1) * (this.small ? 1280 : 2048)), key = [lon, lat, half, size, this.layer, this.layerMix, this.plateMix, this.selected, this.detail].join();
+    const size = Math.round((this.quality < 1 ? 0.5 : 1) * (this.small ? 1280 : 2048)), key = [lon, lat, half, size, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge].join();
     if (this.skinAt !== key) {
       this.skinAt = key;
       if (this.skin.width !== size) this.skin.setSize(size, size);

@@ -1,20 +1,27 @@
 import type { Session } from '../app/session';
 import { BIOME_NAMES, Biome, ORE_NAMES } from '../core/land';
+import { GOODS } from '../core/history/trade';
+import { STEP, type Age } from '../core/history/types';
 import { unpackFields } from '../core/pack';
 import { landShare } from '../core/tectonics';
 import { BIOME_COLORS, ZONE_COLORS } from '../view/shaders';
 import { plateColor } from '../view/renderer';
 import type { Table } from './chart';
 import { ZONE_NAMES } from './describe';
-import { age } from './dom';
+import { age, nf } from './dom';
 import { ORE_MARKS } from './overlay';
+import { STRATA_COLORS } from './storypanel';
+import { lastEntry, line } from './storytext';
 
 /** Eine Frage, die sich als Diagramm beantworten lässt */
 export interface Topic {
   key: string;
   group: string;
   name: string;
-  table(s: Session): Table;
+  /** Braucht eine Geschichte; `scoped`: gibt es auch für ein einzelnes Reich */
+  story?: boolean;
+  scoped?: boolean;
+  table(s: Session, realm?: number): Table;
 }
 
 const EARTH_KM2 = 510.07e6;
@@ -38,6 +45,35 @@ function pastPlates(s: Session) {
 }
 
 const HEIGHTS: [number, string, string][] = [[-1e9, 'Tiefsee unter 4.000 m', '#2e6da3'], [-4000, 'Ozean bis 4.000 m', '#5a9bc4'], [-200, 'Flachmeer bis 200 m', '#9cc9dc'], [0, 'Tiefland bis 200 m', '#7fae5c'], [200, 'Hügelland bis 1.000 m', '#c9b96a'], [1000, 'Bergland bis 2.500 m', '#b9824c'], [2500, 'Hochgebirge darüber', '#7d4a35']];
+
+const inYear = (i: number) => `Jahr ${nf.format(i)}`;
+/** Baut eine Tafel aus aufgezeichneten Reihen. */
+function fromSeries(s: Session, title: string, unit: string, rows: [string, string | undefined, string][], whole = true): Table {
+  const A = s.age!, series = s.story!.series, to = lastEntry(A), from = Math.min(to, ...rows.map(([, , k]) => series[k]?.from ?? to)), lines = rows.map(([, , k]) => line(series, k, from, to));
+  return { title, unit, whole, timeText: inYear, times: Array.from({ length: to - from + 1 }, (_, i) => Math.max(1, (from + i) * STEP)), lines, parts: rows.map(([name, color], i) => ({ name, color, value: lines[i].at(-1) ?? 0 })) };
+}
+function storyTopics(): Topic[] {
+  const of = (s: Session, r?: number) => (r === undefined ? ['', ''] : [`r${r}.`, ` in ${s.age!.realms[r].name}`]);
+  const topic = (key: string, group: string, name: string, scoped: boolean, table: (s: Session, A: Age, pre: string, where: string) => Table): Topic => ({ key, group, name, scoped, story: true, table: (s, r) => table(s, s.age!, ...(of(s, scoped ? r : undefined) as [string, string])) });
+  const goods = (pre: string): [string, string, string][] => GOODS.map((g, i) => [g.name, g.color, `${pre}.${i}`]);
+  const realms = (key: string, name: string, title: string, unit: string) => topic(key, 'Reiche', name, false, (s, A) => fromSeries(s, title, unit, A.realms.map((r) => [r.name, r.color, `r${r.id}.${key}`])));
+  const single = (key: string, group: string, name: string, title: string, rows: [string, string, string][], whole = false) => topic(key, group, name, false, (s) => fromSeries(s, title, '', rows, whole));
+  return [
+    topic('rasse', 'Bevölkerung', 'Rassen', true, (s, A, p, w) => fromSeries(s, `Bevölkerung${w} nach Rasse`, '', A.races.map((r) => [r.name, r.color, `${p}rasse.${r.id}`]))),
+    topic('schicht', 'Bevölkerung', 'Schichten', true, (s, A, p, w) => fromSeries(s, `Bevölkerung${w} nach Schicht`, '', A.strata.map((n, i) => [n, STRATA_COLORS[i], `${p}schicht.${i}`]))),
+    topic('volk', 'Bevölkerung', 'Völker', false, (s, A) => fromSeries(s, 'Bevölkerung nach Volk', '', A.cultures.map((k) => [k.name, k.color, `volk.${k.id}`]))),
+    topic('glaube', 'Bevölkerung', 'Glauben', false, (s, A) => fromSeries(s, 'Bevölkerung nach Glauben', '', A.faiths.map((f) => [f.name, f.color, `glaube.${f.id}`]))),
+    single('wohnen', 'Bevölkerung', 'Stadt und Land', 'Menschen in Stadt und Land', [['Land', '#008a17', 'landvolk'], ['Stadt', '#257de0', 'stadtvolk']], true),
+    realms('leute', 'Bevölkerung der Reiche', 'Bevölkerung der Reiche', ''), realms('land', 'Fläche der Reiche', 'Fläche der Reiche', 'km²'), realms('staedte', 'Städte der Reiche', 'Städte der Reiche', ''),
+    realms('gold', 'Staatsschatz', 'Staatsschatz der Reiche', ''), realms('heer', 'Heere', 'Größe der Heere', ''), realms('handel', 'Handel der Reiche', 'Handel der Reiche', ''),
+    topic('ware', 'Waren', 'Erzeugung', true, (s, _, p, w) => fromSeries(s, `Erzeugte Waren${w}`, '', goods(`${p}ware`))),
+    topic('verkauft', 'Waren', 'Gehandelte Mengen', false, (s) => fromSeries(s, 'Gehandelte Waren', '', goods('handel'))),
+    topic('preis', 'Waren', 'Preise', false, (s) => fromSeries(s, 'Mittlere Preise', '', goods('preis'), false)),
+    single('zahl', 'Ereignisse', 'Zahl der Reiche und Kriege', 'Reiche und laufende Kriege', [['Reiche', '#257de0', 'reiche'], ['Kriege', '#ec4647', 'kriege']]),
+    single('orte', 'Ereignisse', 'Zahl der Städte', 'Zahl der Städte', [['Städte', '#257de0', 'staedte']]),
+    single('tote', 'Ereignisse', 'Kriegstote', 'Kriegstote seit Beginn', [['Tote', '#ec4647', 'tote']]),
+  ];
+}
 
 export const TOPICS: Topic[] = [
   { key: 'landschaft', group: 'Erde', name: 'Landschaften', table: (s) => {
@@ -65,4 +101,5 @@ export const TOPICS: Topic[] = [
     const p = pastPlates(s), l = landShare(s.world) * 100;
     return { title: 'Land und Meer', unit: '%', timeText: age, times: p.times, lines: [p.land, p.land.map((x) => 100 - x)], parts: [{ name: 'Land', color: '#7fae5c', value: l }, { name: 'Meer', color: '#2e6da3', value: 100 - l }] };
   } },
+  ...storyTopics(),
 ];
