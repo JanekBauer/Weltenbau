@@ -14,6 +14,7 @@ import { calledOf, grown, inherits, rulerOf, signed } from '../core/history/pers
 import { provinceOf } from '../core/history/provinces';
 import type { Vec3 } from '../core/vec';
 import { armySection } from './army';
+import { battleList } from './battle';
 import { armsDialog, armsSvg } from './arms';
 import { short } from './chart';
 import { slider } from './dialogs';
@@ -299,6 +300,6 @@ export class StoryPanel {
       ...(w.end === undefined ? [h('h3', {}, 'Selbst entscheiden'),
         this.pick('kr-stadt', 'Stadt erobern lassen', [[-1, 'Stadt wählen'], ...w.sides.flat().flatMap((id) => citiesOf(A, id)).sort((a, b) => a.name.localeCompare(b.name)).map((c): [number, string] => [c.id, `${c.name} (${A.realms[c.realm].name})`])], -1, (v) => { if (v >= 0) this.s.editStory((B) => conquer(B, w.id, v)); }),
         h('div', { class: 'buttons' }, ...([['Angreifer siegen', 0], ['Verteidiger siegen', 1], ['Unentschieden', null]] as const).map(([n, v]) => h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.s.editStory((B) => settleWar(B, w.id, v)) }, n)))] : []),
-      ...(w.result ? [h('p', {}, ...rich(A, w.result, this.act.open))] : []))];
+      ...(w.result ? [h('p', {}, ...rich(A, w.result, this.act.open))] : []), ...battleList(this, A, w))];
   }
 }

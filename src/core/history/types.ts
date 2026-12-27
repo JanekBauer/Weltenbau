@@ -86,7 +86,7 @@ export type Reason = 'land' | 'schatz' | 'rache' | 'volk' | 'glaube' | 'thron' |
 /** `won`: Seite im Krieg. `told` fehlt bei Schlachten aus älteren Dateien und bei Eroberungen von Hand. */
 export interface Battle { year: number; cell: number; won: 0 | 1; told?: Told }
 /** Was man zum Nachspielen braucht: Stadt, führende Reiche (Angreifer, Verteidiger), Köpfe, Tote, Truppenanteile in Prozent, Gelände und Mauern */
-export interface Told { city: number; who: [number, number]; men: [number, number]; lost: [number, number]; mix: [number[], number[]]; field: 0 | 1 | 2; walls: boolean }
+export interface Told { city: number; who: [number, number]; men: [number, number]; lost: [number, number]; mix: [number[], number[]]; field: 0 | 1 | 2; walls: boolean; /** Kräfteverhältnis Angreifer zu Verteidiger ohne Würfel und Aufstellung, 1 = offen */ odds?: number; /** von der gespielten Person geführt, das geht nur einmal */ led?: boolean }
 export interface War {
   id: number;
   name: string;

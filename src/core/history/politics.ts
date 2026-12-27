@@ -263,11 +263,11 @@ function fight(A: Age, G: Ground, T: Teller, w: War) {
     if (seen.size >= strike || !def.includes(city.realm)) break;
     if (seen.has(city.id)) continue;
     seen.add(city.id);
-    const rough = clamp((G.days[city.cell] / (G.S.spacingKm / 28) - 1) * 0.18, 0, 0.5), hold = pw[1 - push] * (own_?.side === 1 - push ? own_.hold : 1) * (0.75 + 0.8 * T.r()) * (1 + rough + (city.walls ? 0.3 : 0) + (city.id === main[1].capital ? 0.5 : 0)), hit = pw[push] * (own_?.side === push ? own_.hit : 1) * (0.5 + 0.8 * T.r()), field = fieldOf(G, city.cell), walls = !!city.walls, mix = [pool(A, atk), pool(A, def)], won = hit * edge(mix[0], mix[1], field, walls) > hold;
+    const rough = clamp((G.days[city.cell] / (G.S.spacingKm / 28) - 1) * 0.18, 0, 0.5), fort = 1 + rough + (city.walls ? 0.3 : 0) + (city.id === main[1].capital ? 0.5 : 0), hold = pw[1 - push] * (own_?.side === 1 - push ? own_.hold : 1) * (0.75 + 0.8 * T.r()) * fort, hit = pw[push] * (own_?.side === push ? own_.hit : 1) * (0.5 + 0.8 * T.r()), field = fieldOf(G, city.cell), walls = !!city.walls, mix = [pool(A, atk), pool(A, def)], won = hit * edge(mix[0], mix[1], field, walls) > hold;
     const lost = Math.round(Math.min(hit, hold) * (0.12 + 0.12 * T.r())) + 20;
     w.dead += lost * 2; const own = A.realms[from.realm], foe = A.realms[city.realm];
     const men = [atk, def].map((s) => Math.round(s.reduce((a, id) => a + A.realms[id].army / Math.max(1, warOf(A, id).length), 0))), fell = [won ? 0.8 : 1.3, won ? 1.3 : 0.8].map((f, i) => Math.min(men[i], Math.round(lost * f)));
-    w.battles.push({ year: A.year, cell: city.cell, won: (won ? push : 1 - push) as 0 | 1, told: { city: city.id, who: [own.id, foe.id], men: men as [number, number], lost: fell as [number, number], mix: mix.map((m) => m.map((v) => Math.round(v * 100))) as [number[], number[]], field, walls } });
+    w.battles.push({ year: A.year, cell: city.cell, won: (won ? push : 1 - push) as 0 | 1, told: { city: city.id, who: [own.id, foe.id], men: men as [number, number], lost: fell as [number, number], mix: mix.map((m) => m.map((v) => Math.round(v * 100))) as [number[], number[]], field, walls, odds: +((pw[push] * (own_?.side === push ? own_.hit : 1) * 0.9) / (pw[1 - push] * (own_?.side === 1 - push ? own_.hold : 1) * 1.15 * fort)).toFixed(2) } });
     own.army = Math.max(10, own.army - lost * (won ? 0.8 : 1.3)); foe.army = Math.max(10, foe.army - lost * (won ? 1.3 : 0.8));
     own.tired += 0.04 + (won ? 0 : 0.06); foe.tired += 0.04 + (won ? 0.06 : 0);
     w.score += (push ? -1 : 1) * (won ? 1 : -0.4);
