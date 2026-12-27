@@ -104,6 +104,8 @@ export function kill(A: Age, p: Person, end: string) {
 export function bury(A: Age): Person[] {
   const dead = (A.people ?? []).filter((p) => p.died !== undefined && !A.realms.some((r) => alive(r) && r.ruler.id === p.id));
   if (dead.length) { const gone = new Set(dead); A.people = A.people!.filter((p) => !gone.has(p)); }
+  // Bei Toten genügen gerundete Werte
+  for (const p of dead) p.stats = p.stats.map((v) => +v.toFixed(2));
   return dead;
 }
 
@@ -479,13 +481,15 @@ export function heroYear(A: Age, T: Teller) {
     T.tell('held', c.cell, 1, `${nameRef(p)} aus {c:${c.id}} macht sich als ${HEROES[role][p.sex]} einen Namen.`, [R.id]);
   }
   for (const p of heroes) {
-    const R = A.realms[p.at], own = p.hero === FELDHERR || p.hero === TOETER ? [] : WORKS[p.hero!];
+    const R = A.realms[p.at], own = p.hero === FELDHERR || p.hero === TOETER ? [] : WORKS[p.hero!].filter((_, i) => !p.did?.includes(i));
     if (!own.length || !alive(R) || seatOf(A, p) || ageOf(A, p) > lifeOf(A, p) * 0.85 || r() > 0.05 / slow(A, p)) continue;
     const C = citiesOf(A, R.id), c = C.length ? T.pick(C.sort((a, b) => b.pop - a.pop).slice(0, 6)) : undefined;
     if (!c) continue;
     if (p.hero === GELEHRT) A.cultures[p.folk].tech = Math.min(1.1, A.cultures[p.folk].tech + 0.003); else if (p.hero === DICHTER) for (const x of C) x.unrest *= 0.8; else c.wealth *= 1.25;
     housesOf(A)[p.house].fame += 1;
-    T.tell('held', c.cell, 1, `${nameRef(p)} ${T.pick(own)}. In {c:${c.id}} spricht man noch lange davon.`, [R.id]);
+    const work = T.pick(own);
+    (p.did ??= []).push(WORKS[p.hero!].indexOf(work));
+    T.tell('held', c.cell, 1, `${nameRef(p)} ${work}. In {c:${c.id}} spricht man noch lange davon.`, [R.id]);
   }
   if (r() < 0.009 * Math.min(1, towns.length / 80)) {
     const c = T.pick(towns), R = A.realms[c.realm], [what, it] = T.pick(BEASTS), brave = peopleOf(A).filter((p) => living(p) && p.at === R.id && !seatOf(A, p) && grown(A, p) && ageOf(A, p) < lifeOf(A, p) * 0.6 && p.stats[KAMPF] > 0.6 && p.traits.includes(MUTIG))[0];

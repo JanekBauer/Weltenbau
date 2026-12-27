@@ -4,7 +4,7 @@ import type { Race, Speech } from './peoples';
 
 export const NO_CITY = 65535, NO_REALM = 65535, NO_FOLK = 255;
 
-export interface Culture { id: number; race: number; name: string; color: string; speech: Speech; faith: number; /** Können von 0 (Steinzeit) bis etwa 1 (Buchdruck) */ tech: number }
+export interface Culture { id: number; race: number; name: string; color: string; speech: Speech; faith: number; /** Können von 0 (Steinzeit) bis etwa 1 (Buchdruck) */ tech: number; /** Volk, von dem es sich abgespalten hat */ from?: number; /** Jahr, in dem es entstanden ist, sonst seit Beginn */ since?: number; /** Jahr, in dem der Letzte seine Sprache sprach */ gone?: number }
 export interface Faith { id: number; name: string; color: string; since: number }
 
 export interface City {
@@ -123,7 +123,7 @@ export interface Age {
   dirty?: boolean;
 }
 
-export type Kind = 'stadt' | 'reich' | 'krieg' | 'frieden' | 'schlacht' | 'bund' | 'herrscher' | 'seuche' | 'not' | 'wissen' | 'aufstand' | 'glaube' | 'bau' | 'hand' | 'familie' | 'intrige' | 'held';
+export type Kind = 'stadt' | 'reich' | 'krieg' | 'frieden' | 'schlacht' | 'bund' | 'herrscher' | 'seuche' | 'not' | 'wissen' | 'aufstand' | 'glaube' | 'bau' | 'hand' | 'volk' | 'familie' | 'intrige' | 'held';
 /** Eintrag im Logbuch. {r:3} steht für das Reich 3, {c:7} für die Stadt 7, {k:2} für die Kultur 2, {f:1} für den Glauben 1, {h:4} für das Haus 4. Personen verlassen den Stand, wenn sie tot sind, deshalb steht ihr Name dabei: {p:12|Alrich}. */
 export interface Happening { year: number; kind: Kind; text: string; cell: number; realms: number[]; /** 1 = Randnotiz, 3 = Weltereignis */ weight: number }
 
@@ -132,7 +132,7 @@ export const STEP = 5;
 export type Series = Record<string, { from: number; v: number[] }>;
 
 /** `t` ist das Weltalter in Mio. Jahren, zu dem diese Geschichte spielt */
-export interface Story { /** Name des Verlaufs, sobald es mehrere gibt */ name?: string; /** Jahr, in dem er sich von einem anderen getrennt hat */ split?: number; t: number; now: Age; log: Happening[]; /** Verstorbene aus den Herrscherhäusern */ dead?: Person[]; series: Series; frames: Age[] }
+export interface Story { /** Name des Verlaufs, sobald es mehrere gibt */ name?: string; /** Jahr, in dem er sich von einem anderen getrennt hat */ split?: number; /** Ausgangspunkt: das feste Jahr, von dem alles weitergeht */ origin?: number; t: number; now: Age; log: Happening[]; /** Verstorbene aus den Herrscherhäusern */ dead?: Person[]; series: Series; frames: Age[] }
 
 export const tieKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 export const alive = <T extends { gone?: number }>(x: T) => x.gone === undefined;

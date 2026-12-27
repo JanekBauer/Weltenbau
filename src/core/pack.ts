@@ -96,7 +96,7 @@ interface Head {
   /** ab Version 4: weitere Verläufe. Eine Zahl steht für einen Stand, der schon weiter vorn in der Datei liegt. */
   others?: Tale[];
 }
-interface Tale { t: number; name?: string; split?: number; now: object; log: Story['log']; series: Story['series']; frames: (object | number)[] }
+interface Tale { t: number; name?: string; split?: number; origin?: number; now: object; log: Story['log']; dead?: Story['dead']; series: Story['series']; frames: (object | number)[] }
 
 async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
   const body = new Blob([data as BlobPart]).stream().pipeThrough(stream as ReadableWritablePair<Uint8Array, BufferSource>);
@@ -114,7 +114,7 @@ export async function encodeFile(w: World, frames: Snapshot[], story?: Story, ot
   const ages: Age[] = [], place = new Map<Age, number>();
   const told = (x: Story, first: boolean): Tale => {
     ages.push(x.now);
-    return { t: x.t, name: x.name, split: x.split, now: ageHead(x.now, true), log: x.log, series: x.series, frames: x.frames.map((f) => {
+    return { t: x.t, name: x.name, split: x.split, origin: x.origin, now: ageHead(x.now, true), log: x.log, dead: x.dead, series: x.series, frames: x.frames.map((f) => {
       const at = first ? undefined : place.get(f);
       if (at !== undefined) return at;
       place.set(f, ages.length); ages.push(f);
@@ -175,7 +175,7 @@ function readStories(tales: Tale[], b: Uint8Array, cells: number): Story[] {
   return tales.map((s): Story => {
     if (!Array.isArray(s.log) || typeof s.series !== 'object') throw new Error(BAD);
     const now = age(s.now), frames = s.frames.map((f) => { const a = typeof f === 'number' ? made[f] : age(f); if (!a) throw new Error(BAD); return a; });
-    return { t: s.t, now, log: s.log, series: s.series, frames, ...(s.name ? { name: String(s.name) } : {}), ...(Number.isFinite(s.split) ? { split: s.split } : {}) };
+    return { t: s.t, now, log: s.log, ...(Array.isArray(s.dead) ? { dead: s.dead.filter((p) => Number.isInteger(p?.id) && Array.isArray(p.stats) && Array.isArray(p.traits)) } : {}), series: s.series, frames, ...(s.name ? { name: String(s.name) } : {}), ...(Number.isFinite(s.split) ? { split: s.split } : {}), ...(Number.isInteger(s.origin) && s.origin! > 0 ? { origin: s.origin } : {}) };
   });
 }
 

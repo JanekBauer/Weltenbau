@@ -1,7 +1,7 @@
 import type { Session } from '../app/session';
 import { defaultStart, type Start } from '../core/history/history';
 import type { Race } from '../core/history/peoples';
-import { dialog, slider } from './dialogs';
+import { choice, dialog, slider } from './dialogs';
 import { h } from './dom';
 
 const HOMES: [string, number[]][] = [
@@ -35,6 +35,16 @@ export function peoplesDialog(s: Session, begin: (o: Start) => void) {
     fill(); (list.lastElementChild as HTMLDetailsElement).open = true; list.lastElementChild!.scrollIntoView({ block: 'nearest' });
   } }, 'Eigene Rasse hinzufügen');
   const cultures = slider('Zahl der Völker', { min: byHand ? 0 : 2, max: 24, value: o.cultures, text: (v) => (v ? String(v) : 'keine, ich setze sie selbst'), input: (v) => { o.cultures = v; } });
+  // Wie bei einer fertigen Karte: Die Welt hat im gewählten Jahr schon eine Vorgeschichte
+  const year = h('input', { type: 'number', id: 'vk-jahr', min: 50, max: 5000, step: 1, value: 1000, inputmode: 'numeric', autocomplete: 'off' });
+  const when = choice<'fertig' | 'anfang'>('Wo soll es losgehen?', [['fertig', 'In einem festen Jahr'], ['anfang', byHand ? 'Im leeren Land' : 'Ganz am Anfang']], byHand ? 'anfang' : 'fertig', () => showWhen());
+  const yearRow = h('div', { class: 'field' }, h('label', { for: 'vk-jahr' }, 'Ausgangspunkt, Jahr'), year), whenHint = h('p', { class: 'hint' });
+  const showWhen = () => {
+    const ready = when.value === 'fertig';
+    yearRow.hidden = !ready; year.disabled = !ready;
+    if (ready && byHand && !o.cultures) { o.cultures = 16; cultures.set(16); }
+    whenHint.textContent = ready ? `Reiche, Städte und Völker sind dann schon da, samt ihrer Vorgeschichte.${byHand ? ' Ab diesem Jahr entscheidest du.' : ' In diesem Jahr hält die Zeit an, und von dort geht alles weiter.'}` : byHand ? 'Du setzt alles selbst, vom Jahr 1 an.' : 'Du siehst zu, wie die ersten Völker sich ausbreiten.';
+  };
   const cities = slider('Städte höchstens', { min: 40, max: 400, step: 20, value: o.cities, text: String, input: (v) => { o.cities = v; } });
   const names = h('details', {}, h('summary', {}, 'Schichten umbenennen'), ...strata.map((n, i) => { const f = h('input', { type: 'text', value: n, maxlength: 24, 'aria-label': `Schicht ${i + 1}`, autocomplete: 'off', onchange: () => { strata[i] = f.value.trim() || n; } }); return h('div', { class: 'row' }, f); }));
   // Namen und Farben der Völker und Glauben
@@ -44,11 +54,13 @@ export function peoplesDialog(s: Session, begin: (o: Start) => void) {
     return h('div', { class: 'row' }, f, c);
   }));
   const go = h('button', { type: 'submit', class: 'primary' }, A ? 'Übernehmen' : 'Geschichte beginnen');
-  const form = h('form', { method: 'dialog' }, h('p', { class: 'hint' }, A ? 'Änderungen gelten ab dem gezeigten Jahr.' : byHand ? 'Das Land ist zuerst leer. Danach erfindest du Völker aus diesen Rassen und malst, wo sie leben. Mit dem Regler unten setzen sich schon einige von selbst.' : 'Jede Rasse stellt mehrere Völker mit eigener Sprache. Du kannst alles auch später noch ändern.'), list, ...(A ? [rows('Völker umbenennen', folk), rows('Glauben umbenennen', creed), names] : [add, cultures.el, cities.el]),
+  const form = h('form', { method: 'dialog' }, h('p', { class: 'hint' }, A ? 'Änderungen gelten ab dem gezeigten Jahr.' : byHand ? 'Das Land ist zuerst leer. Danach erfindest du Völker aus diesen Rassen und malst, wo sie leben. Mit dem Regler unten setzen sich schon einige von selbst.' : 'Jede Rasse stellt mehrere Völker mit eigener Sprache. Du kannst alles auch später noch ändern.'), ...(A ? [] : [when.el, yearRow, whenHint]), list, ...(A ? [rows('Völker umbenennen', folk), rows('Glauben umbenennen', creed), names] : [add, cultures.el, cities.el]),
     h('footer', {}, go, ...(A ? [h('button', { type: 'button', class: 'link', onclick: () => { d.close(); s.story && begin({ ...defaultStart(s.world.cells), ...(byHand ? { cultures: 0 } : {}), races: o.races.map((r) => ({ ...r })) }); } }, 'Geschichte ganz neu beginnen')] : [])));
+  showWhen();
   const d = dialog(A ? 'Völker ändern' : 'Völker erschaffen', form);
   form.addEventListener('submit', (e) => {
     e.preventDefault(); d.close();
+    if (!A && when.value === 'fertig' && o.cultures) o.origin = Math.min(5000, Math.max(50, Math.round(+year.value) || 1000));
     if (A) s.editStory((B) => { B.races = o.races; B.strata = strata; B.cultures.forEach((k, i) => Object.assign(k, folk[i])); B.faiths.forEach((f, i) => Object.assign(f, creed[i])); });
     else if (o.races.some((r) => r.on)) begin(o);
   });

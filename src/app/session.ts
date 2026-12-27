@@ -1,6 +1,7 @@
 import { dab, type Brush } from '../core/edit';
 import { Ore } from '../core/land';
 import { addFrame, decodeFile, encodeFile, restoreSnapshot, takeSnapshot, type Snapshot } from '../core/pack';
+import { bury, ensure } from '../core/history/dynasty';
 import { settleEdit } from '../core/history/edit';
 import { buildGround, type Ground } from '../core/history/ground';
 import type { Start } from '../core/history/history';
@@ -69,6 +70,8 @@ export class Session {
   onError = (_message: string) => {};
   /** Eine Änderung in der Vergangenheit hat die spätere Zeit ersetzt */
   onFutureDropped = () => {};
+  /** Die Vorgeschichte ist erzählt, die Zeit steht am Ausgangspunkt */
+  onOrigin = (_year: number) => {};
 
   private worker?: Worker;
   private natureWorker?: Worker;
@@ -314,8 +317,22 @@ export class Session {
   }
   private storyWorker?: Worker;
   private waiting?: () => void;
+  /** Vor dem Ausgangspunkt läuft die Zeit genau bis dorthin. */
+  private goal(start?: Start) {
+    if (start) return start.origin ?? (this.world.self ? 1 : 5000);
+    const y = this.story?.now.year ?? 0, o = this.story?.origin ?? 0;
+    return o > y ? o : y + 5000;
+  }
+  /** Macht das gezeigte Jahr zum festen Ausgangspunkt. */
+  setOrigin() {
+    this.finish();
+    if (this.busy !== 'nein' || !this.age || !this.story) return;
+    this.remember(this.checkpoint());
+    this.story = { ...this.story, origin: this.age.year };
+    this.onStory(); this.onChange(); this.onCommit();
+  }
   /** Beginnt eine neue Geschichte oder erzählt die vorhandene weiter. */
-  tellStory(start?: Start, until = this.world.self && start ? 1 : (start ? 0 : this.story?.now.year ?? 0) + 5000) {
+  tellStory(start?: Start, until = this.goal(start)) {
     if (this.busy !== 'nein' || !this.nature) return;
     this.finish();
     this.single = false;
@@ -326,7 +343,7 @@ export class Session {
     if (old) {
       const s = rewind(old, STEP);
       if (s !== old) this.onFutureDropped();
-      this.story = { ...s, log: s.log.slice(), series: Object.fromEntries(Object.entries(s.series).map(([k, v]) => [k, { from: v.from, v: v.v.slice() }])), frames: addAge(s.frames, structuredClone(s.now)) };
+      this.story = { ...s, log: s.log.slice(), dead: s.dead?.slice(), series: Object.fromEntries(Object.entries(s.series).map(([k, v]) => [k, { from: v.from, v: v.v.slice() }])), frames: addAge(s.frames, structuredClone(s.now), s.origin) };
     } else { this.story = undefined; this.others = []; }
     this.busy = 'erzählt';
     this.storyWorker ??= new StoryWorker();
@@ -336,23 +353,25 @@ export class Session {
       const m = e.data;
       if (this.busy !== 'erzählt') return;
       if (m.type === 'error') { this.storyFailed(m.message); return; }
-      const s = (this.story ??= { t: w.t, now: m.now, log: [], series: {}, frames: [structuredClone(m.now)] });
+      const s = (this.story ??= { ...(start?.origin ? { origin: start.origin } : {}), t: w.t, now: m.now, log: [], series: {}, frames: [structuredClone(m.now)] });
       s.now = m.now;
       s.log.push(...m.log);
+      (s.dead ??= []).push(...m.dead);
       for (const [at, row] of m.rows) for (const [k, v] of Object.entries(row)) {
         const line = (s.series[k] ??= { from: at, v: [] });
         while (line.from + line.v.length < at) line.v.push(0);
         line.v[at - line.from] = v >= 1000 ? Math.round(v) : +v.toPrecision(3);
       }
       const last = s.frames.at(-1)?.year ?? 0;
-      if (m.done || m.now.year - last >= 10) s.frames = addAge(s.frames, m.now);
+      if (m.done || m.now.year - last >= 10) s.frames = addAge(s.frames, m.now, s.origin);
       if (m.done) this.busy = 'nein';
       this.onStory();
       this.onChange();
       if (m.done) this.onCommit();
+      if (m.done && until === s.origin && m.now.year === until) this.onOrigin(until);
     };
     const { height, cause } = w.f;
-    W.postMessage({ cmd: 'run', cells: w.cells, seed: w.seed, sea: w.sea, f: { height, cause } as never, nature: { land: this.nature.land, rivers: this.nature.rivers }, now: this.story?.now, start, until, pace: this.pace, self: w.self } satisfies StoryRequest);
+    W.postMessage({ cmd: 'run', cells: w.cells, seed: w.seed, sea: w.sea, f: { height, cause } as never, nature: { land: this.nature.land, rivers: this.nature.rivers }, now: this.story?.now, start, until, pace: start?.origin ? Math.max(25, this.pace) : this.pace, self: start?.origin ? undefined : w.self } satisfies StoryRequest);
     this.onChange();
   }
   setPace(p: number) { this.pace = p; if (this.busy === 'erzählt') this.storyWorker?.postMessage({ cmd: 'pace', pace: p } satisfies StoryRequest); }
@@ -381,7 +400,7 @@ export class Session {
     const last = old.frames.at(-1), cut = rewind(old, STEP), now = structuredClone(old.now);
     if (newLuck) now.dice = hashStr(`${old.now.dice}:${name}`) | 0;
     this.others = [...this.others, { ...old, name: old.name ?? 'Erster Verlauf', now: last && last.year > old.now.year ? last : old.now }];
-    this.story = { ...cut, name, split: now.year, now, log: cut.log.slice(), frames: addAge(cut.frames, now) };
+    this.story = { ...cut, name, split: now.year, now, log: cut.log.slice(), dead: cut.dead?.slice(), frames: addAge(cut.frames, now, cut.origin) };
     this.onStory(); this.onChange(); this.onCommit();
   }
   /** Zeigt einen anderen Verlauf, der bisherige tritt an seine Stelle. */
@@ -416,7 +435,8 @@ export class Session {
       this.strokeOf = this.checkpoint();
       const s = rewind(this.story, STEP);
       if (s !== this.story) this.onFutureDropped();
-      this.story = { ...s, now: structuredClone(s.now), log: s.log.slice() };
+      this.story = { ...s, now: structuredClone(s.now), log: s.log.slice(), dead: s.dead?.slice() };
+      ensure(this.story.now);
     }
     this.story.log.push(...(job(this.story.now, G) ?? []));
     if (stroke) { this.onStory(); return; }
@@ -433,7 +453,8 @@ export class Session {
     if (!this.strokeOf || !this.story || !this.ground) return;
     const now = this.story.now;
     if (now.dirty) { this.story.log.push(...settleEdit(now, this.ground)); now.dirty = true; }
-    this.story.frames = addAge(this.story.frames, now);
+    (this.story.dead ??= []).push(...bury(now));
+    this.story.frames = addAge(this.story.frames, now, this.story.origin);
     this.remember(this.strokeOf);
     this.strokeOf = undefined;
     this.onStory(); this.onChange(); this.onCommit();
@@ -452,6 +473,8 @@ export class Session {
     this.file++;
     this.adopt(world);
     this.frames = frames.length ? frames : addFrame([], world);
+    // Welten aus der Zeit vor den Dynastien bekommen Personen zu ihren Herrschern
+    for (const x of [story, ...others]) if (x) ensure(x.now);
     this.story = story;
     this.others = others;
     this.touched();

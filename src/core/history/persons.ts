@@ -41,6 +41,8 @@ export interface Person {
   nick?: string;
   /** Platz in HEROES */
   hero?: number;
+  /** Werke, die sie schon vollbracht hat, Plätze in WORKS */
+  did?: number[];
   /** Außer der Ehe geboren und nicht anerkannt */
   bast?: boolean;
 }
