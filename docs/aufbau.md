@@ -122,6 +122,8 @@ Im Relief wird zuerst die Karte des sichtbaren Ausschnitts von oben gezeichnet u
 
 In Bewegung zeichnet die Karte einfacher (`swift`: das Schräglicht entsteht aus Nachbarpunkten) und auf langsamen Geräten gröber (`view/pace.ts` misst den Bildabstand). 220 ms nach der letzten Bewegung kommt das genaue Bild. Ändert sich nichts, wird nicht gezeichnet: Wer den Inhalt der Karte ändert, muss `stamp` im Zeichner erhöhen.
 
+`ui/poster.ts` malt die Karte als großes Bild in Kacheln von 2048 Bildpunkten. Jede Kachel ist dieselbe Kamera mit verschobener Mitte, `Camera.wide` hält dabei die Streckung des ganzen Bildes fest. Mit Spielraster gehen Breite und Höhe in ganzen Feldern auf.
+
 `ui/atlas.ts` zeichnet flache Weltkarten abseits des Bildschirms, mit denselben Zeichnern wie die Hauptansicht. Weltbuch (`ui/book.ts`) und Zeitraffer (`ui/timelapse.ts`) benutzen ihn und müssen ihn mit `dispose` wieder freigeben, denn Browser erlauben nur wenige WebGL-Zeichner zugleich. Das Buch trägt sein eigenes Stilblatt (`book.css`), weil es auch als einzelne Datei lesbar sein muss.
 
 ## Diagramme
