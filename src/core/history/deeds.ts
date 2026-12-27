@@ -123,15 +123,18 @@ export function exposed(x: Ctx, victim: Person | undefined): string {
 const WORKS_OF: [string, string, number, number][] = [['Markt und Speicher', 'Mehr Wohlstand, weniger Hunger.', 1, 9], ['Stadtmauer', 'Macht die Stadt schwerer zu erobern.', 1, 9], ['Schule', 'Dein Volk lernt schneller.', 1.5, 11], ['Wunderwerk', 'Noch in tausend Jahren spricht man davon. Bringt viel Ansehen.', 6, 14]];
 const WONDERS = ['Himmelsturm', 'Großer Tempel', 'Hängende Gärten', 'Königsgrab', 'Große Bibliothek', 'Triumphbogen', 'Leuchtturm', 'Sternwarte'];
 
+/** Was in dieser Stadt gerade gebaut werden kann. Märkte und Schulen brauchen Zeit, bis sich die nächsten lohnen. */
+const works = (x: Ctx, id: number): [number, string][] => { const c = x.A.cities[id]; return WORKS_OF.map(([n], i): [number, string] => [i, n]).filter(([i]) => (i === 0 ? !tired(x, `markt:${id}`) : i === 1 ? !c.walls : i === 2 ? !tired(x, 'schule') : !c.wonder)); };
+
 export const DEEDS: DeedDef[] = [
-  { id: 'bauen', group: 'reich', name: 'Bauen lassen', hint: 'Märkte, Mauern, Schulen oder ein Wunderwerk', will: 1, asks: [['city', 'In welcher Stadt?'], ['n', 'Was soll entstehen?']], fits: ruling,
-    options: (x, key, d) => key === 'city' ? citiesOf(x.A, x.R!.id).sort((a, b) => b.pop - a.pop).slice(0, 60).map((c) => [c.id, c.name + (c.id === x.R!.capital ? ' (Hauptstadt)' : '')]) : WORKS_OF.map(([n], i): [number, string] => [i, n]).filter(([i]) => { const c = x.A.cities[d.city ?? x.R!.capital]; return i === 1 ? !c.walls : i === 3 ? !c.wonder : true; }),
+  { id: 'bauen', group: 'reich', name: 'Bauen lassen', hint: 'Märkte, Mauern, Schulen oder ein Wunderwerk', will: 1, asks: [['city', 'In welcher Stadt?'], ['n', 'Was soll entstehen?']], fits: ruling, off: (x) => (citiesOf(x.A, x.R!.id).some((c) => works(x, c.id).length) ? undefined : 'In deinen Städten ist gerade alles gebaut, was sie brauchen.'),
+    options: (x, key, d) => key === 'city' ? citiesOf(x.A, x.R!.id).filter((c) => works(x, c.id).length).sort((a, b) => b.pop - a.pop).slice(0, 60).map((c) => [c.id, c.name + (c.id === x.R!.capital ? ' (Hauptstadt)' : '')]) : works(x, d.city ?? x.R!.capital),
     plan: (x, d) => { const c = x.A.cities[d.city!], [name, hint, cost, dc] = WORKS_OF[d.n!]; return { stat: KLUG, dc, cost, hint: `${name}: ${hint}`, go: (ok, die) => {
       if (!ok) { c.unrest += 0.05; return die === 1 ? `Der Baumeister verschwindet mit dem Geld. In {c:${c.id}} lacht man über dich.` : `Der Bau in {c:${c.id}} kommt nicht voran, und das Geld ist weg.`; }
       const k = x.A.cultures[c.culture], great = die === 20;
-      if (d.n === 0) { c.wealth = c.wealth * (great ? 2 : 1.5) + c.pop * 0.05; c.unrest = Math.max(0, c.unrest - 0.2); return `In {c:${c.id}} füllen sich Markt und Speicher.${great ? ' Händler kommen von weit her.' : ''}`; }
+      if (d.n === 0) { rest(x, `markt:${c.id}`, 8); c.wealth += c.pop * (great ? 0.5 : 0.3); c.unrest = Math.max(0, c.unrest - 0.2); return `In {c:${c.id}} füllen sich Markt und Speicher.${great ? ' Händler kommen von weit her.' : ''}`; }
       if (d.n === 1) { c.walls = x.A.year; tell(x, 'bau', 1, `{c:${c.id}} bekommt eine Mauer.`); return `{c:${c.id}} hat jetzt eine Mauer.`; }
-      if (d.n === 2) { k.tech = Math.min(1.1, k.tech + (great ? 0.02 : 0.009)); c.wealth *= 1.1; tell(x, 'wissen', 1, `${nameRef(x.m)} gründet in {c:${c.id}} eine Schule.`); return `Die Schule in {c:${c.id}} öffnet ihre Tore. Dein Volk lernt dazu.`; }
+      if (d.n === 2) { rest(x, 'schule', 6); k.tech = Math.min(1.1, k.tech + (great ? 0.02 : 0.009)); tell(x, 'wissen', 1, `${nameRef(x.m)} gründet in {c:${c.id}} eine Schule.`); return `Die Schule in {c:${c.id}} öffnet ihre Tore. Dein Volk lernt dazu.`; }
       c.wonder = WONDERS[(c.id + x.A.year) % WONDERS.length]; fame(x, great ? 14 : 9);
       tell(x, 'bau', 3, `${nameRef(x.m)} von {r:${x.R!.id}} vollendet in {c:${c.id}} ein Wunderwerk: ${c.wonder}.`);
       return `Es ist vollbracht. In {c:${c.id}} steht ein Wunderwerk: ${c.wonder}.`;

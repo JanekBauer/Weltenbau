@@ -126,6 +126,14 @@ describe('Herrscher-Modus', () => {
       live(A, 6, 3);
     }
   });
+  it('lässt keine Stadt ins Unendliche wachsen, auch wenn jemand nur noch baut', () => {
+    const A = play(), P = A.play!, H = new Historian(A, G), def = DEEDS.find((d) => d.id === 'bauen')!, most = () => Math.max(...A.cities.filter(alive).map((c) => c.pop)), before = most();
+    for (let i = 0; i < 60 && !P.over; i++) {
+      for (let k = 0; k < 4; k++) { const x = ctx(A, G)!; P.cards = []; P.open = undefined; P.last = undefined; P.will = 4; if (!x.R) break; x.R.gold = 1e9; if (def.off?.(x)) break; const d = fill(x, def, { id: 'bauen' }); if (ready(def, d)) act(A, G, d); }
+      P.cards = []; P.open = undefined; H.year(); bury(A);
+    }
+    expect(most()).toBeLessThan(before * 4);
+  });
   it('schlägt verschiedene spielbare Leute vor', () => {
     for (let t = 0; t < 4; t++) { const l = starts(base, t); expect(l.length).toBeGreaterThan(1); expect(new Set(l.map((s) => s.who)).size).toBe(l.length); for (const s of l) { expect(living(person(base, s.who))).toBe(true); clean(base, s.hint); } }
   });
