@@ -1,0 +1,114 @@
+/** Die Welt oder ein Ausschnitt als großes Bild, wahlweise mit Spielraster für Rollenspielrunden. */
+import type { Session } from '../app/session';
+import { download, fileName } from '../app/storage';
+import type { Age } from '../core/history/types';
+import { RADIUS_KM } from '../core/sphere';
+import { Camera } from '../view/camera';
+import { gridLines, sheet, type Cut, type Grid, type Sheet } from '../view/sheet';
+import { WorldRenderer } from '../view/renderer';
+import { quietSeam } from './atlas';
+import { choice, dialog } from './dialogs';
+import { h, nf } from './dom';
+import { LAYERS, STORY_LAYERS, isStory, layerNumber, type Layer } from './layers';
+import { drawPin } from './notes';
+import { StoryMap, storyColors } from './storymap';
+
+interface Order extends Cut { layer: Layer; names: boolean; notes: boolean }
+const TILE = 2048;
+class Painter {
+  private gl = document.createElement('canvas');
+  private cam = new Camera();
+  private view: WorldRenderer;
+  readonly seam: number;
+  constructor(private s: Session, small: boolean) {
+    this.cam.mode = 'karte';
+    this.seam = quietSeam(s);
+    this.view = new WorldRenderer(this.gl, this.cam, small);
+    this.view.setSphere(s.sphere); this.view.upload(s.world, s.nature, true);
+  }
+  /** Malt das Blatt in `out`. `part` unter 1 verkleinert es für die Vorschau. Liefert false, wenn abgebrochen wurde. */
+  async paint(out: HTMLCanvasElement, o: Order, p: Sheet, part: number, A: Age | undefined, go: () => boolean, done: (share: number) => void): Promise<boolean> {
+    const { s, cam, view } = this, k = p.zoom * part, W = Math.round(p.w * part), H = Math.round(p.h * part), g = out.getContext('2d')!;
+    out.width = W; out.height = H;
+    Object.assign(cam, { lon: p.lon, lat: p.lat, scale: p.scale / p.zoom, wide: p.w / p.zoom });
+    const story = isStory(o.layer) && !!A;
+    view.layer = layerNumber(o.layer); view.layerMix = s.nature ? 1 : 0; view.paintMix = story ? 1 : 0;
+    if (story) { view.paint(storyColors(A, o.layer as never, 510.07e6 / s.world.cells, (c) => s.world.f.height[c] > s.world.sea)); view.paintEdge = o.layer === 'menschen' || o.layer === 'preise' ? 0 : 1; }
+    const across = Math.ceil(W / TILE), down = Math.ceil(H / TILE), size = part < 1 ? [W, H] : [TILE, TILE];
+    for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
+      if (!go()) return false;
+      Object.assign(cam, { w: size[0] / k, h: size[1] / k, cx: (W / 2 - i * TILE) / k, cy: (H / 2 - j * TILE) / k });
+      view.draw(k, true);
+      // Sofort kopieren, nach diesem Schritt verwirft der Browser das Bild der Grafikkarte
+      g.drawImage(this.gl, i * TILE, j * TILE);
+      done((j * across + i + 1) / (across * down));
+      if (across * down > 1) await new Promise((ok) => setTimeout(ok));
+    }
+    if (!go()) return false;
+    Object.assign(cam, { w: W / k, h: H / k, cx: W / 2 / k, cy: H / 2 / k });
+    if (o.grid !== 'keins') {
+      g.setTransform(part, 0, 0, part, 0, 0);
+      g.beginPath(); for (const [a, b, c, d] of gridLines(o.grid, o.cell, p.w, p.h)) { g.moveTo(a, b); g.lineTo(c, d); }
+      g.strokeStyle = 'rgba(20,48,63,.5)'; g.lineWidth = Math.max(1.5, o.cell / 50, 0.6 / part); g.stroke();
+    }
+    g.setTransform(k, 0, 0, k, 0, 0);
+    if (A && o.names) new StoryMap(out, cam, { age: A, sphere: s.sphere, world: s.world } as unknown as Session).draw({ layer: o.layer, city: -1, realm: -1, keep: [], trip: null, from: -1, more: 3 });
+    if (o.notes) for (const n of s.world.notes) {
+      const q = cam.toScreen(n.at);
+      if (!q || q[0] < 0 || q[1] < 0 || q[0] > cam.w || q[1] > cam.h) continue;
+      drawPin(g, q[0], q[1], n.kind, false);
+      g.font = '500 15px "Alegreya Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      g.lineWidth = 3.5; g.strokeStyle = 'rgba(247,250,250,.9)'; g.strokeText(n.title, q[0], q[1] + 12); g.fillStyle = '#14303f'; g.fillText(n.title, q[0], q[1] + 12);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    return true;
+  }
+  dispose() { this.view.dispose(); }
+}
+const TOO_BIG = 'So ein großes Bild schafft dieses Gerät nicht. Wähle eine kleinere Größe.';
+
+export function posterDialog(s: Session, view: Camera, now: Layer, small: boolean, story: boolean, tell: (e: unknown) => void) {
+  const A = story ? s.age : undefined, eye = Object.assign(new Camera(), view);
+  let painter: Painter | null = null, round = 0, open = true, part: Order['part'] = 'welt', grid: Grid = 'keins', format: 'png' | 'jpg' = 'png', busy = false;
+  const pick = (id: string, list: [string | number, string][], value: string | number) => { const x = h('select', { id, onchange: () => { x.blur(); void preview(); } }, ...list.map(([v, n]) => h('option', { value: v }, n))); x.value = String(value); return x; };
+  const field = (x: HTMLElement, label: string) => h('div', { class: 'field' }, h('label', { for: x.id }, label), x);
+  const check = (text: string, on: boolean) => { const box = h('input', { type: 'checkbox', checked: on, onchange: () => void preview() }); return { box, el: h('label', { class: 'check' }, box, h('span', {}, text)) }; };
+  const shown = h('canvas', { class: 'film', role: 'img', 'aria-label': 'Vorschau des Bildes' }), info = h('p', { class: 'hint', 'aria-live': 'polite' });
+  const layer = pick('bd-ebene', [...LAYERS.map(([k, n]): [string, string] => [k, n]), ...(A ? STORY_LAYERS.map(([k, n]): [string, string] => [k, n]) : [])], isStory(now) && !A ? 'landschaft' : now), width = pick('bd-breite', [[2048, 'Klein, 2048 breit'], [4096, 'Groß, 4096 breit'], [8192, 'Riesig, 8192 breit']], 4096);
+  const cell = pick('bd-feld', [[50, '50 Bildpunkte'], [70, '70 Bildpunkte, üblich bei Roll20'], [100, '100 Bildpunkte, üblich bei Foundry'], [140, '140 Bildpunkte']], 100), cells = field(cell, 'Größe eines Felds');
+  const names = check('Städte, Namen und Zeichen', true), notes = check('Meine Notizen', false);
+  const go = h('button', { type: 'button', class: 'primary', onclick: () => void save() }, 'Bild sichern');
+  const order = (): Order => ({ part, layer: layer.value as Layer, width: +width.value, grid, cell: +cell.value, names: names.box.checked, notes: notes.box.checked });
+  const d = dialog('Karte als Bild', h('div', { class: 'poster' }, shown, info,
+    choice<Order['part']>('Was soll aufs Bild?', [['welt', 'Ganze Welt'], ['ausschnitt', 'Gezeigter Ausschnitt']], part, (v) => { part = v; void preview(); }).el,
+    h('div', { class: 'pick' }, field(layer, 'Karte zeigt'), field(width, 'Größe')),
+    choice<Grid>('Spielraster', [['keins', 'Keins'], ['quadrate', 'Quadrate'], ['sechsecke', 'Sechsecke']], grid, (v) => { grid = v; void preview(); }).el, cells,
+    h('div', {}, A && names.el, s.world.notes.length > 0 && notes.el),
+    choice<'png' | 'jpg'>('Dateiart', [['png', 'PNG, beste Qualität'], ['jpg', 'JPEG, kleinere Datei']], format, (v) => { format = v; }).el), h('footer', {}, go));
+  d.classList.add('wide');
+  const make = () => (painter ??= new Painter(s, small));
+  async function preview() {
+    if (busy) return;
+    const mine = ++round, o = order(), p = sheet(o, eye, make().seam);
+    cells.hidden = grid === 'keins';
+    const km = (RADIUS_KM / p.scale) * o.cell, wide = km < 20 ? Math.round(km * 10) / 10 : km < 200 ? Math.round(km) : Math.round(km / 10) * 10;
+    info.textContent = `${nf.format(p.w)} mal ${nf.format(p.h)} Bildpunkte.${grid === 'keins' ? '' : ` Das sind ${p.w / o.cell} mal ${grid === 'quadrate' ? p.h / o.cell : Math.ceil(p.h / (o.cell * Math.sqrt(3) / 2))} Felder, eins ist in der Bildmitte etwa ${nf.format(wide)} km breit.`}`;
+    try { await make().paint(shown, o, p, Math.min(1, 1000 / p.w), A, () => open && mine === round, () => {}); } catch (e) { tell(e); }
+  }
+  async function save() {
+    if (busy) return;
+    busy = true; go.disabled = true; round++;
+    const out = document.createElement('canvas'), o = order(), kind = format, p = sheet(o, eye, make().seam);
+    try {
+      if (!(await make().paint(out, o, p, 1, A, () => open, (x) => { go.textContent = `Wird gezeichnet, ${Math.round(x * 100)} %`; }))) return;
+      // Zu große Flächen lassen manche Geräte ohne Fehler leer
+      if (out.getContext('2d')!.getImageData(p.w >> 1, p.h >> 1, 1, 1).data[3] === 0) throw new Error(TOO_BIG);
+      const blob = await new Promise<Blob | null>((ok) => out.toBlob(ok, kind === 'png' ? 'image/png' : 'image/jpeg', 0.9));
+      if (!blob) throw new Error(TOO_BIG);
+      await download(fileName(`${s.world.name} Karte`, `.${kind}`), blob);
+      info.textContent = `Gesichert: ${nf.format(p.w)} mal ${nf.format(p.h)} Bildpunkte, ${nf.format(Math.max(0.1, Math.round(blob.size / 1e5) / 10))} MB.${grid === 'keins' ? '' : ` Stell die Feldgröße in deinem Spieltisch auf ${o.cell} Bildpunkte.`}`;
+    } catch (e) { tell(e); } finally { out.width = out.height = 0; busy = false; go.disabled = false; go.textContent = 'Bild sichern'; }
+  }
+  d.addEventListener('close', () => { open = false; painter?.dispose(); painter = null; });
+  void document.fonts.ready.then(() => { if (open) void preview(); });
+}

@@ -23,6 +23,8 @@ export class Camera {
   yaw = 0;
   /** Höhe des gezeichneten Bodens über der Kugel in Erdradien, ohne Überhöhung */
   ground: (d: Vec3) => number = () => 0;
+  /** Breite des ganzen Bildes, wenn diese Kamera nur eine Kachel davon malt */
+  wide?: number;
   freeW = 1;
   freeH = 1;
 
@@ -67,7 +69,7 @@ export class Camera {
   /** Streckung in Ost-West-Richtung: beim Hineinzoomen auf der Karte winkeltreu zur Bildmitte */
   get kx(): number {
     if (this.mode !== 'karte') return 1;
-    const z = this.scale / (this.w / (2 * PI));
+    const z = this.scale / ((this.wide ?? this.w) / (2 * PI));
     return 1 + (Math.max(0.12, Math.cos(this.lat)) - 1) * smooth(2, 6, z);
   }
   get kmPerPx() { return RADIUS_KM / this.scale; }

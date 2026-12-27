@@ -16,6 +16,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Völker erschaffen: Rassen auswählen, eigene hinzufügen und ihre Eigenarten einstellen, jedes Volk spricht seine eigene Sprache
 - Völker spalten sich über die Jahrhunderte auf, ihre Sprachen verändern sich und bleiben doch hörbar verwandt
 - Glauben mit heiliger Stadt und Gebot, die sich verbreiten, spalten und Glaubenskriege auslösen, auch selbst gestiftet
+- Piraten, die Seewegen auflauern, Häfen plündern und Kaperbriefe annehmen, dazu Spione zwischen den Reichen
 - Wissensbaum mit 25 Erfindungen und Magie, den jedes Volk anders erschließt und der Ernten, Handel, Seefahrt und Kriege verändert
 - Fester Ausgangspunkt: ein Jahr wählen, in dem Reiche, Städte und Völker schon da sind, und von dort weitererzählen
 - Geschichte Jahr für Jahr: Städte entstehen an guten Plätzen, Reiche wachsen und zerfallen, Waren wandern über Land- und Seewege, Kriege haben einen Grund, und die Chronik hält alles fest
@@ -38,6 +39,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Zeitraffer: sehen, wie Reiche wachsen und zerfallen, und den Film als Video aufnehmen und teilen
 - Jedes Reich trägt ein Wappen, das sich umgestalten lässt
 - Welt als `.welt`-Datei sichern und öffnen, Ansicht als PNG sichern
+- Karte als großes Bild bis 8192 Bildpunkte Breite, ganz oder als Ausschnitt, wahlweise mit Quadraten oder Sechsecken für Spieltische wie Foundry und Roll20
 
 ## Auf dem eigenen Rechner starten
 

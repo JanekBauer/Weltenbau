@@ -104,6 +104,8 @@ Kontrolle bei 25 Reichen und 1000 Jahren: rund 950 Herrschaften, im Mittel 17 bi
 
 `faith.ts` regelt den Glauben. Jeder hat eine heilige Stadt (`Faith.holy`) und ein wichtigstes Gebot (`rule`, Platz in `RULES`, neue nur hinten anfügen), das Krieg, Wissen, Handel oder Ausbreitung beeinflusst. Große Glauben spalten sich in Reichen, die weit von der heiligen Stadt leben oder mit ihrem Besitzer verfeindet sind. Gehört die heilige Stadt Andersgläubigen, können ihre Gläubigen gemeinsam in den Krieg ziehen. Kontrolle bei 20000 Zellen über 2000 Jahre: 10 bis 17 Spaltungen, 12 bis 18 lebende Glauben, jeder fünfte bis sechste Krieg um den Glauben, 3 bis 9 davon um eine heilige Stadt.
 
+`shadow.ts` regelt Piraten und Spione (Regel `schatten`). Ein Nest (`Age.nests`, verschwundene bleiben mit `gone` in der Liste) nimmt Seewegen in 900 km Umkreis einen Teil ihres Werts, je nach eigener Flotte und Begleitschutz. Spione gehen zwischen Reichen, die Kontakt haben und sich nicht mögen. Ertappte stehen in `Tie.spy` und sind zwölf Jahre lang ein Kriegsgrund. Kontrolle bei 20000 Zellen über 2000 Jahre: 20 bis 35 Nester, meist 0 bis 3 zugleich, 150 bis 180 Spionagefälle, 5 bis 8 Kriege deswegen.
+
 `lore.ts` enthält den Wissensbaum. `Culture.tech` bleibt der allgemeine Wissensstand von 0 bis 1,1, `Culture.arts` merkt sich dazu einzelne Erfindungen mit Jahr, als Platz in `ARTS` (neue nur hinten anfügen). Was sie bewirken, liefert `gifts(volk)` als Vielfache; `arts` immer ersetzen, nie verändern, weil das Ergebnis gemerkt wird. `Age.magic` sagt, wie viel Magie es gibt. Bei „Selten“ lernen sie nur Völker mit eigenem Sternerz, langem Leben oder Begabung. Kontrolle: Im Jahr 1000 kennen die Völker 12 bis 22 von 25 Erfindungen, etwa zwei Drittel beherrschen Magie.
 
 `Story.origin` ist das feste Jahr, von dem alles weitergeht. Davor läuft die Zeit immer genau bis dorthin, danach beliebig weiter. Beim Ausdünnen der Zeitleiste bleibt dieser Stand erhalten. Mit Handbetrieb läuft die Vorgeschichte trotzdem von selbst.
@@ -133,6 +135,8 @@ Das Zellnetz wird auf die sechs Seiten eines Würfels gemalt. Danach berechnet j
 Im Relief wird zuerst die Karte des sichtbaren Ausschnitts von oben gezeichnet und dann auf ein angehobenes Gitter gelegt. Jede Ebene funktioniert deshalb dort ohne eigenen Code. `Camera.toDir` und `toScreen` rechnen dieselbe Ansicht für Klicks und Beschriftungen nach.
 
 In Bewegung zeichnet die Karte einfacher (`swift`: das Schräglicht entsteht aus Nachbarpunkten) und auf langsamen Geräten gröber (`view/pace.ts` misst den Bildabstand). 220 ms nach der letzten Bewegung kommt das genaue Bild. Ändert sich nichts, wird nicht gezeichnet: Wer den Inhalt der Karte ändert, muss `stamp` im Zeichner erhöhen.
+
+`ui/poster.ts` malt die Karte als großes Bild in Kacheln von 2048 Bildpunkten. Jede Kachel ist dieselbe Kamera mit verschobener Mitte, `Camera.wide` hält dabei die Streckung des ganzen Bildes fest. Mit Spielraster gehen Breite und Höhe in ganzen Feldern auf.
 
 `ui/atlas.ts` zeichnet flache Weltkarten abseits des Bildschirms, mit denselben Zeichnern wie die Hauptansicht. Weltbuch (`ui/book.ts`) und Zeitraffer (`ui/timelapse.ts`) benutzen ihn und müssen ihn mit `dispose` wieder freigeben, denn Browser erlauben nur wenige WebGL-Zeichner zugleich. Das Buch trägt sein eigenes Stilblatt (`book.css`), weil es auch als einzelne Datei lesbar sein muss.
 

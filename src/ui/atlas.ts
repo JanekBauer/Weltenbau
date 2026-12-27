@@ -8,7 +8,7 @@ import { layerNumber, type StoryLayer } from './layers';
 import { StoryMap, storyColors } from './storymap';
 
 /** Längengrad mit dem wenigsten Land. Dort wird die Kugel aufgeschnitten, damit kein Kontinent zerreißt. */
-function quietSeam(s: Session): number {
+export function quietSeam(s: Session): number {
   const N = 72, land = new Float64Array(N), { pos, n } = s.sphere, { height } = s.world.f;
   // Dieselbe Zählung der Längengrade wie toLonLat, Zellen haben überall gleich viel Fläche
   for (let c = 0; c < n; c++) if (height[c] > s.world.sea) land[Math.floor(((toLonLat([pos[c * 3], pos[c * 3 + 1], pos[c * 3 + 2]])[0] / (2 * Math.PI) + 1) % 1) * N) % N]++;

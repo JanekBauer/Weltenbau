@@ -2,7 +2,7 @@ import { STEP, alive, type Age, type City, type Realm, type Series } from '../co
 import { GOVS } from '../core/history/types';
 import { h } from './dom';
 
-export type Ref = { kind: 'stadt' | 'reich' | 'krieg' | 'notiz' | 'reise' | 'person' | 'haus'; id: number };
+export type Ref = { kind: 'stadt' | 'reich' | 'krieg' | 'notiz' | 'reise' | 'person' | 'haus' | 'nest'; id: number };
 export type Open = (r: Ref) => void;
 const PLACE = /\{([rckfhp]):(\d+)(?:\|([^}]*))?\}/g;
 const KINDS: Record<string, Ref['kind'] | undefined> = { r: 'reich', c: 'stadt', h: 'haus', p: 'person' };

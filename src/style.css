@@ -407,6 +407,9 @@ dialog.library[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
   html.reading .reader { overflow: visible; }
 }
 .lapse { display: grid; gap: 14px; padding: 16px 20px 22px; grid-template-columns: minmax(0, 1fr); }
+.poster { display: grid; gap: 14px; padding: 16px 20px 0; grid-template-columns: minmax(0, 1fr); }
+.poster ~ footer { padding-inline: 20px; }
+.poster .film { width: auto; max-width: 100%; max-height: 38vh; justify-self: center; }
 .film { width: 100%; height: auto; display: block; border-radius: 4px; background: var(--ink); }
 .reel { display: flex; align-items: center; gap: 10px; }
 .reel input { flex: 1; min-width: 0; }
