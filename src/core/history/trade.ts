@@ -15,6 +15,8 @@ export const GOODS: Good[] = [
   g('Pelze', '#8b6b4d', 6, 0.05, 0.05, true), g('Wein', '#8c2f4e', 4, 0.12, 0.08, true), g('Gewürze', '#d1672a', 12, 0.04, 0.04, true),
   g('Tuch', '#4f7f8f', 6, 0.18, 0.05), g('Werkzeug', '#56636b', 8, 0.1, 0.07), g('Schmuck', '#c04d8c', 45, 0.01, 0.03, true),
 ];
+/** Getreidepreis, ab dem Brot knapp ist, und ab dem Menschen hungern. In den meisten Städten liegt er zwischen 0,4 und 0,9. */
+export const DEAR = 1, HUNGER = 1.3;
 export const TUCH = 15, WERKZEUG = 16, SCHMUCK = 17;
 const FROM_ORE: Record<number, number> = { [Ore.Eisen]: 5, [Ore.Kupfer]: 6, [Ore.Silber]: 7, [Ore.Gold]: 8, [Ore.Kohle]: 9, [Ore.Salz]: 4, [Ore.Edelsteine]: 10, [Ore.Sternerz]: 11 };
 const DUG: Record<number, number> = { 4: 900, 5: 420, 6: 600, 7: 320, 8: 200, 9: 500, 10: 110, 11: 60 };
@@ -35,7 +37,7 @@ export function harvest(A: Age, G: Ground) {
     const city = A.cities[h], p = A.pop[c] / 1000;
     city.rural += A.pop[c];
     for (const [good, much] of FIELDS[G.biome[c]] ?? []) city.made[good] += p * much;
-    city.made[0] += p * G.fertile[c] * 0.35;
+    city.made[0] += p * G.fertile[c] * 0.25;
     if (G.coast[c]) city.made[1] += p * 0.3;
     const dug = FROM_ORE[G.ore[c]];
     if (dug !== undefined) city.made[dug] += DUG[dug] * (0.4 + A.cultures[city.culture].tech * 1.4) * gifts(A.cultures[city.culture]).mine;

@@ -349,7 +349,7 @@ function scheme(x: Ctx) {
   if (!plot) return;
   const victim = person(A, plot.who), town = plot.city === undefined ? undefined : A.cities[plot.city];
   if (plot.id === 'aufstand' ? !town || !alive(town) || town.realm === x.R?.id : !living(victim) || (plot.id === 'umsturz' && (!x.H || !!x.R || rulerOf(A, x.H) !== victim))) { P.plot = undefined; P.news.push(['Dein heimliches Vorhaben hat sich erledigt.']); return; }
-  const roll = toss(T, boni(x, plot.id === 'aufstand' ? CHARME : LIST), 10);
+  const roll = toss(T, boni(x, plot.id === 'aufstand' ? CHARME : LIST), plot.id === 'umsturz' ? 12 : 10);
   if (roll.ok && plot.step < 4) { plot.step = Math.min(4, plot.step + (roll.die === 20 ? 2 : 1)); if (town) town.unrest = Math.min(1.3, town.unrest + 0.08); P.news.push(['Deine heimlichen Vorbereitungen kommen voran.', roll]); if (plot.step === 4) ask(A, { id: 'bereit' }); }
   else if (!roll.ok && roll.die < 9) { plot.seen += roll.die === 1 ? 2 : 1; P.news.push(['Jemand stellt Fragen. Der Verdacht wächst.', roll]); if (plot.seen >= 3) ask(A, { id: 'entdeckt', who: victim?.id }); }
 }

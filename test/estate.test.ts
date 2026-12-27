@@ -38,12 +38,12 @@ const baron = () => { const A = fresh(); startPlay(A, G, { hero, seat: { kind: '
 const BAD = /undefined|NaN|Unbekannt|null|\[object|[{}]|  |\.\.|Infinity/;
 const clean = (A: Age, t: string) => { const s = plain(A, t); expect(s).not.toMatch(BAD); expect(s.length).toBeGreaterThan(0); };
 const year = (A: Age, n = 1) => { const H = new Historian(A, G); for (let i = 0; i < n && !A.play?.over; i++) { answer(A); H.year(); bury(A); } answer(A); };
-/** Kein Wert der Bücher und kein eigener Text darf kaputt sein */
-function sound(A: Age) {
+/** Kein Wert der Bücher und kein eigener Text darf kaputt sein. `now`: mitten im Jahr. Stirbt ein Lehnsmann durch eine Karte, regelt erst der Jahreswechsel das Erbe. */
+function sound(A: Age, now = false) {
   const walk = (v: unknown, at: string): void => { if (typeof v === 'number') expect(Number.isFinite(v), at).toBe(true); else if (v && typeof v === 'object') for (const [k, w] of Object.entries(v)) walk(w, `${at}.${k}`); };
   walk(A.play!.books, 'books'); const x = ctx(A, G); if (!x) return;
   if (x.land) { const l = ledger(x); walk(l, 'ledger'); expect(l.gross).toBeCloseTo(l.in.reduce((s, p) => s + p.v, 0), 0); for (const h of counsel(x, l)) clean(A, h.text); for (const list of feelings(x)) for (const [t] of list) clean(A, t); }
-  for (const c of A.cities) { if (c.lord !== undefined) { expect(living(person(A, c.lord)), `${c.name} ohne Herrn`).toBe(true); expect(alive(c)).toBe(true); } for (const [k, n] of c.works ?? []) { expect(WORKS[k]).toBeDefined(); expect(n).toBeGreaterThan(0); expect(n).toBeLessThanOrEqual(WORKS[k].most); } }
+  for (const c of A.cities) { if (c.lord !== undefined) { const p = person(A, c.lord); expect(living(p) || (now && !!p && (p as { died?: number }).died === A.year), `${c.name} ohne Herrn`).toBe(true); expect(alive(c)).toBe(true); } for (const [k, n] of c.works ?? []) { expect(WORKS[k]).toBeDefined(); expect(n).toBeGreaterThan(0); expect(n).toBeLessThanOrEqual(WORKS[k].most); } }
 }
 
 describe('Verwaltung', () => {
@@ -174,7 +174,7 @@ describe('Lange Verwaltung', () => {
         const card: Card = { id: def.id, who: kid?.id, who2: live[1]?.id, realm: other.id, city: town.id, n: other.id, ...(wars.includes(def.id) ? { war } : {}), words: ['Alwin', 'Berta', 'Carl'], ids: [town.id], ...(def.id === 'erbe' ? { who: x.m.id, ids: [x.m.id, ...live.slice(0, 2).map((p) => p.id)] } : {}), ...(found ?? {}) };
         if (stale(x, card)) continue;
         const s = sceneOf(x, card); clean(A, s.title); clean(A, s.text); expect(s.choices.some((c) => !c.off && !c.cost), `${def.id} ohne freie Wahl`).toBe(true); seen.add(def.id);
-        s.choices.forEach((c, i) => { clean(A, c.text); if (c.off || !affords(x, c.cost)) return; const Z = structuredClone(A); Z.play!.cards = [card]; Z.play!.luck = i % 2; choose(Z, G, i); if (Z.play!.open) settle(Z, G, false); if (Z.play!.last) clean(Z, Z.play!.last.text); if (!Z.play!.over) sound(Z); });
+        s.choices.forEach((c, i) => { clean(A, c.text); if (c.off || !affords(x, c.cost)) return; const Z = structuredClone(A); Z.play!.cards = [card]; Z.play!.luck = i % 2; choose(Z, G, i); if (Z.play!.open) settle(Z, G, false); if (Z.play!.last) clean(Z, Z.play!.last.text); if (!Z.play!.over) sound(Z, true); });
       }
     }
     expect(CARDS.filter((c) => !seen.has(c.id)).map((c) => c.id)).toEqual([]);

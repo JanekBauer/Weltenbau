@@ -23,8 +23,8 @@ export const AREAS: Area[] = [
     a('Der Zehnte in Naturalien', 'Jeder gibt, was er erntet. Vieles verdirbt unterwegs.', [0, 1, 1, 1, 3, 0], { tax: -0.05 }), a('Kopfsteuer', 'Alle zahlen gleich viel, ob arm oder reich.', [2, 1, 1, -2, -4, -2]),
     a('Grundsteuer nach Maß', 'Das Land wird vermessen, große Höfe zahlen mehr.', [-6, -2, 2, 1, 3, 0], { tax: 0.09, office: -1.5 }, 0.3), a('Steuer nach Vermögen', 'Wer viel hat, gibt viel. Dafür braucht es viele Schreiber.', [-12, -5, -5, 4, 7, 2], { tax: 0.18, office: -3 }, 0.65)] },
   { name: 'Handel', hint: 'Was Kaufleute dürfen', acts: [
-    a('Zollstraßen', 'An jeder Brücke wird ein wenig gezahlt.', [1, 0, 0, 0, 0, 0]), a('Stapelzwang', 'Fremde müssen ihre Waren erst bei euch anbieten.', [0, 0, 6, 2, -2, 0], { toll: 0.18, wealth: -0.04 }, 0.18),
-    a('Kronmonopole', 'Salz, Eisen und Wein verkauft nur noch der Hof.', [1, 0, -12, -4, -5, -1], { toll: 0.35, wealth: -0.06, rot: 0.02 }), a('Freier Handel', 'Keine Zölle, keine Schranken. Die Städte blühen auf.', [-1, 0, 9, -4, 1, 0], { toll: -0.4, wealth: 0.14 }, 0.4)] },
+    a('Zollstraßen', 'An jeder Brücke wird ein wenig gezahlt.', [1, 0, 0, 0, 0, 0]), a('Stapelzwang', 'Fremde müssen ihre Waren erst bei euch anbieten.', [0, 0, 6, 2, -2, 0], { toll: 0.18, wealth: -0.08 }, 0.18),
+    a('Kronmonopole', 'Salz, Eisen und Wein verkauft nur noch der Hof.', [1, 0, -12, -4, -5, -1], { toll: 0.6, wealth: -0.1, rot: 0.02 }), a('Freier Handel', 'Keine Zölle, keine Schranken. Die Städte blühen auf.', [-1, 0, 9, -4, 1, 0], { toll: -0.4, wealth: 0.14 }, 0.4)] },
   { name: 'Handwerk', hint: 'Wer eine Werkstatt eröffnen darf', acts: [
     a('Wie es kommt', 'Jeder arbeitet, so gut er kann.', [0, 0, 0, 0, 0, 0]), a('Zünfte', 'Meister prüfen jede Ware und jeden Neuling.', [0, 0, -2, 10, -1, 0], { wealth: 0.04, build: 0.05 }, 0.18), a('Gewerbefreiheit', 'Jeder darf alles herstellen und verkaufen.', [0, 0, 7, -9, 1, 1], { wealth: 0.1, build: -0.1 }, 0.55)] },
   { name: 'Heer', hint: 'Wer für dich kämpft', acts: [

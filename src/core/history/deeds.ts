@@ -1,11 +1,11 @@
 /** Taten: was die gespielte Person aus eigenem Entschluss tun kann. Jede kostet Tatkraft, die meisten einen Wurf. */
 import { enthrone, guard, household, kill, mayWed, noble, wed } from './dynasty';
 import { FIEF_DEEDS } from './fiefdeeds';
-import { lordTitle } from './fiefs';
+import { lordTitle, rankOf } from './fiefs';
 import { km } from './ground';
 import { POSTS, booksOf, check, fame, favor, feel, isMe, learn, mine, moodOf, myWars, pay_, price, rest, tell, tired, unrest, wound, type Choice, type Ctx, type Deed } from './me';
 import { CHARME, GRAUSAM, GUETIG, KAMPF, KLUG, LAWS, LEIB, LINES, LIST, STATS, addPerson, addTrait, ageOf, bonus, by, calledOf, grown, heirs, inherits, kin, kinWord, lifeOf, living, mateOf, nameRef, person, rulerOf, score, seatOf, slow, type Person } from './persons';
-import { TITLES, absorb, borders, checkRealm, citiesOf, endWar, handOver, motives, power, revolt, startWar, tie, warOf } from './politics';
+import { LOOMING, TITLES, absorb, borders, checkRealm, citiesOf, defence, endWar, handOver, motives, power, revolt, startWar, tie, warOf } from './politics';
 import { addCity, paintOwners } from './settle';
 import { MISSIONS, noMission, spy } from './shadow';
 import { alive, tieKey, type City, type Realm, type War } from './types';
@@ -257,13 +257,13 @@ export const DEEDS: DeedDef[] = [
     } }; } },
 
   { id: 'krieg', group: 'krieg', name: 'Krieg erklären', hint: 'Der Wurf zeigt, wie gut dein Heer vorbereitet ist', will: 2, asks: [['realm', 'Gegen wen?'], ['n', 'Warum?']], fits: ruling, off: (x) => (targets(x).length ? undefined : 'Kein Nachbar, gegen den du ziehen könntest. Verbündete und Waffenruhen halten dich zurück.'),
-    options: (x, key, d) => key === 'realm' ? targets(x).map((q) => { const f = power(x.A, q) / (power(x.A, x.R!) + 1); return [q.id, `${q.name}, ${f > 1.6 ? 'viel stärker als du' : f > 1.1 ? 'stärker als du' : f > 0.8 ? 'etwa gleich stark' : f > 0.45 ? 'schwächer als du' : 'viel schwächer als du'}`]; }) : d.realm === undefined ? [] : [...reasons(x, d.realm).map((m, i): [number, string] => [i, REASONS[m.reason] ?? 'Ein alter Streit']), [-1, 'Ohne Grund, einfach erobern']],
-    plan: (x, d) => { const { A } = x, q = A.realms[d.realm!], m = d.n! >= 0 ? reasons(x, q.id)[d.n!] : undefined; return { stat: KAMPF, dc: 11, plus: [['Ohne Grund', m ? 0 : -3]], hint: m ? undefined : 'Alle Nachbarn werden dir misstrauen, und dein Volk murrt.', go: (ok, die) => {
+    options: (x, key, d) => key === 'realm' ? targets(x).map((q) => { const f = defence(x.A, q) / (power(x.A, x.R!) + 1); return [q.id, `${q.name}, ${f > 1.6 ? 'viel stärker als du' : f > 1.1 ? 'stärker als du' : f > 0.8 ? 'etwa gleich stark' : f > 0.45 ? 'schwächer als du' : 'viel schwächer als du'}`]; }) : d.realm === undefined ? [] : [...reasons(x, d.realm).map((m, i): [number, string] => [i, REASONS[m.reason] ?? 'Ein alter Streit']), [-1, 'Ohne Grund, einfach erobern']],
+    plan: (x, d) => { const { A } = x, q = A.realms[d.realm!], m = d.n! >= 0 ? reasons(x, q.id)[d.n!] : undefined; return { stat: KAMPF, dc: 11, plus: [['Ohne Grund', m ? 0 : -3]], hint: [m ? '' : 'Alle Nachbarn werden dir misstrauen, und dein Volk murrt.', power(A, x.R!) > LOOMING * power(A, q) ? 'Du bist viel stärker. Das macht anderen Nachbarn Angst, vielleicht helfen sie dem Opfer.' : ''].filter(Boolean).join(' ') || undefined, go: (ok, die) => {
       const w = startWar(A, x.T, x.R!.id, q.id, m?.reason ?? 'beute', m?.why ?? `${nameRef(x.m)} will schlicht mehr Land.`, m?.goal);
       if (!m) { unrest(x, 0.12); for (const o of neighbors(x)) feel(x, o.id, -14); }
       x.P.fronts[w.id] = { plan: 0, hit: 1, hold: 1 }; x.R!.army *= ok ? (die === 20 ? 1.35 : 1.15) : die === 1 ? 0.75 : 0.95;
-      const allies = w.sides[0].length - 1;
-      return `${ok ? 'Dein Heer steht bereit, ehe der Gegner es merkt.' : die === 1 ? 'Der Nachschub kommt nicht, und viele Männer und Frauen laufen davon.' : 'Es fehlt an Karren, Brot und Stiefeln, aber es geht los.'}${allies ? ` ${allies === 1 ? 'Ein Verbündeter zieht' : `${allies} Verbündete ziehen`} mit dir.` : ''} Wähle unten einen Schlachtplan.`;
+      const allies = w.sides[0].length - 1, helpers = w.sides[1].length - 1;
+      return `${ok ? 'Dein Heer steht bereit, ehe der Gegner es merkt.' : die === 1 ? 'Der Nachschub kommt nicht, und viele Männer und Frauen laufen davon.' : 'Es fehlt an Karren, Brot und Stiefeln, aber es geht los.'}${allies ? ` ${allies === 1 ? 'Ein Verbündeter zieht' : `${allies} Verbündete ziehen`} mit dir.` : ''}${helpers ? ` ${helpers === 1 ? 'Ein anderes Reich stellt' : `${helpers} andere Reiche stellen`} sich an die Seite von {r:${q.id}}.` : ''} Wähle unten einen Schlachtplan.`;
     } }; } },
   { id: 'frieden', group: 'krieg', name: 'Über Frieden verhandeln', hint: 'Je besser der Krieg steht, desto leichter', will: 1, asks: [['war', 'Welcher Krieg?'], ['n', 'Was bietest du an?']], fits: (x) => leading(x).length > 0,
     options: (x, key, d) => key === 'war' ? leading(x).map((w) => { const s = tally(x, w); return [w.id, `gegen ${x.A.realms[w.sides[side(x, w) ? 0 : 1][0]].name}, ${Math.abs(s) < 1 ? 'unentschieden' : s > 0 ? 'du bist im Vorteil' : 'du bist im Nachteil'}`]; }) : [[0, 'Jeder behält, was er hat'], ...(d.war !== undefined && tally(x, x.A.wars[d.war]) >= 1 ? [[1, 'Der Gegner zahlt Tribut'] as [number, string]] : []), [2, 'Du zahlst Tribut']],
@@ -360,7 +360,7 @@ function strike(x: Ctx, how: number): Omit<Choice, 'text'> {
     if (open && seat) feel(x, seat.id, -40);
     return `Am Morgen läuten die Glocken. ${nameRef(p!)} ist tot${open ? ', und einige Blicke gehen in deine Richtung' : ', und niemand verdächtigt dich'}.`;
   } };
-  if (plot.id === 'umsturz') { const H = x.H; if (!H || rulerOf(A, H) !== p) return { go: () => { P.plot = undefined; return 'Auf dem Thron sitzt inzwischen jemand anderes. Ihr müsst von vorn beginnen.'; } }; return { stat: LIST, dc: wary(p!) + 5, plus: [...ready, ['Gunst', Math.floor(P.favor / 3)], ['Freunde unter den Großen', Math.min(4, Object.values(booksOf(P).bonds).filter((v) => v > 68).length)]], hint: 'Misslingt es, geht es um deinen Kopf.', go: (ok) => {
+  if (plot.id === 'umsturz') { const H = x.H; if (!H || rulerOf(A, H) !== p) return { go: () => { P.plot = undefined; return 'Auf dem Thron sitzt inzwischen jemand anderes. Ihr müsst von vorn beginnen.'; } }; const large = Math.min(6, Math.round(Math.log2(H.cities + 1))); return { stat: LIST, dc: wary(p!) + 7 + large, plus: [...ready, ['Dein Rang', [-3, -1, 1, 3][rankOf(A, x.m.id)] ?? 0], ['Gunst', Math.floor(P.favor / 3)], ['Freunde unter den Großen', Math.min(4, Object.values(booksOf(P).bonds).filter((v) => v > 68).length)]], hint: 'Je größer das Reich, desto besser ist der Thron bewacht. Misslingt es, geht es um deinen Kopf.', go: (ok) => {
     P.plot = undefined;
     if (!ok) return `Die Wachen stehen schon hinter der Tür. ${exposed(x, p)}`;
     if (how) kill(A, p!, `beim Umsturz durch ${nameRef(x.m)}`); else p!.at = -1;
@@ -372,7 +372,7 @@ function strike(x: Ctx, how: number): Omit<Choice, 'text'> {
     return `${nameRef(p!)} ${how ? 'ist tot' : 'flieht im Nachthemd'}, und du sitzt auf dem Thron von {r:${H.id}}. Jetzt musst du ihn nur noch behalten.`;
   } }; }
   const from = A.realms[c!.realm];
-  return { stat: how ? KAMPF : CHARME, dc: Math.round(18 - c!.unrest * 6 - (c!.culture === x.m.folk ? 1 : 0)), plus: ready, go: (ok, die) => {
+  return { stat: how ? KAMPF : CHARME, dc: Math.round((x.R ? 20 : 23) - c!.unrest * 6 - (c!.culture === x.m.folk ? 1 : 0)), plus: ready, go: (ok, die) => {
     P.plot = undefined;
     if (!ok) { c!.unrest = Math.max(0, c!.unrest - 0.3); return `Der Funke springt nicht über. In {c:${c!.id}} gehen alle nach Hause. ${die < 14 - plot.step * 2 ? exposed(x, rulerOf(A, from)) : ''}`.trim(); }
     if (x.R) {

@@ -7,7 +7,7 @@ import { booksOf, coins, earn, fame, favor, pay, pay_, price, rest, unit, unrest
 import { CHARME, KAMPF, KLUG, LIST, bonus, by, calledOf, living, nameRef, person, rulerOf, type Person } from './persons';
 import { citiesOf, handOver, revolt } from './politics';
 import { paintOwners } from './settle';
-import { GOODS } from './trade';
+import { GOODS, HUNGER } from './trade';
 import type { City } from './types';
 import { WORKS } from './works';
 
@@ -76,7 +76,7 @@ export const FIEF_CARDS: CardDef[] = [
       yes('Einen Tempel beschenken', () => { mood(x, 1, 20); mood(x, 4, 3); return 'Nächste Woche geht es in der Predigt um Vergebung.'; }, { cost: 0.8 }), yes('Selbst auf die Kanzel steigen', (ok) => { mood(x, 1, ok ? 10 : -10); if (ok) fame(x, 1.5); return ok ? 'Deine Predigt ist kurz, und das allein gewinnt die Herzen.' : 'Du zitierst die falsche Schrift. Den Unterschied kennt jeder außer dir.'; }, { stat: KLUG, dc: 13 }), yes('Weghören', () => { mood(x, 4, -5); mood(x, 5, -3); return 'Die Leute hören dafür umso besser zu.'; })] }) },
 
   /* ---------- Verwaltung ---------- */
-  { id: 'hungerpreise', gap: 7, find: (x) => { const c = x.own.filter((t) => t.pop > 1500 && (t.price[0] ?? 1) > 2.1).sort((a, b) => b.price[0] - a.price[0])[0]; return c ? { w: 4, city: c.id } : undefined; }, scene: (x, c) => { const t = x.A.cities[c.city!], b = B(x), has = b.stock[0]; return { title: 'Brot kostet mehr als Fleisch', text: `In {c:${t.id}} stehen die Leute vor Sonnenaufgang beim Bäcker an und gehen mit leeren Körben heim.`, choices: [
+  { id: 'hungerpreise', gap: 7, find: (x) => { const c = x.own.filter((t) => t.pop > 1500 && (t.price[0] ?? 0) > HUNGER).sort((a, b) => b.price[0] - a.price[0])[0]; return c ? { w: 4, city: c.id } : undefined; }, scene: (x, c) => { const t = x.A.cities[c.city!], b = B(x), has = b.stock[0]; return { title: 'Brot kostet mehr als Fleisch', text: `In {c:${t.id}} stehen die Leute vor Sonnenaufgang beim Bäcker an und gehen mit leeren Körben heim.`, choices: [
       yes('Deine Speicher öffnen', () => { b.stock[0] *= 0.45; unrest(x, -0.4, t); mood(x, 5, 12); mood(x, 3, 8); mood(x, 4, 4); return 'Karren um Karren rollt aus deinen Lagern. Dafür hast du sie gefüllt.'; }, { off: has > 1 ? undefined : 'Deine Lager haben kein Getreide', hint: 'Verbraucht gut die Hälfte deines Getreides' }),
       yes('Den Brotpreis festsetzen', (ok) => { unrest(x, ok ? -0.2 : 0.15, t); mood(x, 2, -6); mood(x, 3, ok ? 7 : -3); return ok ? 'Die Bäcker fluchen, aber sie backen.' : 'Zum neuen Preis verkauft niemand mehr etwas. Jedenfalls nicht offiziell.'; }, { stat: KLUG, dc: 12 }), yes('Korn aus der Ferne kaufen', () => { unrest(x, -0.3, t); mood(x, 5, 8); mood(x, 3, 5); return 'Die Schiffe und Wagen kommen spät, aber sie kommen.'; }, { cost: 0.9 }), yes('Auf die nächste Ernte hoffen', () => { t.pop *= 0.96; unrest(x, 0.2, t); mood(x, 5, -8); mood(x, 3, -5); return 'Hoffnung macht nicht satt.'; })] }; } },
   { id: 'unterschlagung', gap: 9, find: (x) => (x.land && office(x).rot > 0.09 ? { w: 1.5 + office(x).rot * 12 } : undefined), scene: (x) => { const l = ledger(x), sum = l.gross * l.office.rot * 3; return { title: 'Ein Loch in der Kasse', text: `Dein Schatzmeister ist blass. In den letzten drei Jahren sind ${coins(sum)} verschwunden. Die Spur führt mitten in deine eigenen Ämter.`, choices: [

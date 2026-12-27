@@ -95,7 +95,7 @@ export function loreYear(A: Age, T: Teller) {
     if (k.gone !== undefined) continue;
     if (!k.arts) seed(k, A.year);
     const race = A.races[k.race], known = gifts(k);
-    k.tech = Math.min(1.1, k.tech + (0.00022 + 0.00042 * clamp(Math.log10(town[k.id] + 1) / 6, 0, 1) * (0.7 + 0.3 * race.craft) * learned(A, k.faith)) * known.learn + Math.max(0, top[k.id] - k.tech) * 0.006 + (taught_.get(k.id) ?? 0));
+    k.tech = Math.min(1.1, k.tech + (0.00022 + 0.00042 * clamp(Math.log10(town[k.id] + 1) / 6, 0, 1) * (0.5 + 0.5 * race.craft) * learned(A, k.faith)) * known.learn + Math.max(0, top[k.id] - k.tech) * 0.006 + (taught_.get(k.id) ?? 0));
     if (!town[k.id]) continue;
     // Was liegt diesem Volk nahe? Nachbarn, die es schon können, sind die besten Lehrer.
     // Seltene Magie braucht Sternerz, ein langes Leben oder schlicht eine Begabung
