@@ -1,4 +1,5 @@
 import type { Arms } from './arms';
+import type { Play } from './me';
 import type { House, Person } from './persons';
 import type { Race, Speech } from './peoples';
 
@@ -114,6 +115,8 @@ export interface Age {
   found: number;
   /** Wer gerade lebt oder eben erst gestorben ist, die Häuser und die nächste freie Personennummer */
   people?: Person[]; houses?: House[]; next?: number;
+  /** Herrscher-Modus: wer gerade selbst gespielt wird */
+  play?: Play;
   /** wie viel Magie es gibt, Platz in `MAGIC`, sonst keine */
   magic?: number;
   /** Namen der sechs Schichten */

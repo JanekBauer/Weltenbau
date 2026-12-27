@@ -39,6 +39,7 @@ const PATHS = {
   vor: '<path d="M15.5 4.5L20 9l-4.5 4.5"/><path d="M19.5 9H10a5.5 5.5 0 000 11h3"/>',
   menue: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   start: '<path d="M7 4.5l12 7.5-12 7.5z" fill="currentColor"/>',
+  spulen: '<path d="M4 5l8 7-8 7zM12.5 5l8 7-8 7z" fill="currentColor"/>',
   pause: '<path d="M8 5v14M16 5v14" stroke-width="3.2"/>',
   zu: '<path d="M6 6l12 12M18 6L6 18"/>',
   welt: '<path d="M4 5h16M4 10h10M4 15h16M4 20h7"/>',

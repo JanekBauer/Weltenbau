@@ -98,6 +98,24 @@ Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern d
 
 Kontrolle bei 25 Reichen und 1000 Jahren: rund 950 Herrschaften, im Mittel 17 bis 20 Jahre bei Menschen, 2,5 Kinder je Herrscher, 30 Häuser sterben auf dem Thron aus, 60 bis 90 Mordfälle, etwa 15 Kriege in 1500 Jahren gelten einem Thron. Zahl und Größe der Reiche sind gegenüber der Zeit ohne Familien gleich geblieben.
 
+## Herrscher spielen
+
+`Age.play` fehlt, solange niemand eine Rolle hat, und dann darf sich an der Rechnung nichts ändern. Alles dazu liegt in vier Dateien: `me.ts` kennt die Regeln (Zuschläge, Würfe, Preise, Rat, Feldzugspläne), `deeds.ts` die Taten, `cards.ts` die Ereigniskarten, `play.ts` den Ablauf (Beginn, Wahl, Jahreswechsel, Ziele, Erbe).
+
+- Ein Wurf ist W20 plus Zuschläge gegen eine Schwierigkeit, 1 misslingt und 20 gelingt immer. `boni` liefert die Zuschläge einzeln mit Namen, damit die Oberfläche sie zeigen kann. Kein Zuschlag ohne Namen.
+- Gewürfelt wird mit den Würfeln des Stands (`Teller`). Rückgängig und dieselbe Wahl ergeben deshalb denselben Wurf. Neu würfeln kostet Glück (`settle`).
+- Misslingt ein Wurf und ist Glück da, wartet er in `play.open`, bis entschieden ist. `waiting` sagt, ob etwas offen ist. Solange läuft kein Jahr.
+- `scene`, `fits`, `off`, `options` und `plan` werden beim bloßen Ansehen aufgerufen. Sie dürfen weder würfeln noch den Stand ändern, nur `go` und die Folgen einer Wahl dürfen das. Ein Test prüft es.
+- Karten und Taten stehen mit ihrem Kürzel (`id`) in Weltdateien. Kürzel nie umbenennen. Zahlen wie Räte und Pläne nur hinten anfügen.
+- Jede Karte braucht eine Wahl, die nichts kostet und immer geht, sonst sitzt jemand fest.
+- Was Geld kostet oder bringt, geht über `price` und wächst so mit dem Reich. Wohlstand einer Stadt nie wiederholt vervielfachen, sondern im Verhältnis zu ihren Einwohnern erhöhen: Er treibt ihr Wachstum, sonst wächst sie ins Unendliche.
+- Stirbt die gespielte Person, sucht `tidy` den Erben. Wer von Hand in Personen eingreift, muss es danach aufrufen (`endStory` in der Sitzung macht das).
+- `ui/stage.ts` zeigt Karten und Würfe, `ui/play.ts` die Seite der eigenen Figur, `ui/hero.ts` die Rollenwahl, `ui/dice.ts` den Würfel.
+
+Erwachsen ist in jedem Volk, wer ein gutes Viertel der Lebenszeit hinter sich hat, aber nie unter 18 (`grownAt`). Vorher heiratet niemand.
+
+Kontrolle mit zufälligen und klugen Mitspielern, je 150 Jahre und 24 Lebensläufe: etwa zwei Karten in drei Jahren, zwei Taten im Jahr. Die Ergebnisse gehen weit auseinander, wie es sein soll: Aus einer einzigen Stadt wurden 0 bis 50, und wer überlegt spielt, steht im Schnitt deutlich besser da als wer zufällig wählt.
+
 ## Abspaltung der Völker und Ausgangspunkt
 
 `split.ts` prüft alle zehn Jahre, welcher Teil eines Volks lange genug für sich lebt: in einem eigenen Reich, auf einer anderen Landmasse oder weit weg von der größten Stadt. Er wird dann ein eigenes Volk (`Culture.from`, `since`) mit einer Tochtersprache: die meisten Silben bleiben, einige wechseln, dazu kommen Lautverschiebungen aus der Liste `SHIFTS` in `peoples.ts`. `Speech.shift` speichert Plätze in dieser Liste, neue also nur hinten anfügen. Zugleich leben höchstens etwa 40 Völker, damit die Karte lesbar bleibt. Kontrolle: rund 5 Abspaltungen in den ersten 1000 Jahren und 15 in 2000. Gemessen an zwei Welten mit 20000 Zellen.

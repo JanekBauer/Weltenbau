@@ -27,11 +27,17 @@ import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
 import { StoryMap, storyColors } from './ui/storymap';
 import { StoryPanel } from './ui/storypanel';
+import { heroDialog } from './ui/hero';
+import { role } from './ui/play';
+import { portrait } from './ui/portrait';
+import { Stage, pips } from './ui/stage';
+import { MOST_WILL, waiting } from './core/history/me';
+import { POWERS } from './core/powers';
 import { plain, type Ref } from './ui/storytext';
 import { Ticker } from './ui/ticker';
 import { annals } from './core/history/annals';
 import { moveCity, paintFolk, paintRealm, placeCity } from './core/history/edit';
-import { NO_FOLK, NO_REALM, alive } from './core/history/types';
+import { NO_FOLK, NO_REALM, alive, type Age } from './core/history/types';
 import { folkDialog, strideName } from './ui/hand';
 import { Input, type WheelMode } from './ui/input';
 import { Overlay } from './ui/overlay';
@@ -93,7 +99,7 @@ const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const nameRow = h('label', { class: 'worldname' }, h('span', {}, 'Name der Welt'));
 const menu = h('div', { class: 'menu', id: 'menu', hidden: true }, nameRow,
-  item('Suchen', openSearch), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Weltbuch', openBook), item('Zeitraffer', openLapse), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Bedienung', helpDialog),
+  item('Suchen', openSearch), item('Herrscher spielen', () => openRole()), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Weltbuch', openBook), item('Zeitraffer', openLapse), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Bedienung', helpDialog),
   // Ohne Maus oder Touchpad gibt es hier nichts einzustellen
   h('div', { class: 'wheel' }, wheel.el, h('p', { class: 'hint' }, 'Falls Zoomen und Schieben vertauscht sind, stell hier dein Gerät ein.')));
 const menuBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Menü', 'aria-expanded': 'false', 'aria-controls': 'menu', onclick: () => toggleMenu(!!menu.hidden) }, icon('menue'));
@@ -126,6 +132,9 @@ const shore = h('select', { 'aria-label': 'Was gemalt wird', onchange: () => { s
 const brushBar = h('div', { class: 'brush', role: 'group', 'aria-label': 'Einstellungen zum Werkzeug' }, shore, stuff, whose, size.el, strength.el, omen, omenText);
 
 const play = h('button', { type: 'button', class: 'play', onclick: () => playOrStop() }, icon('start'), h('span', {}, 'Weiterlaufen'));
+/** Im Herrscher-Modus: die eigene Figur, und weiter bis zur nächsten Entscheidung */
+const hero = h('button', { type: 'button', class: 'myself', hidden: true, onclick: () => { if (waiting(s.age) && s.busy === 'nein') stage.open(); else if (st.page?.kind === 'spiel' && st.panel && phone.matches) closeSheet(); else openPage({ kind: 'spiel', id: 0 }); } });
+const skip = h('button', { type: 'button', class: 'skip', hidden: true, 'aria-label': 'Weiter, bis etwas geschieht', title: 'Weiter, bis etwas geschieht', onclick: () => skipYears() }, icon('spulen'));
 const clock = h('output', { class: 'clock' }), ticks = h('div', { class: 'ticks', 'aria-hidden': 'true' });
 const time = h('input', { type: 'range', min: 0, max: 1, step: 5, value: 0, 'aria-label': 'Zeitleiste' });
 time.addEventListener('input', () => { if (st.era === 'voelker') s.seekYear(+time.value); else s.seek(+time.value); });
@@ -144,7 +153,7 @@ function byHand(on: boolean) {
   if (on && !phone.matches && !st.page) { st.panel = true; layout(); }
   say(on ? 'Ab jetzt rückt die Zeit nur auf Knopfdruck weiter. In der Seitenleiste stellst du ein, was dabei von selbst geschehen darf.' : 'Ab jetzt läuft wieder alles von selbst.', 8000);
 }
-const dock = h('div', { class: 'dock', role: 'group', 'aria-label': 'Zeit' }, eras, pace, play, clock, h('div', { class: 'track' }, ticks, time));
+const dock = h('div', { class: 'dock', role: 'group', 'aria-label': 'Zeit' }, eras, hero, pace, play, skip, clock, h('div', { class: 'track' }, ticks, time));
 
 /** Aufgeschlagene Seiten für den Weg zurück */
 const trail: { page: Ref; top: number }[] = [];
@@ -174,10 +183,13 @@ function visit(r: Ref | null) {
   if (c) { const p = cam.toScreen(s.sphere.at(c.cell)), m = 60; if (!p || p[0] < m || p[1] < m || p[0] > cam.w - (phone.matches ? m : 340) || p[1] > cam.h - (phone.matches ? cam.h * 0.66 : 90)) fly(s.sphere.at(c.cell)); }
   redraw();
 }
+/** Aus dem Spieltisch heraus einem Namen folgen */
+const stage = new Stage(s, (r) => visit(r));
 const town = new CityView(s, tell, () => { layout(); });
 const chapters = new StoryPanel(s, {
   plan: (id) => { toggleMenu(false); town.open(id); },
   open: visit, middle: () => s.sphere.locate(...(cam.toDir(cam.cx, cam.cy) ?? [0, 0, 1])), look: (at) => fly(at), back: () => (trail.length ? goBack : undefined), said: say, search: openSearch, whatIf: openBranches, book: openBook, lapse: openLapse, trip: (id) => { const c = s.age!.cities[id]; setTool('reise'); startTrip(c.cell); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
+  begin: openRole, stage, next: nextYear, skip: skipYears,
   move: (id) => { st.moving = id; if (phone.matches) st.panel = false; layout(); say('Tippe auf die neue Stelle für die Stadt.', 8000); },
 });
 const journey = new JourneyPage(s, {
@@ -273,7 +285,7 @@ function tick(now: number) {
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
   overlay.draw({ plates: st.tool === 'platten', selected: st.selected, anchor: st.anchor, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
-  if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : -1, keep: overlay.noteBoxes, trip: journey.find(st.trip), from: st.trip?.from ?? -1 });
+  if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, keep: overlay.noteBoxes, trip: journey.find(st.trip), from: st.trip?.from ?? -1 });
   if (moving) viewDirty = true;
   if ((viewDirty || movingUntil) && !frame) frame = requestAnimationFrame(tick);
 }
@@ -297,9 +309,11 @@ function refresh() {
   document.title = `${w.name} – Weltenbau`;
   undo.disabled = !s.canUndo; redo.disabled = !s.canRedo;
   const people = st.era === 'voelker', A = s.age;
-  const steps = !!w.self && (!people || !!A), label = !free ? 'Anhalten' : steps ? `${people ? strideName(s.stride) : '5 Mio. Jahre'} weiter` : !people ? 'Zeit laufen lassen' : A ? 'Geschichte weiter' : 'Völker erschaffen';
+  const mine = playing(), steps = mine || (!!w.self && (!people || !!A)), label = !free ? 'Anhalten' : mine ? 'Nächstes Jahr' : steps ? `${people ? strideName(s.stride) : '5 Mio. Jahre'} weiter` : !people ? 'Zeit laufen lassen' : A ? 'Geschichte weiter' : 'Völker erschaffen';
   setIcon(play, !free ? 'pause' : steps ? 'schritt' : 'start');
-  play.classList.toggle('step', steps && free); play.dataset.kurz = people ? `+${s.stride}` : '+5';
+  play.classList.toggle('step', steps && free); play.dataset.kurz = mine ? '+1' : people ? `+${s.stride}` : '+5';
+  hero.hidden = skip.hidden = !mine; dock.classList.toggle('playing', mine); pace.hidden = mine; skip.disabled = !free;
+  if (mine) drawHero(A!);
   play.disabled = people && free && !s.nature;
   const hand = !!w.self, speeds = people ? A ? PACES.voelker : PACES.erde : PACES.erde;
   if (pace.options.length !== speeds.length) pace.replaceChildren(...speeds.map(([v, n]) => h('option', { value: v }, n)));
@@ -346,6 +360,7 @@ function exists(r: Ref): boolean {
   if (r.kind === 'notiz') return s.world.notes.some((n) => n.id === r.id);
   const A = st.era === 'voelker' ? s.age : undefined;
   if (r.kind === 'nest') return !!A?.nests?.[r.id];
+  if (r.kind === 'spiel') return !!A?.play;
   if (A && r.kind === 'person') return !!annals(s.story, A).get(r.id);
   return !!A && !!(r.kind === 'stadt' ? A.cities : r.kind === 'reich' ? A.realms : r.kind === 'haus' ? A.houses ?? [] : A.wars)[r.id];
 }
@@ -521,9 +536,58 @@ let wanted = 0;
 /** Handbetrieb an oder aus, gewählt, während noch ein Schritt lief */
 let switchTo: boolean | null = null;
 function stepOn() {
+  if (playing() && s.busy === 'nein') { nextYear(); return; }
   if (s.busy !== 'nein') { wanted = Math.min(wanted + 1, 20); return; }
   if (st.era === 'voelker') s.tellYears(s.stride);
   else { if (s.age) say('Die Erde bewegt sich, damit endet die Geschichte der Völker. Rückgängig holt sie zurück.', 9000); s.run(1); }
+}
+/* ---------- Herrscher-Modus ---------- */
+
+const playing = () => st.era === 'voelker' && !!s.age?.play && !s.age.play.over;
+let heroKey = '', ran = false;
+function drawHero(A: Age) {
+  const me = role(A), wait = waiting(A), P = A.play!, key = [P.who, me?.title, P.will, wait, A.year - (me?.p.born ?? 0), !!me?.seat, phone.matches].join();
+  if (!me || key === heroKey) return;
+  heroKey = key;
+  hero.replaceChildren(portrait(A, me.p, 40), h('span', {}, h('b', {}, phone.matches ? me.short : me.title), wait ? h('small', { class: 'due' }, 'Entscheiden') : pips(P.will, MOST_WILL, 'Tatkraft')));
+  hero.classList.toggle('waiting', wait);
+  hero.title = wait ? 'Eine Entscheidung wartet auf dich' : 'Deine Rolle (C)'; hero.setAttribute('aria-label', `${me.title}. ${hero.title}`);
+}
+/** Ein Jahr weiter. Steht noch etwas an, kommt zuerst das auf den Tisch. */
+function nextYear() {
+  if (s.busy !== 'nein') return;
+  if (waiting(s.age)) { wanted = 0; stage.open(); return; }
+  s.tellYears(1);
+}
+function skipYears() {
+  if (s.busy !== 'nein') { s.stop(); return; }
+  if (waiting(s.age)) { stage.open(); return; }
+  s.tellStory();
+}
+/** Nach jedem Lauf: anstehende Entscheidung zeigen, sonst kurz melden, was war. */
+function yearDone() {
+  const P = s.age?.play;
+  if (!P || !playing()) { if (P?.over && st.era === 'voelker') openPage({ kind: 'spiel', id: 0 }); return; }
+  if (waiting(s.age)) { wanted = 0; stage.open(); return; }
+  if (P.news.length && !(st.panel && st.page?.kind === 'spiel')) say(P.news.slice(0, 2).map(([t]) => plain(s.age!, t)).join(' '), 7000);
+}
+function openRole(who?: number) {
+  if (!s.world) return;
+  if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }
+  if (st.era !== 'voelker') setEra('voelker');
+  if (!s.age) { say('Erschaffe zuerst Völker und lass ein paar Jahrhunderte vergehen. Dann kannst du dir jemanden aussuchen.', 8000); return; }
+  if (!s.ground) { say('Einen Moment, das Land wird noch berechnet.'); return; }
+  if (who === undefined && playing()) { openPage({ kind: 'spiel', id: 0 }); return; }
+  heroDialog(s, () => {
+    trail.length = 0; st.trip = null; setTool('ansehen'); setLayer('reiche', false);
+    // Im Handbetrieb stünde die Welt um die Figur herum sonst still
+    const all = POWERS.filter((p) => !p.earth).map((p) => p.id);
+    if (s.world.self && all.some((p) => !s.world.self!.includes(p))) { s.setSelf([...new Set([...s.world.self, ...all])]); say('Damit die Welt um dich herum lebt, geschieht bei den Völkern jetzt wieder alles von selbst.', 9000); }
+    const A = s.age!, r = A.play?.seat ?? role(A)?.p.at ?? -1;
+    openPage({ kind: 'spiel', id: 0 });
+    if (r >= 0 && A.realms[r]) fly(s.sphere.at(A.cities[A.realms[r].capital].cell), Math.max(cam.scale, 500));
+    stage.open();
+  }, who);
 }
 function openSearch() {
   if (!s.world) return;
@@ -567,7 +631,7 @@ function openPeoples() {
 }
 function playOrStop() {
   note.classList.remove('on');
-  if (s.world?.self && (s.busy === 'nein' || s.single) && (st.era === 'erde' || s.age)) { stepOn(); return; }
+  if ((s.world?.self || playing()) && (s.busy === 'nein' || s.single) && (st.era === 'erde' || s.age)) { stepOn(); return; }
   if (s.busy !== 'nein') { s.stop(); return; }
   if (st.era === 'voelker') { if (s.age) s.tellStory(); else openPeoples(); return; }
   if (s.age) say('Die Erde bewegt sich, damit endet die Geschichte der Völker. Rückgängig holt sie zurück.', 9000);
@@ -829,6 +893,7 @@ window.addEventListener('keydown', (e) => {
   if (tool >= 0) { if (!(st.era === 'erde' ? toolButtons : storyButtons)[tool].disabled) setTool(set[tool][0]); return; }
   switch (e.key.length === 1 ? e.key.toLowerCase() : e.key) {
     case 'z': setEra(st.era === 'erde' ? 'voelker' : 'erde'); break;
+    case 'c': openRole(); break;
     case 'e': toggleLayers(!!layerMenu.hidden); break;
     case 'd': openCharts(); break;
     case 'f': e.preventDefault(); openSearch(); break;
@@ -861,8 +926,10 @@ s.onChange = () => {
   // Auch eine lange laufende Zeit wird zwischendurch gesichert
   if ((s.busy === 'läuft' || s.busy === 'erzählt') && performance.now() - lastSave > RUN_SAVE_MS) saveNow();
   refresh();
+  if (s.busy === 'erzählt') ran = true;
   if (s.busy === 'nein') {
     s.single = false;
+    if (ran) { ran = false; yearDone(); }
     if (fresh) { fresh = false; setTool('land'); say('Male jetzt Land auf den Ozean. Unten wechselst du zwischen Land und Ozean und änderst die Pinselgröße.', 10000); }
     if (switchTo !== null) { const on = switchTo; switchTo = null; byHand(on); }
     if (wanted > 0) { wanted--; queueMicrotask(stepOn); }

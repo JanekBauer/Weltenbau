@@ -4,6 +4,7 @@ import type { Power } from '../powers';
 import { buildSphere, type Sphere } from '../sphere';
 import type { Fields } from '../world';
 import { buildGround } from './ground';
+import { waiting } from './me';
 import { Historian, begin, record, type Start } from './history';
 import { bury } from './dynasty';
 import type { Person } from './persons';
@@ -30,11 +31,13 @@ self.onmessage = async (e: MessageEvent<StoryRequest>) => {
     let now = m.now, log: Happening[] = [], rows: [number, Record<string, number>][] = [];
     const note = () => { const row: Record<string, number> = {}; record(now!, (k, v) => { row[k] = v; }); rows.push([Math.floor(now!.year / STEP), row]); };
     if (!now) { const b = begin(G, m, m.start!); now = b.now; log = b.log; note(); }
-    const H = new Historian(now, G, m.self);
+    const H = new Historian(now, G, m.self), playing = !!now.play && !now.play.over;
+    // Eine Entscheidung steht an, oder das gespielte Haus ist gerade erloschen
+    const rest = () => waiting(now) || (playing && !!now!.play?.over);
     for (;;) {
-      const from = performance.now(), done = halt || now.year >= m.until;
-      if (!done) for (let i = 0; i < pace && now.year < m.until; i++) { log.push(...H.year()); if (now.year % STEP === 0) note(); }
-      const over = halt || now.year >= m.until;
+      const from = performance.now(), done = halt || now.year >= m.until || rest();
+      if (!done) for (let i = 0; i < pace && now.year < m.until && (!i || !rest()); i++) { log.push(...H.year()); if (now.year % STEP === 0) note(); }
+      const over = halt || now.year >= m.until || rest();
       post({ type: 'age', now, log, dead: bury(now), rows, done: over });
       log = []; rows = [];
       if (over) return;

@@ -4,6 +4,7 @@ import { km, type Ground } from './ground';
 import { battleFate, claimThrone, couple, deathOf, found, mourn, risk, scatter, succeed, wed } from './dynasty';
 import { schism, temper, welcome, zealous } from './faith';
 import { gifts } from './lore';
+import { ask, campaign, me, offer, played, policy } from './me';
 import { landName } from './peoples';
 import { AELTESTE, ERSTGEBURT, TEILUNG, WAHL, living, nameRef, rulerOf, type Person } from './persons';
 import { addCity, paintOwners } from './settle';
@@ -101,8 +102,8 @@ export function realmYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     const k = A.cultures[r.culture], race = A.races[k.race], urban = C.reduce((a, c) => a + c.pop, 0), rural = C.reduce((a, c) => a + c.rural, 0), wars = warOf(A, r.id).length;
     r.pop = urban + rural; r.cities = C.length;
     if (on('wirtschaft')) {
-      r.gold += (urban * 0.02 + rural * 0.0016 + r.trade * 0.7) * (0.8 + 0.4 * r.ruler.wise) - r.army * 0.09 - C.length * 8 - Math.max(0, r.gold) * 0.035;
-      const want = r.pop * 0.0075 * (0.45 + 0.75 * race.war) * (0.6 + 0.8 * r.ruler.war) * (wars ? 1.7 : 1) * (r.gold < 0 ? 0.45 : 1);
+      r.gold += (urban * 0.02 + rural * 0.0016 + r.trade * 0.7) * (0.8 + 0.4 * r.ruler.wise) * policy(A, r).tax - r.army * 0.09 - C.length * 8 - Math.max(0, r.gold) * 0.035;
+      const want = r.pop * 0.0075 * (0.45 + 0.75 * race.war) * (0.6 + 0.8 * r.ruler.war) * (wars ? 1.7 : 1) * (r.gold < 0 ? 0.45 : 1) * policy(A, r).levy;
       r.army += (want - r.army) * (wars ? 0.22 : 0.12);
       r.gold = clamp(r.gold, -r.pop * 0.02 - 200, r.pop * 0.5 + 2000);
       r.tired = Math.max(0, r.tired - (wars ? 0 : 0.06));
@@ -122,14 +123,14 @@ export function realmYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
       if (p && (!living(p) || dice() < risk(A, p))) { if (living(p)) deathOf(A, T, p); succeed(A, G, T, r, on('familien')); if (!alive(r)) continue; C = citiesOf(A, r.id); if (!C.length) continue; }
       if (r.gov === 0 && k.tech > 0.24 && C.length > 1) setGov(A, T, r, 2);
       else if (r.gov === 0 && k.tech > 0.24) r.gov = 1;
-      else if (r.gov === 1 && C.length > 3) setGov(A, T, r, r.trade > urban * MERCHANT && dice() < 0.5 ? 3 : 2);
+      else if (r.gov === 1 && C.length > 3) setGov(A, T, r, r.trade > urban * MERCHANT && dice() < 0.5 && !played(A, r) ? 3 : 2);
       // Kaiser ist nur, wer die Nachbarn deutlich überragt. Schrumpft das Reich, geht der Titel mit dem nächsten Herrscher verloren.
       else if (r.gov === 2 && C.length >= 16 && r.cells > held * 0.1 && dice() < 0.05) setGov(A, T, r, 4);
       else if (r.gov === 4 && (C.length < 10 || r.cells < held * 0.05) && r.ruler.since === A.year) setGov(A, T, r, 2);
     }
     if (!on('staedte')) continue;
 
-    if (r.gold > r.pop * 0.15 && r.pop > 8e5 && dice() < 0.012 && !cityOf(A, r).wonder) {
+    if (r.gold > r.pop * 0.15 && r.pop > 8e5 && dice() < 0.012 && !cityOf(A, r).wonder && !played(A, r)) {
       const c = cityOf(A, r), what = T.pick(['Himmelsturm', 'Großer Tempel', 'Hängende Gärten', 'Königsgrab', 'Große Bibliothek', 'Triumphbogen', 'Leuchtturm', 'Sternwarte']);
       c.wonder = what; r.gold *= 0.5;
       T.tell('bau', c.cell, 2, `{r:${r.id}} ist reich und baut in {c:${c.id}} ein Wunderwerk: ${what}.`, [r.id]);
@@ -185,7 +186,7 @@ export function motives(A: Age, a: Realm, b: Realm, pairs: [City, City][], worth
   return out;
 }
 const king = (A: Age, r: Realm) => { const p = rulerOf(A, r); return p ? nameRef(p) : r.ruler.name; };
-const power = (A: Age, r: Realm) => (r.might ?? 1) * r.army * (0.55 + A.cultures[r.culture].tech) * (0.75 + 0.5 * r.ruler.war) * A.races[A.cultures[r.culture].race].war ** 0.5 * gifts(A.cultures[r.culture]).power * clamp(1.25 - r.tired * 0.4, 0.5, 1.2);
+export const power = (A: Age, r: Realm) => (r.might ?? 1) * r.army * (0.55 + A.cultures[r.culture].tech) * (0.75 + 0.5 * r.ruler.war) * A.races[A.cultures[r.culture].race].war ** 0.5 * gifts(A.cultures[r.culture]).power * clamp(1.25 - r.tired * 0.4, 0.5, 1.2);
 
 export function startWar(A: Age, T: Teller, a: number, b: number, reason: Reason, why: string, goal?: number, allies = true): War {
   const t = tie(A, a, b), w: War = { id: A.wars.length, name: '', sides: [[a], [b]], start: A.year, reason, why, goal, score: 0, dead: 0, battles: [] };
@@ -195,12 +196,14 @@ export function startWar(A: Age, T: Teller, a: number, b: number, reason: Reason
   w.name = reason === 'aufstand' ? `Aufstand gegen {r:${a}}` : reason === 'thron' ? `Erbfolgekrieg um {r:${b}}` : reason === 'glaube' ? `Glaubenskrieg gegen {r:${b}}` : reason === 'beute' ? `Raubzug gegen {r:${b}}` : before ? `${before + 1}. Krieg zwischen {r:${Math.min(a, b)}} und {r:${Math.max(a, b)}}` : goal === undefined ? `Krieg zwischen {r:${a}} und {r:${b}}` : `Krieg um {c:${goal}}`;
   A.wars.push(w);
   T.tell('krieg', cityOf(A, A.realms[b]).cell, A.realms[a].cities + A.realms[b].cities > 60 ? 3 : 2, `{r:${a}} erklärt {r:${b}} den Krieg. ${why}`, [a, b]);
+  if (played(A, A.realms[b])) ask(A, { id: 'ueberfallen', realm: a, war: w.id });
   if (allies) for (const [key, x] of Object.entries(A.ties)) {
     if (x.pact !== 'bund') continue;
     const pair = key.split('-').map(Number);
     for (const [side, lead, chance] of [[1, b, 0.75], [0, a, 0.4]] as const) {
       if (!pair.includes(lead)) continue;
       const ally = pair[0] === lead ? pair[1] : pair[0];
+      if (alive(A.realms[ally]) && played(A, A.realms[ally]) && !w.sides.flat().includes(ally)) { offer(A, 'hilferuf', 6, { realm: lead, war: w.id, n: side ? a : b }); continue; }
       if (ally === a || ally === b || !alive(A.realms[ally]) || w.sides.flat().includes(ally) || warOf(A, ally).length || T.r() > chance) continue;
       const foe = side ? a : b, foes = w.sides[1 - side];
       // Auch die Helfer der Gegenseite dürfen keine eigenen Verbündeten sein
@@ -240,6 +243,10 @@ function fight(A: Age, G: Ground, T: Teller, w: War) {
   for (const s of w.sides) for (let i = s.length - 1; i > 0; i--) if (!alive(A.realms[s[i]])) s.splice(i, 1);
   const [L, R] = w.sides, lead = [A.realms[L[0]], A.realms[R[0]]];
   if (!alive(lead[0]) || !alive(lead[1])) { w.score = alive(lead[0]) ? 9 : -9; endWar(A, T, w); return; }
+  // Wer sein Reich selbst spielt, entscheidet auch selbst über den Frieden, solange das Volk noch mitmacht
+  if (w.start === A.year && lead.some((x) => played(A, x))) return;
+  const own_ = campaign(A, G, T, w), chosen = !!own_ && played(A, lead[own_.side]);
+  const peace = () => { if (!chosen || lead[own_!.side].tired > 1.25) endWar(A, T, w); else offer(A, 'friede', 1, { war: w.id }); };
   const pw = w.sides.map((s) => s.reduce((x, id) => x + power(A, A.realms[id]) / Math.max(1, warOf(A, id).length), 0));
   const push = pw[0] * (0.7 + 0.6 * T.r()) > pw[1] * (0.7 + 0.6 * T.r()) * 0.95 ? 0 : 1, atk = w.sides[push], def = w.sides[1 - push];
   // Front: feindliche Städte, die an eigene grenzen
@@ -255,7 +262,7 @@ function fight(A: Age, G: Ground, T: Teller, w: War) {
     if (seen.size >= strike || !def.includes(city.realm)) break;
     if (seen.has(city.id)) continue;
     seen.add(city.id);
-    const rough = clamp((G.days[city.cell] / (G.S.spacingKm / 28) - 1) * 0.18, 0, 0.5), hold = pw[1 - push] * (0.75 + 0.8 * T.r()) * (1 + rough + (city.walls ? 0.3 : 0) + (city.id === main[1].capital ? 0.5 : 0)), hit = pw[push] * (0.5 + 0.8 * T.r()), won = hit > hold;
+    const rough = clamp((G.days[city.cell] / (G.S.spacingKm / 28) - 1) * 0.18, 0, 0.5), hold = pw[1 - push] * (own_?.side === 1 - push ? own_.hold : 1) * (0.75 + 0.8 * T.r()) * (1 + rough + (city.walls ? 0.3 : 0) + (city.id === main[1].capital ? 0.5 : 0)), hit = pw[push] * (own_?.side === push ? own_.hit : 1) * (0.5 + 0.8 * T.r()), won = hit > hold;
     const lost = Math.round(Math.min(hit, hold) * (0.12 + 0.12 * T.r())) + 20;
     w.dead += lost * 2; w.battles.push({ year: A.year, cell: city.cell, won: (won ? push : 1 - push) as 0 | 1 });
     const own = A.realms[from.realm], foe = A.realms[city.realm];
@@ -272,17 +279,17 @@ function fight(A: Age, G: Ground, T: Teller, w: War) {
     for (const c of G.land) if (A.home[c] === city.id) A.claim[c] = NO_REALM;
     T.tell('schlacht', city.cell, foe.capital !== city.id ? 1 : foe.cities > 8 ? 3 : 2, `{r:${own.id}} erobert {c:${city.id}}${foe.capital === city.id ? `, die Hauptstadt von {r:${foe.id}}` : ` von {r:${foe.id}}`}.`, [own.id, foe.id]);
     checkRealm(A, T, foe.id, own.id);
-    if (w.end === undefined && city.id === w.goal && !push && T.r() < 0.45) { endWar(A, T, w); return; }
+    if (w.end === undefined && city.id === w.goal && !push && T.r() < 0.45) { peace(); return; }
   }
   if (!alive(lead[0]) || !alive(lead[1])) { w.score = alive(lead[0]) ? 9 : -9; endWar(A, T, w); return; }
   // Hat ein Krieg sein Ziel erreicht oder genug eingebracht, lenken beide Seiten ein. Große Eroberer hören später auf.
   const gain = Math.abs(w.score), chief = lead[w.score > 0 ? 0 : 1].ruler;
-  if (gain >= 2 && T.r() < 0.16 * (gain - 1) * (1.35 - chief.war)) { endWar(A, T, w); return; }
+  if (gain >= 2 && T.r() < 0.16 * (gain - 1) * (1.35 - chief.war)) { peace(); return; }
   const sick = Math.max(lead[0].tired, lead[1].tired);
-  if (sick > 0.9 && T.r() < (sick - 0.8) * 1.4) endWar(A, T, w);
+  if (sick > 0.9 && T.r() < (sick - 0.8) * 1.4) peace();
 }
-/** Eine Stadt sagt sich los und reißt unruhige Nachbarn mit. `lead` führt den Aufstand an, sonst jemand von dort. */
-export function revolt(A: Age, G: Ground, T: Teller, c: City, lead?: Person): Realm {
+/** Eine Stadt sagt sich los und reißt unruhige Nachbarn mit. `lead` führt den Aufstand an, sonst jemand von dort. Mit `calm` bleibt es dabei, niemand greift zu den Waffen. */
+export function revolt(A: Age, G: Ground, T: Teller, c: City, lead?: Person, calm = false): Realm {
   const { r } = T, x = A.realms[c.realm], cap = cityOf(A, x);
   const with_ = citiesOf(A, x.id).filter((d) => d.id !== cap.id && d.id !== c.id && (d.unrest > 0.7 || (d.unrest > 0.35 && d.culture === c.culture && c.culture !== x.culture)) && km(G.S, c.cell, d.cell) < 1700).slice(0, 9);
   const old = lead ? undefined : A.realms.find((q) => !alive(q) && q.culture === c.culture && c.under.some(([, u]) => u === q.id));
@@ -294,7 +301,8 @@ export function revolt(A: Age, G: Ground, T: Teller, c: City, lead?: Person): Re
   n.cities = with_.length + 1;
   const why = back ? `${nameRef(back)} aus dem alten Haus {h:${back.house}} kehrt aus der Verbannung zurück.` : lead ? `${nameRef(lead)} lässt sich dort krönen.` : c.culture !== x.culture ? `Die {k:${c.culture}} wollen nicht länger von {r:${x.id}} beherrscht werden.` : c.price[0] > 2.6 ? 'Der Hunger treibt die Menschen auf die Straße.' : x.tired > 0.4 ? 'Das Volk ist der Kriege müde.' : 'Der Hof ist weit weg und die Steuern sind hoch.';
   T.tell('aufstand', c.cell, with_.length > 6 ? 3 : 2, `{c:${c.id}}${with_.length ? ` und ${with_.length === 1 ? 'eine weitere Stadt' : `${with_.length} weitere Städte`}` : ''} ${with_.length ? 'erheben' : 'erhebt'} sich. {r:${n.id}} ${n === old ? 'ersteht wieder' : 'entsteht'}. ${why}`, [n.id, x.id]);
-  if (r() < 0.65) startWar(A, T, x.id, n.id, 'aufstand', `{r:${x.id}} will die abgefallenen Städte zurückholen.`, c.id);
+  if (calm || played(A, x)) { tie(A, x.id, n.id).truce = A.year + 15; if (!calm) ask(A, { id: 'abfall', realm: n.id, city: c.id }); }
+  else if (r() < 0.65) startWar(A, T, x.id, n.id, 'aufstand', `{r:${x.id}} will die abgefallenen Städte zurückholen.`, c.id);
   else tie(A, x.id, n.id).truce = A.year + 15;
   return n;
 }
@@ -302,7 +310,7 @@ export function revolt(A: Age, G: Ground, T: Teller, c: City, lead?: Person): Re
 /** Lebender Nachkomme des Hauses, das zuletzt über dieses untergegangene Reich herrschte */
 function exiled(A: Age, r: Realm): Person | undefined {
   const h = (A.houses ?? []).find((x) => x.name === r.ruler.house);
-  return h && (A.people ?? []).filter((p) => living(p) && p.house === h.id && A.year - p.born > A.races[A.cultures[p.folk].race].life * 0.2 && !A.realms.some((q) => alive(q) && q.ruler.id === p.id)).sort((a, b) => a.born - b.born)[0];
+  return h && (A.people ?? []).filter((p) => living(p) && p.house === h.id && p !== me(A) && A.year - p.born > A.races[A.cultures[p.folk].race].life * 0.2 && !A.realms.some((q) => alive(q) && q.ruler.id === p.id)).sort((a, b) => a.born - b.born)[0];
 }
 
 /** Verträge, Kriege, Aufstände und Vereinigungen eines Jahres */
@@ -322,13 +330,16 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     if (t.grudge && A.year - t.grudge[2] > 120) t.grudge = undefined;
     if (t.claim !== undefined && A.year - (t.claimed ?? 0) > 60) t.claim = undefined;
     const cell = cityOf(A, a).cell, big = a.cities + b.cities > 6;
-    if (!t.pact && t.mood > 16 && e.worth > 3 && r() < 0.06) { t.pact = 'handel'; t.since = A.year; T.tell('bund', cell, 1, `{r:${a.id}} und {r:${b.id}} schließen einen Handelsvertrag.`, [a.id, b.id]); }
+    const self = played(A, a) ? b : played(A, b) ? a : undefined;
+    if (self && ((!t.pact && t.mood > 16 && e.worth > 3 && r() < 0.12) || (t.pact === 'handel' && t.mood > 32 && r() < 0.08))) offer(A, 'angebot', 6, { realm: self.id, n: t.pact ? 1 : 0 });
+    else if (self && !(t.pact && t.mood < (t.pact === 'bund' ? 4 : -6))) { /* Alles andere entscheidet die gespielte Person */ }
+    else if (!t.pact && t.mood > 16 && e.worth > 3 && r() < 0.06) { t.pact = 'handel'; t.since = A.year; T.tell('bund', cell, 1, `{r:${a.id}} und {r:${b.id}} schließen einen Handelsvertrag.`, [a.id, b.id]); }
     else if (t.pact === 'handel' && t.mood > 32 && r() < 0.035) { t.pact = 'bund'; t.since = A.year; const pair = on('familien') && r() < 0.6 ? couple(A, a.id, b.id) : undefined; if (pair) wed(A, ...pair); T.tell('bund', cell, 2, `{r:${a.id}} und {r:${b.id}} verbünden sich${pair ? ` und besiegeln es mit der Hochzeit von ${nameRef(pair[0])} und ${nameRef(pair[1])}` : ''}.`, [a.id, b.id]); }
     else if (t.pact && t.mood < (t.pact === 'bund' ? 4 : -6)) { t.pact = undefined; T.tell('bund', cell, big ? 2 : 1, `Der Vertrag zwischen {r:${a.id}} und {r:${b.id}} zerbricht.`, [a.id, b.id]); }
     // Kleine Nachbarn desselben Volks schließen sich friedlich an
     if (ka.id === kb.id && !warOf(A, a.id).length && !warOf(A, b.id).length && t.mood > 14) {
       const [big, small] = a.pop > b.pop ? [a, b] : [b, a];
-      if (small.cities <= 3 && big.pop > small.pop * 1.7 && r() < 0.03) {
+      if (small.cities <= 3 && big.pop > small.pop * 1.7 && !played(A, small) && r() < 0.03) {
         T.tell('reich', cityOf(A, small).cell, small.cities > 1 ? 2 : 1, `{r:${small.id}} schließt sich friedlich {r:${big.id}} an, beide gehören zum Volk der {k:${ka.id}}.`, [small.id, big.id]);
         absorb(A, small.id, big.id); changed = true;
         continue;
@@ -336,7 +347,7 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     }
     if (t.pact === 'bund' || (t.truce ?? 0) > A.year) continue;
     for (const [x, y] of [[a, b], [b, a]]) {
-      if (!alive(x) || !alive(y) || warOf(A, x.id).length || x.tired > 0.3) continue;
+      if (!alive(x) || !alive(y) || warOf(A, x.id).length || x.tired > 0.3 || played(A, x)) continue;
       const ratio = power(A, x) / (power(A, y) + 1);
       if (ratio < 0.85) continue;
       const m = motives(A, x, y, e.pairs, e.worth, t);
@@ -354,7 +365,7 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     if (!alive(c)) continue;
     const x = A.realms[c.realm], cap = cityOf(A, x);
     const far = km(G.S, c.cell, cap.cell) / (900 + 2600 * A.cultures[x.culture].tech);
-    c.unrest = clamp(c.unrest + (c.culture !== x.culture ? 0.022 : 0) + (c.faith !== x.faith ? 0.006 : 0) + Math.min(0.03, far * 0.012) + Math.min(0.08, Math.max(0, x.cities - grip(A, x)) * 0.003) + x.tired * 0.012 + (c.price[0] > 2.6 ? 0.02 : 0) - 0.034 - 0.012 * x.ruler.wise - 0.016 * Math.min(1, (A.year - c.under.at(-1)![0]) / 120), 0, 1.4);
+    c.unrest = clamp(c.unrest + (c.culture !== x.culture ? 0.022 : 0) + (c.faith !== x.faith ? 0.006 : 0) + Math.min(0.03, far * 0.012) + Math.min(0.08, Math.max(0, x.cities - grip(A, x)) * 0.003) + x.tired * 0.012 + (c.price[0] > 2.6 ? 0.02 : 0) - 0.034 + policy(A, x).anger - 0.012 * x.ruler.wise - 0.016 * Math.min(1, (A.year - c.under.at(-1)![0]) / 120), 0, 1.4);
     if (c.id === cap.id || c.unrest < 1 || r() > 0.09 || x.cities < 2) continue;
     revolt(A, G, T, c);
     changed = true;

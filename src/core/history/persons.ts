@@ -110,8 +110,9 @@ export const seatOf = (A: Age, p: Person): Realm | undefined => { const s = p.si
 export const lifeOf = (A: Age, p: Pick<Person, 'folk'>) => A.races[A.cultures[p.folk].race].life;
 export const slow = (A: Age, p: Pick<Person, 'folk'>) => lifeOf(A, p) / 62;
 export const ageOf = (A: Age, p: Pick<Person, 'born' | 'died'>) => (p.died ?? A.year) - p.born;
-export const GROWN = 0.26;
-export const grown = (A: Age, p: Person) => ageOf(A, p) >= lifeOf(A, p) * GROWN;
+/** Alter, ab dem jemand erwachsen ist: ein gutes Viertel des Lebens, aber in keinem Volk vor 18 */
+export const grownAt = (life: number) => Math.max(18, life * 0.26);
+export const grown = (A: Age, p: Person) => ageOf(A, p) >= grownAt(lifeOf(A, p));
 
 /* ---------- Namen ---------- */
 

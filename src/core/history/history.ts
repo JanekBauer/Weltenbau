@@ -10,6 +10,7 @@ import { gifts, loreYear } from './lore';
 import { RACES, folkName, newSpeech, faithName, type Race } from './peoples';
 import { addRealm, checkRealm, cityOf, politicsYear, realmColor, realmYear } from './politics';
 import { addCity, findSites, growYear, room, sailYear, spread } from './settle';
+import { fresh, playYear } from './play';
 import { shadowYear } from './shadow';
 import { splitYear } from './split';
 import { Teller } from './teller';
@@ -146,6 +147,7 @@ export class Historian {
     A.year++;
     T.log = this.lost;
     this.lost = [];
+    fresh(A);
     if (on('leute')) { growYear(A, G, T); sailYear(A, G, T); }
     if (A.year % 5 === 0 || A.dirty) {
       if ((on('staedte') && foundCities(A, G, T, this.habitable)) || A.dirty || A.year % 10 === 0) spread(A, G);
@@ -159,6 +161,7 @@ export class Historian {
     }
     if (on('glaube')) loreYear(A, T);
     if (on('sprachen') && A.year % 10 === 0) splitYear(A, G, T);
+    playYear(A, G, T);
     // Vergessene Verhältnisse und alte Kriege sollen den Stand nicht aufblähen
     if (A.year % 50 === 0) for (const [k, t] of Object.entries(A.ties)) if (A.year - t.touch > 60 && !t.pact) delete A.ties[k];
     return T.log;
