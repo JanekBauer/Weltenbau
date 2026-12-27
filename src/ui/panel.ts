@@ -3,6 +3,7 @@ import { landShare } from '../core/tectonics';
 import { R2D, toLonLat, type Vec3 } from '../core/vec';
 import type { ClimateParams, GeoEvent } from '../core/world';
 import { age, h, icon, nf } from './dom';
+import type { JourneyPage, Trip } from './journey';
 import type { NotePage } from './notes';
 import type { StoryPanel } from './storypanel';
 import { rich, type Open, type Ref } from './storytext';
@@ -24,7 +25,7 @@ export interface PanelActions {
   addNote(at: Vec3): void;
   charts(): void;
 }
-export interface PanelState { story: boolean; page: Ref | null; place: Vec3 | null; plateTool: boolean; selected: number; anchor: Vec3 | null; painting: boolean }
+export interface PanelState { trip: Trip | null; story: boolean; page: Ref | null; place: Vec3 | null; plateTool: boolean; selected: number; anchor: Vec3 | null; painting: boolean }
 
 const LIST = 40;
 const w0 = (s: Session, c: number) => s.world.f.height[c] <= s.world.sea;
@@ -47,7 +48,7 @@ export class Panel {
   private tall = false;
   readonly el: HTMLElement;
 
-  constructor(private s: Session, private act: PanelActions, private story: StoryPanel, private open: Open, private note: NotePage) {
+  constructor(private s: Session, private act: PanelActions, private story: StoryPanel, private open: Open, private note: NotePage, private trip: JourneyPage) {
     const steer = () => act.setMotion(this.deg.value, this.speed.value / 10);
     this.deg = slider('Richtung', { min: 0, max: 355, step: 5, value: 0, text: (v) => `${v}°`, input: steer, change: act.commit });
     this.speed = slider('Tempo', { min: 0, max: 90, value: 0, text: (v) => `${nf.format(v / 10)} cm/Jahr`, input: steer, change: act.commit });
@@ -61,7 +62,7 @@ export class Panel {
     this.earth = [h('section', {}, h('h2', {}, 'Diese Welt'), this.facts, this.sea.el, this.warm.el, this.wet.el, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')),
       h('section', {}, h('h2', {}, 'Was geschah'), this.events)];
     const bar = h('div', { class: 'sheetbar' }, this.backBtn, this.grip, h('button', { type: 'button', class: 'icon', 'aria-label': 'Blatt schließen', onclick: () => act.close() }, icon('zu')));
-    this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, bar, note.el, this.place, this.plate, story.el, ...this.earth);
+    this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, bar, note.el, trip.el, this.place, this.plate, story.el, ...this.earth);
     this.sheet();
   }
 
@@ -94,8 +95,9 @@ export class Panel {
 
   update(st: PanelState) {
     const { s } = this, w = s.world, free = s.busy === 'nein';
-    const own = st.page?.kind === 'notiz';
-    this.note.update(own ? st.page!.id : null);
+    const own = st.page?.kind === 'notiz' || st.page?.kind === 'reise';
+    this.note.update(st.page?.kind === 'notiz' ? st.page.id : null);
+    this.trip.update(st.page?.kind === 'reise' ? st.trip : null);
     this.el.classList.toggle('own', own);
     if (own) return;
     this.drawPlace(st);

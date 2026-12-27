@@ -22,6 +22,8 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Städte, Namen und Schlachten auf der Karte antippen, zweimal tippen fährt näher heran
 - Städte, Reiche, Kriege, eigene Notizen und Jahre suchen und direkt hinspringen
 - Eigene Notizen auf die Karte setzen: Orte, Ruinen, Schätze und Geheimnisse mit Text
+- Schicksal spielen: Vulkane, Beben, Dürren, Seuchen, Aufstände, reiche Jahre, große Herrscher und Erfindungen dort auslösen, wo du hintippst
+- Reisen planen: Weg, Dauer, Stationen und Gefahren zwischen zwei Orten, zu Fuß, zu Pferd oder mit dem Wagen, auf Wunsch mit Schiff
 - Jedes Reich trägt ein Wappen, das sich umgestalten lässt
 - Welt als `.welt`-Datei sichern und öffnen, Ansicht als PNG sichern
 

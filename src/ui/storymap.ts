@@ -6,6 +6,7 @@ import { add, norm, scale, type Vec3 } from '../core/vec';
 import type { Camera } from '../view/camera';
 import { armsOf } from '../core/history/arms';
 import { drawArms } from './arms';
+import type { Journey } from '../core/history/travel';
 import type { StoryLayer } from './layers';
 import type { Ref } from './storytext';
 
@@ -84,7 +85,29 @@ export class StoryMap {
     return near >= 0 ? { kind: 'stadt', id: near } : null;
   }
 
-  draw(o: { layer: string; city: number; realm: number; keep: [number, number, number, number][] }) {
+  private flag(p: [number, number] | null) {
+    const { g } = this;
+    if (!p) return;
+    g.beginPath(); g.arc(p[0], p[1], 11, 0, 7); g.strokeStyle = PAPER; g.lineWidth = 6; g.stroke(); g.strokeStyle = RED; g.lineWidth = 3; g.stroke();
+  }
+  /** Reiseweg: an Land durchgezogen, auf See gestrichelt */
+  private drawTrip(j: Journey) {
+    const { g, cam } = this;
+    for (const [lw, c] of [[7, PAPER], [3.4, RED]] as const) for (const sea of [false, true]) {
+      g.beginPath(); g.strokeStyle = c; g.lineWidth = lw; g.setLineDash(sea && c === RED ? [2, 7] : []);
+      let last: [number, number] | null = null;
+      j.pts.forEach((q, i) => {
+        const p = cam.toScreen(q.at), wet = q.sea || !!j.pts[i - 1]?.sea;
+        if (p && last && wet === sea && Math.hypot(p[0] - last[0], p[1] - last[1]) < cam.w * 0.5) { g.moveTo(last[0], last[1]); g.lineTo(p[0], p[1]); }
+        last = p;
+      });
+      g.stroke();
+    }
+    g.setLineDash([]);
+    for (const q of [j.pts[0], j.pts[j.pts.length - 1]]) this.flag(cam.toScreen(q.at));
+  }
+
+  draw(o: { layer: string; city: number; realm: number; keep: [number, number, number, number][]; trip: Journey | null; from: number }) {
     const { g, cam } = this, A = this.s.age, S = this.s.sphere;
     this.spots = []; this.signs = [];
     if (!A) return;
@@ -106,6 +129,7 @@ export class StoryMap {
       g.strokeStyle = w.sea ? 'rgba(20,48,63,.6)' : trade ? '#8a4b1f' : 'rgba(92,58,32,.85)'; g.lineWidth = thick; g.stroke();
     }
     g.setLineDash([]);
+    if (o.trip) this.drawTrip(o.trip); else if (o.from >= 0) this.flag(cam.toScreen(S.at(o.from)));
     // Schlachten der letzten zehn Jahre
     for (const w of A.wars) if ((w.end ?? A.year) > A.year - 10) for (const b of w.battles) if (b.year > A.year - 10) {
       const p = cam.toScreen(S.at(b.cell));

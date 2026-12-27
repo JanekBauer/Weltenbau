@@ -23,8 +23,8 @@ export class Camera {
   yaw = 0;
   /** Höhe des gezeichneten Bodens über der Kugel in Erdradien, ohne Überhöhung */
   ground: (d: Vec3) => number = () => 0;
-  private freeW = 1;
-  private freeH = 1;
+  freeW = 1;
+  freeH = 1;
 
   /** `cover` ist die Höhe eines Blatts, das unten über der Karte liegt: Es rückt die Mitte nach oben, ohne zu verkleinern. */
   resize(w: number, h: number, pad: { l: number; r: number; t: number; b: number; cover?: number }) {

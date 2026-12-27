@@ -24,6 +24,8 @@ export interface StoryActions {
   back?(): (() => void) | undefined;
   said?(text: string): void;
   search?(): void;
+  /** Reise planen, die in dieser Stadt beginnt */
+  trip?(city: number): void;
 }
 const FILTERS: [string, string, (e: Happening) => boolean][] = [
   ['wichtig', 'Wichtiges', (e) => e.weight >= 2], ['welt', 'Nur Weltereignisse', (e) => e.weight >= 3], ['alles', 'Alles', () => true],
@@ -129,7 +131,8 @@ export class StoryPanel {
       h('section', { class: 'place' }, this.head(this.name(c.name, 'Name der Stadt', (v) => s.editStory((B) => { B.cities[c.id].name = v; }))),
         h('p', { class: 'meta' }, `${r.capital === c.id ? 'Hauptstadt' : stateOf(c)} von `, this.ref('reich', r.id, r.name), `, gegründet im Jahr ${c.founded}`),
         this.facts([['Einwohner', people(c.pop)], ['Umland', people(c.rural)], ['Volk', `${k.name} (${A.races[k.race].name})`], ['Glaube', A.faiths[c.faith].name], ['Wunderwerk', c.wonder], ['Stadtmauer', c.walls ? `seit dem Jahr ${c.walls}` : null], ['Unruhe', c.unrest > 0.4 ? (c.unrest > 0.9 ? 'kurz vor dem Aufstand' : 'wachsend') : null]]),
-        this.act.plan && h('button', { type: 'button', class: 'primary', onclick: () => this.act.plan!(c.id) }, 'Stadtplan öffnen')),
+        this.act.plan && h('button', { type: 'button', class: 'primary', onclick: () => this.act.plan!(c.id) }, 'Stadtplan öffnen'),
+        h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.trip?.(c.id) }, 'Reise von hier planen')),
       h('section', {}, h('h2', {}, 'Markt'),
         h('p', {}, rich_.length ? `Liefert vor allem ${names(rich_.map((x) => x.n))}. ` : '', rare.length ? `Knapp und teuer: ${names(rare.map((x) => `${x.n} (${nf.format(+x.f.toFixed(1))}-facher Preis)`))}.` : 'Es fehlt an nichts.'),
         ...(mates.length ? [h('p', {}, 'Handelt mit ', ...mates.flatMap((m, i) => [i ? (i === mates.length - 1 ? ' und ' : ', ') : '', this.ref('stadt', m.id, m.name)]), '.')] : [h('p', { class: 'hint' }, 'Kein Handelsweg führt hierher.')])),
