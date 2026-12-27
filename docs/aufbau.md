@@ -84,6 +84,12 @@ In Texten der Chronik stehen Verweise wie `{c:12}` statt Namen, damit Umbenennen
 
 Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern den Stand über dieselben Größen wie die Simulation (Einwohner, Unruhe, Herrscher), damit die Folgen von selbst weiterlaufen. `travel.ts` sucht Reisewege auf denselben Reisetagen (`Ground.days`), aus denen auch Umland und Handelswege entstehen.
 
+## Abspaltung der Völker und Ausgangspunkt
+
+`split.ts` prüft alle zehn Jahre, welcher Teil eines Volks lange genug für sich lebt: in einem eigenen Reich, auf einer anderen Landmasse oder weit weg von der größten Stadt. Er wird dann ein eigenes Volk (`Culture.from`, `since`) mit einer Tochtersprache: die meisten Silben bleiben, einige wechseln, dazu kommen Lautverschiebungen aus der Liste `SHIFTS` in `peoples.ts`. `Speech.shift` speichert Plätze in dieser Liste, neue also nur hinten anfügen. Zugleich leben höchstens etwa 40 Völker, damit die Karte lesbar bleibt. Kontrolle: rund 5 Abspaltungen in den ersten 1000 Jahren und 15 in 2000. Gemessen an zwei Welten mit 20000 Zellen.
+
+`Story.origin` ist das feste Jahr, von dem alles weitergeht. Davor läuft die Zeit immer genau bis dorthin, danach beliebig weiter. Beim Ausdünnen der Zeitleiste bleibt dieser Stand erhalten. Mit Handbetrieb läuft die Vorgeschichte trotzdem von selbst.
+
 ## Handbetrieb
 
 `World.self` fehlt, wenn alles von selbst läuft. Steht dort eine Liste, ist der Handbetrieb an, und nur die genannten Kräfte aus `core/powers.ts` wirken bei einem Schritt mit; bei leerer Liste vergeht nur Zeit. Tektonik und Geschichte fragen jede Kraft über `runs(self)` ab. Ohne `self` muss die Rechnung genau dasselbe ergeben wie vorher, der Zufall darf sich also nicht verschieben. Neue Regeln der Simulation brauchen eine Kraft, die sie an- und ausschaltet.

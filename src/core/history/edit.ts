@@ -8,13 +8,13 @@ import { Teller } from './teller';
 import { NO_FOLK, NO_REALM, alive, type Age, type City, type Culture, type Happening, type War } from './types';
 
 /** Die Zellwerte haben für Völker nur ein Byte, und die Farben sollen unterscheidbar bleiben */
-export const MAX_FOLK = 60;
+export const MAX_FOLK = 250;
 /** Ein neues Volk, noch ohne Land. Ohne Namen bekommt es einen in seiner Sprache. */
 export function addFolk(A: Age, race: number, name = '', color = ''): Culture {
   const T = new Teller(A), id = A.cultures.length, speech = newSpeech(T.r, A.races[race]), taken = A.faiths.map((f) => f.name);
   A.faiths.push({ id: A.faiths.length, name: faithName(T.r, taken), color: realmColor(A.faiths.length * 5 + 2), since: A.year });
   const best = Math.max(0.1, ...A.cultures.map((k) => k.tech * 0.8));
-  const k: Culture = { id, race, name: name || folkName(T.r, speech), color: color || realmColor(id * 4 + 1), speech, faith: A.faiths.length - 1, tech: best };
+  const k: Culture = { id, race, name: name || folkName(T.r, speech), color: color || realmColor(id * 4 + 1), speech, faith: A.faiths.length - 1, tech: best, since: A.year };
   A.cultures.push(k);
   return k;
 }
