@@ -163,7 +163,7 @@ export const reasonName = (r: Reason) => REASON[r];
 const ORE_OF = [[4, 'Salz'], [5, 'Eisen'], [6, 'Kupfer'], [7, 'Silber'], [8, 'Gold'], [10, 'Edelsteinen'], [11, 'Sternerz']] as const;
 
 /** Sucht, was `a` von `b` wollen könnte. Jeder Krieg braucht so einen Grund. */
-function motives(A: Age, a: Realm, b: Realm, pairs: [City, City][], worth: number, t: Tie): { reason: Reason; why: string; goal?: number; w: number }[] {
+export function motives(A: Age, a: Realm, b: Realm, pairs: [City, City][], worth: number, t: Tie): { reason: Reason; why: string; goal?: number; w: number }[] {
   const out: { reason: Reason; why: string; goal?: number; w: number }[] = [], theirs = pairs.map(([x, y]) => (x.realm === b.id ? x : y)), mine = pairs.map(([x, y]) => (x.realm === a.id ? x : y));
   const hungry = mine.find((c) => c.price[0] > 1.9), full = theirs.reduce((p, c) => (c.made[0] > p.made[0] ? c : p));
   if (hungry && full.made[0] > hungry.made[0]) out.push({ reason: 'land', goal: full.id, w: 1.2, why: `In {c:${hungry.id}} wird das Brot knapp, und um {c:${full.id}} liegt fruchtbares Land.` });
@@ -184,7 +184,7 @@ function motives(A: Age, a: Realm, b: Realm, pairs: [City, City][], worth: numbe
   return out;
 }
 const king = (A: Age, r: Realm) => { const p = rulerOf(A, r); return p ? nameRef(p) : r.ruler.name; };
-const power = (A: Age, r: Realm) => (r.might ?? 1) * r.army * (0.55 + A.cultures[r.culture].tech) * (0.75 + 0.5 * r.ruler.war) * A.races[A.cultures[r.culture].race].war ** 0.5 * gifts(A.cultures[r.culture]).power * clamp(1.25 - r.tired * 0.4, 0.5, 1.2);
+export const power = (A: Age, r: Realm) => (r.might ?? 1) * r.army * (0.55 + A.cultures[r.culture].tech) * (0.75 + 0.5 * r.ruler.war) * A.races[A.cultures[r.culture].race].war ** 0.5 * gifts(A.cultures[r.culture]).power * clamp(1.25 - r.tired * 0.4, 0.5, 1.2);
 
 export function startWar(A: Age, T: Teller, a: number, b: number, reason: Reason, why: string, goal?: number, allies = true): War {
   const t = tie(A, a, b), w: War = { id: A.wars.length, name: '', sides: [[a], [b]], start: A.year, reason, why, goal, score: 0, dead: 0, battles: [] };
