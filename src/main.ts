@@ -28,6 +28,7 @@ import { StoryMap, storyColors } from './ui/storymap';
 import { StoryPanel } from './ui/storypanel';
 import { plain, type Ref } from './ui/storytext';
 import { Ticker } from './ui/ticker';
+import { annals } from './core/history/annals';
 import { moveCity, paintFolk, paintRealm, placeCity } from './core/history/edit';
 import { NO_FOLK, NO_REALM, alive } from './core/history/types';
 import { folkDialog, strideName } from './ui/hand';
@@ -343,7 +344,8 @@ function exists(r: Ref): boolean {
   if (r.kind === 'reise') return st.era === 'voelker' && !!s.age && !!st.trip && st.trip.to >= 0 && Math.max(st.trip.from, st.trip.to) < s.world.cells;
   if (r.kind === 'notiz') return s.world.notes.some((n) => n.id === r.id);
   const A = st.era === 'voelker' ? s.age : undefined;
-  return !!A && !!(r.kind === 'stadt' ? A.cities : r.kind === 'reich' ? A.realms : A.wars)[r.id];
+  if (A && r.kind === 'person') return !!annals(s.story, A).get(r.id);
+  return !!A && !!(r.kind === 'stadt' ? A.cities : r.kind === 'reich' ? A.realms : r.kind === 'haus' ? A.houses ?? [] : A.wars)[r.id];
 }
 let pressed = false, lastPanel = 0, lastPage = '';
 panel.el.addEventListener('pointerdown', () => { pressed = true; });

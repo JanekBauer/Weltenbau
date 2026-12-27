@@ -34,6 +34,8 @@ export function unpackAge(head: object, b: Uint8Array, goods: number): Age {
     if (A.claim[i] !== NO_REALM && A.claim[i] >= A.realms.length) A.claim[i] = NO_REALM;
     if (A.owner[i] !== NO_REALM && A.owner[i] >= A.realms.length) A.owner[i] = NO_REALM;
   }
+  // Ohne brauchbare Personen entstehen die Familien neu
+  if (!Array.isArray(A.people) || !Array.isArray(A.houses) || A.people.some((p) => !A.houses![p?.house] || !A.cultures[p.folk] || !Array.isArray(p.stats) || !Array.isArray(p.traits))) { delete A.people; delete A.houses; for (const r of A.realms) delete r.ruler?.id; }
   for (const r of A.routes) r.flow ??= new Array(goods).fill(0);
   return A;
 }
@@ -52,5 +54,5 @@ export function rewind(s: Story, step: number): Story {
   if (!s.log.some((e) => e.year > y) && !s.frames.some((f) => f.year > y)) return s;
   const series: Story['series'] = {};
   for (const [k, v] of Object.entries(s.series)) if (v.from <= at) series[k] = { from: v.from, v: v.v.slice(0, at - v.from + 1) };
-  return { ...s, log: s.log.filter((e) => e.year <= y), series, frames: s.frames.filter((f) => f.year <= y) };
+  return { ...s, log: s.log.filter((e) => e.year <= y), ...(s.dead ? { dead: s.dead.filter((p) => p.died! <= y) } : {}), series, frames: s.frames.filter((f) => f.year <= y) };
 }

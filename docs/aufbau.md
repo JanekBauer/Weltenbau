@@ -84,6 +84,20 @@ In Texten der Chronik stehen Verweise wie `{c:12}` statt Namen, damit Umbenennen
 
 Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern den Stand über dieselben Größen wie die Simulation (Einwohner, Unruhe, Herrscher), damit die Folgen von selbst weiterlaufen. `travel.ts` sucht Reisewege auf denselben Reisetagen (`Ground.days`), aus denen auch Umland und Handelswege entstehen.
 
+## Herrscherhäuser
+
+`persons.ts` sagt, was eine Person und ein Haus sind, wie sie heißen und wer mit wem verwandt ist. `dynasty.ts` lässt daraus Jahr für Jahr etwas geschehen: Geburt, Hochzeit, Tod, Erbfolge, Intrigen, große Leute. `annals.ts` schlägt über Lebende und Tote hinweg nach (Kinder, frühere Herrscher, Mitglieder eines Hauses).
+
+- `Realm.ruler` ist das Amt, die Person dahinter steht in `Age.people`. Name und Werte im Amt sind eine Abschrift: Wer die Person ändert, ruft danach `view` auf (in `edit.ts` macht das `shape`). Für ein Kind zählen die Werte des Regenten.
+- Auf jedem Thron eines lebenden Reichs sitzt eine lebende Person. Wer jemanden sterben lässt, ruft danach `mourn` auf, das besetzt alle leeren Throne nach dem Erbrecht des Reichs (`LAWS`, `LINES`).
+- Der Stand kennt nur Lebende, das hält ihn klein. `bury` räumt die Toten in `Story.dead`. Weil sie den Stand verlassen, steht der Name im Verweis der Chronik dabei: `{p:12|Alrich II.}`. Häuser bleiben wie Reiche in ihrer Liste, Verweis `{h:4}`.
+- Lebenszeiten richten sich nach der Rasse. `slow` streckt alle Abstände, sonst hätten Elfen hundert Kinder.
+- Werte liegen zwischen 0 und 1. Gezeigt werden sie als 3 bis 18 (`score`) mit einem Zuschlag von -4 bis +4 (`bonus`). `TRAITS`, `HEROES`, `LAWS` und `STATS` stehen in Weltdateien, neue nur hinten anfügen.
+- `ui/portrait.ts` zeichnet Gesichter aus `Person.look`: vier Erbanlagen, von denen Kinder jede von einem Elternteil bekommen.
+- Weltdateien aus der Zeit davor bekommen mit `ensure` Personen zu ihren Herrschern.
+
+Kontrolle bei 25 Reichen und 1000 Jahren: rund 950 Herrschaften, im Mittel 17 bis 20 Jahre bei Menschen, 2,5 Kinder je Herrscher, 30 Häuser sterben auf dem Thron aus, 60 bis 90 Mordfälle, etwa 15 Kriege in 1500 Jahren gelten einem Thron. Zahl und Größe der Reiche sind gegenüber der Zeit ohne Familien gleich geblieben.
+
 ## Abspaltung der Völker und Ausgangspunkt
 
 `split.ts` prüft alle zehn Jahre, welcher Teil eines Volks lange genug für sich lebt: in einem eigenen Reich, auf einer anderen Landmasse oder weit weg von der größten Stadt. Er wird dann ein eigenes Volk (`Culture.from`, `since`) mit einer Tochtersprache: die meisten Silben bleiben, einige wechseln, dazu kommen Lautverschiebungen aus der Liste `SHIFTS` in `peoples.ts`. `Speech.shift` speichert Plätze in dieser Liste, neue also nur hinten anfügen. Zugleich leben höchstens etwa 40 Völker, damit die Karte lesbar bleibt. Kontrolle: rund 5 Abspaltungen in den ersten 1000 Jahren und 15 in 2000. Gemessen an zwei Welten mit 20000 Zellen.

@@ -1,6 +1,7 @@
 /** Zeichnet Städte, Wege, Schlachten und Namen der Geschichte über die Karte und liefert die Flächenfarben. */
 import type { Session } from '../app/session';
 import { GOODS } from '../core/history/trade';
+import { rulerOf } from '../core/history/persons';
 import { NO_CITY, NO_FOLK, NO_REALM, alive, type Age, type City } from '../core/history/types';
 import { add, norm, scale, type Vec3 } from '../core/vec';
 import type { Camera } from '../view/camera';
@@ -18,10 +19,10 @@ const step = (s: [number, string][], v: number) => { let c = 0; for (const [at, 
 
 /** Farbe je Zelle für die gewählte Ebene */
 export function storyColors(A: Age, layer: StoryLayer, area: number, dry: (c: number) => boolean = () => true): Uint32Array {
-  const out = new Uint32Array(A.pop.length), realm = A.realms.map((r) => num(r.color)), folk = A.cultures.map((k) => num(k.color)), bread = A.cities.filter(alive).map((c) => c.price[0]).sort((a, b) => a - b), usual = bread[bread.length >> 1] || GOODS[0].base, race = A.races.map((r) => num(r.color)), faith = A.faiths.map((f) => num(f.color));
+  const out = new Uint32Array(A.pop.length), house = layer === 'haeuser', realm = A.realms.map((r) => num(house ? A.houses?.[rulerOf(A, r)?.house ?? -1]?.color ?? r.color : r.color)), folk = A.cultures.map((k) => num(k.color)), bread = A.cities.filter(alive).map((c) => c.price[0]).sort((a, b) => a - b), usual = bread[bread.length >> 1] || GOODS[0].base, race = A.races.map((r) => num(r.color)), faith = A.faiths.map((f) => num(f.color));
   for (let c = 0; c < out.length; c++) {
     if (!dry(c)) continue;
-    if (layer === 'reiche' || layer === 'handel') { if (A.owner[c] !== NO_REALM) out[c] = realm[A.owner[c]]; continue; }
+    if (layer === 'reiche' || layer === 'handel' || house) { if (A.owner[c] !== NO_REALM) out[c] = realm[A.owner[c]]; continue; }
     if (A.folk[c] === NO_FOLK) continue;
     const k = A.cultures[A.folk[c]];
     out[c] = layer === 'voelker' ? folk[k.id] : layer === 'rassen' ? race[k.race] : layer === 'glaube' ? faith[A.home[c] === NO_CITY ? k.faith : A.cities[A.home[c]].faith] : layer === 'menschen' ? step(DENSITY, A.pop[c] / area) : A.home[c] === NO_CITY ? 0 : step(BREAD, A.cities[A.home[c]].price[0] / usual);
@@ -158,7 +159,7 @@ export class StoryMap {
     // Namen der Reiche zuerst, sie dürfen Städte überdecken, aber nicht einander
     g.textBaseline = 'middle'; g.textAlign = 'center';
     const lands: [number, number, number, number][] = [...o.keep];
-    if (o.layer === 'reiche' || o.layer === 'handel') for (const l of this.labels) {
+    if (o.layer === 'reiche' || o.layer === 'handel' || o.layer === 'haeuser') for (const l of this.labels) {
       const p = cam.toScreen(l.at), wide = l.size / near, px = Math.min(34, Math.max(15, (wide / Math.max(4, l.name.length)) * 1.25));
       if (!on(p, 80) || (wide < 46 && l.id !== o.realm)) continue;
       g.font = `italic 700 ${px}px "Alegreya", Georgia, serif`;
