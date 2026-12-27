@@ -24,6 +24,7 @@ import { slider } from './dialogs';
 import { h, icon, nf } from './dom';
 import { court, housePage, past, personPage, titleFor } from './family';
 import { handSection, writeDialog } from './hand';
+import { kinDialog } from './kin';
 import { playPage, role } from './play';
 import { portrait } from './portrait';
 import { provinceList, provincePage, provincePick } from './province';
@@ -178,7 +179,7 @@ export class StoryPanel {
     });
     if (!A.cultures.length) return [];
     const n = A.cultures.filter((k) => k.gone === undefined).length;
-    return [h('section', {}, h('h2', {}, 'Völker und Sprachen'), h('details', { class: 'tribes', open: this.allTribes, ontoggle: (e: Event) => { this.allTribes = (e.target as HTMLDetailsElement).open; } }, h('summary', {}, `${n === 1 ? 'Ein Volk' : `${n} Völker`} mit ${n === 1 ? 'seiner' : 'ihren'} Verwandten`), h('ul', {}, ...kids())))];
+    return [h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Völker und Sprachen'), h('button', { type: 'button', class: 'toggle', onclick: () => kinDialog(this.s, (c) => this.act.look(this.s.sphere.at(c))) }, 'Stammbaum')), h('details', { class: 'tribes', open: this.allTribes, ontoggle: (e: Event) => { this.allTribes = (e.target as HTMLDetailsElement).open; } }, h('summary', {}, `${n === 1 ? 'Ein Volk' : `${n} Völker`} mit ${n === 1 ? 'seiner' : 'ihren'} Verwandten`), h('ul', {}, ...kids())))];
   }
   /** Einstieg in den Herrscher-Modus oder der Weg zurück zur eigenen Figur */
   private playing(A: Age) {

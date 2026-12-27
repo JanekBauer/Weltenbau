@@ -74,6 +74,23 @@ export function daughterSpeech(r: Rand, s: Speech): Speech {
   return { tongue: s.tongue, on: swap(s.on, t.on.length, 3), mid: swap(s.mid, t.mid.length, 1), shift: [...(s.shift ?? []), ...fit.slice(0, 2)].slice(-6) };
 }
 const sound = (x: string, s: Speech) => (s.shift ?? []).reduce((y, i) => (SHIFTS[i] ? y.replace(SHIFTS[i][0], SHIFTS[i][1]) : y), x);
+/** Namen der Ursprachen, in der Reihenfolge von TONGUES. Alle Sprachen mit denselben Lautbausteinen gehen darauf zurück. */
+const ORIGINS = ['Urhaldisch', 'Uraelisch', 'Urkhazisch', 'Urgromisch', 'Urvalisch', 'Urhaselisch', 'Urxalisch', 'Urtashisch'];
+export const originName = (tongue: number) => ORIGINS[tongue] ?? 'Ursprache';
+/** „Halmarisch“ aus „Halmarer“ */
+export function languageName(folk: string): string {
+  const stem = folk.trim().replace(/(?:er|en|ar|[aeiou])$/, '');
+  return stem.length < 2 || /\s/.test(stem) ? `Sprache der ${folk}` : `${stem}isch`;
+}
+/** Womit Ortsnamen dieser Sprache gern enden */
+export const townEndings = (s: Speech, most = 3) => TONGUES[s.tongue].city.slice(0, most).map((x) => sound(x, s));
+/** Was sich gegenüber der Muttersprache an den Lauten geändert hat, etwa „aus p wird f“ */
+export const soundChanges = (s: Speech, mother: Speech) => (s.shift ?? []).filter((i) => SHIFTS[i] && !mother.shift?.includes(i)).map((i) => {
+  const was = SHIFTS[i][0].source.replace(/\+|\(\?.*\)/g, '');
+  return SHIFTS[i][1] ? `aus ${was} wird ${SHIFTS[i][1]}` : `${was} fällt weg`;
+});
+/** Endungen von Ortsnamen, die in beiden Sprachen verschieden klingen: erst die der Mutter, dann die der Tochter */
+export const endingPairs = (s: Speech, mother: Speech, most = 3): [string, string][] => (s.tongue !== mother.tongue ? [] : TONGUES[s.tongue].city.map((x): [string, string] => [sound(x, mother), sound(x, s)]).filter(([a, b]) => a !== b).slice(0, most));
 const COMPASS = ['Nord', 'Ost', 'Süd', 'West'];
 /** „Nordhalmarer“: der alte Name mit der Richtung, in der die Abgespaltenen leben. Leer, wenn schon eine Richtung darin steckt. */
 export function compassName(name: string, from: Vec3, to: Vec3): string {

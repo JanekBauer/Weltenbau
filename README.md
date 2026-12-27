@@ -15,6 +15,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Karte, Globus und schwenkbares 3D-Relief aus denselben Daten, mit Zoom bis ins Gebirge
 - Völker erschaffen: Rassen auswählen, eigene hinzufügen und ihre Eigenarten einstellen, jedes Volk spricht seine eigene Sprache
 - Völker spalten sich über die Jahrhunderte auf, ihre Sprachen verändern sich und bleiben doch hörbar verwandt
+- Stammbaum der Völker und Sprachen: welches Volk zu welcher Rasse gehört, wer aus wem hervorging und welche Laute sich dabei verschoben haben
 - Glauben mit heiliger Stadt und Gebot, die sich verbreiten, spalten und Glaubenskriege auslösen, auch selbst gestiftet
 - Piraten, die Seewegen auflauern, Häfen plündern und Kaperbriefe annehmen, dazu Spione zwischen den Reichen
 - Provinzen mit Hauptort und eigenem Namen, auf der Karte, von Hand zu teilen, zu vereinen und umzubenennen
