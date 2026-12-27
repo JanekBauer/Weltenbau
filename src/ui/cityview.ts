@@ -187,12 +187,12 @@ export class CityView {
 
   private async image() {
     try {
-      const c = document.createElement('canvas'), size = 2400, R = this.plan!.reach + 0.4;
+      const name = this.city!.name, c = document.createElement('canvas'), size = 2400, R = this.plan!.reach + 0.4;
       c.width = c.height = size;
       this.paint(c.getContext('2d')!, size, size, 0, 0, size / (2 * R), false);
-      const g = c.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.font = `italic 700 96px "Alegreya", serif`; g.textAlign = 'left'; g.lineWidth = 18; g.strokeStyle = '#f7fafa'; g.lineJoin = 'round'; g.strokeText(this.city!.name, 60, 130); g.fillStyle = INK; g.fillText(this.city!.name, 60, 130);
+      const g = c.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.font = `italic 700 96px "Alegreya", serif`; g.textAlign = 'left'; g.lineWidth = 18; g.strokeStyle = '#f7fafa'; g.lineJoin = 'round'; g.strokeText(name, 60, 130); g.fillStyle = INK; g.fillText(name, 60, 130);
       const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/png'));
-      if (blob) await download(fileName(`${this.city!.name} Stadtplan`, '.png'), blob);
+      if (blob) await download(fileName(`${name} Stadtplan`, '.png'), blob);
     } catch (e) { this.tell(e); }
   }
   private redraw() { if (!this.frame && !this.el.hidden) this.frame = requestAnimationFrame(() => { this.frame = 0; this.draw(); }); }

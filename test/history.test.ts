@@ -187,3 +187,56 @@ describe('Alte Fallen', () => {
     expect(c.realm).toBe(was);
   });
 });
+
+/** Regeln, die in jedem Stand gelten müssen, egal was vorher geschah */
+function broken(A: Age): string[] {
+  const o: string[] = [], C = A.cities, R = A.realms, cells = C.filter(alive).map((c) => c.cell), open = A.wars.filter((w) => w.end === undefined);
+  if (C.some((c) => alive(c) && !(c.pop >= 0 && Number.isFinite(c.wealth + c.unrest + c.rural)))) o.push('Zahlen einer Stadt');
+  if (C.some((c) => alive(c) && !(R[c.realm] && alive(R[c.realm])))) o.push('Stadt ohne Reich');
+  if (R.some((r) => alive(r) && !(alive(C[r.capital]) && C[r.capital].realm === r.id))) o.push('Reich ohne Hauptstadt');
+  if (R.some((r) => alive(r) && !Number.isFinite(r.pop + r.gold + r.army + r.tired))) o.push('Zahlen eines Reichs');
+  if (new Set(cells).size !== cells.length) o.push('Zwei Städte an einem Ort');
+  if (A.owner.some((r) => r !== NO_REALM && !alive(R[r]))) o.push('Land eines toten Reichs');
+  if (A.home.some((c) => c !== NO_CITY && !alive(C[c]))) o.push('Umland einer toten Stadt');
+  if (A.routes.some((r) => !alive(C[r.a]) || !alive(C[r.b]))) o.push('Weg zu einer toten Stadt');
+  if (open.some((w) => w.sides[0].some((r) => w.sides[1].includes(r)))) o.push('Krieg gegen sich selbst');
+  if (open.some((w) => w.sides[0].some((a) => w.sides[1].some((b) => A.ties[a < b ? `${a}-${b}` : `${b}-${a}`]?.pact === 'bund')))) o.push('Krieg unter Verbündeten');
+  return o;
+}
+describe('Eingriffe hintereinander', () => {
+  let r = 7;
+  const dice = (n: number) => { r = (r * 1103515245 + 12345) % 2147483648; return Math.floor((r / 2147483648) * n); }, any = <T,>(a: T[]) => a[dice(a.length)];
+  const town = (A: Age) => any(A.cities.filter(alive)), realm = (A: Age) => any(A.realms.filter(alive)), pair = (A: Age) => { const a = realm(A); return [a.id, any(A.realms.filter((x) => alive(x) && x !== a))?.id ?? -1]; };
+  const free = (A: Age, g: typeof G) => any(Array.from(g.land).filter((c) => !A.cities.some((x) => alive(x) && x.cell === c)));
+  const orders = (['krieg', 'frieden', 'bund', 'handel', 'trennen'] as const).map((what): [string, (A: Age, g: typeof G) => void] => [what, (A) => { const [a, b] = pair(A); if (b >= 0) decree(A, what, a, b); }]);
+  const jobs: [string, (A: Age, g: typeof G) => void][] = [
+    ['Reich malen', (A, g) => paintRealm(A, g, S.at(town(A).cell), 900, realm(A).id)], ['Land freigeben', (A, g) => paintRealm(A, g, S.at(town(A).cell), 900, NO_REALM)],
+    ['Volk malen', (A, g) => paintFolk(A, g, S.at(town(A).cell), 900, dice(A.cultures.length))], ['Volk auslöschen', (A, g) => paintFolk(A, g, S.at(town(A).cell), 900, 255)],
+    ['Gründen', (A, g) => { placeCity(A, g, free(A, g)); }], ['Versetzen', (A, g) => moveCity(A, g, town(A).id, free(A, g))], ['Entfernen', (A) => removeCity(A, town(A).id)],
+    ['Verschenken', (A) => giveCity(A, town(A).id, realm(A).id)], ['Eigenes Reich', (A) => giveCity(A, town(A).id, -1)], ['Hauptstadt weg', (A) => removeCity(A, realm(A).capital)],
+    ...orders, ...FATES.map((f): [string, (A: Age, g: typeof G) => void] => [f.name, (A, g) => { const c = town(A).cell; if (!whyNot(A, g, f.id, c)) fate(A, g, f.id, c); }]),
+    ['Jahre', (A, g) => { const H = new Historian(A, g); for (let i = 0; i < 12; i++) H.year(); }],
+  ];
+  it('lassen in keiner Reihenfolge einen kaputten Stand zurück', () => {
+    const wrong = new Set<string>();
+    for (const [n1, a] of jobs) {
+      const A = fresh();
+      for (const [n2, b] of jobs) {
+        for (const job of [a, b]) { job(A, G); settleEdit(A, G); }
+        const now = broken(A);
+        new Historian(A, G).year();
+        for (const x of [...now, ...broken(A).map((t) => `${t} ein Jahr später`)]) wrong.add(`${n1}, ${n2}: ${x}`);
+        if (!A.realms.some(alive)) break;
+      }
+    }
+    expect([...wrong].slice(0, 12)).toEqual([]);
+  }, 60000);
+  it('überstehen auch, dass das Meer steigt und fällt', () => {
+    const wrong = new Set<string>(), A = fresh();
+    for (const [i, sea] of [120, 0, 400, -200, 60].entries()) {
+      const g = buildGround(S, { ...W, sea: W.sea + sea }, buildNature(S, { cells: S.n, seed: W.seed, f: W.f, sea: W.sea + sea, params: W.climate }));
+      for (const [n, job] of jobs) { if (!A.cities.some(alive)) break; job(A, g); settleEdit(A, g); new Historian(A, g).year(); for (const x of broken(A)) wrong.add(`Meer ${i}, ${n}: ${x}`); }
+    }
+    expect([...wrong].slice(0, 12)).toEqual([]);
+  }, 60000);
+});

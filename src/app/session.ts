@@ -32,6 +32,8 @@ interface Checkpoint {
   frames: Snapshot[];
   story?: Story;
   others: Story[];
+  /** Zu welcher geöffneten Welt der Punkt gehört */
+  file: number;
 }
 
 /** 'erzählt': Die Geschichte der Völker läuft */
@@ -96,7 +98,10 @@ export class Session {
     this.sphere = this.sphereFor(w.cells);
     this.world = w;
   }
-  private checkpoint(): Checkpoint { return { base: this.world, now: takeSnapshot(this.world), frames: this.frames, story: this.story, others: this.others }; }
+  private checkpoint(): Checkpoint { return { base: this.world, now: takeSnapshot(this.world), frames: this.frames, story: this.story, others: this.others, file: this.file }; }
+  private file = 0;
+  /** Schließt ab, was gerade noch gemalt oder gezogen wird, bevor etwas anderes beginnt. */
+  private finish() { this.waiting = undefined; this.endEdit(); this.endStory(); }
   private remember(c: Checkpoint) {
     this.undoList.push(c);
     if (this.undoList.length > MAX_UNDO) this.undoList.shift();
@@ -116,7 +121,7 @@ export class Session {
       this.natureWorker.onmessage = (e: MessageEvent<Nature>) => {
         this.natureBusy = false;
         if (e.data.climate.rain.length === this.world.cells) { this.nature = e.data; this.onNature(); }
-        if (this.natureStale) this.refreshNature();
+        if (this.natureStale) this.refreshNature(); else this.waiting?.();
       };
       this.natureWorker.onerror = () => { this.natureBusy = false; this.onError('Das Klima konnte nicht berechnet werden. Lade die Seite neu, deine Welt bleibt erhalten.'); };
     }
@@ -156,8 +161,10 @@ export class Session {
   }
 
   create(name: string, seed: string, cells: number, params: Params) {
+    this.finish();
     if (this.world) this.remember(this.checkpoint());
     if (this.busy !== 'nein') { this.worker?.terminate(); this.worker = undefined; }
+    this.file++;
     this.frames = [];
     this.storyWorker?.terminate(); this.storyWorker = undefined;
     this.story = undefined; this.others = [];
@@ -169,6 +176,7 @@ export class Session {
   }
   run() {
     if (this.busy !== 'nein') return;
+    this.finish();
     this.remember(this.checkpoint());
     if (this.world.t < this.end) this.onFutureDropped();
     this.frames = addFrame(this.frames, this.world);
@@ -217,7 +225,8 @@ export class Session {
   /** Gemerkte Diagramme gehören zur Datei, aber nicht zu Rückgängig */
   keepCharts(list: KeptChart[]) { this.world.charts = list; this.onCommit(); }
   editNotes(job: (list: Note[]) => Note[]) {
-    if (this.busy !== 'nein' || this.pending) return;
+    if (this.busy !== 'nein') return;
+    this.finish();
     this.remember(this.checkpoint());
     this.world = { ...this.world, notes: job(this.world.notes) };
     this.onChange();
@@ -231,7 +240,10 @@ export class Session {
   }
 
   private load(c: Checkpoint) {
-    this.adopt(restoreSnapshot(c.base, c.now));
+    // Name und gemerkte Diagramme gehören nicht zu Rückgängig, solange es dieselbe Welt ist
+    const { name, charts } = c.file === this.file ? this.world : c.base;
+    this.file = c.file;
+    this.adopt({ ...restoreSnapshot(c.base, c.now), name, charts });
     this.frames = c.frames;
     this.story = c.story;
     this.others = c.others;
@@ -242,7 +254,8 @@ export class Session {
   undo() { this.swap(this.undoList, this.redoList); }
   redo() { this.swap(this.redoList, this.undoList); }
   private swap(from: Checkpoint[], to: Checkpoint[]) {
-    if (this.busy !== 'nein' || this.pending) return;
+    if (this.busy !== 'nein') return;
+    this.finish();
     const c = from.pop();
     if (!c) return;
     to.push(this.checkpoint());
@@ -255,6 +268,7 @@ export class Session {
   /** Springt zum Stand, der `t` am nächsten liegt. */
   seek(t: number) {
     if (this.busy !== 'nein' || !this.frames.length) return;
+    this.finish();
     const f = this.frames.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
     if (f.t === this.world.t) return;
     this.adopt(restoreSnapshot(this.world, f));
@@ -273,9 +287,13 @@ export class Session {
     return this.groundOf.ground;
   }
   private storyWorker?: Worker;
+  private waiting?: () => void;
   /** Beginnt eine neue Geschichte oder erzählt die vorhandene weiter. */
   tellStory(start?: Start, until = (start ? 0 : this.story?.now.year ?? 0) + 5000) {
     if (this.busy !== 'nein' || !this.nature) return;
+    this.finish();
+    // Das Gelände hat sich eben erst geändert: warten, bis Klima und Flüsse dazu passen
+    if (this.natureBusy) { this.waiting = () => this.tellStory(start, until); return; }
     this.remember(this.checkpoint());
     const old = start ? undefined : this.age && this.story;
     if (old) {
@@ -317,6 +335,7 @@ export class Session {
     this.onError(message); this.onChange();
   }
   seekYear(y: number) {
+    this.finish();
     const s = this.story;
     if (this.busy !== 'nein' || !s?.frames.length) return;
     const f = s.frames.reduce((a, b) => (Math.abs(b.year - y) < Math.abs(a.year - y) ? b : a));
@@ -328,6 +347,7 @@ export class Session {
 
   /** Teilt die Geschichte im gezeigten Jahr. Der bisherige Verlauf bleibt ganz erhalten, gezeigt wird der neue. */
   fork(name: string, newLuck: boolean) {
+    this.finish();
     const old = this.story;
     if (this.busy !== 'nein' || !this.age || !old || this.others.length >= MAX_OTHERS) return;
     this.remember(this.checkpoint());
@@ -339,6 +359,7 @@ export class Session {
   }
   /** Zeigt einen anderen Verlauf, der bisherige tritt an seine Stelle. */
   showBranch(i: number) {
+    this.finish();
     const to = this.others[i];
     if (this.busy !== 'nein' || !to || !this.story) return;
     this.remember(this.checkpoint());
@@ -348,6 +369,7 @@ export class Session {
   }
   dropBranch(i: number) {
     if (this.busy !== 'nein') return;
+    this.finish();
     this.remember(this.checkpoint());
     this.others = this.others.filter((_, k) => k !== i);
     this.onChange(); this.onCommit();
@@ -395,7 +417,10 @@ export class Session {
   encode() { return encodeFile(this.world, this.frames, this.story, this.others); }
   async open(bytes: Uint8Array) {
     const { world, frames, story, others } = await decodeFile(bytes);
+    if (this.busy !== 'nein') throw new Error('Halte zuerst die Zeit an.');
+    this.finish();
     if (this.world) this.remember(this.checkpoint());
+    this.file++;
     this.adopt(world);
     this.frames = frames.length ? frames : addFrame([], world);
     this.story = story;

@@ -381,3 +381,11 @@ dialog.library[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .film { width: 100%; height: auto; display: block; border-radius: 4px; background: var(--ink); }
 .reel { display: flex; align-items: center; gap: 10px; }
 .reel input { flex: 1; min-width: 0; }
+
+/* Zwischen Werkzeugen und Seitenleiste ist quer auf dem Handy wenig Platz */
+.bottom > .brush, .bottom > .legendbox { max-width: var(--frei, 100%); }
+.bottom > .swivel, .bottom > .legendbox { margin-left: var(--links, 0); }
+.brush .hint { flex: 0 1 auto; min-width: 0; }
+.scale span { flex: 0 1 40px; min-width: 0; }
+.phone .bottom > .swivel { margin-left: 8px; }
+@media (max-height: 520px) { .bottom > .legendbox { max-height: 92px; overflow: auto; } }
