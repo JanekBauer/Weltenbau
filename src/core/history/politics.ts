@@ -3,6 +3,7 @@ import { clamp } from '../vec';
 import { km, type Ground } from './ground';
 import { faithName, landName, personName } from './peoples';
 import { addCity, paintOwners } from './settle';
+import { akin } from './split';
 import type { Teller } from './teller';
 import { GOODS, warPairs } from './trade';
 import { GOVS, NO_REALM, alive, tieKey, type Age, type City, type Realm, type Reason, type Ruler, type Tie, type War } from './types';
@@ -309,7 +310,7 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     t.touch = A.year;
     if (!on('politik')) continue;
     if (warOf(A, a.id).some((w) => w.sides.flat().includes(b.id))) continue;
-    const goal = (ka.id === kb.id ? 22 : ka.race === kb.race ? 4 : -12) + (a.faith === b.faith ? 10 : -10) + Math.min(28, e.worth * 0.25) - 10 * Math.max(a.ruler.war, b.ruler.war) - Math.min(18, e.pairs.length * 2) - (t.grudge ? 14 : 0) + (t.pact === 'bund' ? 14 : t.pact ? 6 : 0);
+    const goal = (ka.id === kb.id ? 22 : akin(A, ka.id, kb.id) ? 11 : ka.race === kb.race ? 4 : -12) + (a.faith === b.faith ? 10 : -10) + Math.min(28, e.worth * 0.25) - 10 * Math.max(a.ruler.war, b.ruler.war) - Math.min(18, e.pairs.length * 2) - (t.grudge ? 14 : 0) + (t.pact === 'bund' ? 14 : t.pact ? 6 : 0);
     t.mood += (goal - t.mood) * 0.05 + (r() - 0.5) * 7;
     t.mood = clamp(t.mood, -100, 100);
     if (t.grudge && A.year - t.grudge[2] > 120) t.grudge = undefined;

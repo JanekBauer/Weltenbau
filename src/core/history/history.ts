@@ -7,11 +7,12 @@ import { km, type Ground } from './ground';
 import { RACES, folkName, newSpeech, faithName, type Race } from './peoples';
 import { addRealm, checkRealm, cityOf, faithYear, politicsYear, realmColor, realmYear } from './politics';
 import { addCity, findSites, growYear, room, sailYear, spread } from './settle';
+import { splitYear } from './split';
 import { Teller } from './teller';
 import { GOODS, needOf, tradeYear } from './trade';
 import { NO_CITY, NO_FOLK, NO_REALM, STEP, STRATA, alive, type Age, type Happening, type Series } from './types';
 
-export interface Start { races: Race[]; cultures: number; /** höchste Zahl der Städte */ cities: number }
+export interface Start { races: Race[]; cultures: number; /** höchste Zahl der Städte */ cities: number; /** Bis zu diesem Jahr läuft die Vorgeschichte, dann steht die Zeit */ origin?: number }
 export const defaultStart = (cells: number): Start => ({ races: RACES.map((r) => ({ ...r, likes: [...r.likes], tongues: [...r.tongues] })), cultures: 16, cities: cells > 50000 ? 300 : 220 });
 export type Site = Pick<Nature, 'land' | 'rivers'>;
 
@@ -163,6 +164,7 @@ export class Historian {
       if (on('unglueck')) troubleYear(A, G, T);
     }
     if (on('glaube')) skillYear(A, T);
+    if (on('sprachen') && A.year % 10 === 0) splitYear(A, G, T);
     // Vergessene Verhältnisse und alte Kriege sollen den Stand nicht aufblähen
     if (A.year % 50 === 0) for (const [k, t] of Object.entries(A.ties)) if (A.year - t.touch > 60 && !t.pact) delete A.ties[k];
     return T.log;

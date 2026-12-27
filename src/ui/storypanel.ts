@@ -37,7 +37,7 @@ export interface StoryActions {
 }
 const FILTERS: [string, string, (e: Happening) => boolean][] = [
   ['wichtig', 'Wichtiges', (e) => e.weight >= 2], ['welt', 'Nur Weltereignisse', (e) => e.weight >= 3], ['alles', 'Alles', () => true],
-  ...([['krieg', 'Kriege und Frieden', ['krieg', 'frieden', 'schlacht', 'aufstand']], ['bund', 'Verträge', ['bund']], ['reich', 'Reiche und Herrscher', ['reich', 'herrscher']], ['stadt', 'Städte und Bauten', ['stadt', 'bau']], ['wissen', 'Wissen und Glauben', ['wissen', 'glaube']], ['not', 'Seuchen und Not', ['seuche', 'not']]] as [string, string, Kind[]][])
+  ...([['krieg', 'Kriege und Frieden', ['krieg', 'frieden', 'schlacht', 'aufstand']], ['bund', 'Verträge', ['bund']], ['reich', 'Reiche und Herrscher', ['reich', 'herrscher']], ['stadt', 'Städte und Bauten', ['stadt', 'bau']], ['wissen', 'Wissen und Glauben', ['wissen', 'glaube']], ['volk', 'Völker und Sprachen', ['volk']], ['not', 'Seuchen und Not', ['seuche', 'not']]] as [string, string, Kind[]][])
     .map(([k, n, kinds]): [string, string, (e: Happening) => boolean] => [k, n, (e) => kinds.includes(e.kind)]),
 ];
 export const STRATA_COLORS = ['#6a4ce2', '#ee7fac', '#257de0', '#f2a600', '#008a17', '#8b9ba2'];
@@ -51,6 +51,7 @@ export class StoryPanel {
   private more = 40;
   private key = '';
   private allRealms = false;
+  private allTribes = false;
   /** Aufgeklappte Bereiche zum Ändern bleiben offen, wenn sich die Seite auffrischt */
   private opened = new Set<string>();
   private mute = false;
@@ -117,6 +118,26 @@ export class StoryPanel {
     const pick = h('select', { id: 'vl-wahl', disabled: s.busy !== 'nein', onchange: () => { pick.blur(); s.showBranch(+pick.value); } }, h('option', { value: -1 }, s.story!.name ?? 'Erster Verlauf'), ...s.others.map((o, i) => h('option', { value: i }, o.name ?? `Verlauf ${i + 2}`)));
     return [h('div', { class: 'field branch' }, h('label', { for: 'vl-wahl' }, 'Gezeigter Verlauf'), pick)];
   }
+  /** Das feste Jahr, von dem alles weitergeht */
+  private origin(A: Age) {
+    const s = this.s, o = s.story!.origin, free = s.busy === 'nein', years = (n: number) => (n === 1 ? 'Ein Jahr' : `${nf.format(n)} Jahre`);
+    const text = o === undefined ? 'Lege ein Jahr fest, von dem alles weitergeht. Die Zeit davor ist dann die Vorgeschichte, und du kommst immer mit einem Tippen dorthin zurück.'
+      : A.year === o ? `Das ist dein fester Ausgangspunkt, Jahr ${o}. Von hier geht alles weiter.` : `Fester Ausgangspunkt ist das Jahr ${o}. ${A.year > o ? `${years(A.year - o)} sind seitdem vergangen.` : `Du siehst die Vorgeschichte, ${years(o - A.year).toLowerCase()} davor.`}`;
+    return h('section', { class: 'origin' }, h('h2', {}, 'Ausgangspunkt'), h('p', {}, text), ...(A.year === o ? [] : [h('div', { class: 'buttons' },
+      ...(o !== undefined && s.story!.frames.some((f) => f.year === o) ? [h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => s.seekYear(o) }, `Zum Jahr ${o}`)] : []),
+      h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => s.setOrigin() }, `Jahr ${A.year} festlegen`))]));
+  }
+  /** Alle Völker, Tochtervölker eingerückt unter ihrer Mutter */
+  private tribes(A: Age) {
+    const kids = (id?: number): HTMLElement[] => A.cultures.filter((k) => k.from === id).map((k) => {
+      const town = A.cities.filter((c) => alive(c) && c.culture === k.id).sort((a, b) => b.pop - a.pop)[0], below = kids(k.id), cell = town?.cell ?? A.folk.indexOf(k.id);
+      const what = `${k.from === undefined ? A.races[k.race].name : `eigene Sprache seit ${k.since}`}${k.gone !== undefined ? `, erloschen ${k.gone}` : ''}`;
+      return h('li', { class: k.gone !== undefined ? 'gone' : '' }, h('button', { type: 'button', disabled: cell < 0, onclick: () => this.act.look(this.s.sphere.at(cell)) }, h('i', { class: 'dot', style: `background:${k.color}` }), h('span', {}, k.name, h('small', {}, what))), ...(below.length ? [h('ul', {}, ...below)] : []));
+    });
+    if (!A.cultures.length) return [];
+    const n = A.cultures.filter((k) => k.gone === undefined).length;
+    return [h('section', {}, h('h2', {}, 'Völker und Sprachen'), h('details', { class: 'tribes', open: this.allTribes, ontoggle: (e: Event) => { this.allTribes = (e.target as HTMLDetailsElement).open; } }, h('summary', {}, `${n === 1 ? 'Ein Volk' : `${n} Völker`} mit ${n === 1 ? 'seiner' : 'ihren'} Verwandten`), h('ul', {}, ...kids())))];
+  }
   private world(A: Age) {
     this.last = null;
     const R = A.realms.filter(alive).sort((a, b) => b.pop - a.pop), wars = A.wars.filter((w) => w.end === undefined), log = this.s.story!.log, all = R.reduce((a, r) => a + r.pop, 0), test = FILTERS.find(([k]) => k === this.filter)![2];
@@ -125,9 +146,11 @@ export class StoryPanel {
     return [
       h('section', {}, h('h2', {}, `Jahr ${A.year}`), ...this.branches(), this.facts([['Zeitalter', ageName(Math.max(0, ...A.cultures.map((k) => k.tech)))], ['Bevölkerung', people(all || A.pop.reduce((a, b) => a + b, 0))], ['Städte', nf.format(A.cities.filter(alive).length)], ['Reiche', nf.format(R.length)]]),
         h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', onclick: () => this.act.charts() }, 'Diagramme'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.search?.() }, 'Suchen'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.whatIf?.() }, 'Was wäre wenn'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.book?.() }, 'Weltbuch'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.lapse?.() }, 'Zeitraffer'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.peoples() }, 'Völker'))),
+      this.origin(A),
       ...handSection(this.s, false),
       ...(wars.length ? [h('section', {}, h('h2', {}, 'Im Krieg'), h('div', { class: 'list' }, ...wars.map((w) => this.ref('krieg', w.id, plain(A, w.name)))))] : []),
       h('section', {}, h('h2', {}, 'Reiche'), h('div', { class: 'list' }, ...(R.length ? R.slice(0, 8).map((r) => this.chip(r)) : [h('p', { class: 'hint' }, 'Noch keine. Ein Reich beginnt mit seiner ersten Stadt.')])), ...(R.length > 8 ? [h('details', { open: this.allRealms, ontoggle: (e: Event) => { this.allRealms = (e.target as HTMLDetailsElement).open; } }, h('summary', {}, `${R.length - 8} weitere`), h('div', { class: 'list' }, ...R.slice(8).map((r) => this.chip(r))))] : [])),
+      ...this.tribes(A),
       h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Chronik'), pick), this.log(log.filter((e) => e.year <= A.year && test(e)), A, 'Noch nichts geschehen.'), this.writer(this.act.middle?.() ?? 0, [], '')),
     ];
   }

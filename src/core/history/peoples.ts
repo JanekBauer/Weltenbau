@@ -1,4 +1,5 @@
 import type { Rand } from '../random';
+import { toLonLat, type Vec3 } from '../vec';
 
 /**
  * Vorlieben je Landschaft in der Reihenfolge von `Biome`:
@@ -47,7 +48,7 @@ const TONGUES: Tongue[] = [
 ];
 
 /** Jede Kultur nutzt nur einen Teil der Laute ihrer Sprache, deshalb klingen ihre Namen verwandt. */
-export interface Speech { tongue: number; on: number[]; mid: number[] }
+export interface Speech { tongue: number; on: number[]; mid: number[]; /** Lautwandel gegenüber der Muttersprache, Plätze in `SHIFTS` */ shift?: number[] }
 const pick = <T>(r: Rand, a: readonly T[]): T => a[Math.floor(r() * a.length)];
 const some = (r: Rand, n: number, k: number) => Array.from({ length: n }, (_, i) => i).sort(() => r() - 0.5).slice(0, k);
 
@@ -55,17 +56,42 @@ export function newSpeech(r: Rand, race: Race): Speech {
   const tongue = pick(r, race.tongues), t = TONGUES[tongue];
   return { tongue, on: some(r, t.on.length, 11), mid: some(r, t.mid.length, 5) };
 }
-function tidy(s: string): string {
-  const t = s.toLowerCase().replace(/(.)\1\1+/g, '$1$1').replace(/([aeiou])([aeiou])[aeiou]+/g, '$1$2');
+/** Wandel, wie er auch echte Sprachen getrennt hat, etwa p zu f oder t zu z */
+const SHIFTS: [RegExp, string][] = [
+  [/p+(?!h)/g, 'f'], [/t+(?!h)/g, 'z'], [/k+(?!h)/g, 'ch'], [/b+/g, 'p'], [/d+/g, 't'], [/g+(?!h)/g, 'k'], [/v+/g, 'f'], [/w+/g, 'v'], [/th/g, 'd'], [/kh/g, 'h'], [/sh/g, 's'], [/gh/g, 'g'],
+  [/au/g, 'o'], [/ae/g, 'e'], [/ei/g, 'e'], [/a/g, 'o'], [/o/g, 'u'], [/u/g, 'ü'], [/r+/g, 'l'], [/m+/g, 'n'], [/z+/g, 's'], [/h(?=[aeiou])/g, ''], [/s(?=[aeiou])/g, 'sch'],
+];
+/** Die Tochtersprache behält die meisten Laute, verschiebt einige und tauscht ein paar Silben aus. */
+export function daughterSpeech(r: Rand, s: Speech): Speech {
+  const t = TONGUES[s.tongue], swap = (have: number[], all: number, n: number) => {
+    const free = some(r, all, all).filter((i) => !have.includes(i)), out = [...have];
+    for (let i = 0; i < n && free.length; i++) out[Math.floor(r() * out.length)] = free.pop()!;
+    return out;
+  };
+  const words = [...s.on.map((i) => t.on[i]), ...s.mid.map((i) => t.mid[i]), ...t.city, ...t.land].map((x) => sound(x.toLowerCase(), s));
+  // Nur ein Wandel, der in dieser Sprache auch zu hören ist
+  const fit = some(r, SHIFTS.length, SHIFTS.length).filter((i) => !s.shift?.includes(i) && words.filter((x) => x.search(SHIFTS[i][0]) >= 0).length >= 3);
+  return { tongue: s.tongue, on: swap(s.on, t.on.length, 3), mid: swap(s.mid, t.mid.length, 1), shift: [...(s.shift ?? []), ...fit.slice(0, 2)].slice(-6) };
+}
+const sound = (x: string, s: Speech) => (s.shift ?? []).reduce((y, i) => (SHIFTS[i] ? y.replace(SHIFTS[i][0], SHIFTS[i][1]) : y), x);
+const COMPASS = ['Nord', 'Ost', 'Süd', 'West'];
+/** „Nordhalmarer“: der alte Name mit der Richtung, in der die Abgespaltenen leben. Leer, wenn schon eine Richtung darin steckt. */
+export function compassName(name: string, from: Vec3, to: Vec3): string {
+  if (COMPASS.some((c) => name.startsWith(c)) || name.startsWith('Über')) return '';
+  const [a, b] = toLonLat(from), [c, d] = toLonLat(to), x = Math.atan2(Math.sin(c - a), Math.cos(c - a)) * Math.cos((b + d) / 2), y = d - b;
+  return COMPASS[Math.abs(y) > Math.abs(x) ? (y > 0 ? 0 : 2) : x > 0 ? 1 : 3] + name.toLowerCase();
+}
+function tidy(x: string, s: Speech): string {
+  const t = sound(x.toLowerCase(), s).replace(/(.)\1\1+/g, '$1$1').replace(/([aeiou])([aeiou])[aeiou]+/g, '$1$2');
   return t[0].toUpperCase() + t.slice(1);
 }
 const stem = (r: Rand, s: Speech) => TONGUES[s.tongue].on[pick(r, s.on)];
 const middle = (r: Rand, s: Speech) => TONGUES[s.tongue].mid[pick(r, s.mid)];
 
-export const cityName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.45 ? middle(r, s) : '') + pick(r, TONGUES[s.tongue].city));
-export const landName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.5 ? middle(r, s) + (r() < 0.4 ? pick(r, TONGUES[s.tongue].end) : '') : '') + pick(r, TONGUES[s.tongue].land));
-export const personName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.25 ? middle(r, s) : '') + pick(r, TONGUES[s.tongue].who));
-export const folkName = (r: Rand, s: Speech) => tidy(stem(r, s) + middle(r, s) + pick(r, TONGUES[s.tongue].end)) + pick(r, ['er', 'en', 'ar', 'i']);
+export const cityName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.45 ? middle(r, s) : '') + pick(r, TONGUES[s.tongue].city), s);
+export const landName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.5 ? middle(r, s) + (r() < 0.4 ? pick(r, TONGUES[s.tongue].end) : '') : '') + pick(r, TONGUES[s.tongue].land), s);
+export const personName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.25 ? middle(r, s) : '') + pick(r, TONGUES[s.tongue].who), s);
+export const folkName = (r: Rand, s: Speech) => tidy(stem(r, s) + middle(r, s) + pick(r, TONGUES[s.tongue].end), s) + pick(r, ['er', 'en', 'ar', 'i']);
 
 const GODS = ['der Sonne', 'des Mondes', 'der Flamme', 'der Tiefe', 'der Ahnen', 'der Sterne', 'der Erde', 'der Stürme', 'der Schatten', 'der Quelle', 'der Schmiede', 'der Eiche', 'des Schweigens', 'der Waage'];
 export const faithName = (r: Rand, taken: string[]) => {

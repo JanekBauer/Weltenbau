@@ -153,7 +153,7 @@ export class Panel {
     const A = this.s.age;
     if (!st.story || !A || w0(this.s, c)) return [];
     const k = A.cultures[A.folk[c]], r = A.realms[A.owner[c]], t = A.cities[A.home[c]], area = 510.07e6 / A.pop.length;
-    return [h('h3', {}, 'Wer hier lebt'), h('p', {}, k ? `${k.name} (${A.races[k.race].name}), etwa ${nf.format(+(A.pop[c] / area).toPrecision(2))} je km².` : 'Niemand, das Land ist unbesiedelt.', ' ',
+    return [h('h3', {}, 'Wer hier lebt'), h('p', {}, k ? `${k.name} (${A.races[k.race].name}), etwa ${nf.format(+(A.pop[c] / area).toPrecision(2))} je km².${k.from !== undefined ? ` Ihre Sprache ist seit dem Jahr ${k.since} eine eigene und mit der der ${A.cultures[k.from].name} verwandt.` : ''}` : 'Niemand, das Land ist unbesiedelt.', ' ',
       ...(r ? rich(A, `Das Land gehört zu {r:${r.id}}${t ? ` und versorgt {c:${t.id}}` : ''}.`, this.open) : k ? ['Kein Reich herrscht über sie.'] : []))];
   }
   /** Gehört die Wasserzelle zu einem kleinen, abgeschlossenen Becken? */

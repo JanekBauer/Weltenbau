@@ -313,7 +313,7 @@ function refresh() {
   time.disabled = !free || stands.length < 2;
   time.setAttribute('aria-valuetext', people ? `Jahr ${here}` : age(w.t));
   time.style.setProperty('--at', `${((here - from) / (to - from)) * 100}%`);
-  ticks.replaceChildren(...(people ? (A ? s.story!.log.filter((e, i, all) => e.weight === 3 && !all.slice(Math.max(0, i - 60), i).some((o) => o.weight === 3 && Math.floor((o.year / to) * 45) === Math.floor((e.year / to) * 45))).filter((e) => e.weight === 3 && e.year >= from && e.year <= to).map((e) => ({ kind: e.kind, t: e.year })) : []) : s.events.filter((e) => e.t >= from)).map((e) => h('i', { class: e.kind, style: `left:${((e.t - from) / (to - from)) * 100}%` })));
+  ticks.replaceChildren(...(people ? (A ? s.story!.log.filter((e, i, all) => e.weight === 3 && !all.slice(Math.max(0, i - 60), i).some((o) => o.weight === 3 && Math.floor((o.year / to) * 45) === Math.floor((e.year / to) * 45))).filter((e) => e.weight === 3 && e.year >= from && e.year <= to).map((e) => ({ kind: e.kind, t: e.year })) : []) : s.events.filter((e) => e.t >= from)).map((e) => h('i', { class: e.kind, style: `left:${((e.t - from) / (to - from)) * 100}%` })), ...(people && A && s.story!.origin !== undefined && s.story!.origin >= from && s.story!.origin <= to ? [h('i', { class: 'origin', title: `Ausgangspunkt, Jahr ${s.story!.origin}`, style: `left:${((s.story!.origin - from) / (to - from)) * 100}%` })] : []));
   for (const [i, [t]] of TOOLS.entries()) {
     toolButtons[i].setAttribute('aria-pressed', String(t === st.tool));
     toolButtons[i].disabled = !free && t !== 'ansehen' && t !== 'platten';
@@ -361,7 +361,7 @@ function watchBack(on: boolean) {
   else if (!on && unwatch) { unwatch(); unwatch = undefined; }
 }
 function drawLegend() {
-  const A = s.age, key = [st.layer, A?.faiths.length, A?.cultures.length, A && [...A.races, ...A.cultures, ...A.faiths].map((r) => r.name + r.color).join()].join('|');
+  const A = s.age, key = [st.layer, A?.faiths.length, A?.cultures.length, A?.cultures.filter((k) => k.gone !== undefined).length, A && [...A.races, ...A.cultures, ...A.faiths].map((r) => r.name + r.color).join()].join('|');
   if (key === legendKey) return;
   // Kommt nur ein Glaube dazu, bleibt eine geschlossene Erklärung zu
   const closed = legendBox.hidden && legendKey.split('|')[0] === st.layer;
@@ -373,7 +373,7 @@ function drawLegend() {
 function fillWhose() {
   const A = s.age;
   if (!A || (st.tool !== 'reich' && st.tool !== 'volk')) return;
-  const realm = st.tool === 'reich', own = realm ? 'Neues Reich' : 'Neues Volk …', list = realm ? A.realms.filter(alive).sort((a, b) => b.pop - a.pop) : A.cultures;
+  const realm = st.tool === 'reich', own = realm ? 'Neues Reich' : 'Neues Volk …', list = realm ? A.realms.filter(alive).sort((a, b) => b.pop - a.pop) : A.cultures.filter((k) => k.gone === undefined || k.id === st.folk);
   if (realm && !list.some((r) => r.id === st.realm) && st.realm !== NO_REALM && st.realm !== FRESH) { const open = st.page?.kind === 'reich' ? st.page.id : -1; st.realm = (list.find((r) => r.id === open) ?? list[0])?.id ?? FRESH; }
   if (!realm && st.folk !== NO_FOLK && !A.cultures[st.folk]) st.folk = A.cultures.length ? 0 : NO_FOLK;
   whose.replaceChildren(...list.map((x) => h('option', { value: x.id }, x.name)), h('option', { value: FRESH }, own), h('option', { value: realm ? NO_REALM : NO_FOLK }, realm ? 'Wie von selbst' : 'Unbesiedelt'));
@@ -561,6 +561,7 @@ function openPeoples() {
   peoplesDialog(s, (o) => { st.page = null; if (phone.matches) st.panel = false; setLayer('reiche'); s.tellStory(o); if (!o.cultures) say('Das Land ist leer. Wähle „Völker“, um das erste Volk zu erfinden und seine Heimat zu malen.', 9000); });
 }
 function playOrStop() {
+  note.classList.remove('on');
   if (s.world?.self && (s.busy === 'nein' || s.single) && (st.era === 'erde' || s.age)) { stepOn(); return; }
   if (s.busy !== 'nein') { s.stop(); return; }
   if (st.era === 'voelker') { if (s.age) s.tellStory(); else openPeoples(); return; }
@@ -863,6 +864,7 @@ s.onChange = () => {
   }
 };
 s.onError = (m) => { wanted = 0; switchTo = null; fresh = false; turnToLand = false; say(m, 8000); };
+s.onOrigin = (y) => say(`Jahr ${y}, dein Ausgangspunkt. Sieh dich um, ändere, was du willst, und lass die Zeit dann weiterlaufen.`, 9000);
 s.onFutureDropped = () => say('Ab hier entsteht eine neue Zukunft. Rückgängig holt die alte zurück.');
 
 /** Zwei offene Fenster merken sich an derselben Stelle ihre Welt. Das zuletzt geänderte gewinnt, das andere soll es wissen. */

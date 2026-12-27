@@ -39,11 +39,12 @@ export function unpackAge(head: object, b: Uint8Array, goods: number): Age {
 }
 
 const MAX = 36;
-export function addAge(frames: Age[], now: Age): Age[] {
+/** Alte Stände werden ausgedünnt, das Jahr `keepYear` bleibt immer dabei. */
+export function addAge(frames: Age[], now: Age, keepYear?: number): Age[] {
   const list = [...frames.filter((f) => f.year < now.year), now];
   if (list.length <= MAX) return list;
   const keep = Math.floor(list.length / 2);
-  return list.filter((_, i) => i >= keep || i % 2 === 0);
+  return list.filter((_, i) => i >= keep || i % 2 === 0 || list[i].year === keepYear);
 }
 /** Schneidet alles nach dem Jahr des Stands ab. */
 export function rewind(s: Story, step: number): Story {
