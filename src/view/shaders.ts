@@ -94,12 +94,28 @@ const GROUND = `uniform float uSwift;
 vec4 noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return texture(uNoise, (i + f + 0.5) / 64.0) * 2.0 - 1.0; }
 // Dreht jede Stufe des Rauschens, sonst wird dessen Würfelraster als Karomuster sichtbar
 const mat3 TURN = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
-vec3 warp(vec3 d) {
+// Mal glatte Strandküste, mal zerklüftete Fjorde, wie auf der Erde je nach Gegend verschieden
+float wildness(vec3 d) { return 0.45 + 1.1 * smoothstep(-0.25, 0.45, noise(TURN * d * 2.3 + 3.0).x); }
+// Verbiegt die geraden Kanten der Zellen. Flüsse folgen nur dieser groben Stufe, die feine zerrisse sie.
+vec3 bend(vec3 d, float wild) {
   float k = 0.9 / uCell;
   vec3 q = TURN * d, n = noise(q * k).yzw * 0.55 + noise(TURN * q * k * 2.3 + 7.0).yzw * 0.28;
-  // Mal glatte Strandküste, mal zerklüftete Fjorde, wie auf der Erde je nach Gegend verschieden
-  float wild = 0.45 + 1.1 * smoothstep(-0.25, 0.45, noise(TURN * d * 2.3 + 3.0).x);
   return d + n * uCell * uDetail * wild;
+}
+vec3 warp(vec3 d) {
+  float wild = wildness(d), f = 4.77 / uCell, limit = uScale / 2.5;
+  vec3 b = bend(d, wild), q = TURN * d, n = vec3(0.0);
+  if (f >= limit) return b;
+  // Nur um den Meeresspiegel herum, im Hochland und in der Tiefsee wäre die Mühe umsonst
+  float a = (0.15 + 0.2 * wild) * (1.0 - smoothstep(400.0, 1100.0, abs(texture(uHeight, b).r * 1000.0 - uSea)));
+  if (a <= 0.0) return b;
+  // Beim Hineinzoomen kommen kleinere Buchten und Landzungen dazu, an Stränden kaum, an wilden Küsten bis in die kleinste Kerbe
+  for (int i = 0; i < 5 && f < limit; i++) {
+    q = TURN * q;
+    n += noise(q * f + float(i) * 5.1).yzw * a * (1.0 - smoothstep(limit * 0.4, limit, f));
+    a *= 0.42 + 0.08 * wild; f *= 2.2;
+  }
+  return b + n * uCell * uDetail * wild;
 }
 // Gefälle der Zellen in Metern je Kilometer, zeigt bergab. Wird je Bildpunkt höchstens einmal gebraucht und nur im Gebirge.
 vec3 gFall = vec3(0.0); bool gKnown = false;
@@ -115,6 +131,8 @@ float ground(vec3 d) {
   float h = texture(uHeight, warp(d)).r * 1000.0;
   if (uDetail < 0.01) return h;
   float above = h - uSea, rough = above > 0.0 ? 70.0 + 0.42 * above : 90.0 + min(-above, 3000.0) * 0.05;
+  // Knapp über und unter dem Meeresspiegel bleibt es flach, sonst stünden in jeder Flussaue Pfützen
+  rough = min(rough, above > 0.0 ? 0.9 * above : 8.0 - 1.1 * above);
   float f = 0.7 / uCell, a = 0.5, s = 0.0, limit = uScale / 5.0;
   vec3 q = TURN * d;
   // An Hängen läuft das Wasser bergab und schneidet Rinnen ein. Dazwischen bleiben Grate stehen, die in Fallrichtung ziehen:
@@ -294,9 +312,9 @@ void main() {
   // Flüsse: große sieht man von weit weg, kleine erst beim Hineinzoomen
   if (above > 0.0 && uRiverKm > 0.0 && uDetail > 0.0) {
     // Schlingen im flachen Land, im Gebirge folgt der Lauf geradewegs seinem Tal
-    float bend = 1.0 - 0.75 * smoothstep(250.0, 1400.0, above);
+    float loops = 1.0 - 0.75 * smoothstep(250.0, 1400.0, above);
     vec3 rd = TURN * d * (0.62 / uCell);
-    vec4 rv = texture(uRiver, wd + (noise(rd * 1.7 + 11.0).yzw * 0.08 + noise(rd * 4.6).yzw * 0.028) * uCell * bend);
+    vec4 rv = texture(uRiver, bend(d, wildness(d)) + (noise(rd * 1.7 + 11.0).yzw * 0.08 + noise(rd * 4.6).yzw * 0.028) * uCell * loops);
     if (rv.a > 0.02) {
       float big = rv.b * 3.0, away = 1.0 - rv.a, exact = length((rv.rg * 255.0 - 128.0) / 127.0);
       // Mitten zwischen zwei Flüssen heben sich die Richtungen auf. Dort zählt die bloße Entfernung, ebenso am Pol ohne Himmelsrichtungen.
@@ -308,7 +326,8 @@ void main() {
     }
   }
   // Küstenlinie
-  float line = 1.0 - smoothstep(0.5, 1.5, abs(above) / perPx);
+  // Vor allem auf der Seite des Wassers, sonst sprenkelt sie jede Flussaue
+  float line = above > 0.0 ? 1.0 - smoothstep(0.2, 0.7, above / perPx) : 1.0 - smoothstep(0.8, 1.9, -above / perPx);
   col = mix(col, shoreInk, line * shore);
   if (uPaintMix > 0.0 && above > 0.0) {
     vec4 own = texture(uPaint, wd);

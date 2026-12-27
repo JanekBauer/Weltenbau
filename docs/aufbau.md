@@ -214,6 +214,8 @@ Notizen gehören zur Welt (`World.notes`), nicht zur Geschichte. Sie bleiben bei
 
 Das Zellnetz wird auf die sechs Seiten eines Würfels gemalt. Danach berechnet jeder Bildpunkt selbst, auf welche Richtung der Kugel er blickt. Dadurch gibt es keine Naht und keine verzerrten Pole. Kleine Hügel und gewundene Küsten zwischen den Zellmitten sind nur gezeichnet und stehen nicht in den Daten.
 
+Küsten bekommen beim Hineinzoomen immer kleinere Buchten (`warp`), je nach Gegend glatt oder zerklüftet, aber nur nahe am Meeresspiegel. Flüsse folgen allein der groben Stufe (`bend`), die feine zerrisse sie. Meereszellen an der Küste tragen Landschaft und Klimazone des Nachbarn an Land, sonst liefe dessen Farbe ins Blaue.
+
 An steilen Hängen verwischt `ground` das Rauschen entlang der Fallrichtung (`findFall`). So entstehen Rinnen und Grate wie von Wasser geschnitten, ohne Abtragung zu rechnen. Die Idee, Erosion nur zu zeichnen, stammt von Rune Skovbo Johansens Erosionsfilter, der Code hier ist eigener.
 
 Flüsse stehen im Würfel als Richtung zur Flussmitte, nicht als Entfernung (`riverFrag`). So bleiben auch dünne Läufe beim Hineinzoomen ganz. Ihre Schlingen im Flachland sind nur gezeichnet.

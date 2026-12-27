@@ -135,8 +135,11 @@ export class WorldRenderer {
     const f = W.f, S = this.sphere!, k = N?.climate, cut = settled ? N?.rivers.carve : undefined;
     for (let c = 0; c < f.height.length; c++) {
       const lat = k ? 0 : Math.asin(S.pos[c * 3 + 1]) * R2D;
+      // Meer übernimmt Klimazone und Landschaft der Küste, sonst läge an Land ein blauer Schleier
+      let as = c;
+      if (N && f.height[c] <= W.sea) for (let q = S.off[c]; q < S.off[c + 1]; q++) if (f.height[S.nb[q]] > W.sea) { as = S.nb[q]; break; }
       this.data[c * 4] = f.height[c] + (cut ? cut[c] : 0);
-      this.data[c * 4 + 1] = f.plate[c] + (k ? k.zone[c] * 256 + Math.min(63, Math.round(k.swing[c])) * 4096 + N!.land.biome[c] * 262144 + Math.round(N!.land.fertile[c] * 3) * 4194304 : Math.round(Math.abs(lat) * 0.15) * 4096);
+      this.data[c * 4 + 1] = f.plate[c] + (k ? k.zone[as] * 256 + Math.min(63, Math.round(k.swing[c])) * 4096 + N!.land.biome[as] * 262144 + Math.round(N!.land.fertile[as] * 3) * 4194304 : Math.round(Math.abs(lat) * 0.15) * 4096);
       this.data[c * 4 + 2] = k ? k.sea[c] : zonalTemp(lat) + W.climate.warm;
       this.data[c * 4 + 3] = k ? k.rain[c] : 0;
     }
