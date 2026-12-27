@@ -12,6 +12,7 @@
 import { runs } from './powers';
 import { fbm, hashStr, makeName, makeNoise, mulberry32, type Noise3, type Rand } from './random';
 import { RADIUS_KM, type Sphere } from './sphere';
+import { sample, type Template } from './template';
 import { add, apply, clamp, cross, dot, eastNorth, len, norm, rotation, scale, smooth, sub, type Mat3, type Vec3 } from './vec';
 import { EARTHLIKE, Cause, NO_PLATE, emptyFields, type Fields, type Params, type Plate, type World } from './world';
 
@@ -165,11 +166,13 @@ function continents(S: Sphere, crust: Uint8Array, params: Params, rand: Rand, no
 }
 
 /** Ausgangslage: Platten und Kontinente, noch ohne Gebirge. Die Gebirge entstehen durch `driftStep`. */
-export function createWorld(S: Sphere, name: string, seed: string, params: Params): World {
+export function createWorld(S: Sphere, name: string, seed: string, params: Params, template?: Template): World {
   const rand = mulberry32(hashStr('platten' + seed)), f = emptyFields(S.n);
   const noise = makeNoise(mulberry32(hashStr('kontinente' + seed)));
 
-  const label = continents(S, f.crust, params, rand, noise);
+  const drawn = template && trace(S, template);
+  if (drawn) f.crust.set(drawn.crust);
+  const label = drawn ? masses(S, f.crust, rand) : continents(S, f.crust, params, rand, noise);
 
   // Platten wachsen in zufälliger Reihenfolge von ihren Startzellen aus. Jeder Kontinent bekommt zuerst eine eigene.
   const pangaea = params.layout === 'pangaea';
@@ -232,14 +235,18 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
     else { f.age[c] = 5 + ridge[c] / 35; f.height[c] = oceanDepth(f.age[c]); f.cause[c] = Cause.Ruecken; }
   }
 
+  if (drawn) settleDrawn(S, f, drawn, coast, noise);
+
   // Alte Nahtgebirge, wo die Kerne vor langer Zeit zusammengewachsen sind
   const seam: number[] = [];
-  if (params.layout !== 'inseln') for (let c = 0; c < S.n; c++) if (f.crust[c]) for (let q = S.off[c]; q < S.off[c + 1]; q++) {
+  if (params.layout !== 'inseln' && !(drawn && !template!.rough)) for (let c = 0; c < S.n; c++) if (f.crust[c]) for (let q = S.off[c]; q < S.off[c + 1]; q++) {
     const m = S.nb[q], a = label.core[c], b = label.core[m];
     if (f.crust[m] && a !== b && label.of[c] === label.of[m] && hashStr(`${seed}/${Math.min(a, b)}/${Math.max(a, b)}`) % 3) { seam.push(c); break; }
   }
   const belt = spread(S, seam, 330, (m) => f.crust[m] === 1);
   for (const c of belt.cells) {
+    // Auf einer Vorlage bleibt die gezeichnete Küste, wie sie ist
+    if (drawn && f.height[c] < 60) continue;
     const v = S.at(c), up = 2600 * params.mountains * (1 - belt.km[c] / 340) ** 1.5 * (0.6 + 0.8 * Math.abs(noise(v[0] * 9, v[1] * 9, v[2] * 9 + 3)));
     f.height[c] += up;
     if (up > 250) f.cause[c] = Cause.Kollision;
@@ -258,8 +265,65 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
   // Auf den leeren Ozean malt man erst Land. Bis man die Platten selbst lenkt, stehen sie still.
   if (params.layout === 'leer') for (const p of plates) p.w = [0, 0, 0];
   const world: World = { name, seed, cells: S.n, t: 0, sea: 0, climate: { ...EARTHLIKE }, params: { ...params }, plates, events: [], contact: {}, charts: [], notes: [], f };
-  sinkBasins(S, world, rand, 200);
+  if (!drawn) sinkBasins(S, world, rand, 200);
   return world;
+}
+
+/** Was die Vorlage je Zelle zeigt: Anteil Land und Höhe. `crust` reicht als flaches Schelf etwas ins Meer. */
+interface Drawn { crust: Uint8Array; share: Float32Array; height: Float32Array; rough: boolean; /** Das Bild zeigt auch Meerestiefen */ depths: boolean }
+function trace(S: Sphere, T: Template): Drawn {
+  const { n, off, nb } = S, crust = new Uint8Array(n), share = new Float32Array(n), height = new Float32Array(n), shore: number[] = [];
+  let k = 0, sum = 0, sq = 0;
+  for (let c = 0; c < n; c++) {
+    // Die Zelle ist größer als ein Bildpunkt: an mehreren Stellen nachsehen
+    const v = S.at(c), points = [v];
+    for (let q = off[c]; q < off[c + 1]; q++) for (const t of [0.22, 0.42]) points.push(norm(add(scale(v, 1 - t), scale(S.at(nb[q]), t))));
+    let land = 0, up = 0, down = 0;
+    for (const p of points) { const h = sample(T, p); if (h > 0) { land++; up += h; } else down += h; }
+    share[c] = land / points.length;
+    const dry = share[c] >= 0.5;
+    height[c] = dry ? up / land : down / (points.length - land);
+    crust[c] = dry ? 1 : 0;
+    if (dry) shore.push(c); else { k++; sum += height[c]; sq += height[c] ** 2; }
+  }
+  for (const c of spread(S, shore, 160, () => true).cells) crust[c] = 1;
+  return { crust, share, height, rough: T.rough, depths: !T.rough && k > 0 && Math.sqrt(Math.max(0, sq / k - (sum / k) ** 2)) > 250 };
+}
+/** Zusammenhängende Landmassen als Kontinente, die größte zuerst. Kleine Inseln gehören zu keinem. */
+function masses(S: Sphere, crust: Uint8Array, rand: Rand): ReturnType<typeof continents> {
+  const of = new Uint8Array(S.n).fill(NO_PLATE), core = new Uint8Array(S.n), seen = new Uint8Array(S.n), list: number[][] = [];
+  for (let c = 0; c < S.n; c++) if (crust[c] && !seen[c]) { const part = component(S, c, seen, (m) => crust[m] === 1); if (part.length > S.n * 0.003) list.push(part); }
+  list.sort((a, b) => b.length - a.length);
+  const starts = list.slice(0, 30).map((part, i) => {
+    let x = 0, y = 0, z = 0;
+    for (const c of part) { of[c] = i; const v = S.at(c); x += v[0]; y += v[1]; z += v[2]; }
+    const mid = norm([x + 1e-9, y, z]);
+    // Unsichtbare alte Kerne: An ihren Nähten stehen die alten Gebirge
+    const cores = Array.from({ length: 2 + Math.round((part.length / S.n) * 45) }, () => S.at(part[Math.floor(rand() * part.length)]));
+    let best = part[0], near = -9;
+    for (const c of part) {
+      const v = S.at(c), d = dot(v, mid); if (d > near) { near = d; best = c; }
+      let top = -9; cores.forEach((o, j) => { const g = dot(v, o); if (g > top) { top = g; core[c] = j; } });
+    }
+    return best;
+  });
+  return { of, starts, mid: S.at(starts[0] ?? 0), core };
+}
+/** Höhen nach der Vorlage. Die Küste läuft dort, wo eine Zelle halb Land ist. */
+function settleDrawn(S: Sphere, f: Fields, D: Drawn, edge: Float32Array, noise: Noise3) {
+  const shore: number[] = [];
+  for (let c = 0; c < S.n; c++) for (let q = S.off[c]; q < S.off[c + 1]; q++) if ((D.share[c] >= 0.5) !== (D.share[S.nb[q]] >= 0.5)) { shore.push(c); break; }
+  const km = spread(S, shore, 20000, () => true).km;
+  for (let c = 0; c < S.n; c++) {
+    const v = S.at(c), hills = fbm(noise, v[0] * 6, v[1] * 6 + 9, v[2] * 6, 4), dry = D.share[c] >= 0.5, cut = (D.share[c] - 0.5) * 2;
+    if (dry && D.rough) f.height[c] = Math.max(8, 160 * cut + 330 * smooth(0, 450, km[c]) + hills * 650 * smooth(-60, 300, km[c]));
+    else if (dry) { f.height[c] = Math.max(4, D.height[c] * (0.15 + 0.85 * cut)); if (D.height[c] > 1500) f.cause[c] = Cause.Kollision; }
+    else {
+      const shelf = Math.min(-8, 200 * cut - 0.6 * km[c]);
+      if (f.crust[c]) f.height[c] = D.depths ? Math.max(shelf - 200, D.height[c]) : shelf;
+      else if (D.depths) f.height[c] = Math.min(-300 - 4 * edge[c], D.height[c]);
+    }
+  }
 }
 
 function plateName(rand: Rand, used: Set<string>): string {

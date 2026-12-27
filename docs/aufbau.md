@@ -162,6 +162,10 @@ In Bewegung zeichnet die Karte einfacher (`swift`: das Schräglicht entsteht aus
 
 `view/styles.ts` nennt die Kartenstile. Die Nummer geht als `uStyle` an den Shader, der Land, Meer, Küste und Flüsse umfärbt. `ui/storymap.ts` nimmt daraus Tinte und Papier für Namen und Zeichen. Der Stil gehört zum Gerät (`setting('stil')`), nicht zur Weltdatei.
 
+`core/template.ts` liest ein eigenes Bild als Vorlage: Farben (Land oder Meer) oder Graustufen (Höhen in Metern). `createWorld` bekommt daraus je Zelle Landanteil und Höhe (`trace`), die Küste läuft dort, wo eine Zelle halb Land ist. Platten und Meeresboden würfelt sie wie sonst dazu, `params.layout` ist dann `vorlage`. Das Bild selbst steht nicht in der Weltdatei.
+
+`core/export.ts` rechnet Höhenkarte, GeoJSON und Tabellen. Umrisse entstehen auf einem Gitter aus 1440 mal 720 Punkten. Jede Grenze zwischen zwei Knoten wird nur einmal vereinfacht, darum passen Nachbarn ohne Lücke zusammen. Die Höhenkarte merkt sich in einem Textfeld, welche Höhen Schwarz und Weiß bedeuten, und lässt sich so genau wieder einlesen.
+
 `ui/poster.ts` malt die Karte als großes Bild in Kacheln von 2048 Bildpunkten. Jede Kachel ist dieselbe Kamera mit verschobener Mitte, `Camera.wide` hält dabei die Streckung des ganzen Bildes fest. Mit Spielraster gehen Breite und Höhe in ganzen Feldern auf.
 
 `ui/atlas.ts` zeichnet flache Weltkarten abseits des Bildschirms, mit denselben Zeichnern wie die Hauptansicht. Weltbuch (`ui/book.ts`) und Zeitraffer (`ui/timelapse.ts`) benutzen ihn und müssen ihn mit `dispose` wieder freigeben, denn Browser erlauben nur wenige WebGL-Zeichner zugleich. Das Buch trägt sein eigenes Stilblatt (`book.css`), weil es auch als einzelne Datei lesbar sein muss.

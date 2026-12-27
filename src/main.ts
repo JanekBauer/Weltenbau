@@ -21,6 +21,7 @@ import { FATES, fate, whyNot, type Fate } from './core/history/fate';
 import { NotePage } from './ui/notes';
 import { branchDialog } from './ui/branches';
 import { bookView } from './ui/book';
+import { exportDialog } from './ui/export';
 import { posterDialog } from './ui/poster';
 import { timelapseDialog } from './ui/timelapse';
 import { searchDialog } from './ui/search';
@@ -100,7 +101,7 @@ const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const nameRow = h('label', { class: 'worldname' }, h('span', {}, 'Name der Welt'));
 const menu = h('div', { class: 'menu', id: 'menu', hidden: true }, nameRow,
-  item('Suchen', openSearch), item('Herrscher spielen', () => openRole()), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Weltbuch', openBook), item('Zeitraffer', openLapse), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Bedienung', helpDialog),
+  item('Suchen', openSearch), item('Herrscher spielen', () => openRole()), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Weltbuch', openBook), item('Zeitraffer', openLapse), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Für andere Programme', openExport), item('Bedienung', helpDialog),
   // Ohne Maus oder Touchpad gibt es hier nichts einzustellen
   h('div', { class: 'wheel' }, wheel.el, h('p', { class: 'hint' }, 'Falls Zoomen und Schieben vertauscht sind, stell hier dein Gerät ein.')));
 const menuBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Menü', 'aria-expanded': 'false', 'aria-controls': 'menu', onclick: () => toggleMenu(!!menu.hidden) }, icon('menue'));
@@ -525,7 +526,7 @@ function newWorld() {
     wanted = 0; switchTo = null;
     setEra('erde');
     st.trip = null;
-    s.create(n.name, n.seed, n.cells, n.params, n.self);
+    s.create(n.name, n.seed, n.cells, n.params, n.self, n.template);
     cam.reset();
     layout();
     if (n.params.layout === 'leer') { fresh = true; turnToLand = false; }
@@ -612,6 +613,7 @@ function toldStory(): boolean {
 }
 function openBook() { if (toldStory()) void bookView(s, small, tell).catch(tell); }
 function openPoster() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } posterDialog(s, cam, st.layer, small, st.era === 'voelker', view.style, tell); }
+function openExport() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } exportDialog(s, st.era === 'voelker', tell); }
 function openLapse() { if (toldStory()) timelapseDialog(s, small, tell); }
 function pinNext(id: number) {
   if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }
