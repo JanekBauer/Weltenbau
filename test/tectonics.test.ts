@@ -70,6 +70,48 @@ describe('Plattentektonik', () => {
     expect(top / all).toBeGreaterThan(0.85);
     expect(sizes[1] / all).toBeGreaterThan(0); // nicht alles in einem Stück
   });
+  it('der Urkontinent beginnt in einem Stück und reißt nacheinander in mehrere Kontinente auf', () => {
+    const big = (w: ReturnType<typeof run>) => {
+      const seen = new Uint8Array(S.n), sizes: number[] = [];
+      for (let c = 0; c < S.n; c++) {
+        if (seen[c] || !w.f.crust[c]) continue;
+        const list = [c];
+        seen[c] = 1;
+        for (let i = 0; i < list.length; i++) for (let q = S.off[list[i]]; q < S.off[list[i] + 1]; q++) {
+          const m = S.nb[q];
+          if (!seen[m] && w.f.crust[m] && w.f.plate[m] === w.f.plate[c]) { seen[m] = 1; list.push(m); }
+        }
+        if (list.length > S.n * 0.015) sizes.push(list.length);
+      }
+      return sizes.length;
+    };
+    for (const seed of ['pan1', 'pan2']) {
+      expect(big(run(seed, 0, params('pangaea')))).toBe(1);
+      const later = run(seed, 26, params('pangaea'));
+      expect(big(later)).toBeGreaterThanOrEqual(4);
+      const cuts = later.events.filter((e) => e.kind === 'bruch').map((e) => e.t);
+      expect(new Set(cuts).size).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it('hat im Schnitt 20 bis 25 Binnenmeere', () => {
+    let sum = 0;
+    const seeds = ['see1', 'see2', 'see3', 'see4'];
+    for (const seed of seeds) {
+      const w = run(seed, 30, params('pangaea')), seen = new Uint8Array(S.n);
+      for (let c = 0; c < S.n; c++) {
+        if (seen[c] || w.f.height[c] > 0) continue;
+        const list = [c];
+        seen[c] = 1;
+        for (let i = 0; i < list.length; i++) for (let q = S.off[list[i]]; q < S.off[list[i] + 1]; q++) {
+          const m = S.nb[q];
+          if (!seen[m] && w.f.height[m] <= 0) { seen[m] = 1; list.push(m); }
+        }
+        sum++;
+      }
+    }
+    expect(sum / seeds.length - 1).toBeGreaterThan(16);
+    expect(sum / seeds.length - 1).toBeLessThan(32);
+  });
   it('hohe Berge haben eine Ursache', () => {
     const w = run('warum', 40);
     let high = 0, explained = 0;

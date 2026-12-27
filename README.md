@@ -6,7 +6,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 
 ## Was schon geht (Phase 1: die Erde)
 
-- Welten erzeugen: Kontinente, ein Urkontinent oder Inseln, mit einstellbarem Landanteil, Plattenzahl, Gebirgshöhe und Vorgeschichte
+- Welten erzeugen: ein Urkontinent, der wie Pangaea zerbricht, einzelne Kontinente oder Inseln, mit einstellbarem Landanteil, Plattenzahl, Gebirgshöhe und Vorgeschichte
 - Zeit laufen lassen, anhalten, zurückspulen und ab jedem Punkt neu entscheiden
 - Karte und Globus aus denselben Daten, mit Zoom bis ins Gebirge
 - Gelände heben, senken und glätten, Platten lenken und ihre Flächen ummalen, Meeresspiegel verschieben

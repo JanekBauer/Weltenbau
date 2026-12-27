@@ -10,6 +10,7 @@ export const Cause = {
   Ruecken: 5,
   Hotspot: 6,
   Hand: 7,
+  Senke: 8,
 } as const;
 
 export interface Plate {

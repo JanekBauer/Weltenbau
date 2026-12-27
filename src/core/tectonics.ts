@@ -11,7 +11,7 @@
  */
 import { fbm, hashStr, makeName, makeNoise, mulberry32, type Noise3, type Rand } from './random';
 import { RADIUS_KM, type Sphere } from './sphere';
-import { add, apply, clamp, cross, dot, len, norm, rotation, scale, smooth, sub, type Vec3 } from './vec';
+import { add, apply, clamp, cross, dot, eastNorth, len, norm, rotation, scale, smooth, sub, type Vec3 } from './vec';
 import { Cause, NO_PLATE, emptyFields, type Params, type Plate, type World } from './world';
 
 export const STEP_MYR = 5;
@@ -19,6 +19,8 @@ export const STEP_MYR = 5;
 export const CM_YR = 10 / RADIUS_KM;
 const MAX_PLATES = 250;
 const MAX_SPEED = 9;
+/** Früheste Zeitpunkte, zu denen der Urkontinent aufreißt, in Mio. Jahren */
+const RIFTS = [5, 30, 55, 80, 105, 135];
 /** So lange drücken zwei Kontinente gegeneinander, bis sie zu einer Platte verschmelzen. */
 const WELD_MYR = 20;
 
@@ -95,10 +97,11 @@ const BASIN = 0.003;
  * Rauschen verbiegt nur ihre Ränder. So entstehen wenige große, zusammenhängende Landmassen.
  * `of` nennt zu jeder Zelle ihren Kontinent, `starts` die Mitte jedes Kontinents.
  */
-function continents(S: Sphere, crust: Uint8Array, params: Params, rand: Rand, noise: Noise3): { of: Uint8Array; starts: number[]; mid: Vec3 } {
-  const { n } = S, of = new Uint8Array(n), score = new Float32Array(n), starts: number[] = [];
+function continents(S: Sphere, crust: Uint8Array, params: Params, rand: Rand, noise: Noise3): { of: Uint8Array; starts: number[]; mid: Vec3; core: Uint8Array } {
+  const { n } = S, of = new Uint8Array(n), core = new Uint8Array(n), score = new Float32Array(n), starts: number[] = [];
   const pangaea = params.layout === 'pangaea', islands = params.layout === 'inseln';
-  const list: { v: Vec3; r: number; k: number }[] = [];
+  const list: { v: Vec3; r: number; k: number }[] = [], bays: { v: Vec3; r: number }[] = [];
+  const away = (from: Vec3, angle: number, dist: number): Vec3 => { const [e, no] = eastNorth(from); return apply(rotation(scale(cross(from, add(scale(e, Math.cos(angle)), scale(no, Math.sin(angle)))), dist)), from); };
   if (!islands) {
     const mids: Vec3[] = [];
     (pangaea ? [1] : SIZES).forEach((size, k) => {
@@ -114,7 +117,15 @@ function continents(S: Sphere, crust: Uint8Array, params: Params, rand: Rand, no
       mids.push(mid);
       starts.push(S.locate(...mid));
       // Radius einer Kappe mit dieser Fläche; mehrere kleinere Kerne in einer leicht gekrümmten Reihe
-      const cap = Math.acos(clamp(1 - 2 * params.land * size, -1, 1)), parts = size > 0.1 ? 4 : 2;
+      const cap = Math.acos(clamp(1 - 2 * params.land * size, -1, 1)), parts = size > 0.1 ? 4 + Math.floor(rand() * 3) : 2;
+      for (let i = 0, a = rand() * 6.3; size > 0.1 && i < 3; i++, a += 1.4 + rand() * 1.6) bays.push({ v: away(mid, a, cap * (0.75 + 0.45 * rand())), r: cap * (0.16 + 0.2 * rand()) });
+      if (pangaea) {
+        // Kerne in einem offenen Bogen um eine große Bucht, wie Pangaea um die Tethys
+        const from = rand() * 6.3;
+        for (let i = 0; i < 9; i++) list.push({ v: away(mid, from + (i / 8) * 4.4 + (rand() - 0.5) * 0.3, cap * (0.5 + 0.35 * rand())), r: cap * (0.28 + 0.2 * rand()), k });
+        bays.push({ v: away(mid, from + 5.35, cap * 0.8), r: cap * 0.42 });
+        return;
+      }
       let way = norm(cross(mid, randomDir(rand))), at = mid;
       list.push({ v: mid, r: cap * 0.72, k });
       for (let i = 1; i < parts; i++) {
@@ -131,10 +142,11 @@ function continents(S: Sphere, crust: Uint8Array, params: Params, rand: Rand, no
     const wx = v[0] + 0.16 * fbm(noise, v[0] * 2.6 + 31, v[1] * 2.6, v[2] * 2.6, 3), wy = v[1] + 0.16 * fbm(noise, v[0] * 2.6, v[1] * 2.6 + 47, v[2] * 2.6, 3), wz = v[2] + 0.16 * fbm(noise, v[0] * 2.6, v[1] * 2.6, v[2] * 2.6 + 59, 3);
     const u = norm([wx, wy, wz]);
     let best = -9;
-    for (const e of list) {
+    list.forEach((e, i) => {
       const g = e.r - Math.acos(clamp(dot(u, e.v), -1, 1));
-      if (g > best) { best = g; of[c] = e.k; }
-    }
+      if (g > best) { best = g; of[c] = e.k; core[c] = i; }
+    });
+    for (const b of bays) best = Math.min(best, (Math.acos(clamp(dot(u, b.v), -1, 1)) - b.r) * 1.2);
     score[c] = best + 0.3 * fbm(noise, v[0] * 2.6 + 5, v[1] * 2.6, v[2] * 2.6, 6, 0.58);
   }
   const limit = score.slice().sort()[clamp(Math.floor((1 - params.land) * n), 0, n - 1)];
@@ -147,7 +159,7 @@ function continents(S: Sphere, crust: Uint8Array, params: Params, rand: Rand, no
       if (part.length < size * n) for (const m of part) crust[m] = 1 - want;
     }
   }
-  return { of, starts: pangaea ? [] : starts, mid: list[0]?.v ?? [1, 0, 0] };
+  return { of, starts, mid: S.at(starts[0] ?? 0), core };
 }
 
 /** Ausgangslage: Platten und Kontinente, noch ohne Gebirge. Die Gebirge entstehen durch `driftStep`. */
@@ -158,10 +170,21 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
   const label = continents(S, f.crust, params, rand, noise);
 
   // Platten wachsen in zufälliger Reihenfolge von ihren Startzellen aus. Jeder Kontinent bekommt zuerst eine eigene.
-  const count = clamp(Math.round(params.plates), 2, 40);
+  const pangaea = params.layout === 'pangaea';
+  // Der Urkontinent beginnt mit wenigen Platten. Die übrigen entstehen, wenn er zerbricht.
+  const count = clamp(Math.round(params.plates * (pangaea ? 0.5 : 1)), pangaea ? 3 : 2, 40);
   f.plate.fill(NO_PLATE);
-  const front: number[] = [], owner: number[] = [];
-  for (let p = 0; p < count; p++) {
+  const front: number[] = [], owner: number[] = [], seeds: number[] = [];
+  if (pangaea) {
+    // Er liegt ganz auf Platte 0. Auf einer Seite gehört auch Meeresboden dazu, dort bleibt die Küste ruhig.
+    const quiet = randomDir(rand);
+    owner[0] = 0;
+    for (let c = 0; c < S.n; c++) if (f.crust[c]) {
+      f.plate[c] = 0;
+      if (dot(S.at(c), quiet) > dot(label.mid, quiet)) for (let q = S.off[c]; q < S.off[c + 1]; q++) if (!f.crust[S.nb[q]]) { front.push(c); break; }
+    }
+  }
+  for (let p = pangaea ? 1 : 0; p < count; p++) {
     let c = label.starts[p] ?? -1;
     if (c >= 0 && f.plate[c] === NO_PLATE) owner[p] = p;
     // Die übrigen liegen im Meer, möglichst weit weg von den schon gesetzten
@@ -171,12 +194,12 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
         const t = Math.floor(rand() * S.n), v = S.at(t);
         if (f.plate[t] !== NO_PLATE || (f.crust[t] && label.starts.length && i < 11)) continue;
         let d = 9;
-        for (const o of front) d = Math.min(d, len(sub(v, S.at(o))));
+        for (const o of seeds) d = Math.min(d, len(sub(v, S.at(o))));
         if (d > far) { far = d; c = t; }
       }
       if (far < 0) do c = Math.floor(rand() * S.n); while (f.plate[c] !== NO_PLATE);
     }
-    f.plate[c] = p; front.push(c);
+    f.plate[c] = p; front.push(c); seeds.push(c);
   }
   while (front.length) {
     const i = Math.floor(rand() * front.length), c = front[i];
@@ -204,16 +227,32 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
     else { f.age[c] = 5 + ridge[c] / 35; f.height[c] = oceanDepth(f.age[c]); f.cause[c] = Cause.Ruecken; }
   }
 
+  // Alte Nahtgebirge, wo die Kerne vor langer Zeit zusammengewachsen sind
+  const seam: number[] = [];
+  if (params.layout !== 'inseln') for (let c = 0; c < S.n; c++) if (f.crust[c]) for (let q = S.off[c]; q < S.off[c + 1]; q++) {
+    const m = S.nb[q], a = label.core[c], b = label.core[m];
+    if (f.crust[m] && a !== b && label.of[c] === label.of[m] && hashStr(`${seed}/${Math.min(a, b)}/${Math.max(a, b)}`) % 3) { seam.push(c); break; }
+  }
+  const belt = spread(S, seam, 330, (m) => f.crust[m] === 1);
+  for (const c of belt.cells) {
+    const v = S.at(c), up = 2600 * params.mountains * (1 - belt.km[c] / 340) ** 1.5 * (0.6 + 0.8 * Math.abs(noise(v[0] * 9, v[1] * 9, v[2] * 9 + 3)));
+    f.height[c] += up;
+    if (up > 250) f.cause[c] = Cause.Kollision;
+  }
+
   // Bewegung: beim Urkontinent nach außen, sonst zufällig
   const centers = plateCenters(S, f.plate), used = new Set<string>(), plates: Plate[] = [];
   for (let p = 0; p < count; p++) {
     const c = centers.get(p)?.c ?? S.at(0);
     let dir = randomDir(rand);
-    if (params.layout === 'pangaea') dir = add(sub(c, label.mid), scale(dir, 0.4));
+    // Der Meeresboden ringsum taucht unter den Urkontinent, er selbst kommt kaum voran
+    if (pangaea && p) dir = add(sub(label.mid, c), scale(dir, 0.5));
     dir = norm(sub(dir, scale(c, dot(dir, c))));
-    plates.push({ id: p, name: plateName(rand, used), w: withVelocity(scale(c, (rand() - 0.5) * 2 * CM_YR), c, scale(dir, 2.5 + rand() * 4)), alive: centers.has(p) });
+    plates.push({ id: p, name: plateName(rand, used), w: withVelocity(scale(c, (rand() - 0.5) * 2 * CM_YR), c, scale(dir, pangaea && !p ? 1 : 2.5 + rand() * 4)), alive: centers.has(p) });
   }
-  return { name, seed, cells: S.n, t: 0, sea: 0, params: { ...params }, plates, events: [], contact: {}, f };
+  const world: World = { name, seed, cells: S.n, t: 0, sea: 0, params: { ...params }, plates, events: [], contact: {}, f };
+  sinkBasins(S, world, rand, 200);
+  return world;
 }
 
 function plateName(rand: Rand, used: Set<string>): string {
@@ -439,13 +478,17 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
         // Leichte Kruste schwimmt auf. Wie hoch, hängt von langsamen Strömungen im Mantel ab: Manche Senke bleibt ein Flachmeer.
         const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2], level = 150 + 850 * noise(x * 2.1 + 11, y * 2.1, z * 2.1) + 600 * noise(x * 7.5, y * 7.5 + 5, z * 7.5);
         const plain = clamp(level, -130, 600);
-        if (H[c] > plain) H[c] -= (H[c] - plain) * 0.034 * k;
+        // Eingesunkene Becken bleiben eine Weile unter Wasser, dann sind sie zugeschüttet
+        const sunk = G.cause[c] === Cause.Senke;
+        if (sunk && W.t - G.causeT[c] > 60 + ((G.causeT[c] * 7.3) % 80)) G.cause[c] = Cause.Kern;
+        if (sunk) H[c] += (-120 - H[c]) * 0.35 * k;
+        else if (H[c] > plain) H[c] -= (H[c] - plain) * 0.034 * k;
         if (H[c] < -160) H[c] += (-160 - H[c]) * 0.3 * k;
         if (seaSide) {
           if (!active && H[c] > -90 && H[c] < 1500) H[c] += (-90 - H[c]) * 0.14 * k;
           // Die Brandung nimmt Spitzen weg, die nur noch an einer Zelle hängen
           if (same <= 1 && G.cause[c] !== Cause.Inselbogen && rand() < 0.12 * k) { G.crust[c] = 0; G.age[c] = 80; H[c] = -1200; G.cause[c] = Cause.Ruecken; G.causeBy[c] = NO_PLATE; }
-        } else {
+        } else if (!sunk) {
           if (H[c] < level) H[c] += (level - H[c]) * 0.09 * k;
         }
       } else {
@@ -459,6 +502,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     }
   }
   W.f = G;
+  sinkBasins(S, W, rand, 4);
 
   // --- 7. Kräfte: bremsende Kollision, Verschmelzen, Zug der abtauchenden Platten ---
   const contact: Record<string, number> = {};
@@ -480,10 +524,19 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
 
   // --- 8. Aufbrechen großer Platten ---
   const now = plateCenters(S, G.plate), alive = W.plates.filter((p) => now.has(p.id));
+  // Der Urkontinent reißt nacheinander auf, immer am größten Rest. Das dauert wie auf der Erde gut 100 Mio. Jahre.
+  const breaking = W.params.layout === 'pangaea' && W.t <= RIFTS.at(-1)! + 15;
   let broke = false;
+  if (breaking && RIFTS.some((t, i) => Math.ceil((t + (hashStr(`${W.seed}/riss${i}`) % 15)) / dt) * dt === W.t)) {
+    const crust = new Int32Array(256);
+    let all = 0;
+    for (let c = 0; c < n; c++) if (G.crust[c]) { crust[G.plate[c]]++; all++; }
+    const big = alive.filter((p) => crust[p.id] > all * 0.14).sort((a, b) => crust[b.id] - crust[a.id]);
+    for (const p of big.slice(0, 2)) if ((broke = split(S, W, p, now.get(p.id)!.c, noise, rand, true))) break;
+  }
   for (const p of alive) {
     const info = now.get(p.id)!, share = info.cells / n;
-    if (broke || share < 0.1 || W.plates.length >= MAX_PLATES) continue;
+    if (broke || breaking || share < 0.1 || W.plates.length >= MAX_PLATES) continue;
     const rate = 0.0035 * (share / 0.1) * (contCells[p.id] / info.cells > 0.25 ? 1.5 : 0.7) * (alive.length < W.params.plates * 0.7 ? 2.5 : 1);
     if (rand() < 1 - Math.exp(-rate * dt)) broke = split(S, W, p, info.c, noise, rand);
   }
@@ -501,6 +554,41 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     p.w = limitSpeed(p.w, info.c, MAX_SPEED);
     const s = len(velocityAt(p.w, info.c));
     if (s < 1.5 && s > 1e-3) p.w = scale(p.w, 1.12);
+  }
+}
+
+/**
+ * Lässt im Inneren der Kontinente Becken einsinken, in denen Binnenmeere und große Seen stehen, vom Umfang des
+ * Viktoriasees bis zum Kaspischen Meer. Eine Welt mit erdähnlich viel Land hat im Schnitt gut 20 davon.
+ */
+function sinkBasins(S: Sphere, W: World, rand: Rand, tries: number) {
+  const { n, off, nb } = S, f = W.f, H = f.height, seen = new Uint8Array(n), sizes: number[] = [];
+  let land = 0;
+  for (let c = 0; c < n; c++) {
+    if (H[c] > 0) land++;
+    else if (!seen[c]) sizes.push(component(S, c, seen, (m) => H[m] <= 0).length);
+  }
+  const want = (18 + (hashStr('seen' + W.seed) % 10)) * Math.min(1.5, land / n / 0.29) * (W.params.layout === 'inseln' ? 0.4 : 1);
+  let missing = Math.round(want) - (sizes.length - 1);
+  const dry = (c: number) => { if (!f.crust[c] || H[c] <= 0) return false; for (let q = off[c]; q < off[c + 1]; q++) if (H[nb[q]] <= 0) return false; return true; };
+  for (let i = 0; i < tries && missing > 0; i++) {
+    const c = Math.floor(rand() * n);
+    if (!dry(c) || H[c] > 900) { if (!f.crust[c]) i -= 0.7; continue; }
+    // Langgestreckt in eine Richtung, wie Grabenseen, Größe von 15.000 bis 350.000 km²
+    const cells = Math.max(1, Math.round((n / 510e6) * 15000 * 23 ** (rand() ** 1.6))), way = randomDir(rand), at = S.at(c), list = [c], inside = new Set(list);
+    while (list.length < cells) {
+      let next = -1, low = Infinity;
+      for (const x of list) for (let q = off[x]; q < off[x + 1]; q++) {
+        const m = nb[q];
+        if (inside.has(m) || !dry(m) || H[m] > 1500) continue;
+        const d = sub(S.at(m), at), g = len(d) * (1 - 0.6 * Math.abs(dot(norm(d), way))) * (0.6 + 0.8 * rand());
+        if (g < low) { low = g; next = m; }
+      }
+      if (next < 0) break;
+      list.push(next); inside.add(next);
+    }
+    for (const x of list) { H[x] = -60 - 80 * rand(); f.cause[x] = Cause.Senke; f.causeT[x] = W.t; f.causeBy[x] = NO_PLATE; }
+    missing--;
   }
 }
 
@@ -532,20 +620,35 @@ function weld(S: Sphere, W: World, winner: number, loser: number, cell: number, 
   if (moved > 30) W.events.push({ t: W.t, kind: 'verschmelzung', a: winner, b: loser, cell });
 }
 
-/** Teilt eine Platte entlang einer unregelmäßigen Linie. Beide Teile treiben auseinander. */
-function split(S: Sphere, W: World, p: Plate, c: Vec3, noise: Noise3, rand: Rand): boolean {
-  const f = W.f, d = randomDir(rand), side = norm(sub(d, scale(c, dot(d, c)))), part: number[] = [];
-  let first = -1, total = 0, crust = 0, cut = 0;
-  for (let i = 0; i < S.n; i++) {
-    if (f.plate[i] !== p.id) continue;
-    total++; crust += f.crust[i];
-    const v = S.at(i), g = dot(v, side) + 0.22 * noise(v[0] * 2.6 + 7, v[1] * 2.6, v[2] * 2.6) + 0.06 * noise(v[0] * 9, v[1] * 9, v[2] * 9);
-    if (g > 0) { part.push(i); cut += f.crust[i]; if (first < 0 && g < 0.03) first = i; }
+/**
+ * Teilt eine Platte entlang einer unregelmäßigen Linie. Beide Teile treiben auseinander.
+ * Mit `rift` geht der Riss durch den Kontinent, und zwar von mehreren möglichen durch die schmalste Stelle.
+ */
+function split(S: Sphere, W: World, p: Plate, c: Vec3, noise: Noise3, rand: Rand, rift = false): boolean {
+  const f = W.f;
+  if (rift) {
+    let sum: Vec3 = [0, 0, 0];
+    for (let i = 0; i < S.n; i++) if (f.plate[i] === p.id && f.crust[i]) sum = add(sum, S.at(i));
+    c = norm(sum);
   }
-  if (part.length < total * 0.2 || part.length > total * 0.8 || first < 0) return false;
-  // Kontinente reißen in der Mitte auf, kleine Splitter bricht kein Graben ab
-  const less = Math.min(cut, crust - cut);
-  if (less > 0.03 * crust && less < 0.25 * crust) return false;
+  let part: number[] = [], first = -1, side: Vec3 = c, best = Infinity;
+  for (let go = 0; go < (rift ? 10 : 1); go++) {
+    const d = randomDir(rand), to = norm(sub(d, scale(c, dot(d, c)))), shift = rift ? (rand() - 0.5) * 0.35 : 0, mine: number[] = [];
+    let start = -1, total = 0, crust = 0, cut = 0, long = 0;
+    for (let i = 0; i < S.n; i++) {
+      if (f.plate[i] !== p.id) continue;
+      total++; crust += f.crust[i];
+      const v = S.at(i), g = dot(v, to) + shift + 0.24 * noise(v[0] * 2.6 + 7, v[1] * 2.6, v[2] * 2.6) + 0.09 * noise(v[0] * 7, v[1] * 7, v[2] * 7) + 0.03 * noise(v[0] * 19, v[1] * 19, v[2] * 19);
+      if (f.crust[i] && Math.abs(g) < 0.03) long++;
+      if (g > 0) { mine.push(i); cut += f.crust[i]; if (start < 0 && g < 0.03 && (f.crust[i] || !rift)) start = i; }
+    }
+    if (start < 0) continue;
+    // Kontinente reißen in der Mitte auf, kleine Splitter bricht kein Graben ab
+    const less = Math.min(cut, crust - cut);
+    if (rift ? less < 0.22 * crust : mine.length < total * 0.2 || mine.length > total * 0.8 || (less > 0.03 * crust && less < 0.25 * crust)) continue;
+    if (long < best) { best = long; part = mine; first = start; side = to; }
+  }
+  if (first < 0) return false;
   const id = W.plates.length;
   for (const i of part) f.plate[i] = id;
   const push = scale(cross(c, side), 2.2 * CM_YR);

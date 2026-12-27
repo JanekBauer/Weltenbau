@@ -381,6 +381,7 @@ phone.addEventListener('change', () => { st.panel = !phone.matches; layout(); })
 
 s.onFields = () => { overlay.forgetCenters(); fieldsDirty = true; redraw(); };
 s.onChange = () => {
+  if (turnToLand && s.busy === 'entsteht' && s.world.t === 0) cam.centerOn(landSide(s.sphere, s.world));
   if (turnToLand && s.busy === 'nein') { turnToLand = false; glide = toLonLat(landSide(s.sphere, s.world)); }
   refresh();
 };

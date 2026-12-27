@@ -24,7 +24,13 @@
 
 ## Ausgangslage
 
-Kontinente bestehen aus einigen alten Kernen in einer Reihe, Rauschen verbiegt nur ihre Ränder. Ihre Größen sind verteilt wie auf der Erde: zwei Riesen, einige mittlere, wenige kleine. Jeder liegt anfangs ganz auf seiner eigenen Platte. Die Vergleichswerte stammen aus echten Küstendaten (Natural Earth) auf demselben Netz: rund 29 % Land, davon etwa 17 % der Zellen an der Küste.
+Kontinente bestehen aus einigen alten Kernen in einer Reihe, Rauschen verbiegt nur ihre Ränder. Ihre Größen sind verteilt wie auf der Erde: zwei Riesen, einige mittlere, wenige kleine. Jeder liegt anfangs ganz auf seiner eigenen Platte.
+
+Standard ist der Urkontinent: ein offener Bogen um eine große Bucht, wie Pangaea um die Tethys, mit alten Nahtgebirgen. Er reißt in den ersten 150 Mio. Jahren nacheinander auf (`RIFTS`), jeweils am größten Rest und an einer schmalen Stelle. Danach brechen Platten nur noch zufällig.
+
+Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Ursache `Senke`). Zielwert sind im Schnitt 20 bis 25 Binnenmeere.
+
+ Die Vergleichswerte stammen aus echten Küstendaten (Natural Earth) auf demselben Netz: rund 29 % Land, davon etwa 17 % der Zellen an der Küste.
 
 ## Ein Zeitschritt
 

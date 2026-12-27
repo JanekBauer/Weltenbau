@@ -120,7 +120,7 @@ export async function decodeFile(file: Uint8Array): Promise<{ world: World; fram
     // Jede Zelle muss auf eine bekannte Platte zeigen, sonst scheitert später die Drift.
     const ids = new Set(f.plates.map((p) => p.id));
     for (let c = 6 * h.cells; c < 7 * h.cells; c++) if (!ids.has(data[c])) throw new Error(BAD);
-    for (let c = 8 * h.cells; c < 9 * h.cells; c++) if (data[c] > Cause.Hand) data[c] = Cause.Kern;
+    for (let c = 8 * h.cells; c < 9 * h.cells; c++) if (data[c] > Cause.Senke) data[c] = Cause.Kern;
     return { ...f, events: h.events.filter((e) => e.t <= f.t), data };
   };
   const now = snap(h.now, 0);

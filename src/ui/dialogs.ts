@@ -9,7 +9,7 @@ export const randomSeed = () => Array.from(crypto.getRandomValues(new Uint8Array
 export const randomName = () => makeName(mulberry32(crypto.getRandomValues(new Uint32Array(1))[0]));
 export const defaults = (small: boolean): NewWorld => ({
   name: randomName(), seed: randomSeed(), cells: small ? 40_000 : 60_000,
-  params: { layout: 'erde', land: 0.32, plates: 14, mountains: 1, prehistory: 200 },
+  params: { layout: 'pangaea', land: 0.32, plates: 14, mountains: 1, prehistory: 200 },
 });
 
 function dialog(title: string, ...body: Node[]): HTMLDialogElement {
@@ -53,7 +53,7 @@ export function newWorldDialog(start: NewWorld, done: (n: NewWorld) => void) {
   const dice = (target: HTMLInputElement, roll: () => string, text: string) =>
     h('button', { type: 'button', class: 'icon', 'aria-label': text, title: text, onclick: () => { target.value = roll(); } }, icon('wuerfel'));
   const p = start.params;
-  const layout = choice<Layout>('Verteilung des Landes', [['erde', 'Kontinente'], ['pangaea', 'Ein Urkontinent'], ['inseln', 'Inselwelt']], p.layout);
+  const layout = choice<Layout>('Verteilung des Landes', [['pangaea', 'Urkontinent'], ['erde', 'Kontinente'], ['inseln', 'Inselwelt']], p.layout);
   const land = slider('Anteil der Kontinente', { min: 10, max: 70, value: Math.round(p.land * 100), text: (v) => `${v} %` });
   const plates = slider('Zahl der Platten', { min: 4, max: 30, value: p.plates, text: String });
   const mountains = slider('Höhe der Gebirge', { min: 40, max: 180, step: 10, value: p.mountains * 100, text: (v) => (v === 100 ? 'wie auf der Erde' : `${v} %`) });
@@ -62,7 +62,7 @@ export function newWorldDialog(start: NewWorld, done: (n: NewWorld) => void) {
   const form = h('form', { method: 'dialog' },
     h('div', { class: 'field' }, h('label', { for: 'nw-name' }, 'Name'), h('div', { class: 'row' }, name, dice(name, randomName, 'Namen würfeln'))),
     layout.el, land.el, plates.el, mountains.el, pre.el,
-    h('p', { class: 'hint' }, 'So lange sind die Platten schon gewandert, bevor du die Welt übernimmst. Ohne Vorgeschichte gibt es noch keine Gebirge.'),
+    h('p', { class: 'hint' }, 'So lange sind die Platten schon gewandert, bevor du die Welt übernimmst. Der Urkontinent zerbricht in den ersten 150 Mio. Jahren. Auf der Zeitleiste kannst du dabei zusehen.'),
     h('details', {}, h('summary', {}, 'Startwert und Genauigkeit'),
       h('div', { class: 'field' }, h('label', { for: 'nw-seed' }, 'Startwert'), h('div', { class: 'row' }, seed, dice(seed, randomSeed, 'Startwert würfeln'))),
       h('p', { class: 'hint' }, 'Derselbe Startwert mit denselben Einstellungen ergibt wieder dieselbe Welt.'), cells.el),
