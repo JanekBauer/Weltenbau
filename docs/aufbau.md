@@ -88,6 +88,8 @@ Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern d
 
 `split.ts` prüft alle zehn Jahre, welcher Teil eines Volks lange genug für sich lebt: in einem eigenen Reich, auf einer anderen Landmasse oder weit weg von der größten Stadt. Er wird dann ein eigenes Volk (`Culture.from`, `since`) mit einer Tochtersprache: die meisten Silben bleiben, einige wechseln, dazu kommen Lautverschiebungen aus der Liste `SHIFTS` in `peoples.ts`. `Speech.shift` speichert Plätze in dieser Liste, neue also nur hinten anfügen. Zugleich leben höchstens etwa 40 Völker, damit die Karte lesbar bleibt. Kontrolle: rund 5 Abspaltungen in den ersten 1000 Jahren und 15 in 2000. Gemessen an zwei Welten mit 20000 Zellen.
 
+`faith.ts` regelt den Glauben. Jeder hat eine heilige Stadt (`Faith.holy`) und ein wichtigstes Gebot (`rule`, Platz in `RULES`, neue nur hinten anfügen), das Krieg, Wissen, Handel oder Ausbreitung beeinflusst. Große Glauben spalten sich in Reichen, die weit von der heiligen Stadt leben oder mit ihrem Besitzer verfeindet sind. Gehört die heilige Stadt Andersgläubigen, können ihre Gläubigen gemeinsam in den Krieg ziehen. Kontrolle bei 20000 Zellen über 2000 Jahre: 10 bis 17 Spaltungen, 12 bis 18 lebende Glauben, jeder fünfte bis sechste Krieg um den Glauben, 3 bis 9 davon um eine heilige Stadt.
+
 `Story.origin` ist das feste Jahr, von dem alles weitergeht. Davor läuft die Zeit immer genau bis dorthin, danach beliebig weiter. Beim Ausdünnen der Zeitleiste bleibt dieser Stand erhalten. Mit Handbetrieb läuft die Vorgeschichte trotzdem von selbst.
 
 ## Handbetrieb
