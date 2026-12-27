@@ -130,8 +130,8 @@ export class StoryMap {
     }
     g.setLineDash([]);
     if (o.trip) this.drawTrip(o.trip); else if (o.from >= 0) this.flag(cam.toScreen(S.at(o.from)));
-    // Schlachten der letzten zehn Jahre
-    for (const w of A.wars) if ((w.end ?? A.year) > A.year - 10) for (const b of w.battles) if (b.year > A.year - 10) {
+    // Schlachten der letzten zehn Jahre, nach dem Frieden verblassen sie bald
+    for (const w of A.wars) if ((w.end ?? A.year) > A.year - 4) for (const b of w.battles) if (b.year > A.year - 10) {
       const p = cam.toScreen(S.at(b.cell));
       if (!on(p)) continue;
       const [x, y] = [p[0] + 11, p[1] - 11];

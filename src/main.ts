@@ -27,6 +27,7 @@ import { peoplesDialog } from './ui/peoples';
 import { StoryMap, storyColors } from './ui/storymap';
 import { StoryPanel } from './ui/storypanel';
 import { plain, type Ref } from './ui/storytext';
+import { Ticker } from './ui/ticker';
 import { moveCity, paintFolk, paintRealm, placeCity } from './core/history/edit';
 import { NO_FOLK, NO_REALM, alive } from './core/history/types';
 import { Input, type WheelMode } from './ui/input';
@@ -46,6 +47,8 @@ const app = document.getElementById('app')!;
 const small = Math.min(screen.width, screen.height) < 700;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const phone = matchMedia('(max-width: 760px) and (orientation: portrait), (max-width: 600px)');
+/** So schmal, dass der Name der Welt oben nicht mehr lesbar ist. Er steht dann im Menü. */
+const slim = matchMedia('(max-width: 520px)');
 
 const s = new Session(), cam = new Camera();
 const st = {
@@ -82,9 +85,11 @@ const swivel = h('div', { class: 'swivel', role: 'group', 'aria-label': 'Blickwi
 
 const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'], ['maus', 'Mausrad'], ['touchpad', 'Touchpad']], (setting('rad') as WheelMode) ?? 'auto', (v) => { input.wheel = v; town.wheel(v); setting('rad', v); });
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
-const menu = h('div', { class: 'menu', id: 'menu', hidden: true },
+const nameRow = h('label', { class: 'worldname' }, h('span', {}, 'Name der Welt'));
+const menu = h('div', { class: 'menu', id: 'menu', hidden: true }, nameRow,
   item('Suchen', openSearch), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Weltbuch', openBook), item('Zeitraffer', openLapse), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Bild sichern', saveImage), item('Bedienung', helpDialog),
-  wheel.el, h('p', { class: 'hint' }, 'Falls Zoomen und Schieben vertauscht sind, stell hier dein Gerät ein.'));
+  // Ohne Maus oder Touchpad gibt es hier nichts einzustellen
+  h('div', { class: 'wheel' }, wheel.el, h('p', { class: 'hint' }, 'Falls Zoomen und Schieben vertauscht sind, stell hier dein Gerät ein.')));
 const menuBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Menü', 'aria-expanded': 'false', 'aria-controls': 'menu', onclick: () => toggleMenu(!!menu.hidden) }, icon('menue'));
 const picker = h('input', { type: 'file', hidden: true, 'aria-label': 'Weltdatei' });
 picker.addEventListener('change', () => { const f = picker.files?.[0]; picker.value = ''; if (f) void openFile(f); });
@@ -187,9 +192,11 @@ function say(text: string, ms = 5000) {
   noteTimer = window.setTimeout(() => note.classList.remove('on'), ms);
 }
 
-const top = h('header', { class: 'top' }, h('div', { class: 'name' }, menuBtn, title), h('div', { class: 'modes', role: 'group', 'aria-label': 'Ansicht' }, ...modes), h('div', { class: 'right' }, undo, redo, iconButton('suche', 'Suchen (F)', openSearch), panelBtn));
+const ticker = new Ticker((cell) => fly(s.sphere.at(cell), Math.max(cam.scale, 500)));
+const nameBox = h('div', { class: 'name' }, menuBtn);
+const top = h('header', { class: 'top' }, nameBox, h('div', { class: 'modes', role: 'group', 'aria-label': 'Ansicht' }, ...modes), h('div', { class: 'right' }, undo, redo, iconButton('suche', 'Suchen (F)', openSearch), panelBtn));
 const bottom = h('div', { class: 'bottom' }, swivel, legendBox, brushBar, dock);
-app.append(map, over, top, menu, layerMenu, rail, bottom, panel.el, note, picker, town.el);
+app.append(map, over, top, menu, layerMenu, rail, bottom, panel.el, note, ticker.el, picker, town.el);
 
 /* ---------- Zeichnen: nur, wenn sich etwas geändert hat ---------- */
 
@@ -288,6 +295,7 @@ function refresh() {
   if (st.page && !exists(st.page)) st.page = null;
   drawLegend();
   town.refresh();
+  ticker.update(A, s.story?.log ?? [], s.busy === 'erzählt', people && !st.panel);
   for (const [i, [m]] of MODES.entries()) modes[i].setAttribute('aria-pressed', String(cam.mode === m));
   panelBtn.setAttribute('aria-pressed', String(st.panel));
   // Solange im Blatt gedrückt oder mit der Tastatur gewählt wird, bleibt es stehen, sonst ginge der Klick ins Leere
@@ -358,6 +366,9 @@ function layout() {
   strength.el.hidden = !['heben', 'senken', 'glaetten'].includes(st.tool);
   stuff.hidden = st.tool !== 'natur';
   app.classList.toggle('phone', isPhone);
+  const home = slim.matches ? nameRow : nameBox;
+  if (title.parentElement !== home) home.append(title);
+  nameRow.hidden = !slim.matches;
   const w = app.clientWidth, height = app.clientHeight, box = (e: HTMLElement) => e.getBoundingClientRect();
   if (!w || !height) return;
   cam.resize(w, height, isPhone
@@ -367,8 +378,7 @@ function layout() {
   const left = Math.max(0, box(rail).right + 10 - box(bottom).left), free = (st.panel ? box(panel.el).left : w) - box(rail).right;
   bottom.style.setProperty('--links', isPhone ? '' : `${left}px`); bottom.style.setProperty('--frei', isPhone ? '' : `${free - 20}px`);
   if (!brushBar.hidden) brushBar.style.marginLeft = isPhone ? '' : `${Math.max(left, cam.cx - box(bottom).left - box(brushBar).width / 2)}px`;
-  note.style.left = `${cam.cx}px`;
-  note.style.maxWidth = `${isPhone ? w - 20 : Math.min(440, free - 20)}px`;
+  for (const e of [note, ticker.el]) { e.style.left = `${cam.cx}px`; e.style.maxWidth = `${isPhone ? w - 20 : Math.min(440, free - 20)}px`; }
   refresh();
 }
 /** Das Blatt auf dem Handy soll den angetippten Ort nicht verdecken. */

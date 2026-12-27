@@ -24,7 +24,7 @@ export interface Actions {
 
 interface Finger { x: number; y: number; x0: number; y0: number; type: string; }
 
-const TAP_MOVE = 12, TAP_MS = 350, HOLD_MS = 520, TWICE_MS = 330, TWICE_MOVE = 32;
+const TAP_MOVE = 12, TAP_MS = 350, MANY_MS = 450, HOLD_MS = 520, TWICE_MS = 330, TWICE_MOVE = 32;
 
 export class Input {
   wheel: WheelMode = 'auto';
@@ -110,6 +110,8 @@ export class Input {
       this.job = 'zwei';
       this.pinch = this.span();
     }
+    // Mehrere Finger landen selten gleichzeitig. Der Tipp zählt deshalb ab dem letzten, der zügig dazukam.
+    if (e.timeStamp - this.started < TAP_MS) this.started = e.timeStamp;
   }
 
   private move(e: PointerEvent) {
@@ -147,7 +149,7 @@ export class Input {
     if (!f) return;
     this.fingers.delete(e.pointerId);
     clearTimeout(this.hold);
-    const quick = e.timeStamp - this.started < TAP_MS && !this.moved && !cancelled;
+    const many = this.job === 'zwei' && e.timeStamp - this.started < MANY_MS && !this.moved && !cancelled;
     if (this.job === 'strich' && e.pointerId === this.lead) {
       this.act.strokeEnd(cancelled); this.job = 'fertig';
       // Auch der Griff an einem Viertel oder Pfeil kann der zweite Tipp eines Doppeltipps sein
@@ -163,7 +165,7 @@ export class Input {
       }
     }
     if (this.fingers.size) return;
-    if (this.job === 'zwei' && quick) (this.maxFingers === 2 ? this.act.undo : this.act.redo).call(this.act);
+    if (many) (this.maxFingers === 2 ? this.act.undo : this.act.redo).call(this.act);
     this.job = 'nichts';
   }
 
