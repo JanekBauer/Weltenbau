@@ -20,6 +20,11 @@ describe('Weltdatei', () => {
     const back = await decodeFile(new Uint8Array(await new Response(new Blob([old as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()));
     expect(packFields(back.world.f)).toEqual(packFields(w.f));
   });
+  it('merkt sich Diagramme', async () => {
+    const w = fresh();
+    w.charts = [{ key: 'landschaft', kind: 'kreis' }];
+    expect((await decodeFile(await encodeFile(w, []))).world.charts).toEqual(w.charts);
+  });
   it('merkt sich die Klimaregler und öffnet Dateien, die noch keine haben', async () => {
     const w = fresh();
     w.climate = { warm: -4, wet: 1.5 };

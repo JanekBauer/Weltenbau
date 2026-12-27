@@ -10,12 +10,13 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Klima aus Sonne, Wind und Gebirgen: Temperatur, Regen und Klimazonen als Ebenen, mit Reglern für Wärme und Regen
 - Flüsse, die aus dem Regen entstehen und Täler graben, dazu Landschaften, fruchtbare Böden und Bodenschätze, alles auch selbst zu malen
 - Zeit laufen lassen, anhalten, zurückspulen und ab jedem Punkt neu entscheiden
-- Karte und Globus aus denselben Daten, mit Zoom bis ins Gebirge
+- Karte, Globus und schwenkbares 3D-Relief aus denselben Daten, mit Zoom bis ins Gebirge
+- Diagramme als Balken, Kreis, Verlauf oder Anteile, zum Merken und als Bild
 - Gelände heben, senken und glätten, Platten lenken und ihre Flächen ummalen, Meeresspiegel verschieben
 - Bedienung mit Maus, Touchpad, Fingern und Stift, dazu Rückgängig und Wiederherstellen
 - Welt als `.welt`-Datei sichern und öffnen, Ansicht als PNG sichern
 
-Geplant sind danach Völker und Reiche, die laufende Geschichte mit Handel und Kriegen, Städte und eine 3D-Ansicht.
+Geplant sind danach Völker und Reiche, die laufende Geschichte mit Handel und Kriegen und Städte.
 
 ## Auf dem eigenen Rechner starten
 

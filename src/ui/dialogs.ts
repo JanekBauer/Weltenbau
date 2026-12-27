@@ -12,7 +12,7 @@ export const defaults = (small: boolean): NewWorld => ({
   params: { layout: 'pangaea', land: 0.32, plates: 14, mountains: 1, prehistory: 200 },
 });
 
-function dialog(title: string, ...body: Node[]): HTMLDialogElement {
+export function dialog(title: string, ...body: Node[]): HTMLDialogElement {
   const close = h('button', { type: 'button', class: 'icon', 'aria-label': 'Schließen' }, icon('zu'));
   const d = h('dialog', { 'aria-label': title }, h('header', {}, h('h2', {}, title), close), ...body);
   close.addEventListener('click', () => d.close());
@@ -84,5 +84,5 @@ export function helpDialog() {
     h('h3', {}, 'Finger'), table([['Ein Finger', 'schiebt die Welt, mit Pinsel malt er'], ['Zwei Finger', 'schieben und zoomen'], ['Mit zwei Fingern tippen', 'macht rückgängig'], ['Mit drei Fingern tippen', 'stellt wieder her'], ['Lange drücken', 'zeigt, was hier ist und warum']]),
     h('h3', {}, 'Stift'), table([['Stift', 'malt, fester drücken wirkt stärker'], ['Finger', 'schieben nur noch, sobald ein Stift benutzt wurde']]),
     h('h3', {}, 'Maus und Touchpad'), table([['Ziehen', 'schiebt die Welt, mit Pinsel malt es'], ['Rechte Taste oder Leertaste', 'schiebt auch, wenn ein Pinsel gewählt ist'], ['Mausrad', 'zoomt'], ['Zwei Finger auf dem Touchpad', 'schieben, Auf- und Zuziehen zoomt'], ['Rechtsklick', 'zeigt, was hier ist und warum']]),
-    h('h3', {}, 'Tastatur'), table([['1 und 2', 'Karte und Globus'], ['V, H, S, G, N, P', 'Werkzeuge'], ['E', 'Ebenen wie Temperatur und Regen'], ['Pfeiltasten, + und −', 'schieben und zoomen'], ['K und L', 'Pinsel kleiner und größer'], ['Enter', 'Zeit laufen lassen und anhalten'], ['Strg Z und Strg Y', 'rückgängig und wiederherstellen']])));
+    h('h3', {}, 'Tastatur'), table([['1, 2 und 3', 'Karte, Globus und Relief'], ['Q und W, Bild auf und ab', 'Relief drehen und kippen'], ['V, H, S, G, N, P', 'Werkzeuge'], ['E und D', 'Ebenen und Diagramme'], ['Pfeiltasten, + und −', 'schieben und zoomen'], ['K und L', 'Pinsel kleiner und größer'], ['Enter', 'Zeit laufen lassen und anhalten'], ['Strg Z und Strg Y', 'rückgängig und wiederherstellen']])));
 }

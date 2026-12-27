@@ -4,10 +4,10 @@ import { RADIUS_KM, type Sphere } from '../core/sphere';
 import { zonalTemp } from '../core/climate';
 import { RIVER } from '../core/rivers';
 import type { Nature } from '../core/nature';
-import { R2D, add, cross, norm, scale, sub, type Vec3 } from '../core/vec';
+import { R2D, add, cross, dot, eastNorth, norm, scale, smooth, sub, toLonLat, type Vec3 } from '../core/vec';
 import type { World } from '../core/world';
 import type { Camera } from './camera';
-import { BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
+import { copyFrag, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
 export const SPACE = '#153243';
@@ -45,6 +45,14 @@ export class WorldRenderer {
   private screen: THREE.RawShaderMaterial;
   private platesFresh = false;
   private sphere?: Sphere;
+  private skin: THREE.WebGLRenderTarget;
+  private stage: THREE.WebGLRenderTarget;
+  private skinAt = '';
+  private relief: THREE.RawShaderMaterial;
+  private reliefScene = new THREE.Scene();
+  private sky: THREE.RawShaderMaterial;
+  private copy: THREE.RawShaderMaterial;
+  private quad: THREE.Mesh<THREE.BufferGeometry, THREE.RawShaderMaterial>;
   /** 0 = nur grobe Zellen (während die Platten wandern), 1 = volles Gelände */
   detail = 1;
   plateMix = 0;
@@ -54,7 +62,7 @@ export class WorldRenderer {
   layerMix = 0;
   quality = 1;
 
-  constructor(readonly canvas: HTMLCanvasElement, private cam: Camera, small: boolean) {
+  constructor(readonly canvas: HTMLCanvasElement, private cam: Camera, private small: boolean) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     this.gl.autoClear = false;
     const size = small ? 768 : 1024;
@@ -84,7 +92,7 @@ export class WorldRenderer {
     colors.needsUpdate = true;
     this.screen = raw(screenVert, screenFrag, {
       uCenter: { value: new THREE.Vector2() }, uScale: { value: 1 }, uLon: { value: 0 }, uLat: { value: 0 }, uKx: { value: 1 }, uGlobe: { value: 1 },
-      uSea: { value: 0 }, uDetail: { value: 1 }, uCell: { value: 0.014 }, uPlateMix: { value: 0 }, uSel: { value: -1 }, uSpace: { value: rgb(SPACE) },
+      uSea: { value: 0 }, uDetail: { value: 1 }, uCell: { value: 0.014 }, uPlateMix: { value: 0 }, uSel: { value: -1 }, uSpace: { value: rgb(SPACE) }, uFlat: { value: 0 },
       uHeight: { value: this.heightCube.texture }, uPlate: { value: this.plateCube.texture }, uLand: { value: this.landCube.texture }, uRiver: { value: this.riverCube.texture }, uRiverKm: { value: 0 }, uSoil: { value: SOIL_TINTS.map(rgb) }, uNoise: { value: noise }, uPlateCol: { value: colors },
       uLayer: { value: 0 }, uLayerMix: { value: 0 }, uZone: { value: ZONE_COLORS.map(rgb) },
       uTemp: { value: TEMP_TINTS.map(([, c]) => rgb(c)) }, uTempStep: { value: TEMP_TINTS.map(([v]) => v) }, uRain: { value: RAIN_TINTS.map(([, c]) => rgb(c)) }, uRainStep: { value: RAIN_TINTS.map(([v]) => v) },
@@ -92,9 +100,27 @@ export class WorldRenderer {
     });
     const tri = new THREE.BufferGeometry();
     tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-    const quad = new THREE.Mesh(tri, this.screen);
-    quad.frustumCulled = false;
-    this.screenScene.add(quad);
+    this.quad = new THREE.Mesh(tri, this.screen);
+    this.quad.frustumCulled = false;
+    this.screenScene.add(this.quad);
+
+    const wide = small ? 1280 : 2048, u = this.screen.uniforms, v3 = () => ({ value: new THREE.Vector3() }), uSize = { value: new THREE.Vector2() };
+    const flat = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
+    this.skin = new THREE.WebGLRenderTarget(wide, wide, { ...flat, depthBuffer: false });
+    this.stage = new THREE.WebGLRenderTarget(1, 1, { ...flat, depthBuffer: true, samples: small ? 2 : 4 });
+    this.sky = raw(screenVert, skyFrag, { uSize });
+    this.copy = raw(screenVert, copyFrag, { uSize, uSkin: { value: this.stage.texture } });
+    this.relief = raw(reliefVert, reliefFrag, {
+      uHeight: u.uHeight, uNoise: u.uNoise, uSea: u.uSea, uCell: u.uCell, uDetail: u.uDetail, uScale: { value: 1 }, uHalf: { value: 1 }, uLift: { value: 0 }, uFocal: { value: 1 }, uNear: { value: 0.01 }, uFar: { value: 3 },
+      uC: v3(), uE: v3(), uN: v3(), uEye: v3(), uLook: v3(), uRight: v3(), uUp: v3(), uView: { value: new THREE.Vector2() }, uMid: { value: new THREE.Vector2() }, uAhead: { value: new THREE.Vector2() }, uSize, uSkin: { value: this.skin.texture },
+    });
+    this.relief.depthTest = this.relief.depthWrite = true;
+    const net = small ? 240 : 384, grid = new THREE.PlaneGeometry(2, 2, net, net);
+    grid.deleteAttribute('normal'); grid.deleteAttribute('uv');
+    this.relief.uniforms.uScale.value = net;
+    const land = new THREE.Mesh(grid, this.relief);
+    land.frustumCulled = false;
+    this.reliefScene.add(land);
   }
 
   setSphere(S: Sphere) {
@@ -136,6 +162,7 @@ export class WorldRenderer {
       this.data[c * 4 + 3] = k ? k.rain[c] : 0;
     }
     this.dataTex.needsUpdate = true;
+    this.skinAt = '';
     this.screen.uniforms.uSea.value = W.sea;
     this.paintCube(this.heightCube, this.heightMat);
     this.platesFresh = this.landFresh = false;
@@ -210,12 +237,44 @@ export class WorldRenderer {
     this.gl.setPixelRatio(1);
     const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k));
     if (this.canvas.width !== w || this.canvas.height !== h) this.gl.setSize(w, h, false);
+    u.uDetail.value = this.detail; u.uPlateMix.value = this.plateMix; u.uSel.value = this.selected;
+    u.uLayer.value = this.layer; u.uLayerMix.value = this.layerMix;
+    if (c.mode === 'relief') { this.drawRelief(w, h); return; }
+    u.uFlat.value = 0;
     u.uCenter.value.set(c.cx * k, (c.h - c.cy) * k);
     u.uScale.value = c.scale * k; u.uLon.value = c.lon; u.uLat.value = c.lat; u.uKx.value = c.kx;
     u.uGlobe.value = c.mode === 'globus' ? 1 : 0;
-    u.uDetail.value = this.detail; u.uPlateMix.value = this.plateMix; u.uSel.value = this.selected;
-    u.uLayer.value = this.layer; u.uLayerMix.value = this.layerMix;
     this.gl.render(this.screenScene, this.view);
+  }
+
+  private pass(mat: THREE.RawShaderMaterial, target: THREE.WebGLRenderTarget | null) {
+    this.quad.material = mat;
+    this.gl.setRenderTarget(target);
+    this.gl.render(this.screenScene, this.view);
+    this.quad.material = this.screen;
+  }
+  /** Erst die Karte des Ausschnitts von oben, dann dieses Bild auf das angehobene Gelände gelegt */
+  private drawRelief(w: number, h: number) {
+    const c = this.cam, r = c.relief(), low = smooth(0.85, 1.25, c.tilt), u = this.screen.uniforms, m = this.relief.uniforms;
+    const half = Math.min(0.68, r.dist * (1.2 + 1.3 * low) * Math.max(1, c.w / c.h / 1.6)), mid = norm(add(r.c, scale(r.ahead, Math.min(0.5, r.dist * (0.28 + 1.1 * low))))), [lon, lat] = toLonLat(mid), [e, n] = eastNorth(mid);
+    // Beim Bewegen gröber, damit es flüssig bleibt
+    const size = Math.round((this.quality < 1 ? 0.5 : 1) * (this.small ? 1280 : 2048)), key = [lon, lat, half, size, this.layer, this.layerMix, this.plateMix, this.selected, this.detail].join();
+    if (this.skinAt !== key) {
+      this.skinAt = key;
+      if (this.skin.width !== size) this.skin.setSize(size, size);
+      u.uFlat.value = 1; u.uGlobe.value = 1; u.uKx.value = 1; u.uLon.value = lon; u.uLat.value = lat;
+      u.uCenter.value.set(size / 2, size / 2); u.uScale.value = size / 2 / half;
+      this.pass(this.screen, this.skin);
+    }
+    if (this.stage.width !== w || this.stage.height !== h) this.stage.setSize(w, h);
+    m.uSize.value.set(w, h); m.uView.value.set(c.w, c.h); m.uMid.value.set(c.cx, c.cy);
+    m.uC.value.set(...mid); m.uE.value.set(...e); m.uN.value.set(...n); m.uEye.value.set(...r.eye); m.uLook.value.set(...r.look); m.uRight.value.set(...r.right); m.uUp.value.set(...r.up);
+    m.uAhead.value.set(dot(r.ahead, e), dot(r.ahead, n)).normalize(); m.uHalf.value = half; m.uLift.value = c.exaggeration / (RADIUS_KM * 1000); m.uFocal.value = r.focal; m.uNear.value = r.dist * 0.05; m.uFar.value = r.dist + 2;
+    m.uScale.value = (this.small ? 240 : 384) / half;
+    this.pass(this.sky, this.stage);
+    this.gl.clear(false, true, false);
+    this.gl.render(this.reliefScene, this.view);
+    this.pass(this.copy, null);
   }
 
   /** Aktuelle Ansicht als PNG in doppelter Auflösung */

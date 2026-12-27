@@ -1,6 +1,6 @@
 import { BIOME_NAMES, ORE_NAMES } from './land';
 import type { Vec3 } from './vec';
-import { Cause, EARTHLIKE, emptyFields, type ClimateParams, type Fields, type GeoEvent, type Params, type Plate, type World } from './world';
+import { Cause, EARTHLIKE, emptyFields, type ClimateParams, type Fields, type GeoEvent, type KeptChart, type Params, type Plate, type World } from './world';
 
 /** Bytes je Zelle im gepackten Zustand. */
 const BYTES = 12;
@@ -81,6 +81,7 @@ interface Head {
   version: number;
   name: string; seed: string; cells: number; params: Params;
   events: GeoEvent[];
+  charts?: KeptChart[];
   now: FrameHead;
   frames: FrameHead[];
 }
@@ -98,7 +99,7 @@ export async function encodeFile(w: World, frames: Snapshot[]): Promise<Uint8Arr
   const now = takeSnapshot(w);
   const head = ({ t, sea, climate, plates, contact }: Snapshot): FrameHead => ({ t, sea, climate, plates, contact });
   const json = new TextEncoder().encode(JSON.stringify({
-    version: VERSION, name: w.name, seed: w.seed, cells: w.cells, params: w.params, events: allEvents(w, frames),
+    version: VERSION, name: w.name, seed: w.seed, cells: w.cells, params: w.params, events: allEvents(w, frames), charts: w.charts,
     now: head(now), frames: frames.map(head),
   } satisfies Head));
   const size = w.cells * BYTES, raw = new Uint8Array(12 + json.length + size * (frames.length + 1));
@@ -134,7 +135,7 @@ export async function decodeFile(file: Uint8Array): Promise<{ world: World; fram
     return { ...f, events: h.events.filter((e) => e.t <= f.t), data };
   };
   const now = snap(h.now, 0);
-  const base = { name: String(h.name), seed: String(h.seed), cells: h.cells, params: h.params } as World;
+  const base = { name: String(h.name), seed: String(h.seed), cells: h.cells, params: h.params, charts: Array.isArray(h.charts) ? h.charts.map((c) => ({ key: String(c.key), kind: String(c.kind) })) : [] } as unknown as World;
   return { world: restoreSnapshot(base, now), frames: h.frames.map((f, i) => snap(f, i + 1)) };
 }
 

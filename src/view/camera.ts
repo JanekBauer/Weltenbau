@@ -1,7 +1,7 @@
 import { RADIUS_KM } from '../core/sphere';
-import { R2D, clamp, cross, dot, eastNorth, fromLonLat, smooth, toLonLat, type Vec3 } from '../core/vec';
+import { R2D, add, clamp, cross, dot, eastNorth, fromLonLat, norm, scale as scaled, smooth, toLonLat, type Vec3 } from '../core/vec';
 
-export type Mode = 'karte' | 'globus';
+export type Mode = 'karte' | 'globus' | 'relief';
 
 const PI = Math.PI;
 const wrap = (a: number) => a - 2 * PI * Math.round(a / (2 * PI));
@@ -18,6 +18,11 @@ export class Camera {
   /** Bildmitte in CSS-Pixeln; verschoben, wenn Leisten Platz wegnehmen */
   cx = 0;
   cy = 0;
+  /** Nur im Relief: Neigung aus der Senkrechten und Blickrichtung, in Radiant */
+  tilt = 0.9;
+  yaw = 0;
+  /** Höhe des gezeichneten Bodens über der Kugel in Erdradien, ohne Überhöhung */
+  ground: (d: Vec3) => number = () => 0;
   private freeW = 1;
   private freeH = 1;
 
@@ -32,6 +37,7 @@ export class Camera {
   }
   /** Maßstab, bei dem die ganze Welt zu sehen ist */
   fit(mode = this.mode): number {
+    if (mode === 'relief') return this.freeH * 2.2;
     return mode === 'globus'
       ? Math.min(this.freeW, this.freeH) * 0.47
       : Math.max(this.freeW / (2 * PI), Math.min(this.freeH / PI, this.freeW / PI));
@@ -41,12 +47,14 @@ export class Camera {
     if (m === this.mode) return;
     const whole = this.scale <= this.fit() * 1.15;
     this.mode = m;
-    if (whole) this.scale = this.fit();
+    if (whole || m === 'relief') this.scale = Math.max(this.scale, this.fit());
+    if (whole && m !== 'relief') this.scale = this.fit();
     this.limit();
   }
   limit() {
-    const min = this.mode === 'globus' ? this.fit() * 0.6 : this.w / (2 * PI);
-    this.scale = clamp(this.scale, min, 5000);
+    const min = this.mode === 'relief' ? this.fit() : this.mode === 'globus' ? this.fit() * 0.6 : this.w / (2 * PI);
+    this.scale = clamp(this.scale, min, 7000);
+    this.tilt = clamp(this.tilt, 0.25, 1.25); this.yaw = wrap(this.yaw);
     this.lon = wrap(this.lon);
     let maxLat = 1.5;
     if (this.mode === 'karte') {
@@ -58,13 +66,34 @@ export class Camera {
   }
   /** Streckung in Ost-West-Richtung: beim Hineinzoomen auf der Karte winkeltreu zur Bildmitte */
   get kx(): number {
-    if (this.mode === 'globus') return 1;
+    if (this.mode !== 'karte') return 1;
     const z = this.scale / (this.w / (2 * PI));
     return 1 + (Math.max(0.12, Math.cos(this.lat)) - 1) * smooth(2, 6, z);
   }
   get kmPerPx() { return RADIUS_KM / this.scale; }
 
+  /** Überhöhung im Relief: Ein hohes Gebirge bleibt in jeder Vergrößerung etwa gleich viele Bildpunkte hoch. */
+  get exaggeration() { return 42 * (this.scale / 1000) ** -0.85; }
+  /** Auge und Achsen der Reliefansicht. Längen in Erdradien. */
+  relief() {
+    const c = fromLonLat(this.lon, this.lat), [e, n] = eastNorth(c), s = Math.sin(this.yaw), k = Math.cos(this.yaw);
+    const right = add(scaled(e, k), scaled(n, -s)), ahead = add(scaled(e, s), scaled(n, k));
+    const focal = this.h * 1.5, dist = focal / this.scale, st = Math.sin(this.tilt), ct = Math.cos(this.tilt);
+    const eye = add(scaled(c, 1 + this.ground(c) * this.exaggeration + dist * ct), scaled(ahead, -dist * st));
+    return { c, right, ahead, look: add(scaled(c, -ct), scaled(ahead, st)), up: add(scaled(c, st), scaled(ahead, ct)), eye, focal, dist };
+  }
+
   toDir(x: number, y: number): Vec3 | null {
+    if (this.mode === 'relief') {
+      const r = this.relief(), v = norm(add(add(scaled(r.look, r.focal), scaled(r.right, x - this.cx)), scaled(r.up, this.cy - y)));
+      let at = r.c;
+      for (let i = 0; i < 5; i++) {
+        const R = 1 + this.ground(at) * this.exaggeration, b = dot(r.eye, v), q = b * b - dot(r.eye, r.eye) + R * R;
+        if (q < 0) return null;
+        at = norm(add(r.eye, scaled(v, -b - Math.sqrt(q))));
+      }
+      return at;
+    }
     const px = (x - this.cx) / this.scale, py = (this.cy - y) / this.scale;
     if (this.mode === 'karte') {
       const lat = this.lat + py;
@@ -77,6 +106,11 @@ export class Camera {
   }
   /** Bildpunkt einer Richtung oder null, wenn sie auf der Rückseite liegt */
   toScreen(d: Vec3): [number, number] | null {
+    if (this.mode === 'relief') {
+      const r = this.relief(), v = add(scaled(d, 1 + this.ground(d) * this.exaggeration), scaled(r.eye, -1)), z = dot(v, r.look);
+      if (z < r.dist * 0.05 || dot(d, r.eye) < 1) return null;
+      return [this.cx + (dot(v, r.right) * r.focal) / z, this.cy - (dot(v, r.up) * r.focal) / z];
+    }
     if (this.mode === 'karte') {
       const [lon, lat] = toLonLat(d);
       return [this.cx + wrap(lon - this.lon) * this.kx * this.scale, this.cy - (lat - this.lat) * this.scale];
@@ -87,7 +121,11 @@ export class Camera {
     return [this.cx + dot(d, e) * this.scale, this.cy - dot(d, n) * this.scale];
   }
   panBy(dx: number, dy: number) {
-    const k = this.mode === 'globus' ? Math.max(0.2, Math.cos(this.lat)) : this.kx;
+    if (this.mode === 'relief') {
+      const y = dy / Math.cos(this.tilt), s = Math.sin(this.yaw), k = Math.cos(this.yaw);
+      [dx, dy] = [dx * k - y * s, y * k + dx * s];
+    }
+    const k = this.mode !== 'karte' ? Math.max(0.2, Math.cos(this.lat)) : this.kx;
     this.lon -= dx / (this.scale * k);
     this.lat += dy / this.scale;
     this.limit();
