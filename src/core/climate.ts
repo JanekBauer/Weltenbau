@@ -1,3 +1,4 @@
+import { hashStr, makeNoise, mulberry32 } from './random';
 import type { Sphere } from './sphere';
 import { R2D, clamp, smooth } from './vec';
 import type { ClimateParams } from './world';
@@ -55,6 +56,37 @@ export function zoneOf(land: boolean, mean: number, swing: number, rain: number,
 }
 
 /**
+ * Meeresströmungen: Um wie viele Grad das Wasser wärmer oder kälter ist, als die Breite erwarten lässt.
+ * In den Subtropen kreist das Wasser so, dass an den Westküsten der Kontinente kaltes aufsteigt und an ihren Ostküsten
+ * warmes polwärts zieht. In höheren Breiten ist es umgekehrt, deshalb ist Norwegen eisfrei und Labrador nicht.
+ */
+function currents(S: Sphere, land: Float32Array, lat: Float32Array, de: Float32Array, dn: Float32Array): Float32Array {
+  const { n, off, nb } = S, out = new Float32Array(n), fade = Math.exp(-S.spacingKm / 1900);
+  /** 1 an einer Küste in dieser Himmelsrichtung, mit dem Abstand abnehmend */
+  const shore = (toward: (c: number, q: number) => number) => {
+    const v = land.slice();
+    for (let i = 0; i < 8; i++) for (let j = 0; j < n; j++) {
+      const c = i % 2 ? n - 1 - j : j;
+      if (land[c]) continue;
+      let s = 0, w = 0;
+      for (let q = off[c]; q < off[c + 1]; q++) { const g = Math.max(0, toward(c, q)) ** 3; s += g * v[nb[q]]; w += g; }
+      v[c] = w ? (s / w) * fade : 0;
+    }
+    return v;
+  };
+  const east = shore((_, q) => de[q]), west = shore((_, q) => -de[q]), pole = shore((c, q) => (lat[c] < 0 ? -dn[q] : dn[q]));
+  for (let c = 0; c < n; c++) if (!land[c]) {
+    // In engen Meeren zwischen zwei Küsten kreist nichts
+    const a = Math.abs(lat[c]), e = east[c] * (1 - west[c]), w = west[c] * (1 - east[c]);
+    const sub = smooth(5, 15, a) * (1 - smooth(32, 42, a)), high = smooth(40, 50, a) * (1 - smooth(70, 80, a));
+    // Liegt in den Tropen Land polwärts, kehrt der Monsun den Wind um, und kaltes Wasser steigt nicht auf
+    const rises = 1 - pole[c] * (1 - smooth(18, 28, a));
+    out[c] = sub * (0.6 * w - 9 * e * rises) + high * (8 * e - 9 * w);
+  }
+  return out;
+}
+
+/**
  * Rechnet zwei Halbjahre durch: Sonnenstand verschiebt Windgürtel, Wind trägt Wasser vom Meer ins Land,
  * an Hängen und in aufsteigender Luft regnet es aus.
  */
@@ -86,12 +118,21 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
       de[q] = e / l; dn[q] = no / l;
     }
   }
+  // Die Windgürtel liegen nie genau auf einem Breitengrad: Sie schlagen feste Wellen und rücken zu der Seite, auf der mehr Land liegt
+  const waves = makeNoise(mulberry32(hashStr('windgürtel'))), sway = new Float32Array(n);
+  for (let c = 0; c < n; c++) {
+    const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2];
+    let gn = 0;
+    for (let q = off[c]; q < off[c + 1]; q++) gn += (land[nb[q]] - land[c]) * dn[q];
+    sway[c] = 5 * waves(x * 2.3 + 9, y * 2.3, z * 2.3) + 2.6 * waves(x * 6, y * 6 + 5, z * 6) + 3 * clamp(gn * 14 * (92 / dx), -1, 1) * (1 - smooth(10, 25, Math.abs(lat[c])));
+  }
+  const current = currents(S, isLand, lat, de, dn);
   const rains: Float32Array[] = [], temps: Float32Array[] = [];
   for (const north of [1, -1]) {
     const u = new Float32Array(n), v = new Float32Array(n), rise = new Float32Array(n), weight = new Float32Array(E);
     for (let c = 0; c < n; c++) {
       // Der Gürtel der stärksten Sonne wandert mit der Jahreszeit, über Land weiter als über Meer
-      const x = lat[c] - north * (4 + 5 * land[c]), side = x < 0 ? -1 : 1, a = Math.abs(x);
+      const x = lat[c] - north * (4 + 5 * land[c]) - sway[c], side = x < 0 ? -1 : 1, a = Math.abs(x);
       const trade = Math.sin(Math.PI * clamp(a / 29, 0, 1)), west = Math.sin(Math.PI * clamp((a - 29) / 34, 0, 1)), polar = Math.sin(Math.PI * clamp((a - 63) / 40, 0, 1));
       u[c] = -0.85 * trade + west - 0.5 * polar;
       v[c] = side * (-0.5 * trade + 0.28 * west - 0.3 * polar);
@@ -102,7 +143,7 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
       u[c] += clamp(ge * pull, -0.9, 0.9); v[c] += clamp(gn * pull, -0.9, 0.9);
       // Aufsteigende Luft bringt Regen, absinkende im Hochdruckgürtel trocknet
       const coast = clamp(ge * 14 * (92 / dx), -1, 1), summer = lat[c] * north > 0;
-      rise[c] = 0.05 + 3 * Math.exp(-((a / 9) ** 2)) + 1.6 * Math.exp(-(((a - 54) / 12.5) ** 2)) + 0.2 * smooth(60, 75, a);
+      rise[c] = 0.05 + 3 * Math.exp(-((a / 9) ** 2)) + 1.6 * Math.exp(-(((a - 54) / 14.5) ** 2)) + 0.2 * smooth(60, 75, a);
       // Ostküsten der Subtropen bekommen im Sommer feuchte Luft, Westküsten bleiben unter dem Hochdruck trocken
       if (summer && isLand[c]) {
         const belt = (1 - 0.75 * land[c]) * smooth(16, 26, Math.abs(lat[c])) * (1 - smooth(38, 48, Math.abs(lat[c])));
@@ -114,7 +155,9 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
     }
     for (let c = 0; c < n; c++) {
       let s = 0;
-      for (let q = off[c]; q < off[c + 1]; q++) { weight[q] = 0.1 + Math.max(0, -(u[c] * de[q] + v[c] * dn[q])); s += weight[q]; }
+      // Tiefdruckgebiete der mittleren Breiten mischen die Luft auch quer zum Wind
+      const mix = 0.1 + STORMS * smooth(24, 36, Math.abs(lat[c])) * (1 - smooth(56, 70, Math.abs(lat[c])));
+      for (let q = off[c]; q < off[c + 1]; q++) { weight[q] = mix + Math.max(0, -(u[c] * de[q] + v[c] * dn[q])); s += weight[q]; }
       for (let q = off[c]; q < off[c + 1]; q++) weight[q] /= s;
     }
     /** Vom Wind getragene Werte einschwingen lassen; abwechselnd vor und zurück geht es am schnellsten. */
@@ -128,11 +171,23 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
       for (let q = off[c]; q < off[c + 1]; q++) s += weight[q] * ocean[nb[q]];
       ocean[c] = isLand[c] ? s * toLand : s + (1 - s) * toSea;
     });
+    // Der Wind trägt die Wärme oder Kälte der Meeresströmungen ins Land
+    const drift = current.slice(), fades = Math.exp(-dx / 900);
+    carry(Math.max(4, rounds >> 1), (c) => {
+      if (!isLand[c]) return;
+      let s = 0, near = 0, k = 0;
+      for (let q = off[c]; q < off[c + 1]; q++) { s += weight[q] * drift[nb[q]]; if (!isLand[nb[q]]) { near += current[nb[q]]; k++; } }
+      drift[c] = k ? 0.5 * s + (0.4 * near) / k : s * fades;
+    });
+    // Über kaltem Wasser liegt die Luft still und regnet kaum ab, deshalb reichen Wüsten dort bis ans Meer
+    for (let c = 0; c < n; c++) rise[c] *= drift[c] < 0 && Math.abs(lat[c]) < 34 ? Math.exp((drift[c] / CALM) * (1 - smooth(26, 34, Math.abs(lat[c])))) : 1 + 0.05 * Math.max(0, drift[c]);
     const temp = new Float32Array(n), cap = new Float32Array(n);
     for (let c = 0; c < n; c++) {
       const a = Math.abs(lat[c]), o = ocean[c];
       // Seeluft macht Winter mild, trockenes Land wird in den Subtropen besonders heiß
-      const mean = zonalTemp(a) + params.warm * (0.8 + 0.5 * smooth(30, 80, a)) + (isLand[c] ? 9 * (o - 0.42) * smooth(36, 56, a) + 9 * (1 - o) * smooth(9, 20, a) * (1 - smooth(28, 40, a)) : 0);
+      const mean = zonalTemp(a) + params.warm * (0.8 + 0.5 * smooth(30, 80, a)) + (isLand[c] ? 9 * (o - 0.42) * smooth(36, 56, a) + 9 * (1 - o) * smooth(9, 20, a) * (1 - smooth(28, 40, a)) : 0) + drift[c]
+        // Hochebenen heizen sich in trockener Luft stärker auf als freie Luft in derselben Höhe
+        + 3.2 * Math.min(1.6, h[c] / 1000) * (1 - o) * smooth(18, 28, a) * (1 - smooth(42, 50, a));
       const swing = (o * 0.1 + (1 - o) * 0.4) * Math.min(a, 62) * (1 - 0.25 * smooth(68, 88, a));
       out.sea[c] += mean / 2; out.swing[c] += swing / 2; out.ocean[c] += o / 2;
       temp[c] = mean + 0.75 * swing * (lat[c] * north > 0 ? 1 : -1);
@@ -166,5 +221,8 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
   }
   return out;
 }
+/** Je kälter das Wasser, desto weniger steigt die Luft auf */
+const CALM = 4;
+const STORMS = 0.35;
 /** Rechnet Wasser der Luft in mm Regen im Jahr um, an der Erde geeicht */
 const RAIN = 1500000;
