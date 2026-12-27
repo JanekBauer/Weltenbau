@@ -120,7 +120,7 @@ Kontrolle mit zufälligen und klugen Mitspielern, je 150 Jahre und 24 Lebensläu
 
 Alles hängt an `Play.books` (`Books` in `me.ts`) und fehlt damit ohne Rolle. `readBooks` prüft, was aus einer Datei kommt. Listen wie `WORKS`, `AREAS`, `TAXES` oder `RANKS` stehen mit ihrem Platz in Weltdateien, neue Einträge also nur hinten anfügen.
 
-- `works.ts` kennt die Gebäude (`City.works`, was es in einer Stadt gibt), `acts.ts` die Gesetze (`Realm.acts`), `estate.ts` den Haushalt: `ledger` rechnet Einnahmen und Ausgaben, `office` die Amtskraft, `feelings` und `backing` die Meinung der Stände, `estateYear` ein Jahr. Jede Zahl steht dort als Posten mit Namen, damit die Oberfläche sie erklären kann.
+- `works.ts` kennt die Gebäude (`City.works`, was es in einer Stadt gibt; `drill` hebt Truppenarten, `drillOf` rechnet das für das ganze Reich zusammen), `acts.ts` die Gesetze (`Realm.acts`), `estate.ts` den Haushalt: `ledger` rechnet Einnahmen und Ausgaben, `office` die Amtskraft, `feelings` und `backing` die Meinung der Stände, `estateYear` ein Jahr. Jede Zahl steht dort als Posten mit Namen, damit die Oberfläche sie erklären kann.
 - `fiefs.ts` regelt Lehen. `City.lord` nennt die Person, der eine Stadt gehört, und Ränge ergeben sich nur daraus (`rankOf`). Wechselt eine Stadt friedlich das Reich, nimm `passOn`, dann bleibt der Lehnsmann. Nach einer Eroberung (`handOver`) ist er es nicht mehr. Endet die Rolle, räumt `clearFiefs` alle Lehen ab.
 - `fiefdeeds.ts` und `fiefcards.ts` enthalten die Taten und Karten dazu.
 - `manage.ts` ist der einzige Weg für die Oberfläche, etwas einzustellen (`manage` mit `set`), und liefert mit `counsel` die Hinweise unter „Worauf es ankommt“.

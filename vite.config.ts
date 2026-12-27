@@ -8,5 +8,5 @@ export default defineConfig(({ mode }) =>
   mode === 'einzeldatei'
     ? { base: './', plugins: [viteSingleFile()], build: { outDir: 'dist-einzeldatei' } }
     // Manche Tests erzählen über tausend Jahre, das dauert auf langsamen Rechnern
-    : { base: './', build: { chunkSizeWarningLimit: 900 }, test: { testTimeout: 20_000 } },
+    : { base: './', build: { chunkSizeWarningLimit: 1100 }, test: { testTimeout: 20_000 } },
 );
