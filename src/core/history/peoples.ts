@@ -102,5 +102,6 @@ export function schismName(r: Rand, name: string, taken: string[]): string {
 }
 export const faithName = (r: Rand, taken: string[]) => {
   const free = GODS.filter((g) => !taken.some((t) => t.endsWith(g))), g = pick(r, free.length ? free : GODS);
-  return `${pick(r, ['Kult', 'Glaube', 'Orden', 'Weg'])} ${g}`;
+  const name = `${pick(r, ['Kult', 'Glaube', 'Orden', 'Weg'])} ${g}`;
+  return taken.includes(name) ? schismName(r, name, taken) : name;
 };

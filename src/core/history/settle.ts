@@ -1,5 +1,6 @@
 import { clamp } from '../vec';
 import { Heap, isOre, km, type Ground } from './ground';
+import { gifts } from './lore';
 import { cityName } from './peoples';
 import { GOODS, harvest } from './trade';
 import { NO_CITY, NO_FOLK, NO_REALM, alive, type Age, type City, type Route } from './types';
@@ -8,7 +9,7 @@ import type { Teller } from './teller';
 /** Menschen, die eine Zelle ernährt */
 export function room(A: Age, G: Ground, c: number, folk: number): number {
   const k = A.cultures[folk], like = A.races[k.race].likes[G.biome[c]], f = G.fertile[c];
-  return G.area * like * (f ** 1.15 * (6 + 15 * k.tech) + (G.coast[c] ? 0.7 : 0) + (isOre(G.ore[c]) ? 0.5 : 0) + 0.12);
+  return G.area * like * (f ** 1.15 * (6 + 15 * k.tech) * gifts(k).feed + (G.coast[c] ? 0.7 : 0) + (isOre(G.ore[c]) ? 0.5 : 0) + 0.12);
 }
 
 /** Landvolk wächst, bis der Boden voll ist, und zieht dann weiter. */
@@ -41,7 +42,7 @@ export function sailYear(A: Age, G: Ground, T: Teller) {
   for (const c of ports) {
     const k = A.cultures[c.culture];
     if (T.r() > 0.05 * (0.3 + k.tech)) continue;
-    const far = 500 + 5200 * k.tech ** 1.5;
+    const far = 500 + 5200 * k.tech ** 1.5 * gifts(k).sail;
     let best = -1, most = G.area * 0.35;
     for (let i = 0; i < 60; i++) {
       const m = G.land[Math.floor(T.r() * G.land.length)];
@@ -97,7 +98,7 @@ export function spread(A: Age, G: Ground) {
   while (heap.size) {
     const [d, c] = heap.pop();
     if (d > dist[c]) continue;
-    const id = A.home[c], city = A.cities[id], pull = 1.25 - 0.09 * Math.log10(city.pop + 10), reach = 9 + 14 * A.cultures[city.culture].tech;
+    const id = A.home[c], city = A.cities[id], pull = 1.25 - 0.09 * Math.log10(city.pop + 10), reach = (9 + 14 * A.cultures[city.culture].tech) * gifts(A.cultures[city.culture]).road;
     for (let q = S.off[c]; q < S.off[c + 1]; q++) {
       const m = S.nb[q];
       if (G.wet[m]) continue;
@@ -130,7 +131,7 @@ export function spread(A: Age, G: Ground) {
   while (heap.size) {
     const [d, c] = heap.pop();
     if (d > seaDist[c]) continue;
-    const id = port[c], reach = 4 + 26 * A.cultures[A.cities[id].culture].tech;
+    const id = port[c], folk = A.cultures[A.cities[id].culture], reach = (4 + 26 * folk.tech) * gifts(folk).sail;
     for (let q = S.off[c]; q < S.off[c + 1]; q++) {
       const m = S.nb[q], v = Math.fround(d + (G.days[c] + G.days[m]) * 0.5);
       if (G.wet[m] && v < seaDist[m] && v < reach) { seaDist[m] = v; seaFrom[m] = c; port[m] = id; heap.push(v, m); }
