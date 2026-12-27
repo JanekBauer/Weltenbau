@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dab } from '../src/core/edit';
-import { addFolk, conquer, crown, decree, note, paintFolk, placeCity, settleEdit, settleWar } from '../src/core/history/edit';
+import { addFolk, conquer, crown, decree, note, paintFolk, placeCity, removeCity, settleEdit, settleWar } from '../src/core/history/edit';
 import { buildGround } from '../src/core/history/ground';
 import { Historian, begin, defaultStart } from '../src/core/history/history';
 import { alive, type Age } from '../src/core/history/types';
@@ -88,6 +88,30 @@ describe('Handbetrieb', () => {
     if (keep > 1) { settleWar(A, 0, 1); expect(alive(A.realms[1])).toBe(true); } else expect(alive(A.realms[1])).toBe(false);
     expect(A.wars[0].end).toBe(A.year);
     expect(conquer(A, 0, A.cities[0].id)).toEqual([]);
+  });
+  it('beendet einen Krieg, wenn die letzte Stadt eines Gegners entfernt wird', () => {
+    const { A, G } = two();
+    decree(A, 'krieg', 0, 1, false);
+    expect(decree(A, 'krieg', 0, 1, false)).toEqual([]);
+    expect(A.wars.length).toBe(1);
+    for (const c of A.cities) if (c.realm === 1) removeCity(A, c.id);
+    settleEdit(A, G);
+    expect(alive(A.realms[1])).toBe(false);
+    expect(A.wars[0].end).toBe(A.year);
+    expect(A.wars[0].result).toContain('{r:0} siegt');
+  });
+  it('holt ein Reich zurück, das als untergegangen gilt und doch Städte hat', () => {
+    const { A, G } = two(), realm = A.cities[0].realm;
+    A.realms[realm].gone = 1;
+    new Historian(A, G).year();
+    expect(A.cities.every((c) => !alive(c) || alive(A.realms[c.realm]))).toBe(true);
+  });
+  it('behält gültige Schichten, auch wenn fast alle in Städten leben', () => {
+    const { A, G } = two(), H = new Historian(A, G, ['wirtschaft']);
+    A.pop.fill(0);
+    for (const c of A.cities) c.pop = 9e5;
+    for (let i = 0; i < 200; i++) { H.year(); for (const r of A.realms) r.gold = 1e9; }
+    for (const r of A.realms) { expect(Math.min(...r.strata)).toBeGreaterThanOrEqual(0); expect(r.strata.reduce((a, b) => a + b)).toBeCloseTo(1, 6); }
   });
   it('setzt Nachfolger ein und schreibt eigene Einträge', () => {
     const { A } = two(), last = A.realms[0].ruler;

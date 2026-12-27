@@ -124,7 +124,7 @@ export class Session {
         if (e.data.climate.rain.length === this.world.cells) { this.nature = e.data; this.onNature(); }
         if (this.natureStale) this.refreshNature(); else this.waiting?.();
       };
-      this.natureWorker.onerror = () => { this.natureBusy = false; this.onError('Das Klima konnte nicht berechnet werden. Lade die Seite neu, deine Welt bleibt erhalten.'); };
+      this.natureWorker.onerror = () => { this.natureBusy = false; this.waiting = undefined; this.onError('Das Klima konnte nicht berechnet werden. Lade die Seite neu, deine Welt bleibt erhalten.'); };
     }
     this.natureStale = false;
     this.natureBusy = true;
@@ -143,9 +143,12 @@ export class Session {
   private fail(message: string) {
     this.worker?.terminate();
     this.worker = undefined;
+    // Eine Welt, die nicht fertig geworden ist, macht der vorigen wieder Platz
+    const last = this.busy === 'entsteht' ? this.undoList.pop() : undefined;
     this.busy = 'nein';
+    if (last) this.load(last);
     this.onError(message);
-    this.onChange();
+    if (this.world) this.onChange();
   }
   private receive(m: SimReply) {
     if (this.busy === 'nein') return;
@@ -167,7 +170,8 @@ export class Session {
   create(name: string, seed: string, cells: number, params: Params, self?: Power[]) {
     this.making = self;
     this.finish();
-    if (this.world) this.remember(this.checkpoint());
+    // Eine halb entstandene Welt ist kein Stand, zu dem jemand zurück möchte
+    if (this.world && this.busy !== 'entsteht') this.remember(this.checkpoint());
     if (this.busy !== 'nein') { this.worker?.terminate(); this.worker = undefined; }
     this.file++;
     this.frames = [];
@@ -255,7 +259,7 @@ export class Session {
     this.onCommit();
   }
   rename(name: string) {
-    if (!name || name === this.world.name) return;
+    if (!this.world || !name || name === this.world.name) return;
     this.world.name = name;
     this.onChange();
     this.onCommit();
@@ -437,6 +441,8 @@ export class Session {
 
   /* ---------- Datei ---------- */
 
+  /** Eine Welt, die noch entsteht, wird nicht gemerkt */
+  get whole() { return !!this.world && this.busy !== 'entsteht'; }
   encode() { return encodeFile(this.world, this.frames, this.story, this.others); }
   async open(bytes: Uint8Array) {
     const { world, frames, story, others } = await decodeFile(bytes);

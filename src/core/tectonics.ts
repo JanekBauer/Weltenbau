@@ -211,6 +211,9 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
       if (f.plate[m] === NO_PLATE) { f.plate[m] = f.plate[c]; front.push(m); }
     }
   }
+  // Ein Binnenmeer im Urkontinent erreicht von außen keine Platte. Es gehört zu der, die es umgibt.
+  for (let c = 0; c < S.n; c++) if (f.plate[c] === NO_PLATE) for (let q = S.off[c]; q < S.off[c + 1]; q++) if (f.plate[S.nb[q]] !== NO_PLATE) { front.push(S.nb[q]); break; }
+  for (let i = 0; i < front.length; i++) for (let q = S.off[front[i]]; q < S.off[front[i] + 1]; q++) if (f.plate[S.nb[q]] === NO_PLATE) { f.plate[S.nb[q]] = f.plate[front[i]]; front.push(S.nb[q]); }
   // Ein Kontinent liegt anfangs ganz auf seiner Platte. Sonst zerreißen ihn die ersten Schritte sofort.
   for (let c = 0; c < S.n; c++) if (f.crust[c] && owner[label.of[c]] !== undefined) f.plate[c] = owner[label.of[c]];
   smoothPlates(S, f.plate, 4);
