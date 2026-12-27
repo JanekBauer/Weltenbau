@@ -3,7 +3,7 @@ import { AGE_BYTES, ageHead, packAge, unpackAge } from './history/pack';
 import { GOODS } from './history/trade';
 import type { Story } from './history/types';
 import type { Vec3 } from './vec';
-import { Cause, EARTHLIKE, emptyFields, type ClimateParams, type Fields, type GeoEvent, type KeptChart, type Params, type Plate, type World } from './world';
+import { Cause, EARTHLIKE, emptyFields, type ClimateParams, type Fields, type GeoEvent, type KeptChart, type Note, type Params, type Plate, type World } from './world';
 
 /** Bytes je Zelle im gepackten Zustand. */
 const BYTES = 12;
@@ -85,6 +85,7 @@ interface Head {
   name: string; seed: string; cells: number; params: Params;
   events: GeoEvent[];
   charts?: KeptChart[];
+  notes?: Note[];
   now: FrameHead;
   frames: FrameHead[];
   /** ab Version 3: Geschichte der Völker, ihre Zellwerte stehen hinter dem Gelände */
@@ -106,7 +107,7 @@ export async function encodeFile(w: World, frames: Snapshot[], story?: Story): P
   // Sechs Stellen genügen der Geschichte und halten die Datei klein. Die Bewegung der Platten braucht die volle Genauigkeit.
   const tale = story && JSON.parse(JSON.stringify({ t: story.t, now: ageHead(story.now, true), log: story.log, series: story.series, frames: story.frames.map((f) => ageHead(f, false)) }, (_, v) => (typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(6) : v)));
   const json = new TextEncoder().encode(JSON.stringify({
-    version: VERSION, name: w.name, seed: w.seed, cells: w.cells, params: w.params, events: allEvents(w, frames), charts: w.charts,
+    version: VERSION, name: w.name, seed: w.seed, cells: w.cells, params: w.params, events: allEvents(w, frames), charts: w.charts, notes: w.notes,
     now: head(now), frames: frames.map(head),
     story: tale,
   } satisfies Head));
@@ -144,7 +145,8 @@ export async function decodeFile(file: Uint8Array): Promise<{ world: World; fram
     return { ...f, events: h.events.filter((e) => e.t <= f.t), data };
   };
   const now = snap(h.now, 0);
-  const base = { name: String(h.name), seed: String(h.seed), cells: h.cells, params: h.params, charts: Array.isArray(h.charts) ? h.charts.map((c) => ({ key: String(c.key), kind: String(c.kind), ...(Number.isInteger(c.realm) ? { realm: c.realm } : {}) })) : [] } as unknown as World;
+  const notes = (Array.isArray(h.notes) ? h.notes : []).filter((x) => Array.isArray(x?.at) && x.at.length === 3 && x.at.every(Number.isFinite)).map((x, i): Note => ({ id: Number.isInteger(x.id) ? x.id : i, at: x.at, title: String(x.title ?? ''), text: String(x.text ?? ''), kind: Number.isInteger(x.kind) && x.kind >= 0 ? x.kind : 0 }));
+  const base = { notes, name: String(h.name), seed: String(h.seed), cells: h.cells, params: h.params, charts: Array.isArray(h.charts) ? h.charts.map((c) => ({ key: String(c.key), kind: String(c.kind), ...(Number.isInteger(c.realm) ? { realm: c.realm } : {}) })) : [] } as unknown as World;
   return { world: restoreSnapshot(base, now), frames: h.frames.map((f, i) => snap(f, i + 1)), story: h.story && readStory(h.story, raw.subarray(12 + jl + size * (h.frames.length + 1)), h.cells) };
 }
 

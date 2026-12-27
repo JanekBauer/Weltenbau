@@ -1,6 +1,7 @@
 import type { Session } from '../app/session';
 import { plateCenters, velocityAt } from '../core/tectonics';
 import { dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
+import { drawPin } from './notes';
 import { Camera, ahead, heading } from '../view/camera';
 
 const INK = '#14303f', PAPER = '#f7fafa', MAGENTA = '#a3195b';
@@ -22,6 +23,8 @@ export interface OverlayState {
   wind?: boolean;
   /** Bodenschätze zeigen */
   ores?: boolean;
+  /** gewählte Notiz */
+  note?: number;
   brush: { x: number; y: number; km: number; value: string } | null;
 }
 
@@ -81,6 +84,7 @@ export class Overlay {
     if (st.wind) this.drawWind();
     if (st.ores) this.drawOres();
     if (st.plates) this.drawPlates(st);
+    this.drawNotes(st.note ?? -1);
     if (st.marker) {
       const p = cam.toScreen(st.marker);
       if (p) {
@@ -92,6 +96,31 @@ export class Overlay {
     if (st.brush) this.drawBrush(st.brush);
   }
 
+  /** Platz, den Nadeln und ihre Namen brauchen. Städtenamen weichen ihm aus. */
+  noteBoxes: [number, number, number, number][] = [];
+  private pins: [number, number, number][] = [];
+  /** Notiz unter dem Bildpunkt oder -1. Die Nadel steht über ihrem Ort. */
+  noteAt(x: number, y: number, reach: number): number {
+    let best = -1, d = reach;
+    for (const [id, px, py] of this.pins) { const e = Math.max(0, Math.hypot(px - x, py - 16 - y) - 13); if (e < d) { d = e; best = id; } }
+    return best;
+  }
+  private drawNotes(chosen: number) {
+    const { g, cam } = this;
+    this.pins = []; this.noteBoxes = [];
+    for (const n of this.s.world.notes) {
+      const p = cam.toScreen(n.at);
+      if (!p || p[0] < -20 || p[1] < -10 || p[0] > cam.w + 20 || p[1] > cam.h + 40) continue;
+      drawPin(g, p[0], p[1], n.kind, n.id === chosen);
+      this.pins.push([n.id, p[0], p[1]]);
+      this.noteBoxes.push([p[0] - 13, p[1] - 32, p[0] + 13, p[1]]);
+      if (n.id !== chosen && cam.kmPerPx > 12) continue;
+      g.font = '500 15px "Alegreya Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      { const w = g.measureText(n.title).width / 2 + 2; this.noteBoxes.push([p[0] - w, p[1] + 3, p[0] + w, p[1] + 21]); }
+      g.lineWidth = 3.5; g.strokeStyle = 'rgba(247,250,250,.9)'; g.strokeText(n.title, p[0], p[1] + 12);
+      g.fillStyle = n.id === chosen ? MAGENTA : INK; g.fillText(n.title, p[0], p[1] + 12);
+    }
+  }
   private drawOres() {
     const { cam, g } = this, S = this.s.sphere, L = this.s.nature?.land, near = cam.kmPerPx < 14;
     if (!L) return;

@@ -1,3 +1,4 @@
+import type { Arms } from './arms';
 import type { Race, Speech } from './peoples';
 
 export const NO_CITY = 65535, NO_REALM = 65535, NO_FOLK = 255;
@@ -53,6 +54,8 @@ export interface Realm {
   army: number;
   /** Kriegsmüdigkeit, ab 1 will das Volk Frieden */
   tired: number;
+  /** von Hand gestaltetes Wappen, sonst entsteht es aus Farbe und Nummer */
+  arms?: Arms;
   /** Anteile der Schichten, Summe 1 */
   strata: number[];
   /** Kennzahlen, jedes Jahr neu */

@@ -30,6 +30,7 @@ const PATHS = {
   steiler: '<path d="M3 17h18M12 13V5M8.5 8.500L12 5l3.5 3.5"/>',
   diagramm: '<path d="M4 4v16h16"/><path d="M8 16v-4M12.5 16V7M17 16v-6" stroke-width="2.6"/>',
   zurueck: '<path d="M8.5 4.5L4 9l4.5 4.5"/><path d="M4.5 9H14a5.5 5.5 0 010 11h-3"/>',
+  suche: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
   seite: '<path d="M14.5 5L8 12l6.5 7"/>',
   vor: '<path d="M15.5 4.5L20 9l-4.5 4.5"/><path d="M19.5 9H10a5.5 5.5 0 000 11h3"/>',
   menue: '<path d="M4 7h16M4 12h16M4 17h16"/>',

@@ -250,7 +250,7 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
     dir = norm(sub(dir, scale(c, dot(dir, c))));
     plates.push({ id: p, name: plateName(rand, used), w: withVelocity(scale(c, (rand() - 0.5) * 2 * CM_YR), c, scale(dir, pangaea && !p ? 1 : 2.5 + rand() * 4)), alive: centers.has(p) });
   }
-  const world: World = { name, seed, cells: S.n, t: 0, sea: 0, climate: { ...EARTHLIKE }, params: { ...params }, plates, events: [], contact: {}, charts: [], f };
+  const world: World = { name, seed, cells: S.n, t: 0, sea: 0, climate: { ...EARTHLIKE }, params: { ...params }, plates, events: [], contact: {}, charts: [], notes: [], f };
   sinkBasins(S, world, rand, 200);
   return world;
 }

@@ -4,6 +4,8 @@ import { GOODS } from '../core/history/trade';
 import { NO_CITY, NO_FOLK, NO_REALM, alive, type Age, type City } from '../core/history/types';
 import { add, norm, scale, type Vec3 } from '../core/vec';
 import type { Camera } from '../view/camera';
+import { armsOf } from '../core/history/arms';
+import { drawArms } from './arms';
 import type { StoryLayer } from './layers';
 import type { Ref } from './storytext';
 
@@ -82,7 +84,7 @@ export class StoryMap {
     return near >= 0 ? { kind: 'stadt', id: near } : null;
   }
 
-  draw(o: { layer: string; city: number; realm: number }) {
+  draw(o: { layer: string; city: number; realm: number; keep: [number, number, number, number][] }) {
     const { g, cam } = this, A = this.s.age, S = this.s.sphere;
     this.spots = []; this.signs = [];
     if (!A) return;
@@ -131,7 +133,7 @@ export class StoryMap {
     const free = (b: [number, number, number, number]) => boxes.every((q) => b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]);
     // Namen der Reiche zuerst, sie dürfen Städte überdecken, aber nicht einander
     g.textBaseline = 'middle'; g.textAlign = 'center';
-    const lands: [number, number, number, number][] = [];
+    const lands: [number, number, number, number][] = [...o.keep];
     if (o.layer === 'reiche' || o.layer === 'handel') for (const l of this.labels) {
       const p = cam.toScreen(l.at), wide = l.size / near, px = Math.min(34, Math.max(15, (wide / Math.max(4, l.name.length)) * 1.25));
       if (!on(p, 80) || (wide < 46 && l.id !== o.realm)) continue;
@@ -142,6 +144,8 @@ export class StoryMap {
       this.signs.push({ to: { kind: 'reich', id: l.id }, box: b });
       g.lineWidth = 4.5; g.strokeStyle = 'rgba(247,250,250,.82)'; g.strokeText(l.name, p[0], p[1]);
       g.fillStyle = l.id === o.realm ? RED : INK; g.fillText(l.name, p[0], p[1]);
+      // Auf großen Flächen steht das Wappen über dem Namen
+      if (wide > 130) { const size = Math.min(44, px * 1.15), y = b[1] - size * 0.62; drawArms(g, armsOf(A, A.realms[l.id], this.s.world.seed), p[0], y, size); const q: typeof b = [p[0] - size / 2, y - size * 0.6, p[0] + size / 2, b[1]]; lands.push(q); this.signs.push({ to: { kind: 'reich', id: l.id }, box: q }); }
     }
     boxes.push(...lands);
     g.textAlign = 'left';
