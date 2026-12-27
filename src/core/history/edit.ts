@@ -38,6 +38,8 @@ export function paintRealm(A: Age, G: Ground, d: Vec3, radiusKm: number, realm: 
   A.dirty = true;
 }
 export function paintFolk(A: Age, G: Ground, d: Vec3, radiusKm: number, folk: number) {
+  // Nach Rückgängig kann das gewählte Volk fehlen
+  if (folk !== NO_FOLK && !A.cultures[folk]) return;
   within(G, d, radiusKm, (c) => {
     A.folk[c] = folk;
     if (folk === NO_FOLK) A.pop[c] = 0; else A.pop[c] = Math.max(A.pop[c], room(A, G, c, folk) * 0.3);
