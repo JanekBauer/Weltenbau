@@ -501,3 +501,21 @@ dialog.tabletop { width: min(560px, calc(100vw - 20px)); }
 @media (max-height: 520px) { .myself span { display: none; } .myself { padding-right: 3px; } }
 @media (max-width: 420px) { .throw { grid-template-columns: 92px 1fr; gap: 14px; } .throw .die { width: 92px !important; height: 92px !important; } }
 .myrole .buttons > * { flex: 1 1 auto; }
+
+/* Schlachtfeld */
+dialog.battlefield { width: min(620px, calc(100vw - 20px)); }
+.battle { display: grid; gap: 12px; padding: 12px 18px 18px; }
+.battle .field { display: block; width: 100%; height: clamp(210px, 38vh, 400px); border-radius: 5px; box-shadow: 0 0 0 1px rgb(20 48 63 / .3); }
+.armies { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.armies > div { display: grid; gap: 3px; min-width: 0; align-content: start; }
+.armies .dot { display: inline-block; margin-right: 7px; }
+.mood { height: 7px; border-radius: 4px; background: var(--wash); overflow: hidden; }
+.mood i { display: block; height: 100%; border-radius: 4px; transition: width .6s; }
+.battlebar { display: grid; gap: 10px; }
+.orders { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.order { text-align: left; padding: 9px 12px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line); display: grid; gap: 1px; align-content: start; }
+.order:hover:not(:disabled) { background: var(--wash); }
+.order small { font-size: 15px; color: var(--soft); }
+.sign { width: 20px; height: 20px; flex: none; }
+.troops dt { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 600px) { .battle .field { height: clamp(200px, 32vh, 300px); } }

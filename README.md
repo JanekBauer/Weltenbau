@@ -19,6 +19,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Piraten, die Seewegen auflauern, Häfen plündern und Kaperbriefe annehmen, dazu Spione zwischen den Reichen
 - Provinzen mit Hauptort und eigenem Namen, auf der Karte, von Hand zu teilen, zu vereinen und umzubenennen
 - Sieben Truppenarten mit eigenen Namen je Rasse. Gelände, Mauern und Gegner entscheiden, was sie wert sind
+- Schlachten zum Nachspielen: ansehen, wie sie war, oder selbst Befehle geben und das Ergebnis in die Geschichte übernehmen
 - Wissensbaum mit 25 Erfindungen und Magie, den jedes Volk anders erschließt und der Ernten, Handel, Seefahrt und Kriege verändert
 - Fester Ausgangspunkt: ein Jahr wählen, in dem Reiche, Städte und Völker schon da sind, und von dort weitererzählen
 - Geschichte Jahr für Jahr: Städte entstehen an guten Plätzen, Reiche wachsen und zerfallen, Waren wandern über Land- und Seewege, Kriege haben einen Grund, und die Chronik hält alles fest
