@@ -20,6 +20,7 @@
 | `src/core/land.ts` | Landschaften, Fruchtbarkeit und Bodenschätze |
 | `src/core/history/` | Völker, Städte, Handel, Reiche und Kriege, ein Jahr je Schritt |
 | `src/core/edit.ts` | Pinsel |
+| `src/core/plates.ts` | Platten von Hand einsetzen, malen und auflösen, dazu die Stelle für Name und Pfeil |
 | `src/core/pack.ts` | Zeitleiste und Weltdatei |
 | `src/core/sim.worker.ts` | führt die Zeitschritte im Hintergrund aus |
 | `src/view` | Kamera und Zeichnen mit WebGL 2 (`gl.ts` ist die eigene kleine Schicht darüber, keine 3D-Bibliothek) |
@@ -45,6 +46,8 @@ Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Urs
 4. Heiße Stellen im Mantel setzen Vulkane auf die darüberziehende Platte.
 5. Verwitterung trägt Gebirge ab, Küsten gleichen sich aus. Das Innere der Kontinente schwimmt auf, enge Buchten und abgeschnittene kleine Becken verlanden.
 6. Abtauchender Boden zieht seine Platte schneller, Zusammenstöße bremsen. Lange aneinandergepresste Kontinente verwachsen, große Platten brechen.
+
+Von Hand eingesetzte Platten (`plates.ts`) sind danach Platten wie alle anderen. `Plate.id` ist zugleich der Platz in `World.plates` und steht in einem Byte je Zelle, deshalb wird nie eine Nummer frei und bei 255 ist Schluss. Eine neue Platte bewegt sich zunächst wie ihre Umgebung. Name und Pfeil sitzen an der Stelle aus `plateHearts`: am Schwerpunkt, oder tief im Inneren der Platte, wenn der Schwerpunkt daneben fällt.
 
 Jede Zelle merkt sich, welcher Vorgang sie zuletzt geformt hat (`cause`, `causeT`, `causeBy`). Daraus schreibt `ui/describe.ts` die Antwort auf „Warum ist das hier so?“.
 
@@ -145,6 +148,8 @@ Kontrolle mit simulierten Mitspielern steht unter „Balance“.
 ## Abspaltung der Völker und Ausgangspunkt
 
 `split.ts` prüft alle zehn Jahre, welcher Teil eines Volks lange genug für sich lebt: in einem eigenen Reich, auf einer anderen Landmasse oder weit weg von der größten Stadt. Er wird dann ein eigenes Volk (`Culture.from`, `since`) mit einer Tochtersprache: die meisten Silben bleiben, einige wechseln, dazu kommen Lautverschiebungen aus der Liste `SHIFTS` in `peoples.ts`. `Speech.shift` speichert Plätze in dieser Liste, neue also nur hinten anfügen. Zugleich leben höchstens etwa 40 Völker, damit die Karte lesbar bleibt. Kontrolle: rund 5 Abspaltungen in den ersten 1000 Jahren und 15 in 2000. Gemessen an zwei Welten mit 20000 Zellen.
+
+`kin.ts` leitet daraus den Stammbaum ab und speichert nichts dazu: Wurzeln sind Rassen oder Ursprachen (`Speech.tongue`), darunter hängen die Völker nach `from`. Sprachnamen („Halmarisch“) entstehen aus dem Namen des Volks und folgen ihm bei jeder Umbenennung. `ui/treeview.ts` ist die gemeinsame Fläche zum Schieben und Zoomen, `ui/tree.ts` zeigt darauf Familien, `ui/kin.ts` Völker und Sprachen.
 
 `faith.ts` regelt den Glauben. Jeder hat eine heilige Stadt (`Faith.holy`) und ein wichtigstes Gebot (`rule`, Platz in `RULES`, neue nur hinten anfügen), das Krieg, Wissen, Handel oder Ausbreitung beeinflusst. Große Glauben spalten sich in Reichen, die weit von der heiligen Stadt leben oder mit ihrem Besitzer verfeindet sind. Gehört die heilige Stadt Andersgläubigen, können ihre Gläubigen gemeinsam in den Krieg ziehen. Kontrolle bei 20000 Zellen über 2000 Jahre: 10 bis 17 Spaltungen, 12 bis 18 lebende Glauben, jeder fünfte bis sechste Krieg um den Glauben, 3 bis 9 davon um eine heilige Stadt.
 

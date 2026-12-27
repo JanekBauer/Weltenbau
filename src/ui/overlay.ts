@@ -1,5 +1,6 @@
 import type { Session } from '../app/session';
-import { plateCenters, velocityAt } from '../core/tectonics';
+import { plateHearts } from '../core/plates';
+import { velocityAt } from '../core/tectonics';
 import { dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
 import { drawPin } from './notes';
 import { Camera, ahead, heading } from '../view/camera';
@@ -16,8 +17,6 @@ export const ORE_MARKS: [string, string, string][] = [
 export interface OverlayState {
   plates: boolean;
   selected: number;
-  /** Ort, an dem der Pfeil der gewählten Platte sitzt */
-  anchor: Vec3 | null;
   marker: Vec3 | null;
   /** Windpfeile zeigen */
   wind?: boolean;
@@ -37,9 +36,10 @@ export class Overlay {
   constructor(readonly canvas: HTMLCanvasElement, private cam: Camera, private s: Session) {
     this.g = canvas.getContext('2d')!;
   }
+  /** Mitte der Platte: Dort sitzen Name und Pfeil */
   centerOf(plate: number): Vec3 | null {
     const f = this.s.world.f.plate;
-    if (this.centersOf !== f) { this.centers = plateCenters(this.s.sphere, f); this.centersOf = f; }
+    if (this.centersOf !== f) { this.centers = plateHearts(this.s.sphere, f); this.centersOf = f; }
     return this.centers.get(plate)?.c ?? null;
   }
   forgetCenters() { this.centersOf = undefined; }
@@ -52,11 +52,11 @@ export class Overlay {
   }
   /** Spitze des Pfeils der gewählten Platte */
   tip(st: OverlayState): [number, number] | null {
-    const p = this.s.world.plates.find((q) => q.id === st.selected);
-    if (!p || !st.anchor) return null;
-    const v = velocityAt(p.w, st.anchor), a = this.cam.toScreen(st.anchor), speed = Math.hypot(...v);
+    const p = this.s.world.plates.find((q) => q.id === st.selected), mid = p && this.centerOf(p.id);
+    if (!p || !mid) return null;
+    const v = velocityAt(p.w, mid), a = this.cam.toScreen(mid), speed = Math.hypot(...v);
     if (!a) return null;
-    const d = speed > 0.01 ? this.screenDir(st.anchor, v) : ([0, -1] as [number, number]);
+    const d = speed > 0.01 ? this.screenDir(mid, v) : ([0, -1] as [number, number]);
     if (!d) return null;
     const l = ARROW0 + ARROW1 * speed;
     return [a[0] + d[0] * l, a[1] + d[1] * l];
@@ -162,8 +162,8 @@ export class Overlay {
       if (this.centers.get(p.id)!.cells / w.cells > 0.012) this.label(p.name, at[0], at[1] + (d && d[1] > 0.2 ? -14 : 20), false);
     }
     const p = w.plates.find((q) => q.id === st.selected), tip = this.tip(st);
-    if (p && st.anchor && tip) {
-      const a = this.cam.toScreen(st.anchor)!, x = tip[0] - a[0], y = tip[1] - a[1], l = Math.hypot(x, y) || 1;
+    if (p && tip) {
+      const a = this.cam.toScreen(this.centerOf(p.id)!)!, x = tip[0] - a[0], y = tip[1] - a[1], l = Math.hypot(x, y) || 1;
       this.arrow(a, [x / l, y / l], l, 4, MAGENTA, true);
       this.label(p.name, a[0], a[1] + (y > 0 ? -18 : 26), true);
     }
