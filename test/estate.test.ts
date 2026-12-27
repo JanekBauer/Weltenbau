@@ -13,6 +13,7 @@ import { affords, choose, endPlay, readPlay, sceneOf, settle, smallTowns, startP
 import { citiesOf, handOver, passOn, startWar } from '../src/core/history/politics';
 import { Teller } from '../src/core/history/teller';
 import { GOODS } from '../src/core/history/trade';
+import { goalOf } from '../src/core/history/troops';
 import { STRATA, alive, type Age, type Story } from '../src/core/history/types';
 import { MAUER, WORKS, boonsOf, levelOf, slots } from '../src/core/history/works';
 import { mulberry32 } from '../src/core/random';
@@ -101,6 +102,12 @@ describe('Verwaltung', () => {
     for (let i = 0; i < 60 && booksOf(A.play!).bill && !A.play!.over; i++) { booksOf(A.play!).bill!.push = 20; year(A); }
     if (!A.play!.over && booksOf(A.play!).passed) expect(actsOf(A, A.realms[A.play!.seat!])[FUERSORGE]).toBe(to);
     const B = baron(); for (let i = 0; i < 3; i++) expect(noBill(ctx(B, G)!, HERRSCHAFT, i)).toBeTruthy();
+  });
+  it('bildet mit Ställen und Kasernen andere Truppen aus und räumt das am Ende der Rolle weg', () => {
+    const A = reign(), r = A.realms[king.id], before = goalOf(A, r)[3], barn = WORKS.findIndex((w) => w.name === 'Viehweiden');
+    for (const c of citiesOf(A, king.id)) c.works = [[barn, 5]]; year(A, 1);
+    if (A.play!.over || A.play!.seat !== king.id) return;
+    expect(r.drill![3]).toBeGreaterThan(1.5); if (before > 0.001) expect(goalOf(A, r)[3]).toBeGreaterThan(before); endPlay(A); expect(r.drill).toBeUndefined();
   });
   it('gibt den Kronschatz am Ende der Rolle zurück', () => {
     const A = fresh(), r = A.realms[king.id]; r.gold = 5e7; startPlay(A, G, { who: king.ruler.id, ease: 0 });

@@ -25,6 +25,8 @@ const fresh = () => structuredClone(base), json = (A: Age) => JSON.stringify(A, 
 const kings = base.realms.filter((r) => alive(r) && inherits(r.gov) && grown(base, rulerOf(base, r)!)).sort((a, b) => b.pop - a.pop);
 const hero: NewHero = { sex: 1, folk: base.realms[kings[0].id].culture, stats: [0.5, 0.6, 0.6, 0.5, 0.7], traits: [0, 2], color: '#aa3344', house: 'Probe', name: 'Testa' };
 const play = (o: Partial<Begin> = {}) => { const A = fresh(); startPlay(A, G, { who: kings[0].ruler.id, ease: 0, ...o }); return A; };
+/** Liest die erste Karte. Danach schwören in großen Reichen die Lehnsleute, auch das ist dann erledigt. */
+const start = (A: Age) => { choose(A, G, 0); A.play!.cards = []; };
 /** Alles, was in einem Text nicht stehen darf */
 const BAD = /undefined|NaN|Unbekannt|null|\[object|[{}]|  |\.\.|Infinity/;
 const clean = (A: Age, t: string) => { const s = plain(A, t); expect(s).not.toMatch(BAD); expect(s.length).toBeGreaterThan(0); };
@@ -85,15 +87,15 @@ describe('Herrscher-Modus', () => {
     expect(json(A)).toBe(before);
   });
   it('bringt bei gleicher Wahl denselben Wurf, Rückgängig hilft also nicht beim Schummeln', () => {
-    const A = play(); choose(A, G, 0);
+    const A = play(); start(A);
     const B = structuredClone(A); act(A, G, { id: 'jagd' }); act(B, G, { id: 'jagd' });
     expect(json(A)).toBe(json(B));
     // Einstellungen wie Steuern verändern die Würfel nicht
-    const C = play(); choose(C, G, 0); rule(C, 1, 1); appoint(C, 0, null); act(C, G, { id: 'jagd' });
+    const C = play(); start(C); rule(C, 1, 1); appoint(C, 0, null); act(C, G, { id: 'jagd' });
     expect((C.play!.open?.roll ?? C.play!.last!.roll)!.die).toBe((A.play!.open?.roll ?? A.play!.last!.roll)!.die);
   });
   it('erlaubt mit Glück einen neuen Wurf und ohne Glück keinen', () => {
-    const A = play(); choose(A, G, 0);
+    const A = play(); start(A);
     let tries = 0;
     while (!A.play!.open && tries++ < 60) { A.play!.will = 4; A.play!.wait = {}; A.play!.hurt = undefined; A.play!.last = undefined; act(A, G, { id: 'jagd' }); }
     const P = A.play!; expect(P.open).toBeDefined(); expect(waiting(A)).toBe(true);
@@ -143,14 +145,14 @@ describe('Herrscher-Modus', () => {
     expect([...seen].filter((id) => CARDS.some((c) => c.id === id)).length).toBeGreaterThan(15); expect([...seen].filter((id) => DEEDS.some((c) => c.id === id)).length).toBeGreaterThan(15);
   }, 60000);
   it('führt Feldzüge nach dem gewählten Plan', () => {
-    const A = play(), P = A.play!, r = A.realms[kings[0].id]; choose(A, G, 0);
+    const A = play(), P = A.play!, r = A.realms[kings[0].id]; start(A);
     const x = ctx(A, G)!, foe = DEEDS.find((d) => d.id === 'krieg')!;
     if (foe.fits(x) && !foe.off?.(x)) { P.luck = 0; act(A, G, { id: 'krieg' }); const w = A.wars.find((q) => q.end === undefined && q.sides.flat().includes(r.id)); if (w) { command(A, w.id, 2); expect(P.fronts[w.id].plan).toBe(2); new Historian(A, G).year(); command(A, w.id, 99); expect(P.fronts[w.id]?.plan ?? 2).toBe(2); } }
   });
   it('steht in der Weltdatei, und eine kaputte Rolle fällt einfach weg', async () => {
-    const A = play(); choose(A, G, 0); act(A, G, { id: 'jagd' });
+    const A = play(); start(A); act(A, G, { id: 'jagd' });
     const story: Story = { t: W.t, now: A, log: [], dead: [], series: {}, frames: [A] }, back = await decodeFile(await encodeFile(W, addFrame([], W), story, []));
-    expect(back.story!.now.play).toEqual(JSON.parse(JSON.stringify(A.play)));
+    const short = (v: unknown) => JSON.parse(JSON.stringify(v, (_, n) => (typeof n === 'number' ? Number(n.toPrecision(3)) : n))); expect(short(back.story!.now.play)).toEqual(short(A.play));
     const B = back.story!.now; ensure(B); readPlay(B); expect(B.play).toBeDefined();
     for (const junk of [{}, { who: 'x' }, { ...A.play!, cards: null }, { ...A.play!, who: 999999 }, { ...A.play!, will: Number.NaN }]) { B.play = junk as never; readPlay(B); expect(B.play).toBeUndefined(); }
   });

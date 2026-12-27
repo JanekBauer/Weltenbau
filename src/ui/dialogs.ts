@@ -1,9 +1,11 @@
 import { makeName, mulberry32 } from '../core/random';
 import type { Power } from '../core/powers';
+import type { Template } from '../core/template';
+import { templateSection } from './template';
 import type { Layout, Params } from '../core/world';
 import { h, icon } from './dom';
 
-export interface NewWorld { name: string; seed: string; cells: number; params: Params; /** Handbetrieb, sonst läuft alles von selbst */ self?: Power[] }
+export interface NewWorld { name: string; seed: string; cells: number; params: Params; /** Handbetrieb, sonst läuft alles von selbst */ self?: Power[]; /** Eigenes Bild als Vorlage */ template?: Template }
 
 const SEED_LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const randomSeed = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => SEED_LETTERS[b % SEED_LETTERS.length]).join('');
@@ -54,37 +56,43 @@ export function newWorldDialog(start: NewWorld, done: (n: NewWorld) => void) {
   const dice = (target: HTMLInputElement, roll: () => string, text: string) =>
     h('button', { type: 'button', class: 'icon', 'aria-label': text, title: text, onclick: () => { target.value = roll(); } }, icon('wuerfel'));
   const p = start.params;
-  const how = choice<'auto' | 'hand'>('Wie soll sie entstehen?', [['auto', 'Von selbst'], ['hand', 'Von Hand']], start.self ? 'hand' : 'auto', () => { if (how.value === 'hand') layout.set('leer'); else if (layout.value === 'leer') layout.set('pangaea'); show(); });
-  const layout = choice<Layout>('Verteilung des Landes', [['pangaea', 'Urkontinent'], ['erde', 'Kontinente'], ['inseln', 'Inselwelt'], ['leer', 'Nur Ozean']], p.layout, () => show());
+  const how = choice<'auto' | 'hand'>('Wie soll sie entstehen?', [['auto', 'Von selbst'], ['hand', 'Von Hand']], start.self ? 'hand' : 'auto', () => { if (layout.value === 'vorlage') { show(); return; } if (how.value === 'hand') layout.set('leer'); else if (layout.value === 'leer') layout.set('pangaea'); show(); });
+  const layout = choice<Layout>('Verteilung des Landes', [['pangaea', 'Urkontinent'], ['erde', 'Kontinente'], ['inseln', 'Inselwelt'], ['leer', 'Nur Ozean'], ['vorlage', 'Eigenes Bild']], p.layout === 'vorlage' ? 'pangaea' : p.layout, () => show());
+  layout.el.classList.add('many');
+  const own = templateSection(() => show()), start1 = h('button', { type: 'submit', class: 'primary' }, 'Welt entstehen lassen');
   const land = slider('Anteil der Kontinente', { min: 10, max: 70, value: Math.round(p.land * 100), text: (v) => `${v} %` });
   const plates = slider('Zahl der Platten', { min: 4, max: 30, value: p.plates, text: String });
   const mountains = slider('Höhe der Gebirge', { min: 40, max: 180, step: 10, value: p.mountains * 100, text: (v) => (v === 100 ? 'wie auf der Erde' : `${v} %`) });
   const pre = slider('Vorgeschichte', { min: 0, max: 800, step: 50, value: p.prehistory, text: (v) => (v ? `${v} Mio. Jahre` : 'keine') });
   const preHint = h('p', { class: 'hint' }, 'So lange sind die Platten schon gewandert, bevor du die Welt übernimmst. Der Urkontinent zerbricht in den ersten 150 Mio. Jahren. Auf der Zeitleiste kannst du dabei zusehen.'), handHint = h('p', { class: 'hint' });
   const show = () => {
-    const empty = layout.value === 'leer', hand = how.value === 'hand';
-    for (const e of [land.el, mountains.el, pre.el, preHint]) e.hidden = empty;
+    const empty = layout.value === 'leer', hand = how.value === 'hand', image = layout.value === 'vorlage';
+    for (const e of [land.el, pre.el, preHint]) e.hidden = empty || image;
+    mountains.el.hidden = empty || (image && !(own.ready && own.rough));
+    own.el.hidden = !image; start1.disabled = image && !own.ready;
     handHint.hidden = !hand && !empty;
     handHint.textContent = `${empty ? 'Die Welt beginnt als Ozean. Mit dem Werkzeug „Land“ malst du die Kontinente. ' : ''}${hand ? 'Die Zeit rückt nur auf Knopfdruck weiter, und von selbst geschieht nur, was du erlaubst.' : 'Danach läuft alles von selbst weiter.'}`;
   };
   const cells = choice('Genauigkeit', [['40000', 'Schnell'], ['60000', 'Normal'], ['120000', 'Fein']], String(start.cells));
   const form = h('form', { method: 'dialog' },
     h('div', { class: 'field' }, h('label', { for: 'nw-name' }, 'Name'), h('div', { class: 'row' }, name, dice(name, randomName, 'Namen würfeln'))),
-    how.el, layout.el, handHint, land.el, plates.el, mountains.el, pre.el,
+    how.el, layout.el, own.el, handHint, land.el, plates.el, mountains.el, pre.el,
     preHint,
     h('details', {}, h('summary', {}, 'Startwert und Genauigkeit'),
       h('div', { class: 'field' }, h('label', { for: 'nw-seed' }, 'Startwert'), h('div', { class: 'row' }, seed, dice(seed, randomSeed, 'Startwert würfeln'))),
       h('p', { class: 'hint' }, 'Derselbe Startwert mit denselben Einstellungen ergibt wieder dieselbe Welt.'), cells.el),
-    h('footer', {}, h('button', { type: 'submit', class: 'primary' }, 'Welt entstehen lassen')));
+    h('footer', {}, start1));
   show();
   const d = dialog('Neue Welt', form);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
+    const empty = layout.value === 'leer', template = layout.value === 'vorlage' ? own.template() ?? undefined : undefined;
+    if (layout.value === 'vorlage' && !template) return;
     d.close();
-    const empty = layout.value === 'leer';
     done({
       name: name.value.trim() || randomName(), seed: seed.value.trim() || randomSeed(), cells: +cells.value,
-      params: { layout: layout.value, land: empty ? 0 : land.value / 100, plates: plates.value, mountains: mountains.value / 100, prehistory: empty ? 0 : pre.value },
+      params: { layout: layout.value, land: empty ? 0 : land.value / 100, plates: plates.value, mountains: mountains.value / 100, prehistory: empty || template ? 0 : pre.value },
+      template,
       self: how.value === 'hand' ? [] : undefined,
     });
   });

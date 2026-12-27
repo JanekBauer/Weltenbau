@@ -28,6 +28,8 @@ export interface Work {
   /** Zusätzliche Arbeit je 1.000 Handwerker: [Ware, Menge], und was sie dafür verbraucht */
   make?: [number, number][]; use?: [number, number][];
   gives?: Partial<Record<Boon, number>>;
+  /** Welche Truppenart im ganzen Reich dadurch häufiger wird: [Platz in TROOPS, Zuwachs] */
+  drill?: [number, number][];
   /** Was die Stände davon halten, in der Reihenfolge von STRATA */
   likes?: number[];
 }
@@ -35,18 +37,18 @@ const w = (branch: Branch, name: string, hint: string, cost: number, years: numb
 /** `City.works` merkt sich Plätze in dieser Liste: neue nur hinten anfügen. */
 export const WORKS: Work[] = [
   w('land', 'Gutshöfe', 'Mehr Getreide für die Stadt und für den Verkauf.', 1, 2, 0.02, 0.11, { grow: [[0, 0.12]], likes: [2, 0, 0, 0, -1, -1] }),
-  w('land', 'Viehweiden', 'Mehr Vieh, Fleisch und Leder.', 0.9, 2, 0.02, 0.1, { ore: [2], grow: [[2, 0.15]], likes: [1, 0, 0, 0, 1, 0] }),
+  w('land', 'Viehweiden', 'Mehr Vieh, Fleisch und Leder.', 0.9, 2, 0.02, 0.1, { drill: [[3, 0.3]], ore: [2], grow: [[2, 0.15]], likes: [1, 0, 0, 0, 1, 0] }),
   w('land', 'Fischereihafen', 'Boote und Netze bringen mehr Fisch.', 1, 2, 0.02, 0.12, { port: true, ore: [1], grow: [[1, 0.25]], likes: [0, 0, 1, 0, 1, 0] }),
-  w('land', 'Sägewerk', 'Mehr Holz. Damit wird auch das Bauen billiger.', 0.9, 2, 0.02, 0.1, { ore: [3], grow: [[3, 0.2]], likes: [0, 0, 1, 2, 0, 0] }),
-  w('land', 'Bergwerk', 'Eisen, Kupfer und Kohle aus der Tiefe.', 1.7, 3, 0.04, 0.23, { ore: [5, 6, 9], grow: [[5, 0.25], [6, 0.25], [9, 0.25]], likes: [2, 0, 2, 2, -2, -4] }),
+  w('land', 'Sägewerk', 'Mehr Holz. Damit wird auch das Bauen billiger.', 0.9, 2, 0.02, 0.1, { drill: [[2, 0.2]], ore: [3], grow: [[3, 0.2]], likes: [0, 0, 1, 2, 0, 0] }),
+  w('land', 'Bergwerk', 'Eisen, Kupfer und Kohle aus der Tiefe.', 1.7, 3, 0.04, 0.23, { drill: [[4, 0.15]], ore: [5, 6, 9], grow: [[5, 0.25], [6, 0.25], [9, 0.25]], likes: [2, 0, 2, 2, -2, -4] }),
   w('land', 'Edelmine', 'Silber, Gold, Edelsteine und Sternerz.', 2.4, 3, 0.05, 0.33, { ore: [7, 8, 10, 11], grow: [[7, 0.25], [8, 0.25], [10, 0.25], [11, 0.2]], likes: [3, 0, 2, 1, -2, -5] }),
   w('land', 'Saline', 'Mehr Salz, das jede Küche braucht.', 1.1, 2, 0.02, 0.14, { ore: [4], grow: [[4, 0.3]], likes: [0, 0, 2, 1, 0, -1] }),
   w('land', 'Weinberge', 'Guter Wein für volle Tische und den Handel.', 1.1, 2, 0.02, 0.14, { ore: [13], grow: [[13, 0.25]], likes: [2, 2, 1, 0, 1, 0] }),
-  w('land', 'Jagdhäuser', 'Mehr Pelze aus den Wäldern.', 0.9, 2, 0.02, 0.11, { ore: [12], grow: [[12, 0.25]], likes: [3, 0, 1, 0, -1, 0] }),
+  w('land', 'Jagdhäuser', 'Mehr Pelze aus den Wäldern.', 0.9, 2, 0.02, 0.11, { drill: [[2, 0.3]], ore: [12], grow: [[12, 0.25]], likes: [3, 0, 1, 0, -1, 0] }),
   w('land', 'Gewürzgärten', 'Mehr Gewürze, begehrt bis in ferne Länder.', 1.2, 2, 0.02, 0.15, { ore: [14], grow: [[14, 0.25]], likes: [1, 0, 3, 0, 0, 0] }),
   w('land', 'Bewässerung', 'Kanäle machen das ganze Umland fruchtbarer.', 1.5, 3, 0.03, 0.05, { tech: 0.12, grow: [[0, 0.07], [2, 0.05], [13, 0.07], [14, 0.07]], gives: { food: 0.05 }, likes: [1, 0, 0, 0, 4, 1] }),
   w('handwerk', 'Webereien', 'Aus Wolle wird Tuch.', 1.2, 2, 0.03, 0.15, { make: [[15, 0.18]], use: [[2, 0.05]], likes: [0, 0, 2, 3, 1, 0] }),
-  w('handwerk', 'Schmieden', 'Aus Eisen und Kohle werden Werkzeug und Waffen.', 1.3, 2, 0.03, 0.15, { make: [[16, 0.09]], use: [[5, 0.04], [9, 0.03]], gives: { troops: 0.02 }, likes: [1, 0, 1, 4, 1, 0] }),
+  w('handwerk', 'Schmieden', 'Aus Eisen und Kohle werden Werkzeug und Waffen.', 1.3, 2, 0.03, 0.15, { drill: [[4, 0.35]], make: [[16, 0.09]], use: [[5, 0.04], [9, 0.03]], gives: { troops: 0.02 }, likes: [1, 0, 1, 4, 1, 0] }),
   w('handwerk', 'Goldschmieden', 'Aus Silber und Gold wird Schmuck.', 1.8, 2, 0.03, 0.2, { tech: 0.15, make: [[17, 0.01]], use: [[7, 0.01], [8, 0.004]], likes: [3, 1, 2, 3, 0, 0] }),
   w('handwerk', 'Zunfthaus', 'Alle Werkstätten der Stadt arbeiten besser zusammen.', 1.2, 2, 0.03, 0.06, { tech: 0.18, make: [[15, 0.04], [16, 0.03], [17, 0.002]], gives: { wealth: 0.05 }, likes: [0, 0, -1, 6, 0, 0] }),
   w('handwerk', 'Brauereien', 'Aus Getreide wird Bier. Das hebt die Laune.', 0.9, 1, 0.02, 0.1, { use: [[0, 0.06]], gives: { calm: 0.002 }, likes: [0, -1, 1, 3, 3, 1] }),
@@ -65,12 +67,12 @@ export const WORKS: Work[] = [
   w('volk', 'Neue Viertel', 'Häuser für viele neue Menschen.', 1.6, 3, 0.02, 0.05, { gives: { room: 0.09 }, likes: [0, 0, 2, 4, 1, 1] }),
   w('geist', 'Schule', 'Dein Volk lernt schneller.', 1.4, 2, 0.05, 0, { tech: 0.12, gives: { learn: 1, office: 0.4 }, likes: [0, 1, 4, 2, 0, 0] }),
   w('geist', 'Akademie', 'Gelehrte aus aller Welt streiten hier über alles.', 2.8, 3, 0.09, 0, { tech: 0.42, most: 3, needs: [29, 2], gives: { learn: 3, office: 0.8, fame: 0.15 }, likes: [1, -2, 5, 0, 0, 0] }),
-  w('geist', 'Magierturm', 'Hier wird geforscht, wovon andere nur flüstern.', 3, 4, 0.08, 0.06, { most: 3, magic: true, gives: { learn: 2, hold: 0.08, health: 0.04 }, likes: [1, -5, 1, 0, -1, 0] }),
+  w('geist', 'Magierturm', 'Hier wird geforscht, wovon andere nur flüstern.', 3, 4, 0.08, 0.06, { drill: [[6, 0.8]], most: 3, magic: true, gives: { learn: 2, hold: 0.08, health: 0.04 }, likes: [1, -5, 1, 0, -1, 0] }),
   w('macht', 'Stadtmauer', 'Macht die Stadt schwerer zu erobern.', 1.3, 2, 0.02, 0, { most: 4, gives: { hold: 0.1, calm: 0.001 }, likes: [1, 0, 3, 2, 1, 0] }),
-  w('macht', 'Burg', 'Schützt Stadt und Umland. Von hier aus lässt sich herrschen.', 2, 4, 0.05, 0, { gives: { hold: 0.14, troops: 0.06, calm: 0.003, office: 0.3 }, likes: [4, 0, -1, 0, -1, 0] }),
-  w('macht', 'Kaserne', 'Mehr und besser ausgebildete Truppen.', 1.2, 2, 0.06, 0, { gives: { troops: 0.22, calm: 0.002 }, likes: [2, 0, 0, 0, -2, 0] }),
+  w('macht', 'Burg', 'Schützt Stadt und Umland. Von hier aus lässt sich herrschen.', 2, 4, 0.05, 0, { drill: [[3, 0.15]], gives: { hold: 0.14, troops: 0.06, calm: 0.003, office: 0.3 }, likes: [4, 0, -1, 0, -1, 0] }),
+  w('macht', 'Kaserne', 'Mehr und besser ausgebildete Truppen.', 1.2, 2, 0.06, 0, { drill: [[1, 0.3], [4, 0.2]], gives: { troops: 0.22, calm: 0.002 }, likes: [2, 0, 0, 0, -2, 0] }),
   w('macht', 'Amtshaus', 'Schreiber und Siegel: Du kannst mehr Städte selbst verwalten.', 1.1, 2, 0.05, 0, { gives: { office: 2 }, likes: [-1, 0, 2, 0, -1, 0] }),
-  w('macht', 'Bauhof', 'Jede Stufe stellt eine weitere Baukolonne.', 1.4, 2, 0.05, 0, { most: 3, gives: { crew: 1 }, likes: [0, 0, 1, 3, 0, 0] }),
+  w('macht', 'Bauhof', 'Jede Stufe stellt eine weitere Baukolonne.', 1.4, 2, 0.05, 0, { drill: [[5, 0.5]], most: 3, gives: { crew: 1 }, likes: [0, 0, 1, 3, 0, 0] }),
   w('macht', 'Residenz', 'Säle, Gärten und Feste. Dein Ansehen wächst von Jahr zu Jahr.', 2.6, 4, 0.08, 0, { seat: true, gives: { fame: 0.35 }, likes: [6, 2, 1, 1, -2, -1] }),
 ];
 export const MARKT = 18, MAUER = 32, BURG = 33, KASERNE = 34, AMTSHAUS = 35, RESIDENZ = 37, SPEICHER = 23, SCHULE = 29;

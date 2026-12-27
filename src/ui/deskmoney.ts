@@ -1,9 +1,13 @@
 /** Verwaltung: Haushalt und Waren */
 import { BORDER, CLERKS, COURT, DUES, TAXES, TOLLS, WANTS, capacity, dear, moodWord, stored, type Ledger, type Line } from '../core/history/estate';
+import { troopName, troopsOf } from '../core/history/troops';
 import { set } from '../core/history/manage';
 import { booksOf, wealthOf, type Ctx } from '../core/history/me';
 import { GOODS, needOf } from '../core/history/trade';
+import type { Realm } from '../core/history/types';
+import { armyBar } from './army';
 import { bar, button, gold, plus, select, steps, type Desk } from './deskparts';
+import { short } from './chart';
 import { choice } from './dialogs';
 import { h } from './dom';
 import { names } from './storytext';
@@ -12,6 +16,11 @@ const COURTS = ['Wasser und Brot. Der Adel rümpft die Nase, die Bauern freut es
 const SCRIBES = ['Wenig Kosten, wenig Amtskraft.', 'So wie überall.', 'Mehr Amtskraft für mehr Geld.', 'Für sehr große Länder. Sehr teuer.'];
 const LEVIES = ['Klein', 'Üblich', 'Groß'], LEVY = ['Kostet wenig und schont das Volk.', 'So wie überall.', 'Viele Soldaten, viele Kosten, und das Volk stellt sie ungern.'];
 
+/** Womit das Heer kämpft, und der Weg zur Aufstellung */
+function troops(W: Desk, x: Ctx, R: Realm): Node {
+  const mix = troopsOf(x.A, R), k = x.A.cultures[R.culture], most = [...mix.keys()].filter((i) => mix[i] > 0.04).sort((a, b) => mix[b] - mix[a]).slice(0, 3);
+  return h('div', { class: 'mix' }, armyBar(mix), h('p', { class: 'hint' }, `${short(R.army)} Leute unter Waffen, vor allem ${names(most.map((i) => troopName(x.A, k, i)))}. Kasernen, Schmieden und Viehweiden verändern, wer bei dir dient.`), button(W, 'aufstellung', 'Aufstellung ändern', () => W.go({ kind: 'reich', id: R.id })));
+}
 export function purse(W: Desk, x: Ctx, l: Ledger): Node[] {
   const { A, P, R } = x, B = booksOf(P), have = wealthOf(x), most = Math.max(1, ...l.in.map((q) => q.v), ...l.out.map((q) => q.v));
   const rows = (list: Line[], look: string) => h('div', { class: 'money' }, ...[...list].sort((a, b) => b.v - a.v).map((q) => h('div', { title: q.hint }, h('span', {}, q.name), h('b', {}, gold(q.v)), bar(q.v, most, look))));
@@ -29,7 +38,7 @@ export function purse(W: Desk, x: Ctx, l: Ledger): Node[] {
       h('h3', {}, 'Zölle'), steps(W, 'marktzoll', 'Marktzoll', `bringt ${gold(paid('marktzoll'))}. Trifft vor allem die Bürger`, TOLLS, B.toll[0], (v) => W.edit((q) => set.toll(q, 0, v))),
       R ? steps(W, 'grenzzoll', 'Grenzzoll', `bringt ${gold(paid('grenzzoll'))}. ${B.toll[1] === 0 ? 'Der Handel mit anderen Reichen blüht' : B.toll[1] > 1 ? `Fremde Waren kosten ${BORDER[B.toll[1]] > 3 ? 'viel ' : ''}mehr` : 'So wie überall'}`, TOLLS, B.toll[1], (v) => W.edit((q) => set.toll(q, 1, v))) : null),
     h('section', {}, h('h3', {}, 'Ausgaben steuern'), steps(W, 'hof', 'Hofhaltung', COURTS[B.court], COURT, B.court, (v) => W.edit((q) => set.court(q, v))), steps(W, 'schreiber', 'Beamte', SCRIBES[B.clerks], CLERKS, B.clerks, (v) => W.edit((q) => set.clerks(q, v))),
-      steps(W, 'heer', R ? 'Heer' : 'Haustruppen', LEVY[P.levy + 1], LEVIES, P.levy + 1, (v) => W.edit((q) => set.levy(q, v - 1))),
+      steps(W, 'heer', R ? 'Heer' : 'Haustruppen', LEVY[P.levy + 1], LEVIES, P.levy + 1, (v) => W.edit((q) => set.levy(q, v - 1))), R ? troops(W, x, R) : null,
       x.lent.length ? steps(W, 'abgaben', 'Abgaben der Lehnsleute', `bringen ${gold(paid('lehen'))}. Je mehr du verlangst, desto kühler werden sie`, DUES, B.dues, (v) => W.edit((q) => set.dues(q, v))) : null,
       h('h3', {}, 'Kredit'), h('p', { class: 'hint' }, `Bankiers leihen dir bis zu ${gold(l.limit)} Gold zu ${(l.rate * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} % Zinsen im Jahr. Bankhäuser machen beides besser.`),
       h('p', { class: 'sumline' }, 'Deine Schulden', h('b', { class: B.debt > 1 ? 'low' : '' }, gold(B.debt))),

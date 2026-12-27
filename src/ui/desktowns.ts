@@ -4,6 +4,7 @@ import { set, sitesFor, wardens } from '../core/history/manage';
 import { booksOf, wealthOf, type Ctx } from '../core/history/me';
 import { CHARME, KAMPF, KLUG, bonus, calledOf, signed } from '../core/history/persons';
 import { GOODS } from '../core/history/trade';
+import { canRaise, troopName } from '../core/history/troops';
 import type { City } from '../core/history/types';
 import { BOONS, BRANCHES, MAUER, PACES, WORKS, levelOf, levels, slots, trade, worthOf, type Boon, type Work } from '../core/history/works';
 import { short } from './chart';
@@ -44,6 +45,7 @@ function effects(x: Ctx, w: Work, c?: City, kind = -1): Node {
   if (made.length) out.push([`mehr ${names([...new Set(made)].map((g) => GOODS[g].name))}`, true]);
   if (w.use?.length) out.push([`braucht ${names(w.use.map(([g]) => GOODS[g].name))}`, !(c && w.use.some(([g]) => c.price[g] > GOODS[g].base * 2))]);
   for (const [k, v] of Object.entries(w.gives ?? {})) out.push([BOONS[k as Boon](v), true]);
+  if (w.drill && x.R) { const k = A.cultures[x.R.culture], can = w.drill.filter(([t]) => canRaise(k, t)); if (can.length) out.push([`im Heer mehr ${names(can.map(([t]) => troopName(A, k, t)))}`, true]); }
   const like = (sign: number) => names((w.likes ?? []).flatMap((v, i) => (v * sign >= 2 ? [A.strata[i]] : [])));
   if (like(1)) out.push([`gefällt: ${like(1)}`, true]); if (like(-1)) out.push([`ärgert: ${like(-1)}`, false]);
   return h('span', { class: 'chips' }, ...out.map(([t, good]) => h('span', { class: good ? '' : 'low' }, t)));

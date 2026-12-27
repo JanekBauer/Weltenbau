@@ -20,6 +20,7 @@ import { hashStr } from '../core/random';
 import { buildSphere, type Sphere } from '../core/sphere';
 import type { Vec3 } from '../core/vec';
 import type { ClimateParams, GeoEvent, KeptChart, Note, Params, World } from '../core/world';
+import type { Template } from '../core/template';
 
 const MAX_UNDO = 25;
 /** So viele Verläufe passen neben den gezeigten */
@@ -172,7 +173,7 @@ export class Session {
 
   /** Handbetrieb der Welt, die gerade entsteht */
   private making?: Power[];
-  create(name: string, seed: string, cells: number, params: Params, self?: Power[]) {
+  create(name: string, seed: string, cells: number, params: Params, self?: Power[], template?: Template) {
     this.making = self;
     this.finish();
     // Eine halb entstandene Welt ist kein Stand, zu dem jemand zurück möchte
@@ -185,7 +186,7 @@ export class Session {
     this.onStory();
     this.busy = 'entsteht';
     this.progress = 0;
-    this.send({ cmd: 'create', name, seed, cells, params });
+    this.send({ cmd: 'create', name, seed, cells, params, template });
     if (this.world) this.onChange();
   }
   run(steps = RUN_STEPS) {

@@ -99,6 +99,35 @@ export function conquer(A: Age, war: number, city: number): Happening[] {
   A.dirty = true;
   return T.log;
 }
+/** Läuft der Krieg noch und hat sich um die Stadt seither nichts getan, kann eine Schlacht auch anders ausgegangen sein. */
+export function canRewrite(A: Age, war: number, at: number): boolean {
+  const w = A.wars[war], b = w?.battles[at], t = b?.told;
+  if (!t || w.end !== undefined) return false;
+  const side = w.sides.findIndex((s) => s.includes(t.who[0])), c = A.cities[t.city];
+  return side >= 0 && w.sides[1 - side].includes(t.who[1]) && t.who.every((r) => alive(A.realms[r])) && alive(c) && c.cell === b.cell && c.realm === t.who[b.won === side ? 0 : 1]
+    && !A.wars.some((x) => x.battles.some((y, i) => y.cell === b.cell && (x === w ? i > at : y.year > b.year)));
+}
+/** Schreibt eine nachgespielte Schlacht in die Geschichte. `winner`: 0 Angreifer, 1 Verteidiger der Stadt. */
+export function rewrite(A: Age, war: number, at: number, winner: 0 | 1, lost: [number, number]): Happening[] {
+  if (!canRewrite(A, war, at)) return [];
+  const T = new Teller(A), w = A.wars[war], b = w.battles[at], t = b.told!, c = A.cities[t.city], side = w.sides[0].includes(t.who[0]) ? 0 : 1, before = b.won === side ? 0 : 1;
+  t.who.forEach((r, i) => { A.realms[r].army = Math.max(10, A.realms[r].army + t.lost[i] - lost[i]); });
+  w.dead = Math.max(0, w.dead + lost[0] + lost[1] - t.lost[0] - t.lost[1]);
+  t.lost = [...lost];
+  if (winner === before) return [];
+  b.won = (winner ? 1 - side : side) as 0 | 1;
+  w.score += (side ? -1 : 1) * (winner ? -1.4 : 1.4);
+  const last = c.under.at(-1);
+  if (winner && last && c.under.length > 1 && last[0] === b.year && last[1] === t.who[0]) c.under.pop();
+  c.realm = t.who[winner];
+  if (c.under.at(-1)?.[1] !== c.realm) c.under.push([A.year, c.realm]);
+  for (let i = 0; i < A.home.length; i++) if (A.home[i] === c.id) A.claim[i] = NO_REALM;
+  T.tell('schlacht', c.cell, 2, winner ? `{c:${c.id}} hält stand. {r:${t.who[1]}} wirft {r:${t.who[0]}} zurück.` : `{r:${t.who[0]}} erobert {c:${c.id}} von {r:${t.who[1]}}.`, [...t.who]);
+  for (const r of t.who) checkRealm(A, T, r, t.who[winner]);
+  endLost(A, T);
+  A.dirty = true;
+  return T.log;
+}
 /** Beendet einen Krieg mit dem gewünschten Ausgang: 0 Angreifer, 1 Verteidiger, sonst unentschieden. */
 export function settleWar(A: Age, war: number, winner: 0 | 1 | null): Happening[] {
   const T = new Teller(A), w: War = A.wars[war];

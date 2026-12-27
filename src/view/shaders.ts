@@ -117,7 +117,7 @@ uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaint
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
-uniform vec3 uSpace; uniform float uFlat, uSwift;
+uniform vec3 uSpace; uniform float uFlat, uSwift; uniform int uStyle;
 out vec4 o;
 const float PI = 3.14159265;
 
@@ -207,6 +207,50 @@ void main() {
     col = mix(col, lay, uLayerMix);
   }
   col = mix(col, vec3(0.97, 0.985, 0.99) * clamp(0.55 + 0.45 * shade, 0.6, 1.05), snow);
+  bool thematic = uLayerMix > 0.5 && uLayer > 0 && uLayer != 4;
+  vec3 paper = vec3(1.0), river = vec3(0.20, 0.45, 0.62), shoreInk = vec3(0.16, 0.36, 0.45);
+  float shore = 0.75;
+  if (uStyle > 0) {
+    float dark = clamp(1.0 - shade, 0.0, 1.0), lum = dot(col, vec3(0.3, 0.55, 0.15));
+    // Wellenlinien vor der Küste, wie auf Kupferstichen: Wasser, das gerade noch so nah am Land liegt. In Bewegung zu teuer.
+    float rings = 0.0;
+    if (uStyle < 3 && above < 0.0 && uSwift < 0.5) for (int k = 0; k < 2; k++) {
+      float far = k == 0 ? 6.0 : 12.0, hit = 0.0, wider = 0.0;
+      for (int i = 0; i < 8; i++) { float a = (float(i) + 0.5 * float(k)) * 0.785398; vec3 way = (cos(a) * e + sin(a) * n) * px; hit = max(hit, smoothstep(-40.0, 0.0, texture(uHeight, warp(d + way * far)).r * 1000.0 - uSea)); wider = max(wider, smoothstep(-40.0, 0.0, texture(uHeight, warp(d + way * (far + 1.7))).r * 1000.0 - uSea)); }
+      rings += clamp(wider - hit, 0.0, 1.0) * (k == 0 ? 1.0 : 0.55);
+    }
+    if (uStyle == 1) {
+      vec4 a = noise(TURN * d * 9.0), b = noise(TURN * d * 60.0), f = noise(vec3(gl_FragCoord.xy * 0.035, 0.5));
+      paper = vec3(0.945, 0.875, 0.705) * (1.0 + 0.05 * a.x + 0.025 * b.x + 0.025 * f.x);
+      vec3 land = paper * clamp(0.60 + 0.42 * shade, 0.42, 1.06);
+      land = mix(land, land * vec3(0.80, 0.66, 0.50), smoothstep(700.0, 3000.0, above) * 0.75);
+      vec3 sea = paper * vec3(0.90, 0.93, 0.90) * (1.0 - 0.10 * smoothstep(0.0, 4000.0, -above));
+      vec3 wash = above > 0.0 ? paper * mix(vec3(lum), col, 0.8) * 1.35 : sea;
+      col = thematic ? mix(above > 0.0 ? land : sea, paper * col * 1.12, 0.72) : above > 0.0 ? mix(land, wash, 0.34) : sea;
+      col = mix(col, vec3(0.34, 0.24, 0.15), rings * 0.42);
+      river = vec3(0.30, 0.36, 0.38); shoreInk = vec3(0.24, 0.15, 0.08); shore = 0.95;
+    } else if (uStyle == 2) {
+      paper = vec3(0.975, 0.972, 0.96);
+      // Schraffur im Schatten, dichter bei steilen Hängen, dazu Punkte im Wald
+      vec2 q = gl_FragCoord.xy * 0.62; float s1 = abs(fract((q.x + q.y) * 0.16) - 0.5) * 2.0, s2 = abs(fract((q.x - q.y) * 0.16) - 0.5) * 2.0;
+      float hatch = above > 0.0 ? smoothstep(-0.12, 0.12, dark * 1.7 - 0.10 - s1) * 0.72 + smoothstep(-0.12, 0.12, dark * 1.5 - 0.42 - s2) * 0.5 : 0.0;
+      col = thematic ? mix(paper, col, 0.6) * (1.0 - 0.35 * min(hatch, 1.0)) : mix(paper * (above > 0.0 ? 1.0 : 0.93), vec3(0.10), min(hatch, 1.0) * 0.8);
+      col = mix(col, vec3(0.10), rings * 0.6);
+      river = vec3(0.16); shoreInk = vec3(0.06); shore = 1.0;
+    } else if (uStyle == 3) {
+      if (!thematic) {
+        vec3 deep = mix(vec3(0.09, 0.27, 0.38), vec3(0.02, 0.085, 0.18), smoothstep(0.0, 3600.0, -above));
+        vec3 real = mix(vec3(lum), col, 1.12) * vec3(0.80, 0.84, 0.74); real *= real * 0.35 + 0.72;
+        col = above > 0.0 ? real * clamp(0.45 + 0.60 * shade, 0.35, 1.2) : snow > 0.3 ? col : mix(deep, vec3(0.16, 0.42, 0.46), exp(above / 60.0) * 0.6);
+      }
+      river = vec3(0.07, 0.20, 0.30); shoreInk = vec3(0.10, 0.24, 0.28); shore = 0.25;
+    } else {
+      vec3 land = vec3(0.17, 0.235, 0.275) * clamp(0.45 + 0.6 * shade, 0.4, 1.5) + vec3(0.05, 0.05, 0.045) * smoothstep(300.0, 3500.0, above);
+      vec3 sea = mix(vec3(0.065, 0.13, 0.18), vec3(0.03, 0.07, 0.105), smoothstep(0.0, 4000.0, -above));
+      col = thematic ? col * 0.62 : above > 0.0 ? mix(land, col * 0.35, 0.35) : sea;
+      river = vec3(0.24, 0.46, 0.56); shoreInk = vec3(0.50, 0.70, 0.76); shore = 0.7;
+    }
+  }
   // Flüsse: große sieht man von weit weg, kleine erst beim Hineinzoomen
   if (above > 0.0 && uRiverKm > 0.0 && uDetail > 0.0) {
     vec4 rv = texture(uRiver, wd);
@@ -215,12 +259,12 @@ void main() {
       float wide = max(0.45 + 0.75 * big, (3.0 + 5.0 * big) / (6371.0 * px) * 0.5);
       float show = smoothstep(-0.25, 0.25, big - 0.9 + 0.75 * log2(max(uScale, 60.0) / 420.0));
       float a = (1.0 - smoothstep(wide - 0.6, wide + 0.6, dist)) * show * uDetail;
-      col = mix(col, vec3(0.20, 0.45, 0.62), a * (uLayer > 0 && uLayer < 4 ? 1.0 - 0.45 * uLayerMix : 1.0) * (1.0 - 0.7 * snow));
+      col = mix(col, river, a * (uLayer > 0 && uLayer < 4 ? 1.0 - 0.45 * uLayerMix : 1.0) * (1.0 - 0.7 * snow));
     }
   }
   // Küstenlinie
   float line = 1.0 - smoothstep(0.5, 1.5, abs(above) / perPx);
-  col = mix(col, vec3(0.16, 0.36, 0.45), line * 0.75);
+  col = mix(col, shoreInk, line * shore);
   if (uPaintMix > 0.0 && above > 0.0) {
     vec4 own = texture(uPaint, wd);
     // Je näher an der Grenze, desto kräftiger die Farbe, wie in alten Atlanten
@@ -232,9 +276,12 @@ void main() {
       if (distance(texture(uPaint, wd + way * 4.5), own) > 0.004) near += 0.09;
       if (distance(texture(uPaint, wd + way * 9.0), own) > 0.004) near += 0.05;
     }
-    vec3 inked = own.rgb * clamp(0.6 + 0.4 * shade, 0.62, 1.1);
+    vec3 inked = own.rgb * clamp(0.6 + 0.4 * shade, 0.62, 1.1), rim = own.rgb * 0.42;
+    if (uStyle == 1) { inked = paper * mix(vec3(dot(own.rgb, vec3(0.33))), own.rgb, 0.85) * clamp(0.66 + 0.42 * shade, 0.6, 1.1) * 1.12; rim = own.rgb * 0.38 + vec3(0.06, 0.03, 0.0); }
+    if (uStyle == 2) { inked = col * mix(vec3(1.0), own.rgb, 0.55); rim = vec3(0.07); }
+    if (uStyle == 4) { inked = own.rgb * clamp(0.45 + 0.4 * shade, 0.4, 0.95) * 0.72; rim = mix(own.rgb, vec3(1.0), 0.45); }
     col = mix(col, inked, own.a * uPaintMix * (uPaintEdge > 0.0 ? 0.40 + min(near, 0.45) : 0.72));
-    col = mix(col, own.a > 0.0 ? own.rgb * 0.42 : vec3(0.25, 0.3, 0.3), min(cut, 1.0) * uPaintMix * uPaintEdge * 0.8);
+    col = mix(col, own.a > 0.0 ? rim : vec3(0.25, 0.3, 0.3), min(cut, 1.0) * uPaintMix * uPaintEdge * 0.8);
   }
   if (uPlateMix > 0.0) {
     vec3 w = warp(d);

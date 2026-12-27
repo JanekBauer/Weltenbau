@@ -1,10 +1,11 @@
 /** Rechnet Welten im Hintergrund, damit Karte und Bedienung flüssig bleiben. */
 import { buildSphere, type Sphere } from './sphere';
 import { STEP_MYR, createWorld, driftStep } from './tectonics';
+import type { Template } from './template';
 import type { Params, World } from './world';
 
 export type SimRequest =
-  | { cmd: 'create'; cells: number; name: string; seed: string; params: Params }
+  | { cmd: 'create'; cells: number; name: string; seed: string; params: Params; template?: Template }
   | { cmd: 'drift'; world: World; steps: number }
   | { cmd: 'stop' };
 export type SimReply =
@@ -32,7 +33,7 @@ self.onmessage = async (e: MessageEvent<SimRequest>) => {
     const cells = m.cmd === 'create' ? m.cells : m.world.cells;
     if (sphere?.n !== cells) sphere = buildSphere(cells);
     if (m.cmd === 'create') {
-      const world = createWorld(sphere, m.name, m.seed, m.params), steps = Math.round(m.params.prehistory / STEP_MYR);
+      const world = createWorld(sphere, m.name, m.seed, m.params, m.template), steps = Math.round(m.params.prehistory / STEP_MYR);
       post({ type: 'step', world, done: steps === 0, progress: 0 });
       await run(world, steps);
     } else await run(m.world, m.steps);

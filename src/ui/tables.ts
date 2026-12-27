@@ -1,5 +1,6 @@
 import type { Session } from '../app/session';
 import { BIOME_NAMES, Biome, ORE_NAMES } from '../core/land';
+import { TROOPS } from '../core/history/troops';
 import { GOODS } from '../core/history/trade';
 import { STEP, type Age } from '../core/history/types';
 import { unpackFields } from '../core/pack';
@@ -65,7 +66,7 @@ function storyTopics(): Topic[] {
     topic('glaube', 'Bevölkerung', 'Glauben', false, (s, A) => fromSeries(s, 'Bevölkerung nach Glauben', '', A.faiths.map((f) => [f.name, f.color, `glaube.${f.id}`]))),
     single('wohnen', 'Bevölkerung', 'Stadt und Land', 'Menschen in Stadt und Land', [['Land', '#008a17', 'landvolk'], ['Stadt', '#257de0', 'stadtvolk']], true),
     realms('leute', 'Bevölkerung der Reiche', 'Bevölkerung der Reiche', ''), realms('land', 'Fläche der Reiche', 'Fläche der Reiche', 'km²'), realms('staedte', 'Städte der Reiche', 'Städte der Reiche', ''),
-    realms('gold', 'Staatsschatz', 'Staatsschatz der Reiche', ''), realms('heer', 'Heere', 'Größe der Heere', ''), realms('handel', 'Handel der Reiche', 'Handel der Reiche', ''),
+    realms('gold', 'Staatsschatz', 'Staatsschatz der Reiche', ''), realms('heer', 'Heere', 'Größe der Heere', ''), single('truppe', 'Reiche', 'Truppenarten', 'Truppenarten aller Heere', TROOPS.map((t, i): [string, string, string] => [t.name, t.color, `truppe.${i}`]), true), realms('handel', 'Handel der Reiche', 'Handel der Reiche', ''),
     topic('ware', 'Waren', 'Erzeugung', true, (s, _, p, w) => fromSeries(s, `Erzeugte Waren${w}`, '', goods(`${p}ware`))),
     topic('verkauft', 'Waren', 'Gehandelte Mengen', false, (s) => fromSeries(s, 'Gehandelte Waren', '', goods('handel'))),
     topic('preis', 'Waren', 'Preise', false, (s) => fromSeries(s, 'Mittlere Preise', '', goods('preis'), false)),

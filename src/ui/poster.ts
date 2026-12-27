@@ -5,6 +5,7 @@ import type { Age } from '../core/history/types';
 import { RADIUS_KM } from '../core/sphere';
 import { Camera } from '../view/camera';
 import { gridLines, sheet, type Cut, type Grid, type Sheet } from '../view/sheet';
+import { STYLES } from '../view/styles';
 import { WorldRenderer } from '../view/renderer';
 import { quietSeam } from './atlas';
 import { choice, dialog } from './dialogs';
@@ -13,7 +14,7 @@ import { LAYERS, STORY_LAYERS, isStory, layerNumber, type Layer } from './layers
 import { drawPin } from './notes';
 import { StoryMap, storyColors } from './storymap';
 
-interface Order extends Cut { layer: Layer; names: boolean; notes: boolean }
+interface Order extends Cut { layer: Layer; style: number; names: boolean; notes: boolean }
 const TILE = 2048;
 class Painter {
   private gl = document.createElement('canvas');
@@ -32,6 +33,7 @@ class Painter {
     out.width = W; out.height = H;
     Object.assign(cam, { lon: p.lon, lat: p.lat, scale: p.scale / p.zoom, wide: p.w / p.zoom });
     const story = isStory(o.layer) && !!A;
+    view.style = o.style;
     view.layer = layerNumber(o.layer); view.layerMix = s.nature ? 1 : 0; view.paintMix = story ? 1 : 0;
     if (story) { view.paint(storyColors(A, o.layer as never, 510.07e6 / s.world.cells, (c) => s.world.f.height[c] > s.world.sea)); view.paintEdge = o.layer === 'menschen' || o.layer === 'preise' ? 0 : 1; }
     const across = Math.ceil(W / TILE), down = Math.ceil(H / TILE), size = part < 1 ? [W, H] : [TILE, TILE];
@@ -52,7 +54,7 @@ class Painter {
       g.strokeStyle = 'rgba(20,48,63,.5)'; g.lineWidth = Math.max(1.5, o.cell / 50, 0.6 / part); g.stroke();
     }
     g.setTransform(k, 0, 0, k, 0, 0);
-    if (A && o.names) new StoryMap(out, cam, { age: A, sphere: s.sphere, world: s.world } as unknown as Session).draw({ layer: o.layer, city: -1, realm: -1, keep: [], trip: null, from: -1, more: 3 });
+    if (A && o.names) { const M = new StoryMap(out, cam, { age: A, sphere: s.sphere, world: s.world } as unknown as Session); M.style = o.style; M.draw({ layer: o.layer, city: -1, realm: -1, keep: [], trip: null, from: -1, more: 3 }); }
     if (o.notes) for (const n of s.world.notes) {
       const q = cam.toScreen(n.at);
       if (!q || q[0] < 0 || q[1] < 0 || q[0] > cam.w || q[1] > cam.h) continue;
@@ -67,7 +69,7 @@ class Painter {
 }
 const TOO_BIG = 'So ein großes Bild schafft dieses Gerät nicht. Wähle eine kleinere Größe.';
 
-export function posterDialog(s: Session, view: Camera, now: Layer, small: boolean, story: boolean, tell: (e: unknown) => void) {
+export function posterDialog(s: Session, view: Camera, now: Layer, small: boolean, story: boolean, styleNow: number, tell: (e: unknown) => void) {
   const A = story ? s.age : undefined, eye = Object.assign(new Camera(), view);
   let painter: Painter | null = null, round = 0, open = true, part: Order['part'] = 'welt', grid: Grid = 'keins', format: 'png' | 'jpg' = 'png', busy = false;
   const pick = (id: string, list: [string | number, string][], value: string | number) => { const x = h('select', { id, onchange: () => { x.blur(); void preview(); } }, ...list.map(([v, n]) => h('option', { value: v }, n))); x.value = String(value); return x; };
@@ -75,13 +77,14 @@ export function posterDialog(s: Session, view: Camera, now: Layer, small: boolea
   const check = (text: string, on: boolean) => { const box = h('input', { type: 'checkbox', checked: on, onchange: () => void preview() }); return { box, el: h('label', { class: 'check' }, box, h('span', {}, text)) }; };
   const shown = h('canvas', { class: 'film', role: 'img', 'aria-label': 'Vorschau des Bildes' }), info = h('p', { class: 'hint', 'aria-live': 'polite' });
   const layer = pick('bd-ebene', [...LAYERS.map(([k, n]): [string, string] => [k, n]), ...(A ? STORY_LAYERS.map(([k, n]): [string, string] => [k, n]) : [])], isStory(now) && !A ? 'landschaft' : now), width = pick('bd-breite', [[2048, 'Klein, 2048 breit'], [4096, 'Groß, 4096 breit'], [8192, 'Riesig, 8192 breit']], 4096);
+  const style = pick('bd-stil', STYLES.map((x, i): [number, string] => [i, x.name]), styleNow);
   const cell = pick('bd-feld', [[50, '50 Bildpunkte'], [70, '70 Bildpunkte, üblich bei Roll20'], [100, '100 Bildpunkte, üblich bei Foundry'], [140, '140 Bildpunkte']], 100), cells = field(cell, 'Größe eines Felds');
   const names = check('Städte, Namen und Zeichen', true), notes = check('Meine Notizen', false);
   const go = h('button', { type: 'button', class: 'primary', onclick: () => void save() }, 'Bild sichern');
-  const order = (): Order => ({ part, layer: layer.value as Layer, width: +width.value, grid, cell: +cell.value, names: names.box.checked, notes: notes.box.checked });
+  const order = (): Order => ({ part, layer: layer.value as Layer, style: +style.value, width: +width.value, grid, cell: +cell.value, names: names.box.checked, notes: notes.box.checked });
   const d = dialog('Karte als Bild', h('div', { class: 'poster' }, shown, info,
     choice<Order['part']>('Was soll aufs Bild?', [['welt', 'Ganze Welt'], ['ausschnitt', 'Gezeigter Ausschnitt']], part, (v) => { part = v; void preview(); }).el,
-    h('div', { class: 'pick' }, field(layer, 'Karte zeigt'), field(width, 'Größe')),
+    h('div', { class: 'pick' }, field(layer, 'Karte zeigt'), field(style, 'Kartenstil'), field(width, 'Größe')),
     choice<Grid>('Spielraster', [['keins', 'Keins'], ['quadrate', 'Quadrate'], ['sechsecke', 'Sechsecke']], grid, (v) => { grid = v; void preview(); }).el, cells,
     h('div', {}, A && names.el, s.world.notes.length > 0 && notes.el),
     choice<'png' | 'jpg'>('Dateiart', [['png', 'PNG, beste Qualität'], ['jpg', 'JPEG, kleinere Datei']], format, (v) => { format = v; }).el), h('footer', {}, go));

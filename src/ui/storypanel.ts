@@ -15,6 +15,8 @@ import { calledOf, grown, inherits, person, rulerOf, signed } from '../core/hist
 import { WORKS, worksOf } from '../core/history/works';
 import { provinceOf } from '../core/history/provinces';
 import type { Vec3 } from '../core/vec';
+import { armySection } from './army';
+import { battleList } from './battle';
 import { armsDialog, armsSvg } from './arms';
 import { short } from './chart';
 import { slider } from './dialogs';
@@ -240,6 +242,7 @@ export class StoryPanel {
           this.pick('rc-glaube', 'Glaube', A.faiths.filter((f) => f.gone === undefined || f.id === r.faith).map((f) => [f.id, f.name]), r.faith, (v) => s.editStory((B) => { B.realms[r.id].faith = v; })),
           this.slide('Heer', Math.min(100, (r.army / (r.pop * 0.1 + 1)) * 100), (v) => people(r.pop * 0.1 * v / 100), (v) => s.editStory((B) => { B.realms[r.id].army = Math.max(10, r.pop * 0.1 * v / 100); })),
           this.slide('Staatsschatz', Math.min(100, Math.max(0, r.gold / (r.pop * 0.5 + 2000)) * 100), (v) => short((r.pop * 0.5 + 2000) * v / 100), (v) => s.editStory((B) => { B.realms[r.id].gold = (r.pop * 0.5 + 2000) * v / 100; })))),
+      armySection(this, A, r),
       ...court(this, A, r),
       h('section', {}, h('h2', {}, 'Schichten'), h('div', { class: 'strata', 'aria-hidden': 'true' }, ...S.map((v, i) => h('i', { style: `flex:${v};background:${STRATA_COLORS[i]}` }))),
         h('dl', { class: 'facts' }, ...S.flatMap((v, i) => [h('dt', {}, h('i', { class: 'dot', style: `background:${STRATA_COLORS[i]}` }), A.strata[i]), h('dd', {}, `${nf.format(+(v * 100).toFixed(1))} %`)])),
@@ -307,6 +310,6 @@ export class StoryPanel {
       ...(w.end === undefined ? [h('h3', {}, 'Selbst entscheiden'),
         this.pick('kr-stadt', 'Stadt erobern lassen', [[-1, 'Stadt wählen'], ...w.sides.flat().flatMap((id) => citiesOf(A, id)).sort((a, b) => a.name.localeCompare(b.name)).map((c): [number, string] => [c.id, `${c.name} (${A.realms[c.realm].name})`])], -1, (v) => { if (v >= 0) this.s.editStory((B) => conquer(B, w.id, v)); }),
         h('div', { class: 'buttons' }, ...([['Angreifer siegen', 0], ['Verteidiger siegen', 1], ['Unentschieden', null]] as const).map(([n, v]) => h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.s.editStory((B) => settleWar(B, w.id, v)) }, n)))] : []),
-      ...(w.result ? [h('p', {}, ...rich(A, w.result, this.act.open))] : []))];
+      ...(w.result ? [h('p', {}, ...rich(A, w.result, this.act.open))] : []), ...battleList(this, A, w))];
   }
 }

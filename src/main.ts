@@ -22,11 +22,13 @@ import { FATES, fate, whyNot, type Fate } from './core/history/fate';
 import { NotePage } from './ui/notes';
 import { branchDialog } from './ui/branches';
 import { bookView } from './ui/book';
+import { exportDialog } from './ui/export';
 import { posterDialog } from './ui/poster';
 import { timelapseDialog } from './ui/timelapse';
 import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
 import { StoryMap, storyColors } from './ui/storymap';
+import { STYLES, styleIndex } from './view/styles';
 import { StoryPanel } from './ui/storypanel';
 import { DeskWindow } from './ui/desk';
 import { heroDialog } from './ui/hero';
@@ -101,7 +103,7 @@ const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const nameRow = h('label', { class: 'worldname' }, h('span', {}, 'Name der Welt'));
 const menu = h('div', { class: 'menu', id: 'menu', hidden: true }, nameRow,
-  item('Suchen', openSearch), item('Herrscher spielen', () => openRole()), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Weltbuch', openBook), item('Zeitraffer', openLapse), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Bedienung', helpDialog),
+  item('Suchen', openSearch), item('Herrscher spielen', () => openRole()), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Weltbuch', openBook), item('Zeitraffer', openLapse), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Für andere Programme', openExport), item('Bedienung', helpDialog),
   // Ohne Maus oder Touchpad gibt es hier nichts einzustellen
   h('div', { class: 'wheel' }, wheel.el, h('p', { class: 'hint' }, 'Falls Zoomen und Schieben vertauscht sind, stell hier dein Gerät ein.')));
 const menuBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Menü', 'aria-expanded': 'false', 'aria-controls': 'menu', onclick: () => toggleMenu(!!menu.hidden) }, icon('menue'));
@@ -112,7 +114,8 @@ const toolButtons = TOOLS.map(([t, ic, text, key]) => h('button', { type: 'butto
 const storyButtons = STORY_TOOLS.map(([t, ic, text, key]) => h('button', { type: 'button', 'aria-pressed': 'false', title: `${text} (${key})`, onclick: () => setTool(t) }, icon(ic), h('span', {}, text)));
 const ALL_LAYERS = [...STORY_LAYERS, ...LAYERS].map(([k, text]) => [k, text] as [Layer, string]);
 const layerItems = ALL_LAYERS.map(([k, text]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': 'false', onclick: () => { setLayer(k); toggleLayers(false); layerBtn.focus(); } }, text));
-const layerMenu = h('div', { class: 'menu layers', role: 'menu', id: 'ebenen', 'aria-label': 'Karte zeigt', hidden: true }, ...layerItems);
+const look = h('select', { id: 'kartenstil', onchange: () => { setStyle(+look.value); setting('stil', STYLES[+look.value].key); } }, ...STYLES.map((x, i) => h('option', { value: i }, x.name)));
+const layerMenu = h('div', { class: 'menu layers', role: 'menu', id: 'ebenen', 'aria-label': 'Karte zeigt', hidden: true }, ...layerItems, h('div', { class: 'field' }, h('label', { for: 'kartenstil' }, 'Kartenstil'), look));
 const layerBtn = h('button', { type: 'button', class: 'layer', 'aria-expanded': 'false', 'aria-controls': 'ebenen', title: 'Ebenen (E)', onclick: () => toggleLayers(!!layerMenu.hidden) }, icon('ebenen'), h('span', {}, 'Ebenen'));
 const rail = h('nav', { class: 'tools', 'aria-label': 'Werkzeuge' }, ...toolButtons, ...storyButtons, layerBtn);
 const legendBox = h('div', { class: 'legendbox', hidden: true });
@@ -455,6 +458,7 @@ function setLayer(l: Layer, asked = true) {
   drawLegend();
   layout();
 }
+function setStyle(i: number) { view.style = storyMap.style = i; look.value = String(i); redraw(); }
 function toggleLayers(on: boolean) {
   layerMenu.hidden = !on;
   layerBtn.setAttribute('aria-expanded', String(on));
@@ -525,7 +529,7 @@ function newWorld() {
     wanted = 0; switchTo = null;
     setEra('erde');
     st.trip = null;
-    s.create(n.name, n.seed, n.cells, n.params, n.self);
+    s.create(n.name, n.seed, n.cells, n.params, n.self, n.template);
     cam.reset();
     layout();
     if (n.params.layout === 'leer') { fresh = true; turnToLand = false; }
@@ -618,7 +622,8 @@ function toldStory(): boolean {
   return true;
 }
 function openBook() { if (toldStory()) void bookView(s, small, tell).catch(tell); }
-function openPoster() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } posterDialog(s, cam, st.layer, small, st.era === 'voelker', tell); }
+function openPoster() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } posterDialog(s, cam, st.layer, small, st.era === 'voelker', view.style, tell); }
+function openExport() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } exportDialog(s, st.era === 'voelker', tell); }
 function openLapse() { if (toldStory()) timelapseDialog(s, small, tell); }
 function pinNext(id: number) {
   if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }
@@ -995,6 +1000,7 @@ async function begin() {
     }
     return Math.max(sum / all, s.world.sea) / 6371000;
   };
+  setStyle(styleIndex(setting('stil')));
   const seen = setting('ansicht') as Mode;
   cam.mode = MODES.some(([m]) => m === seen) ? seen : 'globus';
   swivel.hidden = cam.mode !== 'relief';

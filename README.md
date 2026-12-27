@@ -18,6 +18,8 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Glauben mit heiliger Stadt und Gebot, die sich verbreiten, spalten und Glaubenskriege auslösen, auch selbst gestiftet
 - Piraten, die Seewegen auflauern, Häfen plündern und Kaperbriefe annehmen, dazu Spione zwischen den Reichen
 - Provinzen mit Hauptort und eigenem Namen, auf der Karte, von Hand zu teilen, zu vereinen und umzubenennen
+- Sieben Truppenarten mit eigenen Namen je Rasse. Gelände, Mauern und Gegner entscheiden, was sie wert sind
+- Schlachten zum Nachspielen: ansehen, wie sie war, oder selbst Befehle geben und das Ergebnis in die Geschichte übernehmen
 - Wissensbaum mit 25 Erfindungen und Magie, den jedes Volk anders erschließt und der Ernten, Handel, Seefahrt und Kriege verändert
 - Fester Ausgangspunkt: ein Jahr wählen, in dem Reiche, Städte und Völker schon da sind, und von dort weitererzählen
 - Geschichte Jahr für Jahr: Städte entstehen an guten Plätzen, Reiche wachsen und zerfallen, Waren wandern über Land- und Seewege, Kriege haben einen Grund, und die Chronik hält alles fest
@@ -44,7 +46,10 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Zeitraffer: sehen, wie Reiche wachsen und zerfallen, und den Film als Video aufnehmen und teilen
 - Jedes Reich trägt ein Wappen, das sich umgestalten lässt
 - Welt als `.welt`-Datei sichern und öffnen, Ansicht als PNG sichern
+- Fünf Kartenstile: Atlas, altes Pergament, Tuschezeichnung, aus dem All und Nachtkarte, auf Karte, Globus, Relief und im gesicherten Bild
 - Karte als großes Bild bis 8192 Bildpunkte Breite, ganz oder als Ausschnitt, wahlweise mit Quadraten oder Sechsecken für Spieltische wie Foundry und Roll20
+- Eigene Karte als Vorlage: aus einer gezeichneten Karte oder einer Höhenkarte entsteht eine neue Welt, als ganze Welt oder als Teil davon
+- Für andere Programme: Höhenkarte mit 16 Bit (Blender, Unity, Unreal), Kartendaten als GeoJSON (QGIS), Städte und Reiche als Tabelle (Excel)
 
 ## Auf dem eigenen Rechner starten
 

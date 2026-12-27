@@ -3,8 +3,9 @@ import { clamp } from '../vec';
 import { AREAS, HERRSCHAFT, actsOf, lawful, sumActs, type Effects } from './acts';
 import { boni, booksOf, help, pay_, toss, wealthOf, type Ctx, type Play, type Site } from './me';
 import { BAUMEISTER, CHARME, FROMM, GIERIG, GRAUSAM, GUETIG, KAMPF, KLUG, LIST, bonus, living, person, type Person } from './persons';
-import { grip } from './politics';
+import { citiesOf, grip } from './politics';
 import { GOODS, needOf } from './trade';
+import { TROOPS, pay as wage } from './troops';
 import { STRATA, alive, type Age, type City, type Realm } from './types';
 import { BOONS, PACES, WORKS, boonsOf, costOf, levelOf, noSite, raise, trade, worthOf, type Boons } from './works';
 
@@ -93,7 +94,7 @@ export function ledger(x: Ctx): Ledger {
   put(inn, 'amt', 'Gehalt für dein Hofamt', salary(x));
   const taxes = inn.reduce((s, l) => s + l.v, 0), gross = taxes;
   if (!R && own.length) put(out, 'lehnsherr', 'Abgaben an den Hof', (gross - salary(x)) * tribute(P), 'Je höher deine Gunst, desto weniger');
-  if (R) put(out, 'heer', 'Heer', R.army * 0.09 * (1 + law.pay)); else put(out, 'heer', 'Haustruppen', B.guard * 0.09);
+  if (R) put(out, 'heer', 'Heer', R.army * 0.09 * wage(A, R) * (1 + law.pay), 'Reiter, schwere Truppen und Magier kosten mehr als Fußvolk'); else put(out, 'heer', 'Haustruppen', B.guard * 0.09);
   put(out, 'amt', 'Verwaltung', own.length * 8 + gross * CLERK_COST[B.clerks], 'Schreiber, Boten und Siegelwachs');
   put(out, 'unterhalt', 'Unterhalt der Gebäude', keep); put(out, 'voegte', 'Vögte', wards); put(out, 'erlasse', 'Erlasse', edicts);
   if (own.length) put(out, 'hof', 'Hofhaltung', gross * COURT_COST[B.court]);
@@ -177,6 +178,13 @@ export function musterOf(A: Age, r: Realm): number {
   if (!P) return 1 + law.army;
   const own = A.cities.filter((c) => alive(c) && c.realm === r.id), all = worthAll(own) || 1;
   return [0.55, 1, 1.6][P.levy + 1] * (1 + law.army + own.reduce((s, c) => s + (c.works ? (boonsOf(c).troops * worthOf(c)) / all : 0), 0));
+}
+
+/** Gebäude bilden bestimmte Truppen aus. Ein Heer nähert sich der neuen Aufstellung über Jahre an. */
+export function drillOf(own: City[]): number[] | undefined {
+  const all = worthAll(own) || 1, out = TROOPS.map(() => 1);
+  for (const c of own) for (const [k, n] of c.works ?? []) for (const [t, v] of WORKS[k]?.drill ?? []) out[t] += (n * v * worthOf(c)) / all;
+  return out.some((v) => v > 1) ? out.map((v) => +Math.min(4, v).toFixed(3)) : undefined;
 }
 
 /* ---------- Bauen ---------- */
@@ -336,7 +344,7 @@ export function seal(x: Ctx) {
   B.vault = Math.max(0, over); R.gold -= B.vault;
 }
 /** Gibt den Kronschatz an das Reich zurück. */
-export function unseal(A: Age) { const P = A.play, B = P?.books, r = P?.seat === undefined ? undefined : A.realms[P.seat]; if (B?.vault && r && alive(r)) r.gold += B.vault; if (B) delete B.vault; }
+export function unseal(A: Age) { const P = A.play, B = P?.books, r = P?.seat === undefined ? undefined : A.realms[P.seat]; if (r) delete r.drill; if (B?.vault && r && alive(r)) r.gold += B.vault; if (B) delete B.vault; }
 
 /* ---------- Jahr ---------- */
 
@@ -356,6 +364,7 @@ export function estateYear(x: Ctx) {
   for (const c of Object.keys(B.edicts)) if (!own.has(+c) || !B.edicts[c]) delete B.edicts[c];
   if (!x.land) { B.queue = []; B.bill = undefined; return; }
   buildYear(x);
+  if (x.R) { const d = drillOf(citiesOf(A, x.R.id)); if (d) x.R.drill = d; else delete x.R.drill; }
   feelings(x).forEach((l, i) => { B.mood[i] += (goalMood(l) - B.mood[i]) * 0.28; });
   const b = boonsAll(x), h = A.houses?.[x.m.house];
   if (h) h.fame = Math.max(0, h.fame + b.fame + [-0.1, 0, 0.25, 0.6][B.court]);
