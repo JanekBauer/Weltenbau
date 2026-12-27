@@ -1,4 +1,5 @@
 import { velocityAt } from '../core/tectonics';
+import { LAPSE, Zone, type Climate } from '../core/climate';
 import { R2D, toLonLat, type Vec3 } from '../core/vec';
 import { Cause, NO_PLATE, type GeoEvent, type World } from '../core/world';
 import { heading } from '../view/camera';
@@ -59,6 +60,36 @@ export function why(w: World, c: number): string {
   return land
     ? 'Das ist alter Kontinent aus leichtem Gestein, das nicht im Erdmantel versinkt. In letzter Zeit war hier kein Plattenrand, deshalb ist das Land flach.'
     : 'Hier ist der Rand eines Kontinents überflutet. Sinkt der Meeresspiegel, wird er zu Land.';
+}
+
+/** Namen in der Reihenfolge von `Zone` */
+export const ZONE_NAMES = ['Meer', 'Tropischer Regenwald', 'Savanne', 'Wüste', 'Steppe', 'Mittelmeerklima', 'Feucht und warm', 'Mild und feucht', 'Kalte Winter', 'Nördlicher Nadelwald', 'Tundra', 'Ewiges Eis'];
+
+const deg = (t: number) => `${nf.format(Math.round(t)).replace('-', '−')} °C`;
+export function climateFacts(w: World, k: Climate, c: number): string {
+  const t = k.sea[c] - LAPSE * Math.max(0, w.f.height[c] - w.sea), r = Math.round(k.rain[c] / 10) * 10;
+  const season = k.zone[c] === Zone.Meer || r < 60 ? '' : k.summer[c] > 0.68 ? ', meist im Sommer' : k.summer[c] < 0.34 ? ', meist im Winter' : '';
+  return `Im Jahresmittel ${deg(t)}, vom kältesten Monat mit ${deg(t - k.swing[c])} bis zum wärmsten mit ${deg(t + k.swing[c])}. Es fallen ${nf.format(r)} mm Regen im Jahr${season}.`;
+}
+/** Erklärt, warum es an diesem Ort so warm und so nass ist. */
+export function climateWhy(w: World, k: Climate, lat: number, c: number): string {
+  const a = Math.abs(lat), h = w.f.height[c] - w.sea, r = k.rain[c], out: string[] = [];
+  out.push(a < 15 ? 'Hier steht die Sonne das ganze Jahr hoch.' : a < 38 ? 'Die Sonne steht im Sommer hoch und im Winter mittelhoch.' : a < 62 ? 'Sommer und Winter unterscheiden sich hier deutlich.' : 'Die Sonne steht hier immer flach, im Winter bleibt es lange dunkel.');
+  if (h > 1200) out.push(`In dieser Höhe ist es etwa ${Math.round(LAPSE * h)} °C kälter als am Meer.`);
+  if (h > 0) {
+    if (k.uplift[c] > 0.3 && r > 500) out.push('Der Wind drückt feuchte Luft den Hang hinauf, dabei kühlt sie ab und regnet aus.');
+    else if (r < 450 && k.shadow[c] > 0.42) out.push('Gebirge in Windrichtung fangen den Regen vorher ab, der Ort liegt im Regenschatten.');
+    else if (r < 450 && a > 14 && a < 38) out.push('Hier sinkt trockene Luft ab, Wolken lösen sich auf.');
+    else if (r < 450 && k.ocean[c] < 0.35) out.push('Bis hierher hat die Luft ihr Wasser vom Meer schon verloren.');
+    else if (r < 450) out.push(a > 60 ? 'Kalte Luft trägt nur wenig Wasser.' : 'Der Wind bringt hier wenig feuchte Luft.');
+    else if (a < 14) out.push('Warme, feuchte Luft steigt auf und regnet fast täglich ab.');
+    else if (a < 38 && k.summer[c] > 0.65) out.push('Im Sommer zieht das heiße Land feuchte Meeresluft an.');
+    else if (a < 45 && k.summer[c] < 0.36) out.push('Im Sommer liegt der Ort unter trockener, absinkender Luft, im Winter ziehen Regengebiete durch.');
+    else if (a < 68) out.push('Westwinde bringen das ganze Jahr Regengebiete vom Meer.');
+    if (a > 35 && k.ocean[c] > 0.65) out.push('Das nahe Meer macht die Winter mild und die Sommer kühl.');
+    else if (a > 35 && k.ocean[c] < 0.25) out.push('Weit weg vom Meer werden Sommer heiß und Winter hart.');
+  }
+  return out.join(' ');
 }
 
 export function motion(w: World, plate: number, d: Vec3): { deg: number; speed: number } {

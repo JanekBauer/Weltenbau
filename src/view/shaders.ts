@@ -4,37 +4,49 @@ export const TINTS: [number, string][] = [
   [0, '#8dba84'], [150, '#a9c686'], [400, '#c9d08e'], [800, '#dcc987'], [1400, '#d2ac6e'], [2200, '#bd8955'], [3200, '#a26b47'], [4500, '#87533c'],
 ];
 
+/** Temperaturstufen in °C */
+export const TEMP_TINTS: [number, string][] = [
+  [-35, '#5b4a8c'], [-25, '#5d6cb0'], [-15, '#6f9ac8'], [-5, '#9cc6d8'], [0, '#c5dfd9'], [5, '#d9e5b8'], [10, '#ecdf92'], [15, '#efc76c'], [20, '#e6a350'], [25, '#d3743f'], [30, '#ae4335'],
+];
+/** Regenstufen in mm im Jahr */
+export const RAIN_TINTS: [number, string][] = [
+  [0, '#e3cfa0'], [100, '#e2d7a6'], [250, '#d5dba6'], [500, '#b3d29f'], [750, '#8ac49f'], [1000, '#62b1a5'], [1500, '#3f95ab'], [2000, '#2f74a3'], [3000, '#2b518f'], [4500, '#30346f'],
+];
+/** Farben der Klimazonen in der Reihenfolge von `Zone` */
+export const ZONE_COLORS = ['#7fb0cb', '#1d6b43', '#a9b14a', '#e6c07b', '#d2c287', '#b98a3c', '#6fb35a', '#4a9465', '#8aa87c', '#477c78', '#a9b5a4', '#eef4f6'];
+
 const HEAD = `precision highp float; precision highp int; precision highp sampler2D; precision highp samplerCube; precision highp sampler3D;`;
 
 /** Zeichnet das Kugelnetz auf eine Würfelseite. `position` enthält die drei Zellnummern des Dreiecks. */
 export const cubeVert = `${HEAD}
 in vec3 position;
 uniform sampler2D uPos; uniform sampler2D uData; uniform int uFace;
-out float vH; flat out vec3 vPlate; out vec3 vBary;
+out vec4 vH; flat out vec3 vPlate; out vec3 vBary;
 const int W = 512;
 vec4 cell(sampler2D t, float i) { int k = int(i + 0.5); return texelFetch(t, ivec2(k % W, k / W), 0); }
 void main() {
   int corner = gl_VertexID % 3;
   vec4 d = cell(uData, position[corner]);
   vec3 p = cell(uPos, position[corner]).xyz;
-  vH = d.x;
-  vPlate = vec3(cell(uData, position.x).y, cell(uData, position.y).y, cell(uData, position.z).y);
+  // y enthält Platte + 256 × Klimazone + 4096 × Jahresschwankung
+  vH = vec4(d.x / 1000.0, d.z / 10.0, d.w / 1000.0, floor(d.y / 4096.0) / 10.0);
+  vPlate = mod(vec3(cell(uData, position.x).y, cell(uData, position.y).y, cell(uData, position.z).y), 4096.0);
   vBary = vec3(corner == 0, corner == 1, corner == 2);
   vec3 q = uFace == 0 ? vec3(-p.z, -p.y, p.x) : uFace == 1 ? vec3(p.z, -p.y, -p.x)
          : uFace == 2 ? vec3(p.x, p.z, p.y) : uFace == 3 ? vec3(p.x, -p.z, -p.y)
          : uFace == 4 ? vec3(p.x, -p.y, p.z) : vec3(-p.x, -p.y, -p.z);
   gl_Position = vec4(q.xy, 0.0, q.z);
 }`;
-/** Höhe in km, zwischen den Zellmitten verlaufend */
+/** Höhe in km, Temperatur auf Meereshöhe in 10 °C, Regen in m und Jahresschwankung in 10 °C, zwischen den Zellmitten verlaufend */
 export const heightFrag = `${HEAD}
-in float vH; flat in vec3 vPlate; in vec3 vBary; out vec4 o;
-void main() { o = vec4(vH / 1000.0, 0.0, 0.0, 1.0); }`;
-/** Plattennummer der nächsten Zelle */
+in vec4 vH; flat in vec3 vPlate; in vec3 vBary; out vec4 o;
+void main() { o = vH; }`;
+/** Plattennummer und Klimazone der nächsten Zelle */
 export const plateFrag = `${HEAD}
-in float vH; flat in vec3 vPlate; in vec3 vBary; out vec4 o;
+in vec4 vH; flat in vec3 vPlate; in vec3 vBary; out vec4 o;
 void main() {
   float p = vBary.x > vBary.y ? (vBary.x > vBary.z ? vPlate.x : vPlate.z) : (vBary.y > vBary.z ? vPlate.y : vPlate.z);
-  o = vec4(p / 255.0, 0.0, 0.0, 1.0);
+  o = vec4(mod(p, 256.0) / 255.0, floor(p / 256.0) / 255.0, 0.0, 1.0);
 }`;
 
 export const screenVert = `${HEAD}
@@ -44,6 +56,8 @@ export const screenFrag = `${HEAD}
 uniform vec2 uCenter; uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uPlateMix, uSel; uniform int uGlobe;
 uniform samplerCube uHeight, uPlate; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
+uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
+uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
 uniform vec3 uSpace;
 out vec4 o;
 const float PI = 3.14159265;
@@ -87,6 +101,16 @@ vec3 tint(float h, float w) {
   }
   return c;
 }
+vec3 tempTint(float t) {
+  vec3 c = uTemp[0];
+  for (int i = 1; i < ${TEMP_TINTS.length}; i++) { float w = max(fwidth(t), 0.02); c = mix(c, uTemp[i], max(smoothstep(-w, w, t - uTempStep[i]), 0.55 * clamp((t - uTempStep[i - 1]) / (uTempStep[i] - uTempStep[i - 1]), 0.0, 1.0))); }
+  return c;
+}
+vec3 rainTint(float r) {
+  vec3 c = uRain[0];
+  for (int i = 1; i < ${RAIN_TINTS.length}; i++) { float w = max(fwidth(r), 2.0); c = mix(c, uRain[i], max(smoothstep(-w, w, r - uRainStep[i]), 0.55 * clamp((r - uRainStep[i - 1]) / (uRainStep[i] - uRainStep[i - 1]), 0.0, 1.0))); }
+  return c;
+}
 void main() {
   vec2 p = (gl_FragCoord.xy - uCenter) / uScale;
   vec3 C = vec3(cos(uLat) * sin(uLon), sin(uLat), cos(uLat) * cos(uLon)), E = vec3(cos(uLon), 0.0, -sin(uLon)), N = cross(C, E), d;
@@ -116,8 +140,21 @@ void main() {
   vec2 slope = vec2(hx - h, hy - h) / (eps * 6371000.0) * boost * (above > 0.0 ? 1.0 : 0.4);
   float shade = dot(normalize(vec3(-slope, 1.0)), normalize(vec3(-0.55, 0.6, 0.9))) / 0.7415;
   col *= clamp(0.35 + 0.65 * shade, 0.45, 1.25);
-  float lat = asin(clamp(d.y, -1.0, 1.0)), snow = mix(5000.0, 900.0, smoothstep(0.3, 1.25, abs(lat)));
-  col = mix(col, vec3(0.97, 0.985, 0.99) * clamp(0.55 + 0.45 * shade, 0.6, 1.05), smoothstep(snow, snow * 1.25 + 200.0, above));
+  vec3 wd = warp(d);
+  vec4 air = texture(uHeight, wd);
+  // Schnee bleibt liegen, wo selbst der Sommer kaum über null kommt; Meer friert erst bei strenger Kälte zu
+  float mean = air.g * 10.0 - 0.006 * max(above, 0.0), warmest = mean + air.a * 10.0;
+  float rough = noise(TURN * d * 38.0).x * 1.6;
+  float snow = above > 0.0 ? 1.0 - smoothstep(-2.0, 1.5, warmest + rough) : (1.0 - smoothstep(-13.5, -12.0, mean + rough)) * 0.88;
+  if (uLayerMix > 0.0 && uLayer > 0) {
+    float relief = clamp(0.55 + 0.45 * shade, 0.6, 1.12);
+    vec3 lay = uLayer == 1 ? tempTint(mean) : uLayer == 2 ? rainTint(air.b * 1000.0) : uZone[int(texture(uPlate, wd).g * 255.0 + 0.5)];
+    if (above <= 0.0) lay = uLayer == 3 ? col : mix(lay, vec3(0.62, 0.72, 0.78), uLayer == 2 ? 0.55 : 0.3);
+    else lay *= relief;
+    snow *= 1.0 - uLayerMix * (uLayer == 3 && above <= 0.0 ? 0.0 : 1.0);
+    col = mix(col, lay, uLayerMix);
+  }
+  col = mix(col, vec3(0.97, 0.985, 0.99) * clamp(0.55 + 0.45 * shade, 0.6, 1.05), snow);
   // Küstenlinie
   float line = 1.0 - smoothstep(0.5, 1.5, abs(above) / perPx);
   col = mix(col, vec3(0.16, 0.36, 0.45), line * 0.75);

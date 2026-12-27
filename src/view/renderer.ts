@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../core/random';
 import type { Sphere } from '../core/sphere';
+import { zonalTemp } from '../core/climate';
+import type { Nature } from '../core/nature';
+import { R2D } from '../core/vec';
 import type { World } from '../core/world';
 import type { Camera } from './camera';
-import { TINTS, cubeVert, heightFrag, plateFrag, screenFrag, screenVert } from './shaders';
+import { RAIN_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
 export const SPACE = '#153243';
@@ -38,6 +41,9 @@ export class WorldRenderer {
   detail = 1;
   plateMix = 0;
   selected = -1;
+  /** Nummer der gezeigten Ebene, 0 = Gelände */
+  layer = 0;
+  layerMix = 0;
   quality = 1;
 
   constructor(readonly canvas: HTMLCanvasElement, private cam: Camera, small: boolean) {
@@ -67,6 +73,8 @@ export class WorldRenderer {
       uCenter: { value: new THREE.Vector2() }, uScale: { value: 1 }, uLon: { value: 0 }, uLat: { value: 0 }, uKx: { value: 1 }, uGlobe: { value: 1 },
       uSea: { value: 0 }, uDetail: { value: 1 }, uCell: { value: 0.014 }, uPlateMix: { value: 0 }, uSel: { value: -1 }, uSpace: { value: rgb(SPACE) },
       uHeight: { value: this.heightCube.texture }, uPlate: { value: this.plateCube.texture }, uNoise: { value: noise }, uPlateCol: { value: colors },
+      uLayer: { value: 0 }, uLayerMix: { value: 0 }, uZone: { value: ZONE_COLORS.map(rgb) },
+      uTemp: { value: TEMP_TINTS.map(([, c]) => rgb(c)) }, uTempStep: { value: TEMP_TINTS.map(([v]) => v) }, uRain: { value: RAIN_TINTS.map(([, c]) => rgb(c)) }, uRainStep: { value: RAIN_TINTS.map(([v]) => v) },
       uTint: { value: TINTS.map(([, c]) => rgb(c)) }, uStep: { value: TINTS.map(([h]) => h) },
     });
     const tri = new THREE.BufferGeometry();
@@ -104,10 +112,16 @@ export class WorldRenderer {
     this.heightMat.uniforms.uData.value = this.plateMat.uniforms.uData.value = this.dataTex;
   }
 
-  /** Nach jeder Änderung an Höhen oder Platten aufrufen. */
-  upload(W: World) {
-    const f = W.f;
-    for (let c = 0; c < f.height.length; c++) { this.data[c * 4] = f.height[c]; this.data[c * 4 + 1] = f.plate[c]; }
+  /** Nach jeder Änderung an Höhen, Platten oder Natur aufrufen. Solange das Klima noch rechnet, gilt der Breitengrad. */
+  upload(W: World, N?: Nature) {
+    const f = W.f, S = this.sphere!, k = N?.climate;
+    for (let c = 0; c < f.height.length; c++) {
+      const lat = k ? 0 : Math.asin(S.pos[c * 3 + 1]) * R2D;
+      this.data[c * 4] = f.height[c];
+      this.data[c * 4 + 1] = f.plate[c] + (k ? k.zone[c] * 256 + Math.min(63, Math.round(k.swing[c])) * 4096 : Math.round(Math.abs(lat) * 0.15) * 4096);
+      this.data[c * 4 + 2] = k ? k.sea[c] : zonalTemp(lat) + W.climate.warm;
+      this.data[c * 4 + 3] = k ? k.rain[c] : 0;
+    }
     this.dataTex.needsUpdate = true;
     this.screen.uniforms.uSea.value = W.sea;
     this.paintCube(this.heightCube, this.heightMat);
@@ -128,7 +142,7 @@ export class WorldRenderer {
 
   draw(dpr = Math.min(window.devicePixelRatio || 1, 2) * this.quality) {
     const u = this.screen.uniforms, c = this.cam, k = dpr;
-    if (this.plateMix > 0 && !this.platesFresh) { this.paintCube(this.plateCube, this.plateMat); this.platesFresh = true; }
+    if ((this.plateMix > 0 || (this.layer === 3 && this.layerMix > 0)) && !this.platesFresh) { this.paintCube(this.plateCube, this.plateMat); this.platesFresh = true; }
     this.gl.setPixelRatio(1);
     const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k));
     if (this.canvas.width !== w || this.canvas.height !== h) this.gl.setSize(w, h, false);
@@ -136,6 +150,7 @@ export class WorldRenderer {
     u.uScale.value = c.scale * k; u.uLon.value = c.lon; u.uLat.value = c.lat; u.uKx.value = c.kx;
     u.uGlobe.value = c.mode === 'globus' ? 1 : 0;
     u.uDetail.value = this.detail; u.uPlateMix.value = this.plateMix; u.uSel.value = this.selected;
+    u.uLayer.value = this.layer; u.uLayerMix.value = this.layerMix;
     this.gl.render(this.screenScene, this.view);
   }
 

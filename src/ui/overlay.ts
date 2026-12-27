@@ -13,6 +13,8 @@ export interface OverlayState {
   /** Ort, an dem der Pfeil der gewählten Platte sitzt */
   anchor: Vec3 | null;
   marker: Vec3 | null;
+  /** Windpfeile zeigen */
+  wind?: boolean;
   brush: { x: number; y: number; km: number; value: string } | null;
 }
 
@@ -69,6 +71,7 @@ export class Overlay {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     g.setTransform(k, 0, 0, k, 0, 0);
     g.clearRect(0, 0, cam.w, cam.h);
+    if (st.wind) this.drawWind();
     if (st.plates) this.drawPlates(st);
     if (st.marker) {
       const p = cam.toScreen(st.marker);
@@ -81,6 +84,23 @@ export class Overlay {
     if (st.brush) this.drawBrush(st.brush);
   }
 
+  private drawWind() {
+    const { cam, g } = this, S = this.s.sphere, k = this.s.nature?.climate, gap = 46;
+    if (!k) return;
+    g.lineCap = g.lineJoin = 'round'; g.strokeStyle = 'rgba(20,48,63,.62)'; g.lineWidth = 1.5;
+    for (let y = gap / 2; y < cam.h; y += gap) for (let x = gap / 2; x < cam.w; x += gap) {
+      const d = cam.toDir(x, y);
+      if (!d) continue;
+      const c = S.locate(...d), e = k.east[c], n = k.north[c], s = Math.min(1, Math.hypot(e, n));
+      if (s < 0.12) continue;
+      const [E, N] = eastNorth(d), v = this.screenDir(d, [E[0] * e + N[0] * n, E[1] * e + N[1] * n, E[2] * e + N[2] * n]);
+      if (!v) continue;
+      const l = 7 + 9 * s, x1 = x + v[0] * l, y1 = y + v[1] * l, a = 5;
+      g.beginPath(); g.moveTo(x - v[0] * l, y - v[1] * l); g.lineTo(x1, y1);
+      g.moveTo(x1 - (v[0] - v[1] * 0.6) * a, y1 - (v[1] + v[0] * 0.6) * a); g.lineTo(x1, y1); g.lineTo(x1 - (v[0] + v[1] * 0.6) * a, y1 - (v[1] - v[0] * 0.6) * a);
+      g.stroke();
+    }
+  }
   private drawPlates(st: OverlayState) {
     const w = this.s.world, view = fromLonLat(this.cam.lon, this.cam.lat);
     for (const p of w.plates) {

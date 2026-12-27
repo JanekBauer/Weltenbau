@@ -14,6 +14,8 @@
 | `src/core` | Rechnet, kennt weder Browser noch Oberfläche und läuft in den Tests |
 | `src/core/sphere.ts` | Kugelnetz: Zellmitten, Nachbarn, Dreiecke, Zelle zu einer Richtung |
 | `src/core/tectonics.ts` | Ausgangslage und ein Zeitschritt der Plattentektonik (5 Mio. Jahre) |
+| `src/core/climate.ts` | Temperatur, Wind, Regen und Klimazonen aus dem Gelände |
+| `src/core/nature.ts` | alles, was sich aus dem Gelände ergibt; `nature.worker.ts` rechnet es im Hintergrund |
 | `src/core/edit.ts` | Pinsel |
 | `src/core/pack.ts` | Zeitleiste und Weltdatei |
 | `src/core/sim.worker.ts` | führt die Zeitschritte im Hintergrund aus |
@@ -42,6 +44,17 @@ Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Urs
 6. Abtauchender Boden zieht seine Platte schneller, Zusammenstöße bremsen. Lange aneinandergepresste Kontinente verwachsen, große Platten brechen.
 
 Jede Zelle merkt sich, welcher Vorgang sie zuletzt geformt hat (`cause`, `causeT`, `causeBy`). Daraus schreibt `ui/describe.ts` die Antwort auf „Warum ist das hier so?“.
+
+## Klima
+
+Das Klima folgt ganz aus Gelände, Meeresspiegel und zwei Reglern (`World.climate`). Gespeichert werden nur die Regler, der Rest wird nach jeder Änderung neu gerechnet.
+
+1. Zwei Halbjahre: Die Windgürtel wandern mit der Sonne, über Land weiter als über Meer. Große Landflächen ziehen im Sommer Seeluft an.
+2. Der Wind trägt Meereseinfluss und Wasser ins Land. Je länger der Weg, desto härter der Winter und desto trockener die Luft.
+3. Kalte Luft hält weniger Wasser. Steigt sie an einem Gebirge auf, regnet sie ab, dahinter liegt der Regenschatten.
+4. Aus Temperatur, Schwankung, Regenmenge und Regenzeit ergeben sich die Klimazonen, vereinfacht nach Köppen.
+
+Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen Sahara, Amazonas- und Kongoregenwald, Monsun in Indien und Taiga an den richtigen Stellen. Von 49 bekannten Orten treffen 34 die Klimazone genau, die Temperatur liegt im Schnitt 2,7 °C daneben.
 
 ## Zeichnen
 

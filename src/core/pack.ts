@@ -1,5 +1,5 @@
 import type { Vec3 } from './vec';
-import { Cause, emptyFields, type Fields, type GeoEvent, type Params, type Plate, type World } from './world';
+import { Cause, EARTHLIKE, emptyFields, type ClimateParams, type Fields, type GeoEvent, type Params, type Plate, type World } from './world';
 
 /** Bytes je Zelle im gepackten Zustand. */
 const BYTES = 10;
@@ -43,6 +43,8 @@ export function unpackFields(b: Uint8Array, n: number): Fields {
 export interface Snapshot {
   t: number;
   sea: number;
+  /** fehlt in Dateien aus der Zeit vor dem Klima */
+  climate?: ClimateParams;
   plates: Plate[];
   contact: Record<string, number>;
   events: GeoEvent[];
@@ -51,14 +53,14 @@ export interface Snapshot {
 
 export function takeSnapshot(w: World): Snapshot {
   return {
-    t: w.t, sea: w.sea, contact: { ...w.contact }, events: w.events.slice(),
+    t: w.t, sea: w.sea, climate: { ...w.climate }, contact: { ...w.contact }, events: w.events.slice(),
     plates: w.plates.map((p) => ({ ...p, w: [...p.w] as Vec3 })), data: packFields(w.f),
   };
 }
 
 export function restoreSnapshot(w: World, s: Snapshot): World {
   return {
-    ...w, t: s.t, sea: s.sea, contact: { ...s.contact }, events: s.events.slice(),
+    ...w, t: s.t, sea: s.sea, climate: { ...EARTHLIKE, ...s.climate }, contact: { ...s.contact }, events: s.events.slice(),
     plates: s.plates.map((p) => ({ ...p, w: [...p.w] as Vec3 })), f: unpackFields(s.data, w.cells),
   };
 }
@@ -89,7 +91,7 @@ const allEvents = (w: World, frames: Snapshot[]): GeoEvent[] =>
 
 export async function encodeFile(w: World, frames: Snapshot[]): Promise<Uint8Array> {
   const now = takeSnapshot(w);
-  const head = ({ t, sea, plates, contact }: Snapshot): FrameHead => ({ t, sea, plates, contact });
+  const head = ({ t, sea, climate, plates, contact }: Snapshot): FrameHead => ({ t, sea, climate, plates, contact });
   const json = new TextEncoder().encode(JSON.stringify({
     version: VERSION, name: w.name, seed: w.seed, cells: w.cells, params: w.params, events: allEvents(w, frames),
     now: head(now), frames: frames.map(head),

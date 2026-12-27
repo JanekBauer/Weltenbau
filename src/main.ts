@@ -12,6 +12,7 @@ import { clamp, toLonLat, type Vec3 } from './core/vec';
 import type { GeoEvent } from './core/world';
 import { choice, defaults, helpDialog, newWorldDialog, slider } from './ui/dialogs';
 import { age, h, icon, nf, setIcon, type Icon } from './ui/dom';
+import { LAYERS, layerIndex, legend, type Layer } from './ui/layers';
 import { Input, type WheelMode } from './ui/input';
 import { Overlay } from './ui/overlay';
 import { Panel } from './ui/panel';
@@ -29,7 +30,7 @@ const phone = matchMedia('(max-width: 760px) and (orientation: portrait), (max-w
 
 const s = new Session(), cam = new Camera();
 const st = {
-  tool: 'ansehen' as Tool, km: 450, strength: 4, paintPlate: false, selected: -1,
+  tool: 'ansehen' as Tool, layer: 'gelaende' as Layer, km: 450, strength: 4, paintPlate: false, selected: -1,
   anchor: null as Vec3 | null, place: null as Vec3 | null, panel: !phone.matches,
   hover: null as { x: number; y: number } | null,
 };
@@ -61,7 +62,11 @@ const picker = h('input', { type: 'file', hidden: true, 'aria-label': 'Weltdatei
 picker.addEventListener('change', () => { const f = picker.files?.[0]; picker.value = ''; if (f) void openFile(f); });
 
 const toolButtons = TOOLS.map(([t, ic, text, key]) => h('button', { type: 'button', 'aria-pressed': 'false', title: `${text} (${key})`, onclick: () => setTool(t) }, icon(ic), h('span', {}, text)));
-const rail = h('nav', { class: 'tools', 'aria-label': 'Werkzeuge' }, ...toolButtons);
+const layerItems = LAYERS.map(([k, text]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': 'false', onclick: () => { setLayer(k); toggleLayers(false); layerBtn.focus(); } }, text));
+const layerMenu = h('div', { class: 'menu layers', role: 'menu', id: 'ebenen', 'aria-label': 'Karte zeigt', hidden: true }, ...layerItems);
+const layerBtn = h('button', { type: 'button', class: 'layer', 'aria-expanded': 'false', 'aria-controls': 'ebenen', title: 'Ebenen (E)', onclick: () => toggleLayers(!!layerMenu.hidden) }, icon('ebenen'), h('span', {}, 'Ebenen'));
+const rail = h('nav', { class: 'tools', 'aria-label': 'Werkzeuge' }, ...toolButtons, layerBtn);
+const legendBox = h('div', { class: 'legendbox', hidden: true });
 
 const kmOf = (v: number) => Math.round((80 * 40 ** (v / 100)) / 10) * 10, vOf = (km: number) => (Math.log(km / 80) / Math.log(40)) * 100;
 const size = slider('Pinselgröße', { min: 0, max: 100, value: vOf(st.km), text: (v) => `${nf.format(kmOf(v) * 2)} km`, input: (v) => { st.km = kmOf(v); showBrush(); } });
@@ -82,6 +87,7 @@ const panel = new Panel(s, {
   commit: () => s.endEdit(),
   paintPlate: (on) => { st.paintPlate = on; if (on && phone.matches) st.panel = false; layout(); },
   sea: (m) => { s.beginEdit(); s.setSea(m); refresh(); },
+  climate: (c) => { s.beginEdit(); s.setClimate(c); refresh(); },
   goTo,
 });
 const note = h('div', { class: 'note', role: 'status' });
@@ -94,13 +100,13 @@ function say(text: string, ms = 5000) {
 }
 
 const top = h('header', { class: 'top' }, h('div', { class: 'name' }, menuBtn, title), h('div', { class: 'modes', role: 'group', 'aria-label': 'Ansicht' }, ...modes), h('div', { class: 'right' }, undo, redo, panelBtn));
-const bottom = h('div', { class: 'bottom' }, brushBar, dock);
-app.append(map, over, top, menu, rail, bottom, panel.el, note, picker);
+const bottom = h('div', { class: 'bottom' }, legendBox, brushBar, dock);
+app.append(map, over, top, menu, layerMenu, rail, bottom, panel.el, note, picker);
 
 /* ---------- Zeichnen: nur, wenn sich etwas geändert hat ---------- */
 
 let viewDirty = true, fieldsDirty = false, frame = 0, lastFrame = 0, slow = 0, idle = 0;
-const target = { plates: 0, detail: 1 };
+const target = { plates: 0, detail: 1, layer: 0 };
 /** Eine frisch entstandene Welt dreht am Ende ihre Landseite nach vorn, außer man hat sie schon selbst gedreht. */
 let turnToLand = false, glide: [number, number] | null = null;
 function redraw() { viewDirty = true; if (!frame) frame = requestAnimationFrame(tick); }
@@ -117,7 +123,7 @@ function tick(now: number) {
   clearTimeout(idle);
   if (view.quality < 1) idle = window.setTimeout(() => { view.quality = 1; lastFrame = 0; redraw(); }, 220);
   if (stroke) paintFrame(now);
-  if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world); fieldsDirty = false; }
+  if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature); fieldsDirty = false; }
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
   let moving = !!stroke;
   if (glide) {
@@ -125,7 +131,11 @@ function tick(now: number) {
     cam.lon += dx * k; cam.lat += dy * k; cam.limit();
     if (Math.abs(dx) + Math.abs(dy) < 0.004 || cam.mode === 'karte') glide = null; else moving = true;
   }
-  for (const [key, goal] of [['plateMix', target.plates], ['detail', target.detail]] as const) {
+  // Ebenenwechsel: erst ausblenden, dann die neue Ebene einblenden
+  const layer = layerIndex(st.layer);
+  if (view.layer !== layer && (view.layerMix <= 0 || layer > 0)) view.layer = layer || view.layer;
+  target.layer = layer ? 1 : 0;
+  for (const [key, goal] of [['layerMix', target.layer], ['plateMix', target.plates], ['detail', target.detail]] as const) {
     const d = goal - view[key];
     if (Math.abs(d) <= step || (key === 'detail' && goal === 0)) view[key] = goal;
     else { view[key] += Math.sign(d) * step; moving = true; }
@@ -133,7 +143,7 @@ function tick(now: number) {
   view.selected = st.tool === 'platten' ? st.selected : -1;
   viewDirty = false;
   view.draw();
-  overlay.draw({ plates: st.tool === 'platten', selected: st.selected, anchor: st.anchor, marker: st.place, brush: brushRing() });
+  overlay.draw({ plates: st.tool === 'platten', selected: st.selected, anchor: st.anchor, marker: st.place, wind: st.layer === 'regen', brush: brushRing() });
   if (moving || viewDirty) redraw();
 }
 
@@ -182,6 +192,8 @@ function layout() {
   const isPhone = phone.matches;
   panel.el.hidden = !st.panel;
   brushBar.hidden = !painting();
+  layerBtn.classList.toggle('on', st.layer !== 'gelaende');
+  LAYERS.forEach(([k], i) => layerItems[i].setAttribute('aria-checked', String(k === st.layer)));
   strength.el.hidden = st.tool === 'platten';
   app.classList.toggle('phone', isPhone);
   const w = app.clientWidth, height = app.clientHeight, box = (e: HTMLElement) => e.getBoundingClientRect();
@@ -206,6 +218,24 @@ function toggleMenu(on: boolean) { menu.hidden = !on; menuBtn.setAttribute('aria
 
 const painting = () => s.busy === 'nein' && (st.tool === 'heben' || st.tool === 'senken' || st.tool === 'glaetten' || (st.tool === 'platten' && st.paintPlate && st.selected >= 0));
 
+function setLayer(l: Layer) {
+  st.layer = l;
+  s.followNature = l !== 'gelaende';
+  const box = legend(l);
+  legendBox.hidden = !box;
+  legendBox.replaceChildren(...(box ? [box] : []));
+  layout();
+}
+function toggleLayers(on: boolean) {
+  layerMenu.hidden = !on;
+  layerBtn.setAttribute('aria-expanded', String(on));
+  if (!on) return;
+  toggleMenu(false);
+  const b = layerBtn.getBoundingClientRect(), up = phone.matches;
+  layerMenu.style.left = up ? '' : `${b.right + 8}px`;
+  layerMenu.style.top = up ? '' : `${Math.min(b.top, app.clientHeight - layerMenu.offsetHeight - 10)}px`;
+  layerItems[layerIndex(st.layer)].focus();
+}
 function setMode(m: Mode) { cam.setMode(m); setting('ansicht', m); refresh(); }
 function setTool(t: Tool) {
   st.tool = t;
@@ -347,7 +377,7 @@ input.wheel = (setting('rad') as WheelMode) ?? 'auto';
 window.addEventListener('keydown', (e) => {
   const at = e.target as HTMLElement;
   if (at.closest('dialog')) return;
-  if (e.key === 'Escape') { if (!menu.hidden) { toggleMenu(false); menuBtn.focus(); } else if (st.place) { st.place = null; layout(); } return; }
+  if (e.key === 'Escape') { if (!layerMenu.hidden) { toggleLayers(false); layerBtn.focus(); } else if (!menu.hidden) { toggleMenu(false); menuBtn.focus(); } else if (st.place) { st.place = null; layout(); } return; }
   if (at.matches('input[type=text]')) return;
   if (e.ctrlKey || e.metaKey) {
     const k = e.key.toLowerCase();
@@ -362,6 +392,7 @@ window.addEventListener('keydown', (e) => {
   const tool = TOOLS.findIndex(([, , , k]) => k.toLowerCase() === e.key.toLowerCase());
   if (tool >= 0) { if (!toolButtons[tool].disabled) setTool(TOOLS[tool][0]); return; }
   switch (e.key) {
+    case 'e': toggleLayers(!!layerMenu.hidden); break;
     case '1': setMode('karte'); break;
     case '2': setMode('globus'); break;
     case '+': case '=': cam.zoomAt(cam.cx, cam.cy, 1.25); redraw(); break;
@@ -371,7 +402,7 @@ window.addEventListener('keydown', (e) => {
     case ' ': if (at === over) showPlace(cam.cx, cam.cy); break;
   }
 });
-document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target as Node) && !menuBtn.contains(e.target as Node)) toggleMenu(false); });
+document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target as Node) && !menuBtn.contains(e.target as Node)) toggleMenu(false); if (!layerMenu.hidden && !layerMenu.contains(e.target as Node) && !layerBtn.contains(e.target as Node)) toggleLayers(false); });
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files[0]; if (f) void openFile(f); });
 new ResizeObserver(layout).observe(app);
@@ -380,6 +411,7 @@ phone.addEventListener('change', () => { st.panel = !phone.matches; layout(); })
 /* ---------- Welt und Merken ---------- */
 
 s.onFields = () => { overlay.forgetCenters(); fieldsDirty = true; redraw(); };
+s.onNature = () => { fieldsDirty = true; refresh(); };
 s.onChange = () => {
   if (turnToLand && s.busy === 'entsteht' && s.world.t === 0) cam.centerOn(landSide(s.sphere, s.world));
   if (turnToLand && s.busy === 'nein') { turnToLand = false; glide = toLonLat(landSide(s.sphere, s.world)); }

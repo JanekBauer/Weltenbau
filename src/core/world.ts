@@ -63,12 +63,22 @@ export interface Params {
   prehistory: number;
 }
 
+/** Regler für das Klima der ganzen Welt */
+export interface ClimateParams {
+  /** °C wärmer oder kälter als die Erde */
+  warm: number;
+  /** Regenmenge, 1 = wie auf der Erde */
+  wet: number;
+}
+export const EARTHLIKE: ClimateParams = { warm: 0, wet: 1 };
+
 export interface World {
   name: string;
   seed: string;
   cells: number;
   t: number;
   sea: number;
+  climate: ClimateParams;
   params: Params;
   plates: Plate[];
   events: GeoEvent[];
@@ -96,6 +106,7 @@ export function cloneFields(f: Fields): Fields {
 export function cloneWorld(w: World): World {
   return {
     ...w,
+    climate: { ...w.climate },
     params: { ...w.params },
     plates: w.plates.map((p) => ({ ...p, w: [...p.w] as Vec3 })),
     events: w.events.map((e) => ({ ...e })),
