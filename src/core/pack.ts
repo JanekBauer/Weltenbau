@@ -1,7 +1,7 @@
 import { BIOME_NAMES, ORE_NAMES } from './land';
 import { AGE_BYTES, ageHead, packAge, unpackAge } from './history/pack';
 import { GOODS } from './history/trade';
-import type { Story } from './history/types';
+import type { Age, Story } from './history/types';
 import type { Vec3 } from './vec';
 import { Cause, EARTHLIKE, emptyFields, type ClimateParams, type Fields, type GeoEvent, type KeptChart, type Note, type Params, type Plate, type World } from './world';
 
@@ -76,7 +76,8 @@ export function restoreSnapshot(w: World, s: Snapshot): World {
 /* ---------- Weltdatei ---------- */
 
 const MAGIC = 'WELTBAU1';
-const VERSION = 3;
+/** 4 steht nur in Dateien mit mehreren Verläufen, damit ältere Fassungen alle anderen weiter öffnen */
+const VERSION = 4;
 const MAX_BYTES = 600e6;
 
 type FrameHead = Omit<Snapshot, 'data' | 'events'>;
@@ -89,8 +90,11 @@ interface Head {
   now: FrameHead;
   frames: FrameHead[];
   /** ab Version 3: Geschichte der Völker, ihre Zellwerte stehen hinter dem Gelände */
-  story?: { t: number; now: object; log: Story['log']; series: Story['series']; frames: object[] };
+  story?: Tale;
+  /** ab Version 4: weitere Verläufe. Eine Zahl steht für einen Stand, der schon weiter vorn in der Datei liegt. */
+  others?: Tale[];
 }
+interface Tale { t: number; name?: string; split?: number; now: object; log: Story['log']; series: Story['series']; frames: (object | number)[] }
 
 async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
   const body = new Blob([data as BlobPart]).stream().pipeThrough(stream as ReadableWritablePair<Uint8Array, BufferSource>);
@@ -101,17 +105,28 @@ async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionS
 const allEvents = (w: World, frames: Snapshot[]): GeoEvent[] =>
   frames.reduce((a, f) => (f.events.length > a.length ? f.events : a), w.events);
 
-export async function encodeFile(w: World, frames: Snapshot[], story?: Story): Promise<Uint8Array> {
+export async function encodeFile(w: World, frames: Snapshot[], story?: Story, others: Story[] = []): Promise<Uint8Array> {
   const now = takeSnapshot(w);
   const head = ({ t, sea, climate, plates, contact }: Snapshot): FrameHead => ({ t, sea, climate, plates, contact });
   // Sechs Stellen genügen der Geschichte und halten die Datei klein. Die Bewegung der Platten braucht die volle Genauigkeit.
-  const tale = story && JSON.parse(JSON.stringify({ t: story.t, now: ageHead(story.now, true), log: story.log, series: story.series, frames: story.frames.map((f) => ageHead(f, false)) }, (_, v) => (typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(6) : v)));
+  const ages: Age[] = [], place = new Map<Age, number>();
+  const told = (x: Story, first: boolean): Tale => {
+    ages.push(x.now);
+    return { t: x.t, name: x.name, split: x.split, now: ageHead(x.now, true), log: x.log, series: x.series, frames: x.frames.map((f) => {
+      const at = first ? undefined : place.get(f);
+      if (at !== undefined) return at;
+      place.set(f, ages.length); ages.push(f);
+      return ageHead(f, false);
+    }) };
+  };
+  const short = (x: Tale): Tale => JSON.parse(JSON.stringify(x, (_, v) => (typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(6) : v)));
+  const tale = story && short(told(story, true)), rest = story && others.length ? others.map((x) => short(told(x, false))) : undefined;
   const json = new TextEncoder().encode(JSON.stringify({
-    version: VERSION, name: w.name, seed: w.seed, cells: w.cells, params: w.params, events: allEvents(w, frames), charts: w.charts, notes: w.notes,
+    version: rest ? VERSION : 3, name: w.name, seed: w.seed, cells: w.cells, params: w.params, events: allEvents(w, frames), charts: w.charts, notes: w.notes,
     now: head(now), frames: frames.map(head),
-    story: tale,
+    story: tale, others: rest,
   } satisfies Head));
-  const size = w.cells * BYTES, ages = story ? [story.now, ...story.frames] : [], own = w.cells * AGE_BYTES, end = 12 + json.length + size * (frames.length + 1), raw = new Uint8Array(end + own * ages.length);
+  const size = w.cells * BYTES, own = w.cells * AGE_BYTES, end = 12 + json.length + size * (frames.length + 1), raw = new Uint8Array(end + own * ages.length);
   raw.set(new TextEncoder().encode(MAGIC));
   new DataView(raw.buffer).setUint32(8, json.length, true);
   raw.set(json, 12);
@@ -122,7 +137,7 @@ export async function encodeFile(w: World, frames: Snapshot[], story?: Story): P
 
 const BAD = 'Das ist keine Weltenbau-Datei oder sie ist beschädigt.';
 
-export async function decodeFile(file: Uint8Array): Promise<{ world: World; frames: Snapshot[]; story?: Story }> {
+export async function decodeFile(file: Uint8Array): Promise<{ world: World; frames: Snapshot[]; story?: Story; others: Story[] }> {
   let raw: Uint8Array;
   try { raw = await pipe(file, new DecompressionStream('gzip')); } catch { throw new Error(BAD); }
   if (raw.length < 12 || raw.length > MAX_BYTES || new TextDecoder().decode(raw.subarray(0, 7)) !== MAGIC.slice(0, 7)) throw new Error(BAD);
@@ -130,9 +145,10 @@ export async function decodeFile(file: Uint8Array): Promise<{ world: World; fram
   let h: Head;
   try { h = JSON.parse(new TextDecoder().decode(raw.subarray(12, 12 + jl))); } catch { throw new Error(BAD); }
   if (h.version > VERSION) throw new Error('Diese Welt stammt aus einer neueren Version von Weltenbau. Lade die Seite neu und versuche es noch einmal.');
+  const tales = h.story ? [h.story, ...(Array.isArray(h.others) ? h.others : [])] : [];
   const size = h.cells * (h.version === 1 ? BYTES_V1 : BYTES);
   if (!Number.isInteger(h.cells) || h.cells < 1000 || h.cells > 1e6 || !h.now || !Array.isArray(h.frames)
-    || !Array.isArray(h.events) || raw.length !== 12 + jl + size * (h.frames.length + 1) + (h.story ? h.cells * AGE_BYTES * ((h.story.frames?.length ?? NaN) + 1) : 0)) throw new Error(BAD);
+    || !Array.isArray(h.events) || raw.length !== 12 + jl + size * (h.frames.length + 1) + h.cells * AGE_BYTES * tales.reduce((a, x) => a + 1 + (Array.isArray(x?.frames) ? x.frames.filter((f) => typeof f === 'object').length : NaN), 0)) throw new Error(BAD);
   const snap = (f: FrameHead, i: number): Snapshot => {
     const data = new Uint8Array(h.cells * BYTES);
     data.set(raw.subarray(12 + jl + i * size, 12 + jl + (i + 1) * size));
@@ -147,13 +163,18 @@ export async function decodeFile(file: Uint8Array): Promise<{ world: World; fram
   const now = snap(h.now, 0);
   const notes = (Array.isArray(h.notes) ? h.notes : []).filter((x) => Array.isArray(x?.at) && x.at.length === 3 && x.at.every(Number.isFinite)).map((x, i): Note => ({ id: Number.isInteger(x.id) ? x.id : i, at: x.at, title: String(x.title ?? ''), text: String(x.text ?? ''), kind: Number.isInteger(x.kind) && x.kind >= 0 ? x.kind : 0 }));
   const base = { notes, name: String(h.name), seed: String(h.seed), cells: h.cells, params: h.params, charts: Array.isArray(h.charts) ? h.charts.map((c) => ({ key: String(c.key), kind: String(c.kind), ...(Number.isInteger(c.realm) ? { realm: c.realm } : {}) })) : [] } as unknown as World;
-  return { world: restoreSnapshot(base, now), frames: h.frames.map((f, i) => snap(f, i + 1)), story: h.story && readStory(h.story, raw.subarray(12 + jl + size * (h.frames.length + 1)), h.cells) };
+  const [story, ...others] = readStories(tales, raw.subarray(12 + jl + size * (h.frames.length + 1)), h.cells);
+  return { world: restoreSnapshot(base, now), frames: h.frames.map((f, i) => snap(f, i + 1)), story, others };
 }
 
-function readStory(s: NonNullable<Head['story']>, b: Uint8Array, cells: number): Story {
-  const own = cells * AGE_BYTES, age = (head: object, i: number) => unpackAge(head, b.slice(i * own, (i + 1) * own), GOODS.length);
-  if (!Array.isArray(s.log) || typeof s.series !== 'object') throw new Error(BAD);
-  return { t: s.t, now: age(s.now, 0), log: s.log, series: s.series, frames: s.frames.map((f, i) => age(f, i + 1)) };
+function readStories(tales: Tale[], b: Uint8Array, cells: number): Story[] {
+  const own = cells * AGE_BYTES, made: Age[] = [];
+  const age = (head: object) => { const i = made.length; made.push(unpackAge(head, b.slice(i * own, (i + 1) * own), GOODS.length)); return made[i]; };
+  return tales.map((s): Story => {
+    if (!Array.isArray(s.log) || typeof s.series !== 'object') throw new Error(BAD);
+    const now = age(s.now), frames = s.frames.map((f) => { const a = typeof f === 'number' ? made[f] : age(f); if (!a) throw new Error(BAD); return a; });
+    return { t: s.t, now, log: s.log, series: s.series, frames, ...(s.name ? { name: String(s.name) } : {}), ...(Number.isFinite(s.split) ? { split: s.split } : {}) };
+  });
 }
 
 /* ---------- Zeitleiste ---------- */

@@ -19,6 +19,7 @@ import { CityView } from './ui/cityview';
 import { JourneyPage, type Trip } from './ui/journey';
 import { FATES, fate, whyNot, type Fate } from './core/history/fate';
 import { NotePage } from './ui/notes';
+import { branchDialog } from './ui/branches';
 import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
 import { StoryMap, storyColors } from './ui/storymap';
@@ -80,7 +81,7 @@ const swivel = h('div', { class: 'swivel', role: 'group', 'aria-label': 'Blickwi
 const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'], ['maus', 'Mausrad'], ['touchpad', 'Touchpad']], (setting('rad') as WheelMode) ?? 'auto', (v) => { input.wheel = v; town.wheel(v); setting('rad', v); });
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const menu = h('div', { class: 'menu', id: 'menu', hidden: true },
-  item('Suchen', openSearch), item('Notiz setzen', () => pinNext(-1)), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Bild sichern', saveImage), item('Bedienung', helpDialog),
+  item('Suchen', openSearch), item('Notiz setzen', () => pinNext(-1)), item('Was wäre wenn', openBranches), item('Neue Welt', newWorld), item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click()), item('Diagramme', () => openCharts()), item('Bild sichern', saveImage), item('Bedienung', helpDialog),
   wheel.el, h('p', { class: 'hint' }, 'Falls Zoomen und Schieben vertauscht sind, stell hier dein Gerät ein.'));
 const menuBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Menü', 'aria-expanded': 'false', 'aria-controls': 'menu', onclick: () => toggleMenu(!!menu.hidden) }, icon('menue'));
 const picker = h('input', { type: 'file', hidden: true, 'aria-label': 'Weltdatei' });
@@ -149,7 +150,7 @@ function visit(r: Ref | null) {
 const town = new CityView(s, tell, () => { layout(); });
 const chapters = new StoryPanel(s, {
   plan: (id) => { toggleMenu(false); town.open(id); },
-  open: visit, look: (at) => fly(at), back: () => (trail.length ? goBack : undefined), said: say, search: openSearch, trip: (id) => { const c = s.age!.cities[id]; setTool('reise'); startTrip(c.cell); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
+  open: visit, look: (at) => fly(at), back: () => (trail.length ? goBack : undefined), said: say, search: openSearch, whatIf: openBranches, trip: (id) => { const c = s.age!.cities[id]; setTool('reise'); startTrip(c.cell); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
   move: (id) => { st.moving = id; if (phone.matches) st.panel = false; layout(); say('Tippe auf die neue Stelle für die Stadt.', 8000); },
 });
 const journey = new JourneyPage(s, {
@@ -453,6 +454,12 @@ function newWorld() {
 function openSearch() {
   if (!s.world) return;
   searchDialog(s, (r) => { if (r.kind !== 'notiz') setEra('voelker'); visit(r); }, (y) => { setEra('voelker'); s.seekYear(y); refresh(); });
+}
+function openBranches() {
+  if (!s.age) { say('Erschaffe zuerst Völker. Danach kannst du ihre Geschichte ein zweites Mal erzählen.'); return; }
+  if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }
+  setEra('voelker');
+  branchDialog(s, say, () => { trail.length = 0; st.page = null; st.trip = null; });
 }
 function pinNext(id: number) {
   if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }

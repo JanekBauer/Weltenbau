@@ -339,3 +339,26 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 8px 10px; border
 @media (max-width: 380px) { .phone .tools button { font-size: 12.5px; } }
 /* Handy quer: sieben Werkzeuge passen nur zweispaltig */
 @media (max-height: 400px) and (orientation: landscape) { .tools { grid-template-columns: 1fr 1fr; } .tools .layer { border-top: 0; border-radius: 4px; } }
+
+/* Was wäre wenn */
+.whatif, .whatif section { grid-template-columns: minmax(0, 1fr); }
+.whatif { display: grid; gap: 26px; padding: 16px 20px 22px; }
+.whatif .field input { height: 44px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 4px; background: #fff; font: inherit; }
+.whatif h3 { font-size: 19px; }
+.whatif section { display: grid; gap: 12px; }
+.whatif h3, .whatif h4, .whatif p { margin: 0; }
+.whatif h4 { display: flex; align-items: center; font-size: 17px; }
+.check { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; }
+.check input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }
+.check small { display: block; color: var(--soft); font-size: 15px; line-height: 1.3; }
+.way { display: grid; grid-template-columns: auto minmax(120px, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.way input { min-width: 0; height: 42px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 4px; background: #fff; }
+.way small { grid-column: 2; grid-row: 2; color: var(--soft); font-size: 15px; }
+.way .row { grid-row: 1; grid-column: 3; margin: 0; }
+.scroll { overflow-x: auto; }
+.versus { border-collapse: collapse; width: 100%; }
+.versus th, .versus td { text-align: right; padding: 7px 0 7px 16px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; vertical-align: bottom; }
+.versus tr > :first-child { text-align: left; padding-left: 0; font-weight: 500; }
+.only { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px 28px; }
+.branch { margin-bottom: 10px; }
+@media (max-width: 520px) { .way .row { grid-row: 3; grid-column: 2; } .way b { font-size: 15px; } .versus th, .versus td { padding-left: 10px; } }

@@ -12,11 +12,14 @@ import type { Nature, NatureInput } from '../core/nature';
 import NatureWorker from '../core/nature.worker?worker&inline';
 import type { SimReply, SimRequest } from '../core/sim.worker';
 import SimWorker from '../core/sim.worker?worker&inline';
+import { hashStr } from '../core/random';
 import { buildSphere, type Sphere } from '../core/sphere';
 import type { Vec3 } from '../core/vec';
 import type { ClimateParams, GeoEvent, KeptChart, Note, Params, World } from '../core/world';
 
 const MAX_UNDO = 25;
+/** So viele Verläufe passen neben den gezeigten */
+export const MAX_OTHERS = 3;
 /** So lange läuft die Zeit höchstens am Stück weiter (2 Milliarden Jahre). */
 const RUN_STEPS = 400;
 /** Abstand der Stände auf der Zeitleiste in Millionen Jahren */
@@ -28,6 +31,7 @@ interface Checkpoint {
   now: Snapshot;
   frames: Snapshot[];
   story?: Story;
+  others: Story[];
 }
 
 /** 'erzählt': Die Geschichte der Völker läuft */
@@ -41,6 +45,8 @@ export class Session {
   busy: Busy = 'nein';
   /** Geschichte der Völker, sobald es eine gibt */
   story?: Story;
+  /** Weitere Verläufe derselben Welt, die gerade nicht gezeigt werden */
+  others: Story[] = [];
   pace = 5;
   progress = 0;
   /** Klima und Natur zum Gelände, kurz nach jeder Änderung wieder aktuell */
@@ -90,7 +96,7 @@ export class Session {
     this.sphere = this.sphereFor(w.cells);
     this.world = w;
   }
-  private checkpoint(): Checkpoint { return { base: this.world, now: takeSnapshot(this.world), frames: this.frames, story: this.story }; }
+  private checkpoint(): Checkpoint { return { base: this.world, now: takeSnapshot(this.world), frames: this.frames, story: this.story, others: this.others }; }
   private remember(c: Checkpoint) {
     this.undoList.push(c);
     if (this.undoList.length > MAX_UNDO) this.undoList.shift();
@@ -154,7 +160,7 @@ export class Session {
     if (this.busy !== 'nein') { this.worker?.terminate(); this.worker = undefined; }
     this.frames = [];
     this.storyWorker?.terminate(); this.storyWorker = undefined;
-    this.story = undefined;
+    this.story = undefined; this.others = [];
     this.onStory();
     this.busy = 'entsteht';
     this.progress = 0;
@@ -166,7 +172,7 @@ export class Session {
     this.remember(this.checkpoint());
     if (this.world.t < this.end) this.onFutureDropped();
     this.frames = addFrame(this.frames, this.world);
-    this.story = undefined;
+    this.story = undefined; this.others = [];
     this.onStory();
     this.busy = 'läuft';
     this.send({ cmd: 'drift', world: this.world, steps: RUN_STEPS });
@@ -228,6 +234,7 @@ export class Session {
     this.adopt(restoreSnapshot(c.base, c.now));
     this.frames = c.frames;
     this.story = c.story;
+    this.others = c.others;
     this.touched();
     this.onStory();
     this.onChange();
@@ -275,7 +282,7 @@ export class Session {
       const s = rewind(old, STEP);
       if (s !== old) this.onFutureDropped();
       this.story = { ...s, log: s.log.slice(), series: Object.fromEntries(Object.entries(s.series).map(([k, v]) => [k, { from: v.from, v: v.v.slice() }])), frames: addAge(s.frames, structuredClone(s.now)) };
-    } else this.story = undefined;
+    } else { this.story = undefined; this.others = []; }
     this.busy = 'erzählt';
     this.storyWorker ??= new StoryWorker();
     const W = this.storyWorker, w = this.world;
@@ -317,6 +324,40 @@ export class Session {
     this.story = { ...s, now: f };
     this.onStory(); this.onChange();
   }
+  /* ---------- Was wäre wenn: mehrere Verläufe ---------- */
+
+  /** Teilt die Geschichte im gezeigten Jahr. Der bisherige Verlauf bleibt ganz erhalten, gezeigt wird der neue. */
+  fork(name: string, newLuck: boolean) {
+    const old = this.story;
+    if (this.busy !== 'nein' || !this.age || !old || this.others.length >= MAX_OTHERS) return;
+    this.remember(this.checkpoint());
+    const last = old.frames.at(-1), cut = rewind(old, STEP), now = structuredClone(old.now);
+    if (newLuck) now.dice = hashStr(`${old.now.dice}:${name}`) | 0;
+    this.others = [...this.others, { ...old, name: old.name ?? 'Erster Verlauf', now: last && last.year > old.now.year ? last : old.now }];
+    this.story = { ...cut, name, split: now.year, now, log: cut.log.slice(), frames: addAge(cut.frames, now) };
+    this.onStory(); this.onChange(); this.onCommit();
+  }
+  /** Zeigt einen anderen Verlauf, der bisherige tritt an seine Stelle. */
+  showBranch(i: number) {
+    const to = this.others[i];
+    if (this.busy !== 'nein' || !to || !this.story) return;
+    this.remember(this.checkpoint());
+    this.others = this.others.map((x, k) => (k === i ? this.story! : x));
+    this.story = to;
+    this.onStory(); this.onChange(); this.onCommit();
+  }
+  dropBranch(i: number) {
+    if (this.busy !== 'nein') return;
+    this.remember(this.checkpoint());
+    this.others = this.others.filter((_, k) => k !== i);
+    this.onChange(); this.onCommit();
+  }
+  /** `i` ist der Platz in `others`, -1 der gezeigte Verlauf */
+  nameBranch(i: number, name: string) {
+    if (this.busy !== 'nein' || !this.story) return;
+    if (i < 0) this.story = { ...this.story, name }; else this.others = this.others.map((x, k) => (k === i ? { ...x, name } : x));
+    this.onChange(); this.onCommit();
+  }
   private strokeOf?: Checkpoint;
   /** Ein Eingriff von Hand. `stroke` hält mehrere zusammen, bis `endStory` kommt. */
   editStory(job: (A: Age, G: Ground) => Happening[] | void, stroke = false) {
@@ -351,13 +392,14 @@ export class Session {
 
   /* ---------- Datei ---------- */
 
-  encode() { return encodeFile(this.world, this.frames, this.story); }
+  encode() { return encodeFile(this.world, this.frames, this.story, this.others); }
   async open(bytes: Uint8Array) {
-    const { world, frames, story } = await decodeFile(bytes);
+    const { world, frames, story, others } = await decodeFile(bytes);
     if (this.world) this.remember(this.checkpoint());
     this.adopt(world);
     this.frames = frames.length ? frames : addFrame([], world);
     this.story = story;
+    this.others = others;
     this.touched();
     this.onStory();
     this.onChange();
