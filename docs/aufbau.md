@@ -106,7 +106,7 @@ Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern d
 Zielwerte, gemessen an 24 Welten mit 8000 Zellen über je 1500 Jahre. `test/balance.test.ts` prüft die wichtigsten davon in zwei kleineren Läufen. Wer an Kriegen, Waren, Truppen oder Rassen dreht, misst nach.
 
 - Angreifer gewinnen 60 bis 70 % der Kriege, Verteidiger 20 bis 25 %. Ein Krieg dauert im Schnitt drei Jahre, je 100 Jahre gibt es etwa 27. Dafür sorgen drei Regeln in `politics.ts`: Im eigenen Land hilft die Landwehr (`defence`), gegen hoffnungslos Unterlegene zieht kaum jemand (`prize`), und wer mehr als `LOOMING` mal so stark ist wie das Opfer, bekommt es mit dessen Nachbarn zu tun (`counterweight`).
-- Keine Rasse hält im Jahr 1000 je Startvolk weniger als 0,6 oder mehr als 1,3 mal so viele Städte wie der Durchschnitt. Kampflust wirkt deshalb schwächer auf Heer und Kriegslust, Handwerk stärker auf das Wissen.
+- Keine Rasse hält im Jahr 1000 je Startvolk weniger als 0,6 oder mehr als 1,3 mal so viele Städte wie der Durchschnitt. Kampflust wirkt deshalb schwächer auf Heer und Kriegslust, Handwerk stärker auf das Wissen. Auch nach 1500 Jahren gilt die Spanne noch, und je Startvolk leben von allen Rassen ähnlich viele Leute. Orks haben viele kleine Städte, Elfen wenige große.
 - Getreide kostet meist 0,4 bis 0,9. Über `DEAR` wird Brot knapp, über `HUNGER` hungern die Leute. Das trifft zu jeder Zeit wenige Städte.
 - Volle Kassen vergrößern das Heer, leere verkleinern es.
 - Zu jeder Truppenart gibt es für denselben Sold eine bessere Mischung (`blend`).

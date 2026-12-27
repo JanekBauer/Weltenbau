@@ -29,7 +29,8 @@ const G = buildGround(S, W, buildNature(S, { cells: S.n, seed: W.seed, f: W.f, s
 const base = (() => { const b = begin(G, W, defaultStart(S.n)), H = new Historian(b.now, G); while (b.now.year < 500) { H.year(); bury(b.now); } return b.now; })();
 const fresh = () => structuredClone(base), json = (A: unknown) => JSON.stringify(A, (_, v) => (ArrayBuffer.isView(v) ? Array.from(v as Uint8Array) : v));
 const king = base.realms.filter((r) => alive(r) && inherits(r.gov) && grown(base, rulerOf(base, r)!)).sort((a, b) => b.cities - a.cities)[0];
-const small = smallTowns(base).find((c) => base.realms[c.realm].cities > 3)!;
+// Ein Reich mit weiteren Lehnsherren, sonst fehlen dem Baron die Nachbarn für einen Grenzstreit
+const small = smallTowns(base).find((c) => base.realms[c.realm].cities > 3 && lordsOf(base, c.realm).length > 1)!;
 const hero = { sex: 0 as const, folk: small.culture, stats: [0.5, 0.7, 0.6, 0.4, 0.8], traits: [], color: '#335588', name: 'Test' };
 /** Beantwortet alle offenen Karten mit der ersten Wahl, die geht */
 const answer = (A: Age) => { for (let i = 0; i < 60 && waiting(A); i++) { if (A.play!.open) { settle(A, G, false); continue; } const x = ctx(A, G)!, k = sceneOf(x, A.play!.cards[0]).choices.findIndex((c) => !c.off && affords(x, c.cost)); choose(A, G, Math.max(0, k)); } A.play!.last = undefined; };
