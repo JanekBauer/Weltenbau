@@ -17,6 +17,10 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = 
 const PATHS = {
   ansehen: '<path d="M4 3l6.5 16 2.3-6.7L19.5 10z"/>',
   land: '<path d="M3 12.500c1-4 4.500-3.500 6-6s5-3 6.500-.5 5.500 2 5.500 5.500-3.500 3-5 4.500-3.500 2-6 1-7.500-.5-7-4.500z"/><path d="M2.500 20.500c2.400-2 4 1.500 6.400 0s4 1.500 6.300 0 3.900 1.500 6.300 0" opacity=".5"/>',
+  meer: '<path d="M2.500 8c2.400-2.500 4 2.500 6.400 0s4 2.500 6.300 0 3.900 2.500 6.300 0M2.500 13c2.400-2.500 4 2.500 6.400 0s4 2.500 6.300 0 3.900 2.500 6.300 0M2.500 18c2.400-2.500 4 2.500 6.400 0s4 2.500 6.300 0 3.900 2.500 6.300 0"/>',
+  schatz: '<path d="M7 4.500h10l4 5.500-9 10.500L3 10z"/><path d="M3 10h18M9 10l3 10.500L15 10l-2.500-5.500h-1z"/>',
+  klima: '<circle cx="9" cy="9" r="3.500"/><path d="M9 2.500V3.500M2.500 9h1M4.400 4.400l.7.700M13.600 4.400l-.7.700M4.400 13.600l.7-.7"/><path d="M10.500 20.500h7a3.500 3.500 0 00.300-7 5 5 0 00-9.300 1.800 2.700 2.700 0 002 5.200z"/>',
+  stift: '<path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/><path d="M13.500 7l3.500 3.500"/>',
   schritt: '<path d="M5 4.500l10 7.500-10 7.500z" fill="currentColor"/><path d="M18.500 5v14" stroke-width="3"/>',
   heben: '<path d="M2.5 19.5l6.2-10 3.3 5 2.2-3.2 7.3 8.2z"/><path d="M17 8V2.5M14.3 5L17 2.3 19.7 5"/>',
   senken: '<path d="M2.5 9.5h4c1.6 0 2.4 9 5.5 9s3.9-9 5.5-9h4"/><path d="M12 2.5v8M9.3 8l2.7 2.7L14.7 8"/>',
@@ -60,7 +64,12 @@ export function icon(name: Icon): SVGSVGElement {
   s.innerHTML = PATHS[name];
   return s;
 }
-export function setIcon(btn: HTMLElement, name: Icon) { btn.querySelector('svg')?.replaceWith(icon(name)); }
+/** Tauscht das Zeichen nur, wenn es ein anderes ist. Verschwände es mitten im Klick, ginge der Klick verloren. */
+export function setIcon(btn: HTMLElement, name: Icon) {
+  if (btn.dataset.icon === name) return;
+  btn.dataset.icon = name;
+  btn.querySelector('svg')?.replaceWith(icon(name));
+}
 
 export const nf = new Intl.NumberFormat('de-DE');
 export const age = (t: number) => (t >= 1000 ? `${nf.format(Math.round(t / 10) / 100)} Mrd. Jahre` : `${nf.format(Math.round(t))} Mio. Jahre`);

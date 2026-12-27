@@ -28,6 +28,18 @@
 | `src/ui` | Eingabe, Leisten, Texte |
 | `src/main.ts` | verbindet alles |
 
+## Bedienung
+
+Die linke Leiste besteht aus Bereichen, alle in `ui/areas.ts`. Ein Bereich nennt seine Ansichten der Karte und seine Werkzeuge, `ui/drawer.ts` zeichnet daraus das schmale Feld neben der Leiste.
+
+- Ein Bereich zeigt beim Öffnen nur. Geändert wird erst mit einem eingeschalteten Werkzeug (`st.tool`), und beim Wechsel des Bereichs ist es wieder aus.
+- Neues Werkzeug: Eintrag in `TOOLS`, Kürzel in `tools` des Bereichs. Was es an Einstellungen braucht, kommt in `options` in `main.ts` und wird in `layout()` ein- und ausgeblendet. Was ein Bereich immer zeigt, kommt in `drawer.extra`.
+- Legenden und Einblendungen hängen an der Ansicht (`st.layer`). So verschwinden sie von selbst, wenn man den Bereich verlässt.
+- Neuer Menüpunkt: eine Zeile in der passenden `group` in `main.ts`.
+- Die rechte Seitenleiste erscheint nur, wenn sie etwas zu zeigen hat (`settle`). Die Übersicht der Welt gibt es auf Knopfdruck (`st.over`).
+
+Die Hintergrundrechnungen warten über `core/gate.ts` auf die Anzeige. Sonst stauen sich fertige Schritte, und „Anhalten“ wirkt erst, wenn sie abgespielt sind.
+
 ## Ausgangslage
 
 Kontinente bestehen aus einigen alten Kernen in einer Reihe, Rauschen verbiegt nur ihre Ränder. Ihre Größen sind verteilt wie auf der Erde: zwei Riesen, einige mittlere, wenige kleine. Jeder liegt anfangs ganz auf seiner eigenen Platte.
