@@ -62,6 +62,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .place h2 { font-size: 23px; }
 .place h3 { margin-top: 4px; }
 .plate h2 { font: italic 700 25px/1.1 'Alegreya', Georgia, serif; color: var(--mark); }
+.plate .rename { color: var(--mark); }
 .stack { display: grid; gap: 10px; }
 .link { justify-self: start; color: var(--blue); text-decoration: underline; text-underline-offset: 3px; padding: 8px 0; margin-bottom: -8px; text-align: left; font-weight: 500; }
 .toggle, .primary { min-height: 44px; border-radius: 4px; padding: 0 16px; font-weight: 700; }
@@ -598,7 +599,7 @@ dialog footer.row { display: flex; gap: 10px; } dialog footer.row .toggle { flex
 .tooling [aria-pressed=true] { background: var(--mark) !important; color: #fff; box-shadow: none; }
 .tooling svg { width: 21px; height: 21px; }
 .brush { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
-.brush select, .menu select { font: inherit; font-weight: 500; color: inherit; width: 100%; min-height: 42px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; }
+.brush select, .menu select, .drawer .field select { font: inherit; font-weight: 500; color: inherit; width: 100%; min-height: 42px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; }
 .more { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
 .legendbox { padding-top: 10px; border-top: 1px solid var(--line); }
 .legend figcaption { line-height: 1.2; }

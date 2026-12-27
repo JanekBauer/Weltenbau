@@ -754,9 +754,11 @@ function tidy(S: Sphere, W: World) {
   smoothPlates(S, W.f.plate, 1);
   absorbBits(S, W.f.plate);
 }
+/** Bis zu so vielen Zellen verschlucken die Nachbarn eine Platte im nächsten Zeitschritt. */
+export const smallest = (cells: number) => Math.max(6, cells / 2500);
 /** Winzige abgerissene Plattenreste gehen an die Nachbarplatte. `keep` bleibt, wie sie ist. */
 export function absorbBits(S: Sphere, plate: Uint8Array, keep = -1) {
-  const seen = new Uint8Array(S.n), limit = Math.max(6, S.n / 2500);
+  const seen = new Uint8Array(S.n), limit = smallest(S.n);
   for (let c = 0; c < S.n; c++) {
     if (seen[c]) continue;
     const p = plate[c], list = component(S, c, seen, (m) => plate[m] === p);
