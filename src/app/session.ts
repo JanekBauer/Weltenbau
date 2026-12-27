@@ -9,6 +9,7 @@ import StoryWorker from '../core/history/history.worker?worker&inline';
 import type { StoryReply, StoryRequest } from '../core/history/history.worker';
 import { addAge, rewind } from '../core/history/pack';
 import { tidy } from '../core/history/play';
+import { tidyProvinces } from '../core/history/provinces';
 import { Teller } from '../core/history/teller';
 import { STEP, type Age, type Happening, type Story } from '../core/history/types';
 import type { Power } from '../core/powers';
@@ -467,6 +468,8 @@ export class Session {
     if (!this.strokeOf || !this.story || !this.ground) return;
     const now = this.story.now;
     if (now.dirty) { this.story.log.push(...settleEdit(now, this.ground, this.world.self)); now.dirty = true; }
+    // Auch ein Aufstand oder ein Handel gibt Städte an ein anderes Reich, dann gehören sie nicht mehr zur alten Provinz
+    tidyProvinces(now);
     // Stirbt die gespielte Person von Hand oder verliert sie ihren Thron, geht das Spiel gleich mit den Erben weiter
     if (now.play) { const T = new Teller(now); tidy(now, this.ground, T); this.story.log.push(...T.log); }
     (this.story.dead ??= []).push(...bury(now));

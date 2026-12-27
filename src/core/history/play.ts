@@ -10,6 +10,7 @@ import { km, type Ground } from './ground';
 import { MOST_LUCK, MOST_WILL, PLANS, ask, boni, booksOf, coins, ctx, fame, help, me, myWars, offer, passing, pay, price, readBooks, smooth, toss, waiting, wealthOf, type Books, type Card, type Choice, type Ctx, type Deed, type Play, type Roll, type Scene } from './me';
 import { givenName } from './peoples';
 import { CHARME, HEROES, KLUG, LEIB, LIST, STATS, TRAITS, addHouse, addPerson, addTrait, ageOf, calledOf, grown, grownAt, heirs, inherits, kin, kinWord, lifeOf, living, mateOf, nameRef, person, rulerOf, score, seatOf, slow, type Person, type Sex } from './persons';
+import { tidyProvinces } from './provinces';
 import { addRealm, checkRealm, citiesOf, cityOf, handOver, tie } from './politics';
 import { addCity, paintOwners, room } from './settle';
 import { Teller } from './teller';
@@ -290,6 +291,8 @@ export function tidy(A: Age, G: Ground, T: Teller) {
     P.favor = 2;
     if (now !== undefined) ask(A, { id: 'krone', realm: now }); else if (lost !== undefined) ask(A, { id: 'sturz', realm: lost });
   }
+  // Wechselte eben eine Stadt das Reich, gehört sie nicht mehr zu ihrer alten Provinz. Davon hängen auch Ränge ab.
+  tidyProvinces(A);
   tidyFiefs(x);
   seal(x);
   council(x);

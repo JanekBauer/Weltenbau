@@ -44,7 +44,7 @@ describe('Provinzen', () => {
   });
   it('lassen sich von Hand umbauen, aber nicht über Reichsgrenzen', () => {
     const A = fresh(), r = big(A), [p, q] = provincesOf(A, r.id).sort((a, b) => townsOf(A, b.id).length - townsOf(A, a.id).length), town = townsOf(A, p.id).find((c) => c.id !== p.seat)!;
-    expect(moveTown(A, town.id, q.id)).toBe(q); expect(town.prov).toBe(q.id);
+    expect(moveTown(A, town.id, q.id)).toBe(q); expect(town.prov).toBe(q.id); expect(p.fixed).toBe(true);
     const own = moveTown(A, town.id)!; expect(own.seat).toBe(town.id); expect(own.fixed).toBe(true);
     const abroad = A.provinces!.find((x) => alive(x) && realmOf(A, x).id !== r.id)!;
     expect(moveTown(A, town.id, abroad.id)).toBeUndefined(); expect(town.prov).toBe(own.id);

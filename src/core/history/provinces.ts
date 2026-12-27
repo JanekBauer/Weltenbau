@@ -87,6 +87,9 @@ export function moveTown(A: Age, city: number, to?: number): Province | undefine
   const c = A.cities[city], p = to === undefined ? undefined : A.provinces?.[to];
   if (!alive(c) || (to !== undefined && (!p || !alive(p) || A.cities[p.seat].realm !== c.realm))) return undefined;
   if (p && c.prov === p.id) return p;
+  // Auch was übrig bleibt, ist von Hand geformt. Sonst ginge der Rest im nächsten runden Jahr gleich in der neuen Provinz auf.
+  const old = provinceOf(A, c);
+  if (old) old.fixed = true;
   delete c.prov;
   // Ohne ihren Hauptort sucht sich die alte Provinz sofort einen neuen, sonst könnte die Stadt sie gleich wiederbeleben
   tidyProvinces(A);

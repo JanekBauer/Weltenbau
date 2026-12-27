@@ -93,9 +93,16 @@ export function replay(told: Told, winner: 0 | 1, seed: number): Fight {
     raw.push(exchange(G, orders, r)); G.winner = undefined; G.mood = [Math.max(0.5, G.mood[0]), Math.max(0.5, G.mood[1])];
   }
   const all = [0, 1].map((s) => raw.reduce((a, x, i) => a + sum(x.lost[s]) * pace[i], 0));
+  const short: Pair<number> = [0, 0];
   raw.forEach((x, i) => {
     const size = F.men.map(sum) as Pair<number>;
-    const lost = x.lost.map((l, s) => l.map((v, k) => Math.min(F.men[s][k], (v * pace[i] * told.lost[s]) / (all[s] || 1)))) as Pair<number[]>;
+    const lost = x.lost.map((l, s) => {
+      const due = (sum(l) * pace[i] * told.lost[s]) / (all[s] || 1) + short[s], own = l.map((v, k) => Math.min(F.men[s][k], (v * pace[i] * told.lost[s]) / (all[s] || 1)));
+      // Ist eine Truppenart aufgerieben, trifft es die übrigen, sonst fielen hier weniger als in Wahrheit
+      const more = Math.max(0, due - sum(own)), rest = Math.max(0, size[s] - sum(own)), f = rest > 0 ? Math.min(1, more / rest) : 0;
+      short[s] = Math.max(0, more - rest);
+      return own.map((v, k) => v + (F.men[s][k] - v) * f);
+    }) as Pair<number[]>;
     F.men = F.men.map((m, s) => m.map((v, k) => v - lost[s][k])) as Pair<number[]>;
     const t = (i + 1) / STEPS;
     F.mood = [0, 1].map((s) => (s === winner ? 1 - 0.4 * t : 1 - 0.9 * t ** 1.4)) as Pair<number>;

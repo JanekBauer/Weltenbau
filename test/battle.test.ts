@@ -24,6 +24,12 @@ describe('Schlachten', () => {
       expect(replay(t, won, seed)).toEqual(F);
     }
   });
+  it('zeigen auch hohe Verluste ganz, wenn eine Truppenart dabei aufgerieben wird', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const t = told({ men: [30000, 9000], lost: [4000, 8100], mix: [[30, 20, 15, 15, 12, 8, 0], [70, 2, 3, 20, 2, 3, 0]] }), F = replay(t, 0, seed);
+      fallen(F).forEach((v, i) => expect(Math.abs(v - t.lost[i])).toBeLessThan(5)); expect(F.men.flat().every((v) => v >= 0)).toBe(true);
+    }
+  });
   it('kommen auch mit leeren und winzigen Heeren zurecht', () => {
     for (const men of [[0, 0], [1, 40], [900000, 10]] as [number, number][]) {
       const t = told({ men, lost: [0, 0] }), r = mulberry32(3);
