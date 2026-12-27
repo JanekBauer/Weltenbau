@@ -767,7 +767,7 @@ function paintAt(x: number, y: number, p: number) {
   const d = cam.toDir(x, y);
   if (!d) return;
   if (st.tool === 'reich') { if (st.realm !== NO_REALM && st.realm !== FRESH && !(s.age?.realms[st.realm] && alive(s.age.realms[st.realm]))) fillWhose(); s.editStory((A, G) => paintRealm(A, G, d, st.km, st.realm), true); return; }
-  if (st.tool === 'volk') { s.editStory((A, G) => paintFolk(A, G, d, st.km, st.folk), true); return; }
+  if (st.tool === 'volk') { if (st.folk !== NO_FOLK && !s.age?.cultures[st.folk]) fillWhose(); s.editStory((A, G) => paintFolk(A, G, d, st.km, st.folk), true); return; }
   s.beginEdit();
   if (st.tool === 'natur') { s.dab(st.stuff[0] === 'o' ? 'ore' : 'biome', d, st.km, 1, +st.stuff.slice(1)); return; }
   if (st.tool === 'land') { s.dab(st.drown ? 'meer' : 'land', d, st.km, 1, 0); return; }

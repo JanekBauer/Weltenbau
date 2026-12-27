@@ -119,6 +119,8 @@ describe('Von Hand', () => {
     const H = new Historian(A, G, ['leute', 'staedte', 'wirtschaft']); H.year();
     expect(A.owner[cap.cell]).toBe(a.id);
     paintFolk(A, G, at, 500, 1);
+    // Ein Volk, das es nach Rückgängig nicht mehr gibt, malt nichts
+    const before = A.folk.slice(); paintFolk(A, G, at, 500, A.cultures.length + 3); expect(A.folk).toEqual(before);
     expect(A.folk[cap.cell]).toBe(1);
     expect(cap.culture).toBe(1);
   });
