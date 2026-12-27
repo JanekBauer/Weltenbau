@@ -90,7 +90,8 @@ void main() {
 }`;
 
 /** Geländehöhe eines Orts samt gezeichneter Feinheiten, gemeinsam für Bildpunkte und Relief */
-const GROUND = `vec4 noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return texture(uNoise, (i + f + 0.5) / 64.0) * 2.0 - 1.0; }
+const GROUND = `uniform float uSwift;
+vec4 noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return texture(uNoise, (i + f + 0.5) / 64.0) * 2.0 - 1.0; }
 // Dreht jede Stufe des Rauschens, sonst wird dessen Würfelraster als Karomuster sichtbar
 const mat3 TURN = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
 vec3 warp(vec3 d) {
@@ -100,6 +101,15 @@ vec3 warp(vec3 d) {
   float wild = 0.45 + 1.1 * smoothstep(-0.25, 0.45, noise(TURN * d * 2.3 + 3.0).x);
   return d + n * uCell * uDetail * wild;
 }
+// Gefälle der Zellen in Metern je Kilometer, zeigt bergab. Wird je Bildpunkt höchstens einmal gebraucht und nur im Gebirge.
+vec3 gFall = vec3(0.0); bool gKnown = false;
+void findFall(vec3 d) {
+  gKnown = true;
+  vec3 e = normalize(vec3(d.z, 0.0, -d.x) + vec3(1e-6, 0.0, 0.0)), n = cross(d, e), w = warp(d);
+  float s = uCell * 0.4;
+  vec2 g = vec2(texture(uHeight, w - e * s).r - texture(uHeight, w + e * s).r, texture(uHeight, w - n * s).r - texture(uHeight, w + n * s).r);
+  gFall = (e * g.x + n * g.y) * 1000.0 / (2.0 * s * 6371.0);
+}
 // Kleinteiliges Gelände, feiner werdend beim Hineinzoomen. Es ist nur gezeichnet und steht in keiner Zelle.
 float ground(vec3 d) {
   float h = texture(uHeight, warp(d)).r * 1000.0;
@@ -107,13 +117,27 @@ float ground(vec3 d) {
   float above = h - uSea, rough = above > 0.0 ? 70.0 + 0.42 * above : 90.0 + min(-above, 3000.0) * 0.05;
   float f = 0.7 / uCell, a = 0.5, s = 0.0, limit = uScale / 5.0;
   vec3 q = TURN * d;
+  // An Hängen läuft das Wasser bergab und schneidet Rinnen ein. Dazwischen bleiben Grate stehen, die in Fallrichtung ziehen:
+  // Dafür wird das Rauschen dort entlang der Fallrichtung verwischt.
+  if (above > 250.0 && !gKnown) findFall(d);
+  float steep = length(gFall), gully = above > 0.0 ? smoothstep(3.0, 11.0, steep) * smoothstep(250.0, 1100.0, above) : 0.0;
+  vec3 down = TURN * (gFall / max(steep, 1e-4)), axis = q;
   for (int i = 0; i < 9; i++) {
     float fade = 1.0 - smoothstep(limit * 0.5, limit, f);
     if (fade <= 0.0) break;
     vec4 v = noise(q * f + float(i) * 3.7);
+    if (gully > 0.0 && i > 0 && i < 5) {
+      vec3 way = down * (0.62 / f);
+      vec4 streak = v + noise((q + way) * f + float(i) * 3.7);
+      // In Bewegung reicht die halbe Mühe
+      if (uSwift < 0.5) streak = (streak + noise((q - way) * f + float(i) * 3.7) + noise((q + way * 2.0) * f + float(i) * 3.7)) * 0.66; else streak *= 0.75;
+      v = mix(v, streak, gully);
+      // Die nächstkleineren Rinnen münden schräg in die größeren
+      down = normalize(down + cross(axis, down) * v.y * 1.6);
+    }
     s += a * fade * mix(v.x, 1.0 - 2.6 * abs(v.x), smoothstep(200.0, 1800.0, above));
     // Jede Stufe verbiegt die nächste etwas, das ergibt gewundene Kämme statt runder Beulen
-    q = TURN * (q + v.yzw * 0.22 / f);
+    q = TURN * (q + v.yzw * 0.22 / f); down = TURN * down; axis = TURN * axis;
     a *= 0.54; f *= 1.93;
   }
   return h + rough * s * uDetail;
@@ -128,7 +152,7 @@ uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaint
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
-uniform vec3 uSpace; uniform float uFlat, uSwift; uniform int uStyle;
+uniform vec3 uSpace; uniform float uFlat; uniform int uStyle;
 out vec4 o;
 const float PI = 3.14159265;
 
@@ -272,11 +296,11 @@ void main() {
     // Schlingen im flachen Land, im Gebirge folgt der Lauf geradewegs seinem Tal
     float bend = 1.0 - 0.75 * smoothstep(250.0, 1400.0, above);
     vec3 rd = TURN * d * (0.62 / uCell);
-    vec4 rv = texture(uRiver, wd + (noise(rd * 1.7 + 11.0).yzw * 0.10 + noise(rd * 4.6).yzw * 0.045) * uCell * bend);
+    vec4 rv = texture(uRiver, wd + (noise(rd * 1.7 + 11.0).yzw * 0.08 + noise(rd * 4.6).yzw * 0.028) * uCell * bend);
     if (rv.a > 0.02) {
       float big = rv.b * 3.0, away = 1.0 - rv.a, exact = length((rv.rg * 255.0 - 128.0) / 127.0);
       // Mitten zwischen zwei Flüssen heben sich die Richtungen auf. Dort zählt die bloße Entfernung, ebenso am Pol ohne Himmelsrichtungen.
-      float dist = (away > 0.42 || abs(d.y) > 0.996 ? away : min(exact, away)) * uRiverKm / (6371.0 * px);
+      float dist = (away > min(0.42, 8000.0 / float(textureSize(uRiver, 0).x) / uRiverKm) || abs(d.y) > 0.996 ? away : min(exact, away)) * uRiverKm / (6371.0 * px);
       float wide = max(0.45 + 0.75 * big, (1.2 + 2.6 * big * big) / (6371.0 * px) * 0.5);
       float show = smoothstep(-0.25, 0.25, big - 0.9 + 0.75 * log2(max(uScale, 60.0) / 420.0));
       float a = (1.0 - smoothstep(wide - 0.6, wide + 0.6, dist)) * show * uDetail;
