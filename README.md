@@ -17,6 +17,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Völker spalten sich über die Jahrhunderte auf, ihre Sprachen verändern sich und bleiben doch hörbar verwandt
 - Glauben mit heiliger Stadt und Gebot, die sich verbreiten, spalten und Glaubenskriege auslösen, auch selbst gestiftet
 - Piraten, die Seewegen auflauern, Häfen plündern und Kaperbriefe annehmen, dazu Spione zwischen den Reichen
+- Provinzen mit Hauptort und eigenem Namen, auf der Karte, von Hand zu teilen, zu vereinen und umzubenennen
 - Wissensbaum mit 25 Erfindungen und Magie, den jedes Volk anders erschließt und der Ernten, Handel, Seefahrt und Kriege verändert
 - Fester Ausgangspunkt: ein Jahr wählen, in dem Reiche, Städte und Völker schon da sind, und von dort weitererzählen
 - Geschichte Jahr für Jahr: Städte entstehen an guten Plätzen, Reiche wachsen und zerfallen, Waren wandern über Land- und Seewege, Kriege haben einen Grund, und die Chronik hält alles fest

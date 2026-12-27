@@ -1,4 +1,5 @@
 /** Eingriffe von Hand in die Geschichte. Alle verändern den Stand `A` direkt. */
+import { runs, type Power } from '../powers';
 import type { Vec3 } from '../vec';
 import type { Ground } from './ground';
 import { seed } from './lore';
@@ -6,6 +7,7 @@ import { faithName, folkName, newSpeech } from './peoples';
 import { addRealm, checkRealm, citiesOf, endLost, endWar, handOver, realmColor, startWar, tie, warOf } from './politics';
 import { crownKin, enthrone, ensure, found, kill, mourn, noble, view, wed } from './dynasty';
 import { addHouse, addPerson, ageOf, by, grown, grownAt, lifeOf, living, mateOf, nameRef, person, rulerOf, seatOf, type House, type Person } from './persons';
+import { provinceYear } from './provinces';
 import { addCity, room, spread } from './settle';
 import { Teller } from './teller';
 import { NO_FOLK, NO_REALM, alive, type Age, type City, type Culture, type Happening, type War } from './types';
@@ -44,11 +46,12 @@ export function paintFolk(A: Age, G: Ground, d: Vec3, radiusKm: number, folk: nu
   A.dirty = true;
 }
 /** Nach dem Malen oder Versetzen: Umland, Wege und untergegangene Reiche nachziehen */
-export function settleEdit(A: Age, G: Ground): Happening[] {
+export function settleEdit(A: Age, G: Ground, self?: readonly Power[]): Happening[] {
   const T = new Teller(A);
   for (const r of A.realms) if (alive(r)) checkRealm(A, T, r.id);
   endLost(A, T);
   spread(A, G);
+  provinceYear(A, G, T, runs(self));
   return T.log;
 }
 /** `folk` gilt, wenn hier und ringsum noch niemand lebt. Mit `own` gründet die Stadt auch in fremdem Land ein eigenes Reich. */
