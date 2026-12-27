@@ -24,6 +24,8 @@ export interface StoryActions {
   back?(): (() => void) | undefined;
   said?(text: string): void;
   search?(): void;
+  /** Fenster für mehrere Verläufe */
+  whatIf?(): void;
   /** Reise planen, die in dieser Stadt beginnt */
   trip?(city: number): void;
 }
@@ -74,14 +76,20 @@ export class StoryPanel {
   }
   private last: Ref | null = null;
 
+  private branches() {
+    const s = this.s;
+    if (!s.others.length) return [];
+    const pick = h('select', { id: 'vl-wahl', disabled: s.busy !== 'nein', onchange: () => { pick.blur(); s.showBranch(+pick.value); } }, h('option', { value: -1 }, s.story!.name ?? 'Erster Verlauf'), ...s.others.map((o, i) => h('option', { value: i }, o.name ?? `Verlauf ${i + 2}`)));
+    return [h('div', { class: 'field branch' }, h('label', { for: 'vl-wahl' }, 'Gezeigter Verlauf'), pick)];
+  }
   private world(A: Age) {
     this.last = null;
     const R = A.realms.filter(alive).sort((a, b) => b.pop - a.pop), wars = A.wars.filter((w) => w.end === undefined), log = this.s.story!.log, all = R.reduce((a, r) => a + r.pop, 0), test = FILTERS.find(([k]) => k === this.filter)![2];
     const pick = h('select', { 'aria-label': 'Chronik filtern', onchange: () => { this.filter = pick.value; this.more = 40; pick.blur(); this.update(null); } }, ...FILTERS.map(([k, n]) => h('option', { value: k }, n)));
     pick.value = this.filter;
     return [
-      h('section', {}, h('h2', {}, `Jahr ${A.year}`), this.facts([['Zeitalter', ageName(Math.max(0, ...A.cultures.map((k) => k.tech)))], ['Bevölkerung', people(all || A.pop.reduce((a, b) => a + b, 0))], ['Städte', nf.format(A.cities.filter(alive).length)], ['Reiche', nf.format(R.length)]]),
-        h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', onclick: () => this.act.charts() }, 'Diagramme'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.search?.() }, 'Suchen'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.peoples() }, 'Völker'))),
+      h('section', {}, h('h2', {}, `Jahr ${A.year}`), ...this.branches(), this.facts([['Zeitalter', ageName(Math.max(0, ...A.cultures.map((k) => k.tech)))], ['Bevölkerung', people(all || A.pop.reduce((a, b) => a + b, 0))], ['Städte', nf.format(A.cities.filter(alive).length)], ['Reiche', nf.format(R.length)]]),
+        h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', onclick: () => this.act.charts() }, 'Diagramme'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.search?.() }, 'Suchen'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.whatIf?.() }, 'Was wäre wenn'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.peoples() }, 'Völker'))),
       ...(wars.length ? [h('section', {}, h('h2', {}, 'Im Krieg'), h('div', { class: 'list' }, ...wars.map((w) => this.ref('krieg', w.id, plain(A, w.name)))))] : []),
       h('section', {}, h('h2', {}, 'Reiche'), h('div', { class: 'list' }, ...R.slice(0, 8).map((r) => this.chip(r))), ...(R.length > 8 ? [h('details', { open: this.allRealms, ontoggle: (e: Event) => { this.allRealms = (e.target as HTMLDetailsElement).open; } }, h('summary', {}, `${R.length - 8} weitere`), h('div', { class: 'list' }, ...R.slice(8).map((r) => this.chip(r))))] : [])),
       h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Chronik'), pick), this.log(log.filter((e) => e.year <= A.year && test(e)), A, 'Noch nichts geschehen.')),

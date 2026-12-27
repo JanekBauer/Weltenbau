@@ -122,7 +122,7 @@ export const STEP = 5;
 export type Series = Record<string, { from: number; v: number[] }>;
 
 /** `t` ist das Weltalter in Mio. Jahren, zu dem diese Geschichte spielt */
-export interface Story { t: number; now: Age; log: Happening[]; series: Series; frames: Age[] }
+export interface Story { /** Name des Verlaufs, sobald es mehrere gibt */ name?: string; /** Jahr, in dem er sich von einem anderen getrennt hat */ split?: number; t: number; now: Age; log: Happening[]; series: Series; frames: Age[] }
 
 export const tieKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 export const alive = <T extends { gone?: number }>(x: T) => x.gone === undefined;
