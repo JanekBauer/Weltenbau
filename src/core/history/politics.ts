@@ -39,6 +39,13 @@ export function handOver(A: Age, c: City, to: number) {
   if (c.realm === to) return;
   c.realm = to; c.under.push([A.year, to]);
 }
+/** Das Land eines untergegangenen Reichs fällt an die Städte, die davon leben. */
+function leaveLand(A: Age, id: number) {
+  for (let c = 0; c < A.owner.length; c++) {
+    if (A.claim[c] === id) A.claim[c] = NO_REALM;
+    if (A.owner[c] === id) { const h = A.cities[A.home[c]]; A.owner[c] = h && h.realm !== id && alive(h) ? h.realm : NO_REALM; }
+  }
+}
 /** Ein Reich ohne Städte ist Geschichte. Verliert es nur die Hauptstadt, zieht der Hof um. */
 export function checkRealm(A: Age, T: Teller, id: number, by?: number) {
   const r = A.realms[id];
@@ -47,6 +54,7 @@ export function checkRealm(A: Age, T: Teller, id: number, by?: number) {
   if (!own.length) {
     r.gone = A.year;
     T.tell('reich', cap.cell, r.founded < A.year - 250 ? 3 : 2, `{r:${id}} geht nach ${A.year - r.founded} Jahren unter${by === undefined ? '' : `, {r:${by}} übernimmt den Rest`}.`, by === undefined ? [id] : [id, by]);
+    leaveLand(A, id);
     for (const w of warOf(A, id)) for (const s of w.sides) if (s.length > 1 && s.includes(id)) s.splice(s.indexOf(id), 1);
     return;
   }
@@ -66,7 +74,9 @@ export function realmYear(A: Age, G: Ground, T: Teller) {
   for (const r of A.realms) {
     if (!alive(r)) continue;
     const C = own[r.id];
-    if (!C.length) { checkRealm(A, T, r.id); continue; }
+    // Auch wenn die Hauptstadt verlassen oder überflutet ist, braucht das Reich eine neue
+    checkRealm(A, T, r.id);
+    if (!C.length) continue;
     const k = A.cultures[r.culture], race = A.races[k.race], urban = C.reduce((a, c) => a + c.pop, 0), rural = C.reduce((a, c) => a + c.rural, 0), wars = warOf(A, r.id).length;
     r.pop = urban + rural; r.cities = C.length;
     r.gold += (urban * 0.02 + rural * 0.0016 + r.trade * 0.7) * (0.8 + 0.4 * r.ruler.wise) - r.army * 0.09 - C.length * 8 - Math.max(0, r.gold) * 0.035;
@@ -274,7 +284,7 @@ export function politicsYear(A: Age, G: Ground, T: Teller) {
       if (small.cities <= 3 && big.pop > small.pop * 1.7 && r() < 0.03) {
         T.tell('reich', cityOf(A, small).cell, small.cities > 1 ? 2 : 1, `{r:${small.id}} schließt sich friedlich {r:${big.id}} an, beide gehören zum Volk der {k:${ka.id}}.`, [small.id, big.id]);
         for (const c of citiesOf(A, small.id)) handOver(A, c, big.id);
-        small.gone = A.year; big.gold += Math.max(0, small.gold); changed = true;
+        small.gone = A.year; leaveLand(A, small.id); big.gold += Math.max(0, small.gold); changed = true;
         continue;
       }
     }

@@ -66,7 +66,7 @@ export function fate(A: Age, G: Ground, what: Fate, cell: number): Happening[] {
     T.tell('not', cell, n > 50000 ? 3 : 2, `Die Erde bebt${by}.${walls ? ` ${walls === 1 ? 'Eine Stadtmauer stürzt' : `In ${walls} Städten stürzen die Mauern`} ein.` : ''}${dead(n)}`, here);
   } else if (what === 'duerre') {
     const n = around(1100, 0.32, 0.22, (c, near) => { c.unrest += 0.45 * near; c.has[0] *= 1 - near; });
-    T.tell('not', cell, 3, `Eine große Dürre trifft das Land${by}. Die Ernte verdorrt auf den Feldern.${dead(n)}`, here);
+    T.tell('not', cell, 3, `Eine große Dürre trifft das Land${by.replace(' im Land der', ' der')}. Die Ernte verdorrt auf den Feldern.${dead(n)}`, here);
   } else if (what === 'ernte') {
     for (const c of G.land) if (A.pop[c]) { const near = 1 - km(G.S, c, cell) / 1100; if (near > 0) A.pop[c] *= 1 + 0.22 * Math.sqrt(near); }
     for (const c of A.cities) if (alive(c)) { const near = 1 - km(G.S, c.cell, cell) / 1100; if (near > 0) { c.pop *= 1 + 0.18 * near; c.wealth *= 1 + 0.3 * near; c.unrest = Math.max(0, c.unrest - 0.6 * near); } }

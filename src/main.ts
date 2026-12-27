@@ -142,6 +142,8 @@ function openPage(r: Ref | null, keep = true) {
 }
 /** Aus Listen und Texten heraus: Seite aufschlagen und hinsehen */
 function visit(r: Ref | null) {
+  // Die Seite kann noch aus einem Jahr stammen, das gerade nicht mehr gezeigt wird
+  if (r && !exists(r)) { lastPage = ''; refresh(); return; }
   openPage(r);
   const n = r?.kind === 'notiz' && s.world.notes.find((x) => x.id === r.id);
   if (n) { fly(n.at); return; }
@@ -361,9 +363,12 @@ function layout() {
   cam.resize(w, height, isPhone
     ? { l: 0, r: 0, t: box(top).bottom, b: height - box(dock).top, cover: st.panel ? Math.min(height * 0.42, box(dock).top - box(panel.el).top) : 0 }
     : { l: box(rail).right, r: st.panel ? w - box(panel.el).left : 0, t: box(top).bottom, b: height - box(dock).top });
-  if (!brushBar.hidden) brushBar.style.marginLeft = isPhone ? '' : `${Math.max(0, cam.cx - box(bottom).left - box(brushBar).width / 2)}px`;
+  // Was unten über der Zeitleiste liegt, bleibt zwischen Werkzeugen und Seitenleiste
+  const left = Math.max(0, box(rail).right + 10 - box(bottom).left), free = (st.panel ? box(panel.el).left : w) - box(rail).right;
+  bottom.style.setProperty('--links', isPhone ? '' : `${left}px`); bottom.style.setProperty('--frei', isPhone ? '' : `${free - 20}px`);
+  if (!brushBar.hidden) brushBar.style.marginLeft = isPhone ? '' : `${Math.max(left, cam.cx - box(bottom).left - box(brushBar).width / 2)}px`;
   note.style.left = `${cam.cx}px`;
-  note.style.maxWidth = `${isPhone ? w - 20 : Math.min(440, w - 2 * Math.abs(w / 2 - cam.cx) - 180)}px`;
+  note.style.maxWidth = `${isPhone ? w - 20 : Math.min(440, free - 20)}px`;
   refresh();
 }
 /** Das Blatt auf dem Handy soll den angetippten Ort nicht verdecken. */
@@ -397,6 +402,7 @@ function toggleLayers(on: boolean) {
 }
 function setMode(m: Mode) { glide = null; cam.setMode(m); setting('ansicht', m); swivel.hidden = m !== 'relief'; refresh(); }
 function setTool(t: Tool) {
+  if (stroke) { stroke = null; s.endStory(); s.endEdit(); }
   st.tool = t;
   if (t !== 'reise' && st.page?.kind !== 'reise' && !trail.some((x) => x.page.kind === 'reise')) st.trip = null;
   st.paintPlate = false; st.moving = -1; st.pinning = null;
@@ -405,12 +411,14 @@ function setTool(t: Tool) {
   if (t === 'stadt') say('Tippe auf Land, um eine Stadt zu gründen. Ziehe eine Stadt, um sie zu versetzen.', 7000);
   if (t === 'schicksal') say('Wähle ein Ereignis und tippe auf die Stelle, an der es geschehen soll.', 7000);
   if (t === 'reise') { st.trip = null; if (st.page?.kind === 'reise') st.page = null; say('Tippe auf die Stadt oder den Ort, wo die Reise beginnt.', 7000); }
-  if (t === 'platten') { if (!phone.matches) st.panel = true; else if (st.selected < 0) say('Tippe eine Platte an, um sie zu lenken.'); }
+  if (t === 'platten') { st.page = null; trail.length = 0; if (!phone.matches) st.panel = true; else if (st.selected < 0) say('Tippe eine Platte an, um sie zu lenken.'); }
   else if (phone.matches && t !== 'ansehen') { st.panel = false; st.place = null; }
   if (t === 'natur') setLayer(st.stuff[0] === 'o' ? 'boden' : 'landschaft');
   layout();
 }
 function selectPlate(id: number, at: Vec3 | null) {
+  // Eine offene Notiz würde sonst die Angaben zur Platte verdecken
+  st.page = null; trail.length = 0;
   st.selected = id;
   st.anchor = at ?? overlay.centerOf(id);
   st.panel = true;
@@ -421,6 +429,7 @@ function selectPlate(id: number, at: Vec3 | null) {
 function showPlace(x: number, y: number) {
   const d = cam.toDir(x, y);
   if (!d || !s.world) return;
+  st.page = null; trail.length = 0;
   st.place = d;
   st.panel = true;
   note.classList.remove('on');
@@ -525,7 +534,10 @@ async function openFile(f: File) {
   } catch (e) { tell(e); }
 }
 function tell(e: unknown) {
-  say(e instanceof Error ? e.message : 'Das hat nicht geklappt.', 8000);
+  // Eigene Meldungen sind verständlich, Fehler des Programms nicht
+  const own = e instanceof Error && e.constructor === Error;
+  if (!own) console.error(e);
+  say(own ? e.message : 'Das hat nicht geklappt. Versuche es noch einmal.', 8000);
 }
 
 /* ---------- Malen ---------- */
@@ -535,13 +547,14 @@ let dragging = false;
 /** Stadt, die gerade gezogen wird */
 let carried = -1, carriedFrom: [number, number] | null = null;
 /** Landzelle an dieser Stelle oder eine Meldung, warum es nicht geht */
-function landAt(d: Vec3): number {
-  const c = s.sphere.locate(...d);
+function landAt(d: Vec3, id = -1): number {
+  const c = s.sphere.locate(...d), there = s.age?.cities.find((x) => alive(x) && x.cell === c && x.id !== id);
+  if (there) { say(`Dort steht schon ${there.name}.`); return -1; }
   if (s.world.f.height[c] > s.world.sea) return c;
   say('Städte brauchen festes Land.');
   return -1;
 }
-function carry(id: number, at: Vec3) { const c = landAt(at); if (c >= 0) { s.editStory((A, G) => moveCity(A, G, id, c)); openPage({ kind: 'stadt', id }); } }
+function carry(id: number, at: Vec3) { const c = landAt(at, id); if (c >= 0) { s.editStory((A, G) => moveCity(A, G, id, c)); openPage({ kind: 'stadt', id }); } }
 /** Lässt das gewählte Ereignis geschehen und erzählt davon. */
 function strike(cell: number) {
   const G = s.ground, A = s.age;
@@ -593,7 +606,6 @@ function tapStory(x: number, y: number, touch: boolean) {
   }
   const r = A.owner[s.sphere.locate(...d)];
   if (r !== NO_REALM && isStory(st.layer)) { openPage({ kind: 'reich', id: r }); keepVisible(d); return; }
-  st.page = null; trail.length = 0;
   showPlace(x, y);
 }
 
@@ -602,12 +614,14 @@ function paintAt(x: number, y: number, p: number) {
   if (!d) return;
   if (st.tool === 'reich') { if (st.realm !== NO_REALM && !(s.age?.realms[st.realm] && alive(s.age.realms[st.realm]))) fillWhose(); s.editStory((A, G) => paintRealm(A, G, d, st.km, st.realm), true); return; }
   if (st.tool === 'volk') { s.editStory((A, G) => paintFolk(A, G, d, st.km, st.folk), true); return; }
+  s.beginEdit();
   if (st.tool === 'natur') { s.dab(st.stuff[0] === 'o' ? 'ore' : 'biome', d, st.km, 1, +st.stuff.slice(1)); return; }
   const brush: Brush = st.tool === 'platten' ? 'platte' : (st.tool as Brush);
   s.dab(brush, d, st.km, brush === 'glaetten' ? 0.07 * st.strength * p : 28 * st.strength * p, st.selected);
 }
 /** Einmal je Bild: Abdrücke in gleichem Abstand entlang des Wegs, beim Stillhalten nach Zeit. */
 function paintFrame(now: number) {
+  if (!painting()) { stroke = null; return; }
   const k = stroke!, gap = Math.max(3, (st.km / cam.kmPerPx) * 0.25);
   let any = false;
   for (const to of k.path) {
@@ -652,7 +666,6 @@ const input = new Input(over, {
     }
     if (st.tool === 'stadt') { if (s.busy === 'nein' && s.age) { carried = storyMap.cityAt(x, y, 18); carriedFrom = [x, y]; } return carried >= 0; }
     if (!painting() || !cam.toDir(x, y)) return false;
-    if (st.era === 'erde') s.beginEdit();
     stroke = { x, y, p, path: [], last: performance.now() };
     paintAt(x, y, p);
     redraw();
@@ -671,14 +684,13 @@ const input = new Input(over, {
     if (stroke && !cancelled) paintFrame(stroke.last);
     stroke = null; dragging = false;
     if (carried >= 0) { const id = carried, at = st.place; carried = -1; st.place = null; if (at && !cancelled) carry(id, at); else if (!cancelled) openPage({ kind: 'stadt', id }); redraw(); return; }
-    if (st.era === 'voelker') { if (cancelled) s.cancelStory(); else s.endStory(); return; }
-    if (cancelled) s.cancelEdit(); else s.endEdit();
+    if (cancelled) { s.cancelStory(); s.cancelEdit(); } else { s.endStory(); s.endEdit(); }
   },
   pan(dx, dy) { turnToLand = false; glide = null; cam.panBy(dx, dy); redraw(); },
   zoom(x, y, f) { turnToLand = false; glide = null; cam.zoomAt(x, y, f); redraw(); },
   busy: () => !menu.hidden || !layerMenu.hidden,
   twice(x, y) {
-    if (st.tool !== 'ansehen') return false;
+    if (st.tool !== 'ansehen' || st.pinning !== null || st.moving >= 0) return false;
     // Nach dem ersten Tippen kann das Blatt die Karte verschoben haben, gemeint ist der Ort von vorhin
     const d = tapped ?? cam.toDir(x, y);
     if (d) { turnToLand = false; fly(d, cam.scale * 2.2); }
@@ -718,6 +730,8 @@ window.addEventListener('keydown', (e) => {
   const at = e.target as HTMLElement;
   if (at.closest('dialog') || town.isOpen) return;
   if (at.matches('input[type=text], textarea')) return;
+  // Mitten im Strich oder beim Ziehen einer Stadt gelten keine Tasten
+  if (stroke || dragging || carried >= 0) return;
   if (e.key === 'Escape') { if (!layerMenu.hidden) { toggleLayers(false); layerBtn.focus(); } else if (!menu.hidden) { toggleMenu(false); menuBtn.focus(); } else if (st.pinning !== null) { st.pinning = null; note.classList.remove('on'); } else if (st.moving >= 0) { st.moving = -1; note.classList.remove('on'); } else if (st.place) { st.place = null; layout(); } else if (st.page) openPage(null); return; }
   if (at.matches('select')) return;
   if (e.ctrlKey || e.metaKey) {
