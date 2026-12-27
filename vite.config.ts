@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
@@ -6,5 +7,6 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 export default defineConfig(({ mode }) =>
   mode === 'einzeldatei'
     ? { base: './', plugins: [viteSingleFile()], build: { outDir: 'dist-einzeldatei' } }
-    : { base: './', build: { chunkSizeWarningLimit: 900 } },
+    // Manche Tests erzählen über tausend Jahre, das dauert auf langsamen Rechnern
+    : { base: './', build: { chunkSizeWarningLimit: 900 }, test: { testTimeout: 20_000 } },
 );

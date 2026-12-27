@@ -252,7 +252,8 @@ export function scatter(A: Age, T: Teller | undefined, r: Realm, into?: number, 
   const p = rulerOf(A, r);
   if (!p) return;
   if (living(p) && T && !peaceful && T.r() < 0.35) { kill(A, p, `beim Untergang von {r:${r.id}}`); if (r.founded < A.year - 60) T.tell('herrscher', cityOf(A, r).cell, 1, `${nameRef(p)} stirbt mit {r:${r.id}}.`, [r.id]); }
-  closeSeat(A, p);
+  // Wer beide Reiche geerbt hat, sitzt schon auf dem anderen Thron
+  if (seatOf(A, p) === r || !living(p)) closeSeat(A, p);
   const shelter = peaceful ? into : Object.entries(A.ties).filter(([k, t]) => t.pact === 'bund' && k.split('-').map(Number).includes(r.id)).map(([k]) => k.split('-').map(Number).find((x) => x !== r.id)!).find((x) => alive(A.realms[x]));
   for (const x of peopleOf(A)) if (living(x) && x.at === r.id && !seatOf(A, x)) x.at = shelter ?? (x.hero !== undefined && into !== undefined ? into : -1);
 }

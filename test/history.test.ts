@@ -114,7 +114,8 @@ describe('Von Hand', () => {
     paintRealm(A, G, at, 600, a.id); settleEdit(A, G);
     expect(A.owner[cap.cell]).toBe(a.id);
     expect(A.cities[cap.id].realm).toBe(a.id);
-    const H = new Historian(A, G); H.year();
+    // Ohne Kriege und Aufstände, sonst könnte die Stadt gleich wieder verloren gehen
+    const H = new Historian(A, G, ['leute', 'staedte', 'wirtschaft']); H.year();
     expect(A.owner[cap.cell]).toBe(a.id);
     paintFolk(A, G, at, 500, 1);
     expect(A.folk[cap.cell]).toBe(1);
