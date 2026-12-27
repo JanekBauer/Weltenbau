@@ -60,7 +60,12 @@ export function icon(name: Icon): SVGSVGElement {
   s.innerHTML = PATHS[name];
   return s;
 }
-export function setIcon(btn: HTMLElement, name: Icon) { btn.querySelector('svg')?.replaceWith(icon(name)); }
+/** Tauscht das Zeichen nur, wenn es ein anderes ist. Verschwände es mitten im Klick, ginge der Klick verloren. */
+export function setIcon(btn: HTMLElement, name: Icon) {
+  if (btn.dataset.icon === name) return;
+  btn.dataset.icon = name;
+  btn.querySelector('svg')?.replaceWith(icon(name));
+}
 
 export const nf = new Intl.NumberFormat('de-DE');
 export const age = (t: number) => (t >= 1000 ? `${nf.format(Math.round(t / 10) / 100)} Mrd. Jahre` : `${nf.format(Math.round(t))} Mio. Jahre`);
