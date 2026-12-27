@@ -95,6 +95,8 @@ export function realmYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
       const u = urban / (r.pop + 1), rich = clamp(r.gold / (r.pop * 0.3 + 1), 0, 1), S = r.strata;
       const goal = [0.012 + (r.gov === 2 || r.gov === 4 ? 0.018 : 0.004) + 0.01 * rich, 0.008 + (r.gov === 5 ? 0.03 : 0.006) + 0.004 * r.ruler.wise, u * (0.3 + 0.35 * rich), u * (0.45 + 0.15 * race.craft), 0, clamp(0.03 + 0.16 * (race.war - 0.9) + (r.gov === 3 ? -0.02 : 0.02), 0.004, 0.3) * (k.tech > 0.75 ? 0.3 : 1)];
       goal[4] = 1 - goal.reduce((a, b) => a + b, 0);
+      // Fast nur Städter: Auch dann bleibt ein kleiner Rest Bauern, und alle Anteile ergeben zusammen eins
+      if (goal[4] < 0.02) { const f = (goal[2] + goal[3] + goal[4] - 0.02) / (goal[2] + goal[3]); goal[2] *= f; goal[3] *= f; goal[4] = 0.02; }
       for (let i = 0; i < 6; i++) S[i] += (goal[i] - S[i]) * 0.03;
     }
 
@@ -201,9 +203,11 @@ export function startWar(A: Age, T: Teller, a: number, b: number, reason: Reason
       if (!pair.includes(lead)) continue;
       const ally = pair[0] === lead ? pair[1] : pair[0];
       if (ally === a || ally === b || !alive(A.realms[ally]) || w.sides.flat().includes(ally) || warOf(A, ally).length || T.r() > chance) continue;
-      const foe = side ? a : b;
-      if (tie(A, ally, foe).pact === 'bund') continue;
-      w.sides[side].push(ally); tie(A, ally, foe).mood -= 40; tie(A, ally, foe).pact = undefined;
+      const foe = side ? a : b, foes = w.sides[1 - side];
+      // Auch die Helfer der Gegenseite dürfen keine eigenen Verbündeten sein
+      if (foes.some((f) => tie(A, ally, f).pact === 'bund')) continue;
+      w.sides[side].push(ally); tie(A, ally, foe).mood -= 40;
+      for (const f of foes) tie(A, ally, f).pact = undefined;
       T.tell('krieg', cityOf(A, A.realms[ally]).cell, 2, `{r:${ally}} hält zum Bündnis und tritt an der Seite von {r:${lead}} in den Krieg ein.`, [ally, lead, foe]);
     }
   }
@@ -225,6 +229,11 @@ export function endWar(A: Age, T: Teller, w: War, white = false) {
   const years = Math.max(1, A.year - w.start);
   w.result = !win ? 'Unentschieden, die Grenzen bleiben.' : !alive(lose) ? `{r:${win.id}} siegt, {r:${lose.id}} hört auf zu bestehen.` : `{r:${win.id}} siegt${taken.length ? ` und behält ${taken.length > 3 ? `${taken.length} Städte` : taken.map((c) => `{c:${c.id}}`).join(', ')}` : ' und erhält Tribut'}.`;
   T.tell('frieden', cityOf(A, win ?? rb).cell, w.dead > 2.5e6 ? 3 : 2, `Nach ${years === 1 ? 'einem Jahr' : `${years} Jahren`} endet der Krieg zwischen {r:${a}} und {r:${b}}. ${w.result}`, [a, b]);
+}
+
+/** Kriege, in denen ein Gegner untergegangen ist, sind vorbei. */
+export function endLost(A: Age, T: Teller) {
+  for (const w of A.wars) if (w.end === undefined) { const [a, b] = w.sides.map((x) => alive(A.realms[x[0]])); if (!a || !b) { w.score = a ? 9 : -9; endWar(A, T, w); } }
 }
 
 function fight(A: Age, G: Ground, T: Teller, w: War) {
@@ -295,6 +304,8 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
   let changed = false;
   for (const e of edges.values()) {
     const a = A.realms[e.a], b = A.realms[e.b], t = tie(A, e.a, e.b), ka = A.cultures[a.culture], kb = A.cultures[b.culture];
+    // In diesem Jahr kann sich eines der beiden schon angeschlossen haben
+    if (!alive(a) || !alive(b)) continue;
     t.touch = A.year;
     if (!on('politik')) continue;
     if (warOf(A, a.id).some((w) => w.sides.flat().includes(b.id))) continue;
@@ -328,8 +339,8 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
       if (r() < urge) { startWar(A, T, x.id, y.id, best.reason, best.why, best.goal); break; }
     }
   }
-  for (const w of A.wars) if (w.end === undefined) {
-    if (!on('kriege')) { const [a, b] = w.sides.map((x) => alive(A.realms[x[0]])); if (!a || !b) { w.score = a ? 9 : -9; endWar(A, T, w); } continue; }
+  if (!on('kriege')) endLost(A, T);
+  else for (const w of A.wars) if (w.end === undefined) {
     const n = w.battles.length; fight(A, G, T, w); if (w.battles.length > n) changed = true; }
   // Aufstände
   if (on('politik')) for (const c of A.cities) {

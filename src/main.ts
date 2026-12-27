@@ -5,7 +5,7 @@ import '@fontsource/alegreya/latin-500-italic.css';
 import '@fontsource/alegreya/latin-700-italic.css';
 import './style.css';
 import { Session } from './app/session';
-import { download, downloadWorld, fileName, loadSaved, readWorld, save, setting } from './app/storage';
+import { download, downloadWorld, fileName, loadSaved, readWorld, save, setAside, setting } from './app/storage';
 import type { Brush } from './core/edit';
 import { landSide, withVelocity } from './core/tectonics';
 import { clamp, norm, toLonLat, type Vec3 } from './core/vec';
@@ -78,7 +78,7 @@ const panelBtn = iconButton('welt', 'Angaben zur Welt', () => { if (!st.panel &&
 
 const title = h('input', { class: 'title', type: 'text', maxlength: 40, enterkeyhint: 'done', 'aria-label': 'Name der Welt', autocomplete: 'off', spellcheck: 'false' });
 title.addEventListener('change', () => { s.rename(title.value.trim()); refresh(); });
-title.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') { if (e.key === 'Escape') title.value = s.world.name; title.blur(); } });
+title.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') { if (e.key === 'Escape') title.value = s.world?.name ?? ''; title.blur(); } });
 
 const MODES: [Mode, string][] = [['karte', 'Karte'], ['globus', 'Globus'], ['relief', 'Relief']];
 const modes = MODES.map(([m, text]) => h('button', { type: 'button', 'aria-pressed': 'false', title: text, onclick: () => setMode(m) }, icon(m), h('span', {}, text)));
@@ -135,7 +135,9 @@ const pace = h('select', { class: 'pace', 'aria-label': 'Wie die Zeit vergeht', 
 const PACES: Record<Era, [string, string][]> = { erde: [['auto', 'Von selbst'], ['hand', 'Von Hand']], voelker: [['1', 'Langsam'], ['5', 'Normal'], ['25', 'Schnell'], ['hand', 'Von Hand']] };
 /** Schaltet zwischen Handbetrieb und selbst laufender Zeit um. */
 function byHand(on: boolean) {
-  if (on === !!s.world.self) return;
+  if (!s.world || on === !!s.world.self) return;
+  // Mitten in einem Schritt gilt die Wahl, sobald er fertig ist
+  if (s.busy !== 'nein') { wanted = 0; switchTo = on; return; }
   s.setSelf(on ? [] : undefined);
   if (on && !phone.matches && !st.page) { st.panel = true; layout(); }
   say(on ? 'Ab jetzt rückt die Zeit nur auf Knopfdruck weiter. In der Seitenleiste stellst du ein, was dabei von selbst geschehen darf.' : 'Ab jetzt läuft wieder alles von selbst.', 8000);
@@ -496,6 +498,7 @@ function newWorld() {
   newWorldDialog(w ? { ...defaults(small), cells: w.cells, params: { ...w.params } } : defaults(small), (n) => {
     st.place = null; st.selected = -1;
     turnToLand = true;
+    wanted = 0; switchTo = null;
     setEra('erde');
     st.trip = null;
     s.create(n.name, n.seed, n.cells, n.params, n.self);
@@ -511,6 +514,8 @@ function newFolk() {
 }
 /** Im Handbetrieb: genau ein Schritt. Wer schneller tippt, als gerechnet wird, bekommt trotzdem jeden Schritt. */
 let wanted = 0;
+/** Handbetrieb an oder aus, gewählt, während noch ein Schritt lief */
+let switchTo: boolean | null = null;
 function stepOn() {
   if (s.busy !== 'nein') { wanted = Math.min(wanted + 1, 20); return; }
   if (st.era === 'voelker') s.tellYears(s.stride);
@@ -542,6 +547,7 @@ function pinNext(id: number) {
   say(id < 0 ? 'Tippe auf die Stelle für die Notiz.' : 'Tippe auf die neue Stelle.', 8000);
 }
 function addNote(at: Vec3) {
+  if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }
   const id = 1 + Math.max(0, ...s.world.notes.map((n) => n.id)), round = at.map((v) => +v.toFixed(6)) as Vec3;
   s.editNotes((l) => [...l, { id, at: round, title: 'Neue Notiz', text: '', kind: 0 }]);
   openPage({ kind: 'notiz', id });
@@ -563,6 +569,8 @@ function playOrStop() {
 }
 function setEra(e: Era) {
   if (e === st.era) return;
+  // Wartende Schritte galten dem anderen Zeitalter
+  wanted = 0;
   note.classList.remove('on');
   if (!isStory(st.layer)) st.earthLayer = st.layer;
   st.era = e; st.place = null; st.page = null; st.moving = -1; trail.length = 0;
@@ -850,18 +858,26 @@ s.onChange = () => {
   if (s.busy === 'nein') {
     s.single = false;
     if (fresh) { fresh = false; setTool('land'); say('Male jetzt Land auf den Ozean. Unten wechselst du zwischen Land und Ozean und änderst die Pinselgröße.', 10000); }
+    if (switchTo !== null) { const on = switchTo; switchTo = null; byHand(on); }
     if (wanted > 0) { wanted--; queueMicrotask(stepOn); }
   }
 };
-s.onError = (m) => { wanted = 0; say(m, 8000); };
+s.onError = (m) => { wanted = 0; switchTo = null; fresh = false; turnToLand = false; say(m, 8000); };
 s.onFutureDropped = () => say('Ab hier entsteht eine neue Zukunft. Rückgängig holt die alte zurück.');
 
+/** Zwei offene Fenster merken sich an derselben Stelle ihre Welt. Das zuletzt geänderte gewinnt, das andere soll es wissen. */
+const tabs = 'BroadcastChannel' in window ? new BroadcastChannel('weltenbau') : null;
+let twin = false;
+if (tabs) tabs.onmessage = () => { if (!twin) say('Weltenbau ist noch in einem anderen Fenster offen. Gemerkt wird nur die Welt, die du zuletzt geändert hast. Sichere die andere als Datei.', 12000); twin = true; };
 let saveTimer = 0, saving = Promise.resolve(), warned = false, lastSave = 0;
 function saveNow() {
   clearTimeout(saveTimer);
   saveTimer = 0; lastSave = performance.now();
+  if (!s.whole) return;
   saving = saving.then(async () => {
-    const ok = await save(await s.encode());
+    // Ein Fehler darf das Merken nur dieses eine Mal ausfallen lassen
+    const ok = await s.encode().then(save).catch(() => false);
+    if (ok) tabs?.postMessage('gemerkt');
     if (!ok && !warned) { warned = true; say('Dieser Browser merkt sich die Welt nicht. Sichere sie im Menü als Datei.', 9000); }
   });
 }
@@ -870,7 +886,7 @@ s.onCommit = () => { clearTimeout(saveTimer); saveTimer = window.setTimeout(save
 document.addEventListener('visibilitychange', () => {
   // Ein angefangener Text gilt erst, wenn sein Feld verlassen wird
   const f = document.activeElement;
-  if (document.hidden && f instanceof HTMLElement && f.matches('.notepage *')) f.blur();
+  if (document.hidden && f instanceof HTMLElement && !f.closest('dialog') && f.matches('input[type=text], textarea')) f.blur();
   if (document.hidden && s.world && (saveTimer || s.busy === 'läuft' || s.busy === 'erzählt')) saveNow();
 });
 const RUN_SAVE_MS = 30000;
@@ -895,10 +911,12 @@ async function begin() {
   swivel.hidden = cam.mode !== 'relief';
   layout();
   const saved = await loadSaved();
-  if (saved) try { await s.open(saved); if (s.age) setEra('voelker'); layout(); return; } catch { /* unlesbar: neue Welt */ }
+  let lost = false;
+  if (saved) try { await s.open(saved); if (s.age) setEra('voelker'); layout(); return; } catch (e) { console.error(e); lost = true; await setAside(saved); }
   const d = defaults(small);
   turnToLand = true;
   s.create(d.name, d.seed, d.cells, d.params);
+  if (lost) { say('Die gemerkte Welt ließ sich nicht öffnen. Hier entsteht eine neue. Hast du die alte als Datei gesichert, öffne sie im Menü.', 15000); return; }
   say('Ziehe, um die Welt zu drehen, und tippe auf einen Ort. Unten bei „Völker“ beginnt die Geschichte.', 9000);
 }
 void begin();

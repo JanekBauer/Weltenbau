@@ -24,6 +24,10 @@ async function use<T>(mode: IDBTransactionMode, job: (s: IDBObjectStore) => IDBR
 export async function loadSaved(): Promise<Uint8Array | null> {
   try { return (await use('readonly', (s) => s.get(KEY) as IDBRequest<Uint8Array | undefined>)) ?? null; } catch { return null; }
 }
+/** Legt eine Welt beiseite, die sich nicht öffnen lässt. Sonst würde die nächste sie überschreiben. */
+export async function setAside(bytes: Uint8Array): Promise<void> {
+  try { await use('readwrite', (s) => s.put(bytes, 'unlesbar')); } catch { /* dann bleibt nur die Meldung */ }
+}
 /** Gibt false zurück, wenn der Browser nichts speichern darf (privates Fenster, voller Speicher). */
 export async function save(bytes: Uint8Array): Promise<boolean> {
   try { await use('readwrite', (s) => s.put(bytes, KEY)); return true; } catch { return false; }

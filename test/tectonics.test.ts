@@ -128,4 +128,12 @@ describe('Plattentektonik', () => {
     expect(oceanDepth(0)).toBe(-2600);
     expect(oceanDepth(100)).toBeLessThan(oceanDepth(10));
   });
+  it('gibt auch einem Binnenmeer im Urkontinent eine Platte', () => {
+    const S = buildSphere(5000);
+    for (const seed of ['leck8', 'leck11', 'leck99']) {
+      const w = createWorld(S, 'x', seed, { layout: 'pangaea', land: 0.29, plates: 14, mountains: 1, prehistory: 0 });
+      expect(w.f.plate.some((p) => !w.plates[p]?.alive)).toBe(false);
+      for (let i = 0; i < 4; i++) driftStep(S, w);
+    }
+  });
 });

@@ -5,7 +5,7 @@ import { clamp } from '../vec';
 import type { World } from '../world';
 import { km, type Ground } from './ground';
 import { RACES, folkName, newSpeech, faithName, type Race } from './peoples';
-import { addRealm, cityOf, faithYear, politicsYear, realmColor, realmYear } from './politics';
+import { addRealm, checkRealm, cityOf, faithYear, politicsYear, realmColor, realmYear } from './politics';
 import { addCity, findSites, growYear, room, sailYear, spread } from './settle';
 import { Teller } from './teller';
 import { GOODS, needOf, tradeYear } from './trade';
@@ -142,6 +142,8 @@ export class Historian {
     const { A, G } = this;
     for (let c = 0; c < A.pop.length; c++) if (G.wet[c] && (A.folk[c] !== NO_FOLK || A.owner[c] !== NO_REALM)) { A.pop[c] = 0; A.folk[c] = NO_FOLK; A.owner[c] = A.claim[c] = NO_REALM; A.dirty = true; }
     for (const c of A.cities) if (alive(c)) { if (G.wet[c.cell]) { c.gone = A.year; A.dirty = true; this.T.tell('not', c.cell, 3, `Das Meer verschlingt {c:${c.id}}.`, [c.realm]); } else c.port = !!G.coast[c.cell]; }
+    // Ältere Weltdateien können Städte enthalten, deren Reich als untergegangen gilt. Dann lebt es noch.
+    for (const c of A.cities) if (alive(c) && !alive(A.realms[c.realm])) { A.realms[c.realm].gone = undefined; checkRealm(A, this.T, c.realm); A.dirty = true; }
     this.lost = this.T.log;
   }
   private lost: Happening[] = [];

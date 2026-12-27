@@ -2,7 +2,7 @@
 import type { Vec3 } from '../vec';
 import type { Ground } from './ground';
 import { faithName, folkName, newSpeech } from './peoples';
-import { addRealm, checkRealm, citiesOf, endWar, handOver, newRuler, realmColor, startWar, tie, warOf } from './politics';
+import { addRealm, checkRealm, citiesOf, endLost, endWar, handOver, newRuler, realmColor, startWar, tie, warOf } from './politics';
 import { addCity, room, spread } from './settle';
 import { Teller } from './teller';
 import { NO_FOLK, NO_REALM, alive, type Age, type City, type Culture, type Happening, type War } from './types';
@@ -43,6 +43,7 @@ export function paintFolk(A: Age, G: Ground, d: Vec3, radiusKm: number, folk: nu
 export function settleEdit(A: Age, G: Ground): Happening[] {
   const T = new Teller(A);
   for (const r of A.realms) if (alive(r)) checkRealm(A, T, r.id);
+  endLost(A, T);
   spread(A, G);
   return T.log;
 }
@@ -70,7 +71,7 @@ export function decree(A: Age, what: 'krieg' | 'frieden' | 'bund' | 'handel' | '
   const T = new Teller(A), t = tie(A, a, b);
   // Auch ein Vertrag setzt voraus, dass die beiden nicht mehr gegeneinander kämpfen
   const makePeace = () => { for (const w of warOf(A, a)) if (w.sides.some((x) => x.includes(a) && !x.includes(b)) && w.sides.some((x) => x.includes(b) && !x.includes(a))) endWar(A, T, w, true); };
-  if (what === 'krieg') startWar(A, T, a, b, 'hand', 'So wollte es der Weltenbauer.', undefined, allies);
+  if (what === 'krieg') { if (!warOf(A, a).some((w) => w.sides.flat().includes(b))) startWar(A, T, a, b, 'hand', 'So wollte es der Weltenbauer.', undefined, allies); }
   else if (what === 'frieden') { makePeace(); t.mood = Math.max(t.mood, 0); }
   else if (what === 'trennen') t.pact = undefined;
   else { makePeace(); t.pact = what; t.since = A.year; t.mood = Math.max(t.mood, what === 'bund' ? 50 : 30); T.tell('bund', A.cities[A.realms[a].capital].cell, 2, `{r:${a}} und {r:${b}} schließen ${what === 'bund' ? 'ein Bündnis' : 'einen Handelsvertrag'}.`, [a, b]); }
@@ -79,7 +80,7 @@ export function decree(A: Age, what: 'krieg' | 'frieden' | 'bund' | 'handel' | '
 /** Eine Seite erobert eine Stadt der anderen. */
 export function conquer(A: Age, war: number, city: number): Happening[] {
   const T = new Teller(A), w = A.wars[war], c = A.cities[city], side = w.sides[0].includes(c.realm) ? 1 : 0, to = w.sides[side][0], from = c.realm;
-  if (w.end !== undefined || !w.sides[1 - side].includes(from) || !alive(c)) return [];
+  if (w.end !== undefined || !w.sides[1 - side].includes(from) || !alive(c) || !alive(A.realms[to])) return [];
   const foe = A.realms[from], capital = foe.capital === city;
   w.battles.push({ year: A.year, cell: c.cell, won: side as 0 | 1 });
   w.score += side ? -1 : 1;
@@ -87,8 +88,7 @@ export function conquer(A: Age, war: number, city: number): Happening[] {
   for (let i = 0; i < A.home.length; i++) if (A.home[i] === city) A.claim[i] = NO_REALM;
   T.tell('schlacht', c.cell, capital ? 2 : 1, `{r:${to}} erobert {c:${city}}${capital ? `, die Hauptstadt von {r:${from}}` : ` von {r:${from}}`}.`, [to, from]);
   checkRealm(A, T, from, to);
-  const [a, b] = w.sides.map((x) => alive(A.realms[x[0]]));
-  if (!a || !b) { w.score = a ? 9 : -9; endWar(A, T, w); }
+  endLost(A, T);
   A.dirty = true;
   return T.log;
 }
