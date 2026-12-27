@@ -47,7 +47,7 @@ export class Atlas {
     this.shown.age = A; this.map.forget();
     view.paintMix = A ? 1 : 0;
     if (A) { view.paint(storyColors(A, layer, 510.07e6 / s.world.cells, (c) => s.world.f.height[c] > s.world.sea)); view.paintEdge = layer === 'menschen' || layer === 'preise' ? 0 : 1; }
-    view.draw(zoom);
+    view.draw(zoom, true);
     const o = out.getContext('2d')!;
     // Sofort kopieren, nach diesem Schritt verwirft der Browser das Bild der Grafikkarte
     o.drawImage(this.gl, 0, 0, this.w, this.h);

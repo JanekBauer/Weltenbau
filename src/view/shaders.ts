@@ -117,7 +117,7 @@ uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaint
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
-uniform vec3 uSpace; uniform float uFlat;
+uniform vec3 uSpace; uniform float uFlat, uSwift;
 out vec4 o;
 const float PI = 3.14159265;
 
@@ -163,7 +163,15 @@ void main() {
   }
   vec3 e = normalize(vec3(d.z, 0.0, -d.x) + vec3(1e-6, 0.0, 0.0)), n = cross(d, e);
   float eps = px * 1.3, h = ground(d);
-  float hx = ground(normalize(d + e * eps)), hy = ground(normalize(d + n * eps));
+  float hx, hy;
+  if (uSwift > 0.5) {
+    // Höhen der Nachbarpunkte sind schon da. Aus ihnen folgt die Neigung nach Osten und Norden.
+    vec3 ax = dFdx(d), ay = dFdy(d);
+    vec2 a = vec2(dot(ax, e), dot(ax, n)), b = vec2(dot(ay, e), dot(ay, n)), g = vec2(dFdx(h), dFdy(h));
+    float det = a.x * b.y - a.y * b.x;
+    vec2 s = abs(det) > px * px * 0.02 ? vec2(g.x * b.y - g.y * a.y, a.x * g.y - b.x * g.x) / det : vec2(0.0);
+    hx = h + s.x * eps; hy = h + s.y * eps;
+  } else { hx = ground(normalize(d + e * eps)); hy = ground(normalize(d + n * eps)); }
   float above = h - uSea;
   float perPx = max(length(vec2(hx - h, hy - h)) / 1.3, 1.0);
   vec3 col = tint(above, perPx);
