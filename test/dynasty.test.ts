@@ -145,7 +145,7 @@ describe('Herrscherhäuser von Hand', () => {
     expect([p.house, c.house]).toEqual([B.houses!.length - 1, B.houses!.length - 1]);
   });
   it('setzen auf den Thron und lassen sterben, der Thron bleibt nie leer', () => {
-    const B = fresh(), [r, r2] = thrones(B), p = adult(B, (x) => !seatOf(B, x) && x.at === r.id);
+    const B = fresh(), free = (id: number) => adult(B, (x) => !seatOf(B, x) && x.at === id), r = thrones(B).find((q) => free(q.id))!, r2 = thrones(B).find((q) => q !== r)!, p = free(r.id);
     crownPerson(B, r.id, p.id);
     expect(rulerOf(B, r)).toBe(p);
     // Wer von einem Thron auf einen anderen wechselt, lässt den ersten nicht verwaist zurück

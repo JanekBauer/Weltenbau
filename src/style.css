@@ -158,6 +158,7 @@ dialog footer .primary { width: 100%; min-height: 48px; font-size: 18px; }
 .help { padding: 14px 20px 20px; }
 .help h3 { margin: 14px 0 4px; }
 .help h3:first-child { margin-top: 0; }
+.help p + p { margin-top: 8px; }
 .keys { display: grid; grid-template-columns: 150px 1fr; gap: 4px 14px; }
 .keys dt { font-weight: 500; }
 .keys dd { margin: 0; color: var(--soft); }
