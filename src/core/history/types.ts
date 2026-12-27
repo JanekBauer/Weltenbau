@@ -4,7 +4,7 @@ import type { House, Person } from './persons';
 import type { Race, Speech } from './peoples';
 import type { Built } from './works';
 
-export const NO_CITY = 65535, NO_REALM = 65535, NO_FOLK = 255;
+export const NO_CITY = 65535, NO_REALM = 65535, NO_FOLK = 255, NO_PROV = 65535;
 
 export interface Culture { id: number; race: number; name: string; color: string; speech: Speech; faith: number; /** Können von 0 (Steinzeit) bis etwa 1 (Buchdruck) */ tech: number; /** Erfindungen, Platz in `ARTS` und das Jahr dazu */ arts?: Record<number, number>; /** Volk, von dem es sich abgespalten hat */ from?: number; /** Jahr, in dem es entstanden ist, sonst seit Beginn */ since?: number; /** Jahr, in dem der Letzte seine Sprache sprach */ gone?: number }
 export interface Faith { id: number; name: string; color: string; since: number; /** Glaube, von dem er sich abgespalten hat */ from?: number; /** heilige Stadt */ holy?: number; /** wichtigstes Gebot, Platz in `RULES` */ rule?: number; /** Jahr, in dem der letzte Tempel verfiel */ gone?: number }
@@ -42,7 +42,12 @@ export interface City {
   lord?: number;
 }
 /** Änderungen am erzeugten Stadtplan, der Rest entsteht immer neu aus der Stadt */
-export interface PlanEdit { seed?: number; /** Art je Viertel, Nummer in WARDS */ wards?: Record<string, number>; names?: Record<string, string>; walls?: boolean; castle?: boolean; notes?: { x: number; y: number; text: string }[]; moved?: Record<string, [number, number]> }
+export interface PlanEdit { seed?: number; /** Art je Viertel, Nummer in WARDS */ wards?: Record<string, number>; names?: Record<string, string>; walls?: boolean; castle?: boolean; notes?: { x: number; y: number; text: string }[]; moved?: Record<string, [number, number]>;
+  /** Verschobene Ecken der Viertel. Der Schlüssel nennt die drei Viertel, die sich dort treffen. */ corners?: Record<string, [number, number]>;
+  /** Von Hand gemalte Wege, `kind` ist der Platz in WAYS */ ways?: { kind: number; pts: [number, number][]; name?: string }[];
+  /** Von Hand gesetzte Bauwerke, `kind` ist der Platz in THINGS */ things?: { kind: number; at: [number, number]; turn: number; name?: string }[];
+  /** Hier wurde ein Haus abgerissen */ gone?: [number, number][];
+  /** false blendet die Hauptstraßen aus, die von selbst entstehen */ roads?: boolean }
 
 /** Das Amt. Name und Werte stehen auch in der Person `id`; solange sie minderjährig ist, zählen die Werte des Regenten. */
 export interface Ruler { name: string; house: string; born: number; since: number; /** 0 bis 1 */ war: number; wise: number; /** fehlt in Dateien aus der Zeit vor den Dynastien */ id?: number; /** Städte beim Antritt */ got?: number; /** Person, die für ein Kind regiert */ regent?: number }
@@ -149,6 +154,8 @@ export interface Age {
   home: Uint16Array;
   owner: Uint16Array;
   claim: Uint16Array;
+  /** von Hand gemalte Provinz je Zelle, NO_PROV folgt der Stadt des Umlands. Fehlt, solange niemand malt. */
+  county?: Uint16Array;
   /** von Hand geändert: Umland und Wege im nächsten Jahr neu berechnen */
   dirty?: boolean;
 }

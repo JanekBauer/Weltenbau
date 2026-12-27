@@ -88,7 +88,7 @@ export class WorldRenderer {
     for (let i = 0; i < 256; i++) pc.set([...plateColor(i), 255], i * 4);
     this.u = {
       uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uFlat: 0, uSwift: 0, uStyle: 0,
-      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintMix: 0, uPaintEdge: 1, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc),
+      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintMix: 0, uPaintEdge: 1, uPaintKin: 0, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
       uTemp: TEMP_TINTS.flatMap(([, c]) => rgb(c)), uTempStep: TEMP_TINTS.map(([v]) => v), uRain: RAIN_TINTS.flatMap(([, c]) => rgb(c)), uRainStep: RAIN_TINTS.map(([v]) => v),
       uTint: TINTS.flatMap(([, c]) => rgb(c)), uStep: TINTS.map(([h]) => h),
@@ -117,15 +117,16 @@ export class WorldRenderer {
     this.stamp++;
   }
 
-  /** Farbe je Zelle als 0xRRGGBB, 0 = keine. Wasser übernimmt die Farbe der Küste, sonst blieben dort Lücken. */
-  paint(colors: Uint32Array) {
+  /** Farbe je Zelle als 0xRRGGBB, 0 = keine. `kin` nennt je Zelle eine Gruppe von 1 bis 63: Zwischen Gruppen verläuft die Grenze kräftiger als in ihnen. Wasser übernimmt die Farbe der Küste, sonst blieben dort Lücken. */
+  paint(colors: Uint32Array, kin?: Uint8Array) {
     const S = this.sphere!, f = this.pos;
     for (let c = 0; c < S.n; c++) {
-      let v = colors[c];
-      if (!v) for (let q = S.off[c]; q < S.off[c + 1] && !v; q++) if (this.data[c * 4] <= this.sea) v = colors[S.nb[q]];
-      f[c * 4 + 3] = v;
+      let v = colors[c], from = c;
+      if (!v) for (let q = S.off[c]; q < S.off[c + 1] && !v; q++) if (this.data[c * 4] <= this.sea) v = colors[from = S.nb[q]];
+      f[c * 4 + 3] = v && kin ? ((v >> 18) & 63) * 262144 + ((v >> 10) & 63) * 4096 + ((v >> 2) & 63) * 64 + kin[from] : v;
     }
     this.kit.fill(this.posTex!, DATA_W, this.rows, this.pos);
+    this.u.uPaintKin = kin ? 1 : 0;
     this.stamp++;
     this.paintCube(this.paintOn, this.prog.paint);
   }

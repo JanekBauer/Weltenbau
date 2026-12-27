@@ -2,10 +2,12 @@
 import type { Session } from '../app/session';
 import { GOODS } from '../core/history/trade';
 import { rulerOf } from '../core/history/persons';
+import { countyOf } from '../core/history/provinces';
 import { NO_CITY, NO_FOLK, NO_REALM, alive, type Age, type City } from '../core/history/types';
 import { add, norm, scale, type Vec3 } from '../core/vec';
 import type { Sphere } from '../core/sphere';
 import type { Camera } from '../view/camera';
+import type { WorldRenderer } from '../view/renderer';
 import { STYLES } from '../view/styles';
 import { armsOf } from '../core/history/arms';
 import { drawArms } from './arms';
@@ -19,18 +21,41 @@ export const DENSITY: [number, string][] = [[0.3, '#f3ead3'], [1, '#e8cf9a'], [3
 export const BREAD: [number, string][] = [[0, '#3f8f6b'], [0.6, '#9fc08a'], [1, '#ece2b0'], [1.6, '#dd9a57'], [2.4, '#b23f3a']];
 const step = (s: [number, string][], v: number) => { let c = 0; for (const [at, hex] of s) if (v >= at) c = num(hex); return c; };
 
-/** Provinzen eines Reichs tragen dessen Farbe in verschieden hellen Tönen. Der goldene Schnitt hält benachbarte Nummern weit auseinander. */
-function shade(color: number, id: number): number {
-  const t = ((id * 0.618034) % 1) * 0.95 - 0.35, f = (sh: number) => { const v = (color >> sh) & 255; return Math.round(t < 0 ? v * (1 + t) : v + (255 - v) * t * 0.9) << sh; };
-  return f(16) | f(8) | f(0);
+/** Abstufungen der Reichsfarbe: heller oder dunkler und ein Stück zu einem Nachbarton hin */
+const SHADES: [number, number][] = [[0, 0], [0.42, 0.1], [-0.3, -0.1], [0.2, -0.32], [-0.12, 0.32], [0.6, -0.14], [-0.42, 0.16], [0.34, 0.42]];
+function shade(color: number, k: number): number {
+  const [t, hue] = SHADES[k], c = [16, 8, 0].map((sh) => (color >> sh) & 255), turned = c.map((v, i) => v + (c[(i + (hue > 0 ? 1 : 2)) % 3] - v) * Math.abs(hue));
+  return turned.reduce((a, v) => (a << 8) | Math.round(t < 0 ? v * (1 + t) : v + (255 - v) * t), 0);
+}
+/** Vergibt Plätze so, dass Nachbarn verschiedene bekommen. Jeder behält möglichst den Platz, der aus seiner Nummer folgt. */
+function apart(beside: Map<number, Set<number>>, most: number): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const id of [...beside.keys()].sort((a, b) => a - b)) {
+    const used = new Set([...beside.get(id)!].map((o) => out.get(o)));
+    let k = id % most;
+    for (let i = 0; i < most && used.has(k); i++) k = (k + 1) % most;
+    out.set(id, k);
+  }
+  return out;
+}
+/** Farben der Provinzen und dazu je Zelle die Gruppe ihres Reichs (1 bis 63), damit Außengrenzen kräftiger werden als Provinzgrenzen */
+export function countyColors(A: Age, S: Sphere, dry: (c: number) => boolean = () => true): { colors: Uint32Array; kin: Uint8Array } {
+  const n = A.owner.length, colors = new Uint32Array(n), kin = new Uint8Array(n), of = Int32Array.from({ length: n }, (_, c) => countyOf(A, c)), lands = new Map<number, Set<number>>(), parts = new Map<number, Set<number>>();
+  const set = (m: typeof lands, id: number) => { let s = m.get(id); if (!s) m.set(id, (s = new Set())); return s; };
+  for (let c = 0; c < n; c++) if (A.owner[c] !== NO_REALM) {
+    const a = set(lands, A.owner[c]), p = of[c] >= 0 ? set(parts, of[c]) : undefined;
+    for (let q = S.off[c]; q < S.off[c + 1]; q++) { const m = S.nb[q]; if (A.owner[m] === NO_REALM) continue; if (A.owner[m] !== A.owner[c]) a.add(A.owner[m]); else if (p && of[m] >= 0 && of[m] !== of[c]) p.add(of[m]); }
+  }
+  const group = apart(lands, 63), tone = apart(parts, SHADES.length), color = A.realms.map((r) => num(r.color));
+  for (let c = 0; c < n; c++) if (A.owner[c] !== NO_REALM && dry(c)) { colors[c] = shade(color[A.owner[c]], of[c] < 0 ? 0 : tone.get(of[c])!) || 1; kin[c] = group.get(A.owner[c])! + 1; }
+  return { colors, kin };
 }
 /** Farbe je Zelle für die gewählte Ebene */
-export function storyColors(A: Age, layer: StoryLayer, area: number, dry: (c: number) => boolean = () => true): Uint32Array {
+export function storyColors(A: Age, layer: Exclude<StoryLayer, 'provinzen'>, area: number, dry: (c: number) => boolean = () => true): Uint32Array {
   const out = new Uint32Array(A.pop.length), house = layer === 'haeuser', realm = A.realms.map((r) => num(house ? A.houses?.[rulerOf(A, r)?.house ?? -1]?.color ?? r.color : r.color)), folk = A.cultures.map((k) => num(k.color)), bread = A.cities.filter(alive).map((c) => c.price[0]).sort((a, b) => a - b), usual = bread[bread.length >> 1] || GOODS[0].base, race = A.races.map((r) => num(r.color)), faith = A.faiths.map((f) => num(f.color));
   for (let c = 0; c < out.length; c++) {
     if (!dry(c)) continue;
     if (layer === 'reiche' || layer === 'handel' || house) { if (A.owner[c] !== NO_REALM) out[c] = realm[A.owner[c]]; continue; }
-    if (layer === 'provinzen') { if (A.owner[c] !== NO_REALM) { const t = A.home[c] === NO_CITY ? undefined : A.cities[A.home[c]]; out[c] = t && t.realm === A.owner[c] && t.prov !== undefined ? shade(realm[t.realm], t.prov) : realm[A.owner[c]]; } continue; }
     if (A.folk[c] === NO_FOLK) continue;
     const k = A.cultures[A.folk[c]];
     out[c] = layer === 'voelker' ? folk[k.id] : layer === 'rassen' ? race[k.race] : layer === 'glaube' ? faith[A.home[c] === NO_CITY ? k.faith : A.cities[A.home[c]].faith] : layer === 'menschen' ? step(DENSITY, A.pop[c] / area) : A.home[c] === NO_CITY ? 0 : step(BREAD, A.cities[A.home[c]].price[0] / usual);
@@ -38,11 +63,18 @@ export function storyColors(A: Age, layer: StoryLayer, area: number, dry: (c: nu
   return out;
 }
 
+/** Färbt die Karte eines Zeichners nach der gewählten Ebene. */
+export function paintStory(view: WorldRenderer, s: Session, A: Age, layer: StoryLayer) {
+  const { f: { height }, sea } = s.world, dry = (c: number) => height[c] > sea;
+  if (layer === 'provinzen') { const { colors, kin } = countyColors(A, s.sphere, dry); view.paint(colors, kin); } else view.paint(storyColors(A, layer, 510.07e6 / s.world.cells, dry));
+  view.paintEdge = layer === 'menschen' || layer === 'preise' ? 0 : 1;
+}
+
 interface Label { id: number; name: string; at: Vec3; size: number }
 /** Mitte und Breite jeder Provinz. Liegt die Mitte außerhalb, steht der Name am Hauptort. */
 function countyLabels(A: Age, S: Sphere): Label[] {
-  const P = A.provinces ?? [], sum = P.map(() => [0, 0, 0] as Vec3), n = P.map(() => 0), of = (c: number) => (A.home[c] === NO_CITY || A.cities[A.home[c]].realm !== A.owner[c] ? undefined : A.cities[A.home[c]].prov);
-  for (let c = 0; c < A.home.length; c++) { const p = of(c); if (p !== undefined && sum[p]) { for (let k = 0; k < 3; k++) sum[p][k] += S.pos[c * 3 + k]; n[p]++; } }
+  const P = A.provinces ?? [], sum = P.map(() => [0, 0, 0] as Vec3), n = P.map(() => 0), of = (c: number) => countyOf(A, c);
+  for (let c = 0; c < A.home.length; c++) { const p = of(c); if (p >= 0 && sum[p]) { for (let k = 0; k < 3; k++) sum[p][k] += S.pos[c * 3 + k]; n[p]++; } }
   return P.filter((p) => alive(p) && n[p.id]).map((p) => { const at = norm(sum[p.id]); return { id: p.id, name: p.name, at: of(S.locate(...at)) === p.id ? at : S.at(A.cities[p.seat].cell), size: Math.sqrt(n[p.id] * 510.07e6 / A.home.length) }; }).sort((a, b) => b.size - a.size);
 }
 export class StoryMap {
@@ -136,7 +168,8 @@ export class StoryMap {
     g.lineCap = g.lineJoin = 'round';
     // Wege: das Netz erst aus der Nähe, in der Handelsebene immer und nach Wert gewichtet
     const trade = o.layer === 'handel', top = Math.max(1, ...this.ways.map((w) => w.worth));
-    if (trade || near < 13) for (const w of this.ways) {
+    // Zwischen Provinzgrenzen wären Wege aus der Ferne nur ein zweites Netz von Linien
+    if (trade || near < (o.layer === 'provinzen' ? 4 : 13)) for (const w of this.ways) {
       if (!trade && near > 7 && w.worth < 300) continue;
       let on_ = false;
       g.beginPath();

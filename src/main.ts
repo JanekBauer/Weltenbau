@@ -30,7 +30,7 @@ import { timelapseDialog } from './ui/timelapse';
 import { townsDialog } from './ui/towns';
 import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
-import { StoryMap, storyColors } from './ui/storymap';
+import { StoryMap, paintStory } from './ui/storymap';
 import { STYLES, styleIndex } from './view/styles';
 import { StoryPanel } from './ui/storypanel';
 import { DeskWindow } from './ui/desk';
@@ -44,6 +44,7 @@ import { plain, type Ref } from './ui/storytext';
 import { Ticker } from './ui/ticker';
 import { rulerOf } from './core/history/persons';
 import { annals } from './core/history/annals';
+import { countyOf } from './core/history/provinces';
 import { moveCity, paintFolk, paintRealm, placeCity } from './core/history/edit';
 import { NO_FOLK, NO_REALM, alive, type Age } from './core/history/types';
 import { folkDialog, strideName } from './ui/hand';
@@ -274,7 +275,7 @@ function tick(now: number) {
   if (stroke) paintFrame(now);
   const still = s.busy === 'nein' || s.busy === 'erzählt', A = st.era === 'voelker' ? s.age : undefined;
   if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature, still); fieldsDirty = false; storyDirty = true; }
-  if (storyDirty && A && isStory(st.layer)) { view.paint(storyColors(A, st.layer, 510.07e6 / s.world.cells, (c) => s.world.f.height[c] > s.world.sea)); view.paintEdge = st.layer === 'menschen' || st.layer === 'preise' ? 0 : 1; storyDirty = false; }
+  if (storyDirty && A && isStory(st.layer)) { paintStory(view, s, A, st.layer); storyDirty = false; }
   target.paint = A && isStory(st.layer) ? 1 : 0;
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
   let moving = !!stroke;
@@ -783,8 +784,8 @@ function tapStory(x: number, y: number, touch: boolean) {
     return;
   }
   const r = A.owner[s.sphere.locate(...d)];
-  const prov = st.layer === 'provinzen' ? A.cities[A.home[s.sphere.locate(...d)]] : undefined;
-  if (prov?.prov !== undefined && prov.realm === r) { openPage({ kind: 'provinz', id: prov.prov }); keepVisible(d); return; }
+  const prov = st.layer === 'provinzen' ? countyOf(A, s.sphere.locate(...d)) : -1;
+  if (prov >= 0) { openPage({ kind: 'provinz', id: prov }); keepVisible(d); return; }
   const folk = A.folk[s.sphere.locate(...d)], lord = r === NO_REALM || st.layer !== 'haeuser' ? undefined : rulerOf(A, A.realms[r]);
   if (st.layer === 'voelker' && folk !== NO_FOLK) { openPage({ kind: 'volk', id: folk }); keepVisible(d); return; }
   if (lord) { openPage({ kind: 'haus', id: lord.house }); keepVisible(d); return; }

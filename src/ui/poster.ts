@@ -12,7 +12,7 @@ import { choice, dialog } from './dialogs';
 import { h, nf } from './dom';
 import { LAYERS, STORY_LAYERS, isStory, layerNumber, type Layer } from './layers';
 import { drawPin } from './notes';
-import { StoryMap, storyColors } from './storymap';
+import { StoryMap, paintStory } from './storymap';
 
 interface Order extends Cut { layer: Layer; style: number; names: boolean; notes: boolean }
 const TILE = 2048;
@@ -35,7 +35,7 @@ class Painter {
     const story = isStory(o.layer) && !!A;
     view.style = o.style;
     view.layer = layerNumber(o.layer); view.layerMix = s.nature ? 1 : 0; view.paintMix = story ? 1 : 0;
-    if (story) { view.paint(storyColors(A, o.layer as never, 510.07e6 / s.world.cells, (c) => s.world.f.height[c] > s.world.sea)); view.paintEdge = o.layer === 'menschen' || o.layer === 'preise' ? 0 : 1; }
+    if (story) paintStory(view, s, A, o.layer as never);
     const across = Math.ceil(W / TILE), down = Math.ceil(H / TILE), size = part < 1 ? [W, H] : [TILE, TILE];
     for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
       if (!go()) return false;

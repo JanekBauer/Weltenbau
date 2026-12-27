@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dab } from '../src/core/edit';
-import { addFolk, conquer, crown, decree, note, paintFolk, placeCity, removeCity, settleEdit, settleWar } from '../src/core/history/edit';
+import { addFolk, conquer, crown, decree, note, paintFolk, placeCity, removeCity, settleEdit, settleFolk, settleWar } from '../src/core/history/edit';
 import { buildGround } from '../src/core/history/ground';
 import { Historian, begin, defaultStart } from '../src/core/history/history';
 import { alive, type Age } from '../src/core/history/types';
@@ -128,5 +128,19 @@ describe('Handbetrieb', () => {
     delete w.self;
     expect((await decodeFile(await encodeFile(w, []))).world.self).toBeUndefined();
     expect(readPowers(['leute', 'quatsch', 3])).toEqual(['leute']);
+  });
+
+  it('setzt Völker einzeln auf die Karte, und sie breiten sich von dort aus', () => {
+    const w = drawn(), G = groundOf(w), { now: A } = begin(G, w, { ...defaultStart(S.n), cultures: 0 }), cell = S.locate(...MID), wet = [...G.wet].findIndex((x) => x === 1);
+    const a = addFolk(A, 0), b = addFolk(A, 1);
+    expect(settleFolk(A, G, wet, a.id)).toEqual([]);
+    expect(settleFolk(A, G, cell, a.id)[0].text).toContain('sesshaft');
+    const far = [...G.land].reduce((m, c) => (S.at(c)[2] > S.at(m)[2] ? c : m));
+    settleFolk(A, G, far, b.id);
+    expect(A.folk[cell]).toBe(a.id); expect(A.folk[far]).toBe(b.id);
+    const n = A.folk.filter((f) => f === a.id).length, H = new Historian(A, G);
+    while (A.year < 150) H.year();
+    expect(A.folk.filter((f) => f === a.id).length).toBeGreaterThan(n * 2);
+    expect(A.cities.some((c) => c.culture === a.id)).toBe(true);
   });
 });

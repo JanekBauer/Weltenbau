@@ -32,7 +32,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Klein anfangen und aufsteigen: als Ritter ohne Land oder Baron mit einer Stadt, dann Graf, Herzog und vielleicht ein eigener Thron. Lehnsleute verwalten Städte, zahlen Abgaben, stellen Truppen und fallen ab, wenn sie dir nicht mehr trauen
 - Das eigene Land verwalten: Steuern je Stand, Zölle, Kredite, Vögte, Erlasse, 38 Gebäudearten mit Baustellen, Vorräte und Ausfuhrverbote, Stände mit eigener Meinung und Gesetze in zwölf Bereichen, die erst durch den Rat müssen
 - Eingreifen, wann du willst: Reiche und Völker malen, Städte gründen, versetzen und umbenennen, Kriege erklären, Verträge schließen
-- Zu jeder Stadt ein Stadtplan mit Vierteln, Straßen, Häusern, Mauer, Hafen und Burg, der mit der Stadt wächst: Viertel umbauen, verformen und benennen, Beschriftungen setzen, als Bild sichern
+- Zu jeder Stadt ein Stadtplan mit Vierteln, Straßen, Häusern, Mauer, Hafen und Burg, der mit der Stadt wächst: eigene Straßen, Gassen, Pfade, Kanäle und Mauern malen, Bauwerke setzen, Häuser abreißen, Viertel umbauen, ihre Grenzen ziehen und benennen, Beschriftungen setzen, als Bild sichern
 - Diagramme zu Rassen, Schichten, Waren, Preisen, Reichen und vielem mehr, auch über die Zeit
 - Diagramme als Balken, Kreis, Verlauf oder Anteile, zum Merken und als Bild
 - Gelände heben, senken und glätten, Platten lenken und ihre Flächen ummalen, Meeresspiegel verschieben
