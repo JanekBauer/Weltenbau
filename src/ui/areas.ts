@@ -47,7 +47,7 @@ export const AREAS: Area[] = [
   { id: 'natur', era: 'erde', icon: 'natur', name: 'Natur', key: 'N', views: ['landschaft'], tools: ['natur'] },
   { id: 'schaetze', era: 'erde', icon: 'schatz', name: 'Schätze', key: 'B', views: ['boden'], tools: ['schatz'] },
   { id: 'klima', era: 'erde', icon: 'klima', name: 'Klima', key: 'T', views: ['klima', 'temperatur', 'regen'], tools: [] },
-  { id: 'platten', era: 'erde', icon: 'platten', name: 'Platten', key: 'P', views: [], base: 'gelaende', tools: [], rest: 'platten', about: 'Tippe eine Platte an, um ihre Richtung und ihr Tempo zu ändern.' },
+  { id: 'platten', era: 'erde', icon: 'platten', name: 'Platten', key: 'P', views: [], base: 'gelaende', tools: [], rest: 'platten', about: 'Tippe eine Platte an, um sie zu lenken, oder leg eine eigene an.' },
   { id: 'reiche', era: 'voelker', icon: 'reich', name: 'Reiche', key: 'R', views: ['reiche', 'provinzen', 'haeuser'], tools: ['reich'] },
   { id: 'voelker', era: 'voelker', icon: 'volk', name: 'Völker', key: 'B', views: ['voelker', 'rassen', 'glaube', 'menschen'], tools: ['volk'] },
   { id: 'staedte', era: 'voelker', icon: 'stadt', name: 'Städte', key: 'T', views: ['handel', 'preise'], tools: ['stadt'] },
