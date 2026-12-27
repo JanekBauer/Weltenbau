@@ -26,6 +26,8 @@ export interface StoryActions {
   search?(): void;
   /** Fenster für mehrere Verläufe */
   whatIf?(): void;
+  book?(): void;
+  lapse?(): void;
   /** Reise planen, die in dieser Stadt beginnt */
   trip?(city: number): void;
 }
@@ -89,7 +91,7 @@ export class StoryPanel {
     pick.value = this.filter;
     return [
       h('section', {}, h('h2', {}, `Jahr ${A.year}`), ...this.branches(), this.facts([['Zeitalter', ageName(Math.max(0, ...A.cultures.map((k) => k.tech)))], ['Bevölkerung', people(all || A.pop.reduce((a, b) => a + b, 0))], ['Städte', nf.format(A.cities.filter(alive).length)], ['Reiche', nf.format(R.length)]]),
-        h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', onclick: () => this.act.charts() }, 'Diagramme'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.search?.() }, 'Suchen'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.whatIf?.() }, 'Was wäre wenn'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.peoples() }, 'Völker'))),
+        h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', onclick: () => this.act.charts() }, 'Diagramme'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.search?.() }, 'Suchen'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.whatIf?.() }, 'Was wäre wenn'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.book?.() }, 'Weltbuch'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.lapse?.() }, 'Zeitraffer'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.peoples() }, 'Völker'))),
       ...(wars.length ? [h('section', {}, h('h2', {}, 'Im Krieg'), h('div', { class: 'list' }, ...wars.map((w) => this.ref('krieg', w.id, plain(A, w.name)))))] : []),
       h('section', {}, h('h2', {}, 'Reiche'), h('div', { class: 'list' }, ...R.slice(0, 8).map((r) => this.chip(r))), ...(R.length > 8 ? [h('details', { open: this.allRealms, ontoggle: (e: Event) => { this.allRealms = (e.target as HTMLDetailsElement).open; } }, h('summary', {}, `${R.length - 8} weitere`), h('div', { class: 'list' }, ...R.slice(8).map((r) => this.chip(r))))] : [])),
       h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Chronik'), pick), this.log(log.filter((e) => e.year <= A.year && test(e)), A, 'Noch nichts geschehen.')),

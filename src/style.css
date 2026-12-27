@@ -362,3 +362,22 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 8px 10px; border
 .only { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px 28px; }
 .branch { margin-bottom: 10px; }
 @media (max-width: 520px) { .way .row { grid-row: 3; grid-column: 2; } .way b { font-size: 15px; } .versus th, .versus td { padding-left: 10px; } }
+
+/* Weltbuch und Zeitraffer */
+dialog.library { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--wash); overflow: hidden; }
+dialog.library[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.shelf { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: var(--paper); border-bottom: 1px solid var(--line); }
+.shelf .icon { margin-right: auto; }
+.shelf .primary, .shelf .toggle { width: auto; margin: 0; padding: 0 16px; min-height: 44px; }
+.reader { overflow-y: auto; outline: none; overscroll-behavior: contain; }
+.writing { padding: 60px 24px; text-align: center; font-size: 20px; }
+@media print {
+  html.reading, html.reading body { height: auto; overflow: visible; background: #fff; }
+  html.reading #app, html.reading .shelf { display: none; }
+  html.reading dialog.library { position: static; display: block; height: auto; overflow: visible; background: #fff; }
+  html.reading .reader { overflow: visible; }
+}
+.lapse { display: grid; gap: 14px; padding: 16px 20px 22px; grid-template-columns: minmax(0, 1fr); }
+.film { width: 100%; height: auto; display: block; border-radius: 4px; background: var(--ink); }
+.reel { display: flex; align-items: center; gap: 10px; }
+.reel input { flex: 1; min-width: 0; }

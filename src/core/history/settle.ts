@@ -91,7 +91,7 @@ export function findSites(A: Age, G: Ground, most: number, habitable: number): n
 /** Verteilt das Land auf die nächste Stadt nach Reisezeit. Grenzen folgen dadurch Gebirgen und Wüsten. Findet nebenbei die Wege zwischen Nachbarstädten. */
 // Reisezeiten werden als float32 verglichen, deshalb überall Math.fround: sonst gälte ein Weg als veraltet, nur weil er gerundet wurde.
 export function spread(A: Age, G: Ground) {
-  const { S } = G, n = S.n, dist = new Float32Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), heap = new Heap(), towns = A.cities.filter(alive);
+  const { S } = G, n = S.n, dist = new Float32Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), heap = new Heap(), towns = A.cities.filter((c) => alive(c) && !G.wet[c.cell]); // überflutete Städte haben kein Umland und keine Wege
   A.home.fill(NO_CITY);
   for (const c of towns) { dist[c.cell] = 0; A.home[c.cell] = c.id; heap.push(0, c.cell); }
   while (heap.size) {

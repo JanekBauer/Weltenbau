@@ -302,4 +302,12 @@ export class WorldRenderer {
     this.draw(2);
     return new Promise((ok, no) => this.canvas.toBlob((b) => (b ? ok(b) : no(new Error('Das Bild konnte nicht erzeugt werden.'))), 'image/png'));
   }
+
+  /** Gibt die Grafikkarte wieder frei. Browser erlauben nur wenige solcher Zeichner gleichzeitig. */
+  dispose() {
+    for (const t of [this.heightCube, this.plateCube, this.landCube, this.riverCube, this.paintOn, this.skin, this.stage, this.posTex, this.dataTex]) t.dispose();
+    this.net?.geometry.dispose();
+    this.gl.dispose();
+    this.gl.forceContextLoss();
+  }
 }

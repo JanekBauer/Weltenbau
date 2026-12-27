@@ -12,6 +12,7 @@ function within(G: Ground, d: Vec3, radiusKm: number, each: (c: number) => void)
 }
 /** Malt Land für ein Reich, NO_REALM gibt es wieder der nächsten Stadt. Städte im gemalten Land wechseln den Herrscher. */
 export function paintRealm(A: Age, G: Ground, d: Vec3, radiusKm: number, realm: number) {
+  if (realm !== NO_REALM && !(A.realms[realm] && alive(A.realms[realm]))) return;
   const hit = new Set<number>();
   within(G, d, radiusKm, (c) => { A.claim[c] = realm; A.owner[c] = realm === NO_REALM ? A.owner[c] : realm; hit.add(c); });
   if (realm !== NO_REALM) for (const c of A.cities) if (alive(c) && hit.has(c.cell)) handOver(A, c, realm);
