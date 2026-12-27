@@ -2,7 +2,9 @@
 import type { Vec3 } from '../vec';
 import type { Ground } from './ground';
 import { faithName, folkName, newSpeech } from './peoples';
-import { addRealm, checkRealm, citiesOf, endLost, endWar, handOver, newRuler, realmColor, startWar, tie, warOf } from './politics';
+import { addRealm, checkRealm, citiesOf, endLost, endWar, handOver, realmColor, startWar, tie, warOf } from './politics';
+import { crownKin, found } from './dynasty';
+import { nameRef, rulerOf } from './persons';
 import { addCity, room, spread } from './settle';
 import { Teller } from './teller';
 import { NO_FOLK, NO_REALM, alive, type Age, type City, type Culture, type Happening, type War } from './types';
@@ -101,9 +103,8 @@ export function settleWar(A: Age, war: number, winner: 0 | 1 | null): Happening[
 }
 /** Setzt einen Nachfolger ein, aus demselben oder aus einem neuen Haus. */
 export function crown(A: Age, realm: number, sameHouse: boolean): Happening[] {
-  const T = new Teller(A), r = A.realms[realm], last = r.ruler;
-  r.ruler = newRuler(A, T, r.culture, sameHouse ? last.house : undefined);
-  T.tell('herrscher', A.cities[r.capital].cell, 2, `In {r:${realm}} folgt ${r.ruler.name}${sameHouse ? '' : ` aus dem Haus ${r.ruler.house}`} auf ${last.name}.`, [realm]);
+  const T = new Teller(A), r = A.realms[realm], last = rulerOf(A, r), name = last ? nameRef(last) : r.ruler.name, p = sameHouse ? crownKin(A, T, r) : found(A, T, r);
+  T.tell('herrscher', A.cities[r.capital].cell, 2, `In {r:${realm}} folgt ${nameRef(p)}${sameHouse ? '' : ` aus dem Haus {h:${p.house}}`} auf ${name}.`, [realm]);
   return T.log;
 }
 /** Eigener Eintrag in der Chronik. Geschweifte Klammern stehen dort für Verweise und fallen deshalb weg. */

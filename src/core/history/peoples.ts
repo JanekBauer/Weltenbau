@@ -72,3 +72,17 @@ export const faithName = (r: Rand, taken: string[]) => {
   const free = GODS.filter((g) => !taken.some((t) => t.endsWith(g))), g = pick(r, free.length ? free : GODS);
   return `${pick(r, ['Kult', 'Glaube', 'Orden', 'Weg'])} ${g}`;
 };
+
+/** Endungen für Söhne, Töchter und Häuser, in der Reihenfolge von TONGUES */
+const KIN: { he: string[]; she: string[]; house: string[] }[] = [
+  { he: w('win mund hard bert ric old fried mar wig'), she: w('a gard hild runa lind trud e burga'), house: w('stein fels eck horst wart berg tal') },
+  { he: w('iel ion ir or ael las dir'), she: w('wen ia eth wyn riel ane iel'), house: w('dael lass thir anor mere lith') },
+  { he: w('in ur ik li rund grim or'), she: w('da ra is hild una dis a'), house: w('hammer axt bart stein faust amboss') },
+  { he: w('ash ug gar nak uk og mok'), she: w('a sha ka ga isha ura'), house: w('zahn schlund faust blut klaue bein') },
+  { he: w('o ano ius io andro ero'), she: w('a ella ina ana essa ia'), house: w('vento monte ferro ardi elli aldi') },
+  { he: w('bo do fred wich bert rich'), she: w('lind chen a ine mina rosa'), house: w('halm apfel kraut busch fuß beutel') },
+  { he: w('ix tli zek otl ak'), she: w('a isha ila uxa itli'), house: w('xochi tlan zin kesh ital') },
+  { he: w('ir an im ud eh ar'), she: w('a ush ine isa ira ya'), house: w('iden ani zad shahi oglu') },
+];
+export const givenName = (r: Rand, s: Speech, sex: 0 | 1) => tidy(stem(r, s) + (r() < 0.22 ? middle(r, s) : '') + pick(r, sex ? KIN[s.tongue].she : KIN[s.tongue].he));
+export const houseName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.35 ? middle(r, s) : '') + pick(r, KIN[s.tongue].house));

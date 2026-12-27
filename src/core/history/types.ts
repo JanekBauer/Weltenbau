@@ -1,4 +1,5 @@
 import type { Arms } from './arms';
+import type { House, Person } from './persons';
 import type { Race, Speech } from './peoples';
 
 export const NO_CITY = 65535, NO_REALM = 65535, NO_FOLK = 255;
@@ -35,7 +36,8 @@ export interface City {
 /** Änderungen am erzeugten Stadtplan, der Rest entsteht immer neu aus der Stadt */
 export interface PlanEdit { seed?: number; /** Art je Viertel, Nummer in WARDS */ wards?: Record<string, number>; names?: Record<string, string>; walls?: boolean; castle?: boolean; notes?: { x: number; y: number; text: string }[]; moved?: Record<string, [number, number]> }
 
-export interface Ruler { name: string; house: string; born: number; since: number; /** 0 bis 1 */ war: number; wise: number }
+/** Das Amt. Name und Werte stehen auch in der Person `id`; solange sie minderjährig ist, zählen die Werte des Regenten. */
+export interface Ruler { name: string; house: string; born: number; since: number; /** 0 bis 1 */ war: number; wise: number; /** fehlt in Dateien aus der Zeit vor den Dynastien */ id?: number; /** Städte beim Antritt */ got?: number; /** Person, die für ein Kind regiert */ regent?: number }
 export const GOVS = ['Stammesbund', 'Freie Stadt', 'Königreich', 'Republik', 'Kaiserreich', 'Priesterstaat'] as const;
 export const STRATA = ['Adel', 'Klerus', 'Bürger', 'Handwerker', 'Bauern', 'Unfreie'] as const;
 
@@ -54,6 +56,12 @@ export interface Realm {
   army: number;
   /** Kriegsmüdigkeit, ab 1 will das Volk Frieden */
   tired: number;
+  /** Erbrecht und Vorrang, Plätze in `LAWS` und `LINES` */
+  law?: number; line?: number;
+  /** wie oft ein Herrschername schon vorkam */
+  names?: Record<string, number>;
+  /** Vielfaches der Schlagkraft durch einen großen Feldherrn */
+  might?: number;
   /** von Hand gestaltetes Wappen, sonst entsteht es aus Farbe und Nummer */
   arms?: Arms;
   /** Anteile der Schichten, Summe 1 */
@@ -63,7 +71,7 @@ export interface Realm {
 }
 
 /** Verhältnis zweier Reiche, Schlüssel „kleinere-größere ID“ */
-export interface Tie { mood: number; pact?: 'handel' | 'bund'; since?: number; truce?: number; /** Reich, das etwas zurückwill, die verlorene Stadt und das Jahr */ grudge?: [number, number, number]; claim?: number; touch: number }
+export interface Tie { mood: number; pact?: 'handel' | 'bund'; since?: number; truce?: number; /** Reich, das etwas zurückwill, die verlorene Stadt und das Jahr */ grudge?: [number, number, number]; /** Reich, dessen Haus den Thron des anderen beansprucht, und seit wann */ claim?: number; claimed?: number; touch: number }
 
 export type Reason = 'land' | 'schatz' | 'rache' | 'volk' | 'glaube' | 'thron' | 'zoll' | 'beute' | 'aufstand' | 'hand';
 export interface Battle { year: number; cell: number; won: 0 | 1 }
@@ -101,6 +109,8 @@ export interface Age {
   routes: Route[];
   plagues: Plague[];
   found: number;
+  /** Wer gerade lebt oder eben erst gestorben ist, die Häuser und die nächste freie Personennummer */
+  people?: Person[]; houses?: House[]; next?: number;
   /** Namen der sechs Schichten */
   strata: string[];
   /** je Zelle: Landbevölkerung, Kultur, Stadt des Umlands, Reich, von Hand gemaltes Reich */
@@ -113,8 +123,8 @@ export interface Age {
   dirty?: boolean;
 }
 
-export type Kind = 'stadt' | 'reich' | 'krieg' | 'frieden' | 'schlacht' | 'bund' | 'herrscher' | 'seuche' | 'not' | 'wissen' | 'aufstand' | 'glaube' | 'bau' | 'hand';
-/** Eintrag im Logbuch. {r:3} steht für das Reich 3, {c:7} für die Stadt 7, {k:2} für die Kultur 2, {f:1} für den Glauben 1. */
+export type Kind = 'stadt' | 'reich' | 'krieg' | 'frieden' | 'schlacht' | 'bund' | 'herrscher' | 'seuche' | 'not' | 'wissen' | 'aufstand' | 'glaube' | 'bau' | 'hand' | 'familie' | 'intrige' | 'held';
+/** Eintrag im Logbuch. {r:3} steht für das Reich 3, {c:7} für die Stadt 7, {k:2} für die Kultur 2, {f:1} für den Glauben 1, {h:4} für das Haus 4. Personen verlassen den Stand, wenn sie tot sind, deshalb steht ihr Name dabei: {p:12|Alrich}. */
 export interface Happening { year: number; kind: Kind; text: string; cell: number; realms: number[]; /** 1 = Randnotiz, 3 = Weltereignis */ weight: number }
 
 /** Alles Zählbare im Abstand von `STEP` Jahren. Eine Reihe beginnt beim Eintrag `from`. */
@@ -122,7 +132,7 @@ export const STEP = 5;
 export type Series = Record<string, { from: number; v: number[] }>;
 
 /** `t` ist das Weltalter in Mio. Jahren, zu dem diese Geschichte spielt */
-export interface Story { /** Name des Verlaufs, sobald es mehrere gibt */ name?: string; /** Jahr, in dem er sich von einem anderen getrennt hat */ split?: number; t: number; now: Age; log: Happening[]; series: Series; frames: Age[] }
+export interface Story { /** Name des Verlaufs, sobald es mehrere gibt */ name?: string; /** Jahr, in dem er sich von einem anderen getrennt hat */ split?: number; t: number; now: Age; log: Happening[]; /** Verstorbene aus den Herrscherhäusern */ dead?: Person[]; series: Series; frames: Age[] }
 
 export const tieKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 export const alive = <T extends { gone?: number }>(x: T) => x.gone === undefined;

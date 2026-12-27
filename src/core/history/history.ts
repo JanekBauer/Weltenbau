@@ -4,6 +4,7 @@ import { runs, type Power, type Runs } from '../powers';
 import { clamp } from '../vec';
 import type { World } from '../world';
 import { km, type Ground } from './ground';
+import { courtYear, ensure } from './dynasty';
 import { RACES, folkName, newSpeech, faithName, type Race } from './peoples';
 import { addRealm, checkRealm, cityOf, faithYear, politicsYear, realmColor, realmYear } from './politics';
 import { addCity, findSites, growYear, room, sailYear, spread } from './settle';
@@ -135,6 +136,7 @@ export class Historian {
     this.on = runs(self);
     this.T = new Teller(A);
     this.flood();
+    ensure(A);
     this.habitable = Math.max(1, G.land.reduce((a, c) => a + (G.fertile[c] > 0.12 ? G.area : 0), 0));
   }
   /** Das Gelände kann sich seit dem letzten Jahr geändert haben: Was jetzt unter Wasser liegt, ist verloren. */
@@ -158,7 +160,7 @@ export class Historian {
       A.dirty = false;
     }
     if (A.cities.length) {
-      tradeYear(A); cityYear(A, T, on); realmYear(A, G, T, on); politicsYear(A, G, T, on);
+      tradeYear(A); cityYear(A, T, on); realmYear(A, G, T, on); courtYear(A, G, T, on); politicsYear(A, G, T, on);
       if (on('glaube')) faithYear(A, T);
       if (on('unglueck')) troubleYear(A, G, T);
     }
