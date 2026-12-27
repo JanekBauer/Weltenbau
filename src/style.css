@@ -591,7 +591,7 @@ dialog footer.row { display: flex; gap: 10px; } dialog footer.row .toggle { flex
 .views button { min-height: 36px; padding: 0 8px; text-align: left; border-radius: 4px; font-weight: 500; }
 .views button:hover { background: var(--wash); }
 .views [aria-pressed=true] { background: var(--ink); color: var(--paper); }
-.tooling { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tooling { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .tooling.single { grid-template-columns: 1fr; }
 .tooling button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--ink); font-weight: 500; line-height: 1.1; text-align: left; }
 .tooling button:hover:not(:disabled) { background: var(--wash); }

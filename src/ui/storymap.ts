@@ -71,17 +71,20 @@ export function paintStory(view: WorldRenderer, s: Session, A: Age, layer: Story
 }
 
 interface Label { id: number; name: string; at: Vec3; size: number }
-/** Mitte und Breite jeder Provinz. Liegt die Mitte außerhalb, steht der Name am Hauptort. */
-function countyLabels(A: Age, S: Sphere): Label[] {
-  const P = A.provinces ?? [], sum = P.map(() => [0, 0, 0] as Vec3), n = P.map(() => 0), of = (c: number) => countyOf(A, c);
+/** Mitte und Breite jeder Fläche. `of` nennt ihre Nummer je Zelle oder -1. Liegt die Mitte außerhalb, steht der Name in der Zelle `heart`. */
+function labelsOf(A: Age, S: Sphere, P: { id: number; name: string; gone?: number }[], of: (c: number) => number, heart: (id: number) => number): Label[] {
+  const sum = P.map(() => [0, 0, 0] as Vec3), n = P.map(() => 0);
   for (let c = 0; c < A.home.length; c++) { const p = of(c); if (p >= 0 && sum[p]) { for (let k = 0; k < 3; k++) sum[p][k] += S.pos[c * 3 + k]; n[p]++; } }
-  return P.filter((p) => alive(p) && n[p.id]).map((p) => { const at = norm(sum[p.id]); return { id: p.id, name: p.name, at: of(S.locate(...at)) === p.id ? at : S.at(A.cities[p.seat].cell), size: Math.sqrt(n[p.id] * 510.07e6 / A.home.length) }; }).sort((a, b) => b.size - a.size);
+  return P.filter((p) => alive(p) && n[p.id]).map((p) => { const at = norm(sum[p.id]); return { id: p.id, name: p.name, at: of(S.locate(...at)) === p.id ? at : S.at(heart(p.id)), size: Math.sqrt(n[p.id] * 510.07e6 / A.home.length) }; }).sort((a, b) => b.size - a.size);
 }
 export class StoryMap {
   private g: CanvasRenderingContext2D;
   private of?: Age;
   private labels: Label[] = [];
   private counties: Label[] = [];
+  private folks: Label[] = [];
+  /** Völker, die noch keine Stadt haben */
+  private camps = new Set<number>();
   private order: City[] = [];
   private ways: { pts: Vec3[]; sea: boolean; worth: number }[] = [];
   /** zuletzt gezeichnete Städte für das Antippen */
@@ -107,7 +110,11 @@ export class StoryMap {
       if (A.owner[c] !== r.id) { const own = A.cities.filter((x) => alive(x) && x.realm === r.id).map((x) => S.at(x.cell)); if (own.length) at = own.reduce((a, b) => (a[0] * at[0] + a[1] * at[1] + a[2] * at[2] > b[0] * at[0] + b[1] * at[1] + b[2] * at[2] ? a : b)); }
       return { id: r.id, name: r.name, at, size: Math.sqrt(n[r.id] * 510.07e6 / A.owner.length) };
     }).sort((a, b) => b.size - a.size);
-    this.counties = countyLabels(A, S);
+    this.counties = labelsOf(A, S, A.provinces ?? [], (c) => countyOf(A, c), (id) => A.cities[A.provinces![id].seat].cell);
+    const towns = new Map<number, City>();
+    for (const c of A.cities) if (alive(c) && !((towns.get(c.culture)?.pop ?? 0) > c.pop)) towns.set(c.culture, c);
+    this.folks = labelsOf(A, S, A.cultures, (c) => (A.folk[c] === NO_FOLK || !dry(c) ? -1 : A.folk[c]), (id) => { const t = towns.get(id)?.cell; return t !== undefined && A.folk[t] === id ? t : A.folk.indexOf(id); });
+    this.camps = new Set(A.cultures.filter((k) => !towns.has(k.id)).map((k) => k.id));
     this.order = A.cities.filter((c) => alive(c) && dry(c.cell)).sort((a, b) => b.pop - a.pop);
     this.ways = A.routes.filter((r) => r.worth > 0.4).map((r) => {
       const p = r.cells.map((c) => S.at(c)), pts = p.map((x, i) => (i && i < p.length - 1 ? norm(add(scale(x, 0.5), scale(add(p[i - 1], p[i + 1]), 0.25))) : x));
@@ -233,16 +240,19 @@ export class StoryMap {
       // Auf großen Flächen steht das Wappen über dem Namen
       if (wide > 130) { const size = Math.min(44, px * 1.15), y = b[1] - size * 0.62; drawArms(g, armsOf(A, A.realms[l.id], this.s.world.seed), p[0], y, size); const q: typeof b = [p[0] - size / 2, y - size * 0.6, p[0] + size / 2, b[1]]; lands.push(q); this.signs.push({ to: { kind: 'reich', id: l.id }, box: q }); }
     }
-    if (o.layer === 'provinzen') for (const l of this.counties) {
-      const p = cam.toScreen(l.at), wide = l.size / near, px = Math.min(24, Math.max(14, (wide / Math.max(4, l.name.length)) * 1.2));
-      if (!on(p, 60) || (wide < 54 && l.id !== o.province)) continue;
+    const folk = o.layer === 'voelker';
+    if (o.layer === 'provinzen' || folk) for (const l of folk ? this.folks : this.counties) {
+      const p = cam.toScreen(l.at), camp = folk && this.camps.has(l.id), wide = l.size / near, px = Math.min(24, Math.max(camp ? 16 : 14, (wide / Math.max(4, l.name.length)) * 1.2));
+      if (!on(p, 60) || (wide < 54 && !camp && (folk || l.id !== o.province))) continue;
+      // Ein Volk ohne Stadt ist oft winzig, deshalb steht ein Punkt in seiner Farbe über dem Namen
+      if (camp) { g.beginPath(); g.arc(p[0], p[1] - px, 6, 0, 7); g.fillStyle = A.cultures[l.id].color; g.fill(); g.lineWidth = 2; g.strokeStyle = PAPER; g.stroke(); }
       g.font = `italic 700 ${px}px "Alegreya", Georgia, serif`;
       const w = g.measureText(l.name).width / 2 + 3, b: [number, number, number, number] = [p[0] - w, p[1] - px * 0.6, p[0] + w, p[1] + px * 0.6];
       if (lands.some((q) => !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]))) continue;
       lands.push(b);
-      this.signs.push({ to: { kind: 'provinz', id: l.id }, box: b });
+      if (!folk) this.signs.push({ to: { kind: 'provinz', id: l.id }, box: b });
       g.lineWidth = 4; g.strokeStyle = `rgba(${HALO},.82)`; g.strokeText(l.name, p[0], p[1]);
-      g.fillStyle = l.id === o.province ? RED : INK; g.fillText(l.name, p[0], p[1]);
+      g.fillStyle = !folk && l.id === o.province ? RED : INK; g.fillText(l.name, p[0], p[1]);
     }
     boxes.push(...lands);
     g.textAlign = 'left';
