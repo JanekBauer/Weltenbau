@@ -74,7 +74,7 @@ export function posterDialog(s: Session, view: Camera, now: Layer, small: boolea
   const field = (x: HTMLElement, label: string) => h('div', { class: 'field' }, h('label', { for: x.id }, label), x);
   const check = (text: string, on: boolean) => { const box = h('input', { type: 'checkbox', checked: on, onchange: () => void preview() }); return { box, el: h('label', { class: 'check' }, box, h('span', {}, text)) }; };
   const shown = h('canvas', { class: 'film', role: 'img', 'aria-label': 'Vorschau des Bildes' }), info = h('p', { class: 'hint', 'aria-live': 'polite' });
-  const layer = pick('bd-ebene', [...LAYERS.map(([k, n]): [string, string] => [k, n]), ...(A ? STORY_LAYERS.map(([k, n]): [string, string] => [k, n]) : [])], now), width = pick('bd-breite', [[2048, 'Klein, 2048 breit'], [4096, 'Groß, 4096 breit'], [8192, 'Riesig, 8192 breit']], 4096);
+  const layer = pick('bd-ebene', [...LAYERS.map(([k, n]): [string, string] => [k, n]), ...(A ? STORY_LAYERS.map(([k, n]): [string, string] => [k, n]) : [])], isStory(now) && !A ? 'landschaft' : now), width = pick('bd-breite', [[2048, 'Klein, 2048 breit'], [4096, 'Groß, 4096 breit'], [8192, 'Riesig, 8192 breit']], 4096);
   const cell = pick('bd-feld', [[50, '50 Bildpunkte'], [70, '70 Bildpunkte, üblich bei Roll20'], [100, '100 Bildpunkte, üblich bei Foundry'], [140, '140 Bildpunkte']], 100), cells = field(cell, 'Größe eines Felds');
   const names = check('Städte, Namen und Zeichen', true), notes = check('Meine Notizen', false);
   const go = h('button', { type: 'button', class: 'primary', onclick: () => void save() }, 'Bild sichern');
