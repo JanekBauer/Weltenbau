@@ -1,3 +1,4 @@
+import type { Calendar } from './calendar';
 import type { Power } from './powers';
 import type { Vec3 } from './vec';
 
@@ -98,6 +99,8 @@ export interface World {
   contact: Record<string, number>;
   charts: KeptChart[];
   notes: Note[];
+  /** Eigener Kalender, fehlt er, zählt die Welt nur Jahre */
+  calendar?: Calendar;
   /** Handbetrieb: Nur was hier steht, geschieht noch von selbst. Fehlt die Liste, läuft alles von selbst. */
   self?: Power[];
   f: Fields;
