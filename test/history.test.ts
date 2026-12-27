@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decree, giveCity, moveCity, paintFolk, paintRealm, placeCity, removeCity, settleEdit } from '../src/core/history/edit';
-import { citiesOf } from '../src/core/history/politics';
+import { citiesOf, grip } from '../src/core/history/politics';
 import { FATES, fate, whyNot } from '../src/core/history/fate';
 import { travel } from '../src/core/history/travel';
 import { buildGround } from '../src/core/history/ground';
@@ -51,6 +51,18 @@ describe('Geschichte', () => {
     }
     for (const c of A.cities.filter(alive)) { expect(c.pop).toBeGreaterThan(0); expect(alive(A.realms[c.realm])).toBe(true); expect(c.price.every((p) => p > 0 && Number.isFinite(p))).toBe(true); }
     for (const r of A.realms.filter(alive)) { expect(sum(r.strata)).toBeCloseTo(1, 5); expect(A.cities[r.capital].realm).toBe(r.id); }
+  });
+  it('lässt ein zu großes Reich unter einem schwachen Herrscher unruhig werden', () => {
+    const unrest = (wise: number) => {
+      const B = fresh(), r = B.realms.filter(alive).reduce((a, b) => (b.cities > a.cities ? b : a));
+      for (const c of B.cities) if (alive(c) && c.id % 3) { c.realm = r.id; c.under = [[B.year, r.id]]; c.unrest = 0.3; }
+      r.ruler = { ...r.ruler, wise, born: B.year - 20 };
+      new Historian(B, G).year();
+      const own = citiesOf(B, r.id);
+      expect(own.length > grip(B, r)).toBe(true);
+      return sum(own.map((c) => c.unrest)) / own.length;
+    };
+    expect(unrest(0)).toBeGreaterThan(unrest(1) + 0.01);
   });
   it('schreibt die Werte für Diagramme von Anfang an mit', () => {
     const s = story.series, n = 700 / STEP;

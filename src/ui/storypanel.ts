@@ -1,7 +1,7 @@
 import type { Session } from '../app/session';
 import { decree, giveCity, removeCity } from '../core/history/edit';
 import { ageName } from '../core/history/history';
-import { TITLES, citiesOf, reasonName, warOf } from '../core/history/politics';
+import { grip, TITLES, citiesOf, reasonName, warOf } from '../core/history/politics';
 import { GOODS } from '../core/history/trade';
 import { alive, type Age, type City, type Happening, type Kind, type Realm, type War } from '../core/history/types';
 import { armsOf } from '../core/history/arms';
@@ -116,7 +116,8 @@ export class StoryPanel {
     return [
       h('section', { class: 'place' }, this.head(rename), h('p', { class: 'meta' }, `${govName(r)} der `, `${k.name} (${A.races[k.race].name}), gegründet im Jahr ${r.founded}`),
         h('div', { class: 'withshield' }, shield, h('p', {}, `${TITLES[r.gov]} ist ${ruler.name}${r.gov === 3 ? '' : ` aus dem Haus ${ruler.house}`}, ${A.year - ruler.born} Jahre alt, ${ruler.war > 0.65 ? 'kriegerisch' : ruler.war < 0.35 ? 'friedliebend' : 'besonnen'} und ${ruler.wise > 0.6 ? 'klug' : ruler.wise < 0.3 ? 'verschwenderisch' : 'redlich'}.`)),
-        this.facts([['Bevölkerung', people(r.pop)], ['Städte', nf.format(r.cities)], ['Fläche', `${short(r.cells * 510.07e6 / A.pop.length)} km²`], ['Heer', people(r.army)], ['Staatsschatz', r.gold < 0 ? 'Schulden' : short(r.gold)], ['Handel im Jahr', short(r.trade)], ['Glaube', A.faiths[r.faith].name], ['Kriegsmüde', r.tired > 0.15 ? `${Math.min(100, Math.round(r.tired * 100))} %` : null]]),
+        this.facts([['Bevölkerung', people(r.pop)], ['Städte', nf.format(r.cities)], ['Fläche', `${short(r.cells * 510.07e6 / A.pop.length)} km²`], ['Heer', people(r.army)], ['Staatsschatz', r.gold < 0 ? 'Schulden' : short(r.gold)], ['Handel im Jahr', short(r.trade)], ['Glaube', A.faiths[r.faith].name], ['Zusammenhalt', r.cities > grip(A, r) ? 'überdehnt' : r.cities > grip(A, r) * 0.75 ? 'angespannt' : 'fest'], ['Kriegsmüde', r.tired > 0.15 ? `${Math.min(100, Math.round(r.tired * 100))} %` : null]]),
+        r.cities > grip(A, r) && h('p', { class: 'hint' }, `Das Reich ist größer, als ${ruler.name} zusammenhalten kann. Ferne Städte werden unruhig.`),
         h('div', { class: 'between' }, h('span', {}, 'Farbe auf der Karte'), color)),
       h('section', {}, h('h2', {}, 'Schichten'), h('div', { class: 'strata', 'aria-hidden': 'true' }, ...S.map((v, i) => h('i', { style: `flex:${v};background:${STRATA_COLORS[i]}` }))),
         h('dl', { class: 'facts' }, ...S.flatMap((v, i) => [h('dt', {}, h('i', { class: 'dot', style: `background:${STRATA_COLORS[i]}` }), A.strata[i]), h('dd', {}, `${nf.format(+(v * 100).toFixed(1))} %`)])),

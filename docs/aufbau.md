@@ -77,7 +77,7 @@ Eine Geschichte (`Story`) gehört zu genau einem Weltalter. Läuft die Erde weit
 
 1. `settle.ts`: Das Landvolk wächst bis zu dem, was Boden, Klima und Technik tragen, und wandert in leere Nachbarzellen. Neue Städte entstehen, wo viele Menschen, Flüsse, Küsten oder Erze sind. Jede Stadt versorgt das Land, das von ihr aus am schnellsten zu erreichen ist, dadurch folgen Grenzen den Gebirgen.
 2. `trade.ts`: Jede Stadt erzeugt Waren aus ihrem Umland und verarbeitet sie. Der Preis ergibt sich aus Bedarf und Vorrat. Auf jedem Weg fließt eine Ware, wenn der Preisunterschied Fracht und Zoll übersteigt.
-3. `politics.ts`: Steuern, Heer, Herrscher und Schichten. `motives` sammelt mögliche Kriegsgründe aus dem Zustand der Welt. Ein Krieg ohne Grund kann nicht entstehen.
+3. `politics.ts`: Steuern, Heer, Herrscher und Schichten. `motives` sammelt mögliche Kriegsgründe aus dem Zustand der Welt. Ein Krieg ohne Grund kann nicht entstehen. `grip` sagt, wie viele Städte ein Hof zusammenhält: mehr mit Technik und einem klugen Herrscher. Darüber wächst die Unruhe, so steigen und zerfallen Großreiche.
 4. `history.ts`: Technik, Glauben und Seuchen, dazu die Reihen für die Diagramme alle fünf Jahre.
 
 In Texten der Chronik stehen Verweise wie `{c:12}` statt Namen, damit Umbenennen überall wirkt. Alle Eingriffe von Hand stehen in `edit.ts`. Städte, Reiche und Völker werden nie aus ihren Listen gelöscht, ihre Nummern sind Adressen.
