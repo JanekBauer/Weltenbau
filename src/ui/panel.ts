@@ -4,7 +4,7 @@ import { R2D, toLonLat, type Vec3 } from '../core/vec';
 import type { ClimateParams, GeoEvent } from '../core/world';
 import { age, h, icon, nf } from './dom';
 import { slider } from './dialogs';
-import { ZONE_NAMES, climateFacts, climateWhy, coords, eventText, motion, motionText, plateName, terrain, why } from './describe';
+import { ZONE_NAMES, natureText, climateFacts, climateWhy, coords, eventText, motion, motionText, plateName, terrain, why } from './describe';
 
 export interface PanelActions {
   closePlace(): void;
@@ -89,8 +89,18 @@ export class Panel {
       h('header', {}, h('h2', {}, terrain(w, c)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: this.act.closePlace }, icon('zu'))),
       h('p', { class: 'meta' }, `${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}`),
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
+      ...(land ? [h('h3', {}, 'Natur'), h('p', {}, natureText(w, this.s.nature!, c, (d) => (this.inland(d) ? 'in ein Binnenmeer' : 'ins Meer')))] : []),
       ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), h('p', {}, climateWhy(w, k, toLonLat(st.place)[1] * R2D, c))] : []),
       h('button', { type: 'button', class: 'link', onclick: () => this.act.showPlate(id) }, `Platte ${plateName(w, id)} ansehen`));
+  }
+  /** Gehört die Wasserzelle zu einem kleinen, abgeschlossenen Becken? */
+  private inland(c: number): boolean {
+    const { sphere: S, world: w } = this.s, seen = new Set([c]), list = [c], most = w.cells * 0.05;
+    for (let i = 0; i < list.length && list.length < most; i++) for (let q = S.off[list[i]]; q < S.off[list[i] + 1]; q++) {
+      const m = S.nb[q];
+      if (!seen.has(m) && w.f.height[m] <= w.sea) { seen.add(m); list.push(m); }
+    }
+    return list.length < most;
   }
   private drawEvents() {
     const list = this.s.events, now = this.s.world.t, key = `${list.length}/${list.at(-1)?.t}/${now}/${this.s.busy === 'nein'}/${this.s.world.seed}`;

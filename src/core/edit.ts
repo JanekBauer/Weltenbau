@@ -1,8 +1,9 @@
+import { Ore } from './land';
 import { RADIUS_KM, type Sphere } from './sphere';
 import type { Vec3 } from './vec';
 import { Cause, NO_PLATE, type World } from './world';
 
-export type Brush = 'heben' | 'senken' | 'glaetten' | 'platte';
+export type Brush = 'heben' | 'senken' | 'glaetten' | 'platte' | 'biome' | 'ore';
 
 /** Zellen im Umkreis mit Gewicht: 1 in der Mitte, 0 am Rand. */
 export function cellsAround(S: Sphere, d: Vec3, radiusKm: number): { c: number; g: number }[] {
@@ -18,11 +19,20 @@ export function cellsAround(S: Sphere, d: Vec3, radiusKm: number): { c: number; 
   return out;
 }
 
-/** Ein Pinselabdruck. `amount` ist die Höhenänderung in Metern beziehungsweise die Glättung von 0 bis 1. */
-export function dab(S: Sphere, w: World, brush: Brush, d: Vec3, radiusKm: number, amount: number, plate: number): void {
+/** Ein Pinselabdruck. `amount` ist die Höhenänderung in Metern beziehungsweise die Glättung von 0 bis 1, `value` die Platte, Landschaft oder der Bodenschatz. */
+export function dab(S: Sphere, w: World, brush: Brush, d: Vec3, radiusKm: number, amount: number, value: number): void {
   const f = w.f, cells = cellsAround(S, d, radiusKm);
   if (brush === 'platte') {
-    for (const { c, g } of cells) if (g > 0.05) f.plate[c] = plate;
+    for (const { c, g } of cells) if (g > 0.05) f.plate[c] = value;
+    return;
+  }
+  if (brush === 'biome') {
+    for (const { c, g } of cells) if (g > 0.05 && f.height[c] > w.sea) f.biome[c] = value;
+    return;
+  }
+  if (brush === 'ore') {
+    // Ein Vorkommen ist ein Punkt, zurücknehmen darf man im ganzen Kreis
+    if (value > Ore.Keins) { const c = S.locate(d[0], d[1], d[2]); if (f.height[c] > w.sea) f.ore[c] = value; } else for (const { c } of cells) f.ore[c] = value;
     return;
   }
   const old = brush === 'glaetten' ? f.height.slice() : f.height;

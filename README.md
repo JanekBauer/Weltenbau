@@ -4,17 +4,18 @@ Fantasywelten nach den Regeln einer echten Welt, direkt im Browser. Platten wand
 
 Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der Browser merkt sich die offene Welt, und du kannst sie samt ihrer ganzen Geschichte als Datei sichern und später weiterbauen.
 
-## Was schon geht (Phase 1: die Erde)
+## Was schon geht
 
 - Welten erzeugen: ein Urkontinent, der wie Pangaea zerbricht, einzelne Kontinente oder Inseln, mit einstellbarem Landanteil, Plattenzahl, Gebirgshöhe und Vorgeschichte
 - Klima aus Sonne, Wind und Gebirgen: Temperatur, Regen und Klimazonen als Ebenen, mit Reglern für Wärme und Regen
+- Flüsse, die aus dem Regen entstehen und Täler graben, dazu Landschaften, fruchtbare Böden und Bodenschätze, alles auch selbst zu malen
 - Zeit laufen lassen, anhalten, zurückspulen und ab jedem Punkt neu entscheiden
 - Karte und Globus aus denselben Daten, mit Zoom bis ins Gebirge
 - Gelände heben, senken und glätten, Platten lenken und ihre Flächen ummalen, Meeresspiegel verschieben
 - Bedienung mit Maus, Touchpad, Fingern und Stift, dazu Rückgängig und Wiederherstellen
 - Welt als `.welt`-Datei sichern und öffnen, Ansicht als PNG sichern
 
-Geplant sind danach Klima, Erosion und Flüsse, Völker und Reiche, die laufende Geschichte mit Handel und Kriegen, Städte und eine 3D-Ansicht.
+Geplant sind danach Völker und Reiche, die laufende Geschichte mit Handel und Kriegen, Städte und eine 3D-Ansicht.
 
 ## Auf dem eigenen Rechner starten
 

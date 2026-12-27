@@ -12,16 +12,17 @@ import { clamp, toLonLat, type Vec3 } from './core/vec';
 import type { GeoEvent } from './core/world';
 import { choice, defaults, helpDialog, newWorldDialog, slider } from './ui/dialogs';
 import { age, h, icon, nf, setIcon, type Icon } from './ui/dom';
-import { LAYERS, layerIndex, legend, type Layer } from './ui/layers';
+import { BIOME_NAMES, ORE_NAMES } from './core/land';
+import { LAYERS, layerNumber, legend, type Layer } from './ui/layers';
 import { Input, type WheelMode } from './ui/input';
 import { Overlay } from './ui/overlay';
 import { Panel } from './ui/panel';
 import { Camera, fromHeading, type Mode } from './view/camera';
 import { WorldRenderer } from './view/renderer';
 
-type Tool = 'ansehen' | 'heben' | 'senken' | 'glaetten' | 'platten';
+type Tool = 'ansehen' | 'heben' | 'senken' | 'glaetten' | 'natur' | 'platten';
 const TOOLS: [Tool, Icon, string, string][] = [
-  ['ansehen', 'ansehen', 'Ansehen', 'V'], ['heben', 'heben', 'Heben', 'H'], ['senken', 'senken', 'Senken', 'S'], ['glaetten', 'glaetten', 'Glätten', 'G'], ['platten', 'platten', 'Platten', 'P'],
+  ['ansehen', 'ansehen', 'Ansehen', 'V'], ['heben', 'heben', 'Heben', 'H'], ['senken', 'senken', 'Senken', 'S'], ['glaetten', 'glaetten', 'Glätten', 'G'], ['natur', 'natur', 'Natur', 'N'], ['platten', 'platten', 'Platten', 'P'],
 ];
 const app = document.getElementById('app')!;
 const small = Math.min(screen.width, screen.height) < 700;
@@ -30,7 +31,7 @@ const phone = matchMedia('(max-width: 760px) and (orientation: portrait), (max-w
 
 const s = new Session(), cam = new Camera();
 const st = {
-  tool: 'ansehen' as Tool, layer: 'gelaende' as Layer, km: 450, strength: 4, paintPlate: false, selected: -1,
+  tool: 'ansehen' as Tool, layer: 'landschaft' as Layer, km: 450, strength: 4, paintPlate: false, selected: -1, stuff: 'b2',
   anchor: null as Vec3 | null, place: null as Vec3 | null, panel: !phone.matches,
   hover: null as { x: number; y: number } | null,
 };
@@ -71,7 +72,11 @@ const legendBox = h('div', { class: 'legendbox', hidden: true });
 const kmOf = (v: number) => Math.round((80 * 40 ** (v / 100)) / 10) * 10, vOf = (km: number) => (Math.log(km / 80) / Math.log(40)) * 100;
 const size = slider('Pinselgröße', { min: 0, max: 100, value: vOf(st.km), text: (v) => `${nf.format(kmOf(v) * 2)} km`, input: (v) => { st.km = kmOf(v); showBrush(); } });
 const strength = slider('Stärke', { min: 1, max: 10, value: st.strength, text: String, input: (v) => { st.strength = v; } });
-const brushBar = h('div', { class: 'brush', role: 'group', 'aria-label': 'Pinsel' }, size.el, strength.el);
+const option = (kind: string) => (n: string, i: number) => h('option', { value: kind + i }, n);
+const stuff = h('select', { 'aria-label': 'Was gemalt wird', onchange: () => { st.stuff = stuff.value; setLayer(st.stuff[0] === 'o' ? 'boden' : 'landschaft'); } },
+  h('optgroup', { label: 'Landschaft' }, ...BIOME_NAMES.map(option('b')).filter((_, i) => i !== 1)), h('optgroup', { label: 'Bodenschatz' }, ...ORE_NAMES.map(option('o'))));
+stuff.value = st.stuff;
+const brushBar = h('div', { class: 'brush', role: 'group', 'aria-label': 'Pinsel' }, stuff, size.el, strength.el);
 
 const play = h('button', { type: 'button', class: 'play', onclick: () => (s.busy === 'nein' ? s.run() : s.stop()) }, icon('start'), h('span', {}, 'Weiterlaufen'));
 const clock = h('output', { class: 'clock' }), ticks = h('div', { class: 'ticks', 'aria-hidden': 'true' });
@@ -123,7 +128,7 @@ function tick(now: number) {
   clearTimeout(idle);
   if (view.quality < 1) idle = window.setTimeout(() => { view.quality = 1; lastFrame = 0; redraw(); }, 220);
   if (stroke) paintFrame(now);
-  if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature); fieldsDirty = false; }
+  if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature, s.busy === 'nein'); fieldsDirty = false; }
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
   let moving = !!stroke;
   if (glide) {
@@ -132,7 +137,8 @@ function tick(now: number) {
     if (Math.abs(dx) + Math.abs(dy) < 0.004 || cam.mode === 'karte') glide = null; else moving = true;
   }
   // Ebenenwechsel: erst ausblenden, dann die neue Ebene einblenden
-  const layer = layerIndex(st.layer);
+  // Landschaft folgt den Platten nicht schnell genug, solange sie wandern, zeigt die Karte deshalb das Gelände
+  const layer = layerNumber(st.layer === 'landschaft' && (s.busy !== 'nein' || !s.nature) ? 'gelaende' : st.layer);
   if (view.layer !== layer && (view.layerMix <= 0 || layer > 0)) view.layer = layer || view.layer;
   target.layer = layer ? 1 : 0;
   for (const [key, goal] of [['layerMix', target.layer], ['plateMix', target.plates], ['detail', target.detail]] as const) {
@@ -143,7 +149,7 @@ function tick(now: number) {
   view.selected = st.tool === 'platten' ? st.selected : -1;
   viewDirty = false;
   view.draw();
-  overlay.draw({ plates: st.tool === 'platten', selected: st.selected, anchor: st.anchor, marker: st.place, wind: st.layer === 'regen', brush: brushRing() });
+  overlay.draw({ plates: st.tool === 'platten', selected: st.selected, anchor: st.anchor, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', brush: brushRing() });
   if (moving || viewDirty) redraw();
 }
 
@@ -192,9 +198,10 @@ function layout() {
   const isPhone = phone.matches;
   panel.el.hidden = !st.panel;
   brushBar.hidden = !painting();
-  layerBtn.classList.toggle('on', st.layer !== 'gelaende');
+  layerBtn.classList.toggle('on', st.layer !== 'landschaft');
   LAYERS.forEach(([k], i) => layerItems[i].setAttribute('aria-checked', String(k === st.layer)));
-  strength.el.hidden = st.tool === 'platten';
+  strength.el.hidden = st.tool === 'platten' || st.tool === 'natur';
+  stuff.hidden = st.tool !== 'natur';
   app.classList.toggle('phone', isPhone);
   const w = app.clientWidth, height = app.clientHeight, box = (e: HTMLElement) => e.getBoundingClientRect();
   if (!w || !height) return;
@@ -216,14 +223,14 @@ function toggleMenu(on: boolean) { menu.hidden = !on; menuBtn.setAttribute('aria
 
 /* ---------- Handlungen ---------- */
 
-const painting = () => s.busy === 'nein' && (st.tool === 'heben' || st.tool === 'senken' || st.tool === 'glaetten' || (st.tool === 'platten' && st.paintPlate && st.selected >= 0));
+const painting = () => s.busy === 'nein' && (st.tool === 'heben' || st.tool === 'senken' || st.tool === 'glaetten' || st.tool === 'natur' || (st.tool === 'platten' && st.paintPlate && st.selected >= 0));
 
 function setLayer(l: Layer) {
   st.layer = l;
-  s.followNature = l !== 'gelaende';
+  s.followNature = l !== 'gelaende' && l !== 'landschaft';
   const box = legend(l);
   legendBox.hidden = !box;
-  legendBox.replaceChildren(...(box ? [box] : []));
+  legendBox.replaceChildren(...(box ? [box, iconButton('zu', 'Farberklärung schließen', () => { legendBox.hidden = true; layout(); })] : []));
   layout();
 }
 function toggleLayers(on: boolean) {
@@ -234,7 +241,7 @@ function toggleLayers(on: boolean) {
   const b = layerBtn.getBoundingClientRect(), up = phone.matches;
   layerMenu.style.left = up ? '' : `${b.right + 8}px`;
   layerMenu.style.top = up ? '' : `${Math.min(b.top, app.clientHeight - layerMenu.offsetHeight - 10)}px`;
-  layerItems[layerIndex(st.layer)].focus();
+  layerItems[LAYERS.findIndex(([k]) => k === st.layer)].focus();
 }
 function setMode(m: Mode) { cam.setMode(m); setting('ansicht', m); refresh(); }
 function setTool(t: Tool) {
@@ -242,6 +249,7 @@ function setTool(t: Tool) {
   st.paintPlate = false;
   if (t === 'platten') { if (!phone.matches) st.panel = true; else if (st.selected < 0) say('Tippe eine Platte an, um sie zu lenken.'); }
   else if (phone.matches && t !== 'ansehen') { st.panel = false; st.place = null; }
+  if (t === 'natur') setLayer(st.stuff[0] === 'o' ? 'boden' : 'landschaft');
   layout();
 }
 function selectPlate(id: number, at: Vec3 | null) {
@@ -314,6 +322,7 @@ let dragging = false;
 function paintAt(x: number, y: number, p: number) {
   const d = cam.toDir(x, y);
   if (!d) return;
+  if (st.tool === 'natur') { s.dab(st.stuff[0] === 'o' ? 'ore' : 'biome', d, st.km, 1, +st.stuff.slice(1)); return; }
   const brush: Brush = st.tool === 'platten' ? 'platte' : (st.tool as Brush);
   s.dab(brush, d, st.km, brush === 'glaetten' ? 0.07 * st.strength * p : 28 * st.strength * p, st.selected);
 }

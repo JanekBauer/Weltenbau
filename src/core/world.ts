@@ -48,6 +48,10 @@ export interface Fields {
   causeT: Float32Array;
   /** andere beteiligte Platte */
   causeBy: Uint8Array;
+  /** von Hand gemalte Landschaft, 0 = automatisch */
+  biome: Uint8Array;
+  /** von Hand gesetzter Bodenschatz, 0 = automatisch */
+  ore: Uint8Array;
 }
 
 export type Layout = 'erde' | 'pangaea' | 'inseln';
@@ -92,14 +96,14 @@ export const NO_PLATE = 255;
 export function emptyFields(n: number): Fields {
   return {
     height: new Float32Array(n), plate: new Uint8Array(n), crust: new Uint8Array(n), age: new Float32Array(n),
-    cause: new Uint8Array(n), causeT: new Float32Array(n), causeBy: new Uint8Array(n).fill(NO_PLATE),
+    cause: new Uint8Array(n), causeT: new Float32Array(n), causeBy: new Uint8Array(n).fill(NO_PLATE), biome: new Uint8Array(n), ore: new Uint8Array(n),
   };
 }
 
 export function cloneFields(f: Fields): Fields {
   return {
     height: f.height.slice(), plate: f.plate.slice(), crust: f.crust.slice(), age: f.age.slice(),
-    cause: f.cause.slice(), causeT: f.causeT.slice(), causeBy: f.causeBy.slice(),
+    cause: f.cause.slice(), causeT: f.causeT.slice(), causeBy: f.causeBy.slice(), biome: f.biome.slice(), ore: f.ore.slice(),
   };
 }
 

@@ -1,5 +1,8 @@
 import { velocityAt } from '../core/tectonics';
 import { LAPSE, Zone, type Climate } from '../core/climate';
+import { BIOME_NAMES, Biome, ORE_NAMES } from '../core/land';
+import type { Nature } from '../core/nature';
+import { RIVER, downstream } from '../core/rivers';
 import { R2D, toLonLat, type Vec3 } from '../core/vec';
 import { Cause, NO_PLATE, type GeoEvent, type World } from '../core/world';
 import { heading } from '../view/camera';
@@ -91,6 +94,21 @@ export function climateWhy(w: World, k: Climate, lat: number, c: number): string
   }
   return out.join(' ');
 }
+
+/** Was hier wächst, fließt und im Boden liegt. */
+export function natureText(w: World, N: Nature, c: number, name: (d: number) => string): string {
+  const L = N.land, R = N.rivers, out: string[] = [];
+  if (L.biome[c] <= Biome.Meer) return '';
+  const f = L.fertile[c];
+  out.push(`${w.f.biome[c] ? 'Von dir gemalt' : 'Hier wächst'}: ${BIOME_NAMES[L.biome[c]]}. Der Boden ist ${f > 0.7 ? 'sehr fruchtbar' : f > 0.45 ? 'fruchtbar' : f > 0.2 ? 'mäßig fruchtbar' : 'karg'}.`);
+  if (R.flow[c] >= RIVER) {
+    const path = downstream(R, c), end = path[path.length - 1], q = R.flow[c], km = Math.round((path.length * w.cells ** -0.5 * 22585) / 50) * 50;
+    out.push(`Ein ${q > 12000 ? 'gewaltiger Strom' : q > 2500 ? 'großer Fluss' : 'Fluss'} führt hier ${nf.format(+q.toPrecision(2))} m³ Wasser je Sekunde und mündet nach ${nf.format(km)} km ${name(end)}.`);
+  }
+  if (L.ore[c]) out.push(`Im Boden ${w.f.ore[c] ? 'hast du' : 'liegt'} ${ORE_NAMES[L.ore[c]]}${w.f.ore[c] ? ' versteckt' : ''}. ${ORE_WHY[L.ore[c]]}`);
+  return out.join(' ');
+}
+const ORE_WHY = ['', '', 'Eisen lagert vor allem in sehr alten Kontinenten.', 'Kupfer steigt mit heißem Wasser unter Vulkanketten auf.', 'Silber setzt sich in Rissen von Gebirgen ab.', 'Gold findet sich bei alten und jungen Vulkanen.', 'Kohle ist aus früheren Sumpfwäldern entstanden.', 'Salz bleibt zurück, wo Meerwasser verdunstet ist.', 'Edelsteine wachsen unter hohem Druck tief in Gebirgen.', 'Sternerz kommt aus heißen Stellen tief im Erdmantel.'];
 
 export function motion(w: World, plate: number, d: Vec3): { deg: number; speed: number } {
   const p = w.plates.find((q) => q.id === plate);

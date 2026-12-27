@@ -1,0 +1,87 @@
+import { LAPSE, Zone, type Climate } from './climate';
+import { hashStr, makeNoise, mulberry32 } from './random';
+import { RIVER, type Rivers } from './rivers';
+import type { Sphere } from './sphere';
+import { clamp, smooth } from './vec';
+import { Cause, type Fields } from './world';
+
+/** Landschaften. Die Werte stehen in Weltdateien, wenn sie von Hand gemalt sind: nur hinten anfügen. 0 heißt „automatisch“. */
+export const Biome = {
+  Auto: 0, Meer: 1, Regenwald: 2, Trockenwald: 3, Savanne: 4, Wueste: 5, Steppe: 6, Hartlaub: 7, Laubwald: 8, Mischwald: 9, Nadelwald: 10, Tundra: 11, Eis: 12, Fels: 13, Sumpf: 14, Grasland: 15,
+} as const;
+export const BIOME_NAMES = ['Automatisch', 'Meer', 'Regenwald', 'Trockenwald', 'Savanne', 'Wüste', 'Steppe', 'Hartlaubwald', 'Laubwald', 'Mischwald', 'Nadelwald', 'Tundra', 'Eis', 'Hochgebirge', 'Sumpf', 'Grasland'];
+/** Wie gut sich dort Felder und Weiden anlegen lassen, 0 bis 1, ohne Rücksicht auf Hänge und Flüsse */
+const SOIL = [0, 0, 0.3, 0.5, 0.45, 0.02, 0.32, 0.6, 0.85, 0.65, 0.18, 0.04, 0, 0.05, 0.3, 0.8];
+
+/** Bodenschätze. Auch diese Werte stehen in Weltdateien. 0 = automatisch, 1 = von Hand entfernt. */
+export const Ore = { Auto: 0, Keins: 1, Eisen: 2, Kupfer: 3, Silber: 4, Gold: 5, Kohle: 6, Salz: 7, Edelsteine: 8, Sternerz: 9 } as const;
+export const ORE_NAMES = ['Automatisch', 'Kein Vorkommen', 'Eisen', 'Kupfer', 'Silber', 'Gold', 'Kohle', 'Salz', 'Edelsteine', 'Sternerz'];
+
+export interface Land {
+  biome: Uint8Array;
+  /** Fruchtbarkeit von 0 bis 1 */
+  fertile: Float32Array;
+  /** Vorkommen je Zelle, 0 = keines */
+  ore: Uint8Array;
+}
+
+export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'crust' | 'biome' | 'ore'>, sea: number, seed: string, k: Climate, r: Rivers): Land {
+  const { n, off, nb, pos } = S, biome = new Uint8Array(n), fertile = new Float32Array(n), ore = new Uint8Array(n);
+  const noise = makeNoise(mulberry32(hashStr(seed + '/natur'))), steep = new Float32Array(n);
+  for (let c = 0; c < n; c++) {
+    const h = f.height[c] - sea;
+    if (h <= 0) { biome[c] = Biome.Meer; continue; }
+    let slope = 0;
+    for (let q = off[c]; q < off[c + 1]; q++) slope = Math.max(slope, Math.abs(f.height[c] - Math.max(sea, f.height[nb[q]])));
+    steep[c] = slope / S.spacingKm;
+    const t = k.sea[c] - LAPSE * h, rain = k.rain[c], hot = t + k.swing[c], patch = noise(pos[c * 3] * 14, pos[c * 3 + 1] * 14, pos[c * 3 + 2] * 14);
+    let b: number;
+    switch (k.zone[c]) {
+      case Zone.Regenwald: b = Biome.Regenwald; break;
+      case Zone.Savanne: b = rain > 1500 + patch * 350 ? Biome.Trockenwald : Biome.Savanne; break;
+      case Zone.Wueste: b = Biome.Wueste; break;
+      case Zone.Steppe: b = Biome.Steppe; break;
+      case Zone.Mittelmeer: b = Biome.Hartlaub; break;
+      case Zone.Feucht: b = rain < 750 + patch * 250 ? Biome.Grasland : Biome.Laubwald; break;
+      case Zone.Mild: b = t < 7 ? Biome.Mischwald : Biome.Laubwald; break;
+      case Zone.Kontinental: b = rain < 420 + patch * 160 ? Biome.Grasland : t > 7 ? Biome.Laubwald : Biome.Mischwald; break;
+      case Zone.Nadelwald: b = rain < 210 ? Biome.Steppe : Biome.Nadelwald; break;
+      case Zone.Tundra: b = Biome.Tundra; break;
+      default: b = Biome.Eis;
+    }
+    if (h > 2600 && hot > 0 && b !== Biome.Wueste) b = hot < 14 ? Biome.Fels : b;
+    // Viel Wasser in flachem, tiefem Land staut sich zu Sümpfen
+    if (h < 230 && steep[c] < 2.6 && r.flow[c] > 1100 && rain > 550 && hot > 8 && patch > -0.05) b = Biome.Sumpf;
+    if (f.biome[c] > Biome.Meer) b = f.biome[c];
+    biome[c] = b;
+    const river = clamp(Math.log10(1 + r.flow[c] / RIVER), 0, 1.2);
+    // Flüsse machen auch Wüsten fruchtbar, steile Hänge und Kälte verhindern Felder
+    fertile[c] = clamp((SOIL[b] + (b === Biome.Eis ? 0 : 0.42 * river * smooth(6, 14, hot))) * (1 - 0.75 * smooth(4, 18, steep[c])) * (0.9 + 0.25 * patch), 0, 1);
+  }
+  // Bodenschätze: Jede Art bekommt ein eigenes Zufallsfeld, Vorkommen liegen auf dessen Gipfeln, wo die Entstehung passt
+  const kinds: [number, number, (c: number) => number][] = [
+    [Ore.Eisen, 1, (c) => (f.cause[c] === Cause.Kern ? 0.62 : f.cause[c] === Cause.Kollision ? 0.55 : 0.25)],
+    [Ore.Kupfer, 2, (c) => (f.cause[c] === Cause.Vulkanbogen ? 0.75 : f.cause[c] === Cause.Inselbogen ? 0.6 : f.cause[c] === Cause.Kollision ? 0.35 : 0.1)],
+    [Ore.Kohle, 3, (c) => (f.height[c] - sea < 700 && k.rain[c] > 350 && f.crust[c] ? 0.52 : 0)],
+    [Ore.Salz, 4, (c) => (f.height[c] - sea < 900 ? (k.zone[c] === Zone.Wueste || k.zone[c] === Zone.Steppe ? 0.62 : 0.3) : 0)],
+    [Ore.Silber, 5, (c) => (f.cause[c] === Cause.Vulkanbogen || f.cause[c] === Cause.Kollision ? 0.42 : 0.08)],
+    [Ore.Gold, 6, (c) => (f.cause[c] === Cause.Vulkanbogen ? 0.42 : f.cause[c] === Cause.Kern && f.height[c] - sea > 300 ? 0.3 : 0.08)],
+    [Ore.Edelsteine, 7, (c) => (f.cause[c] === Cause.Kollision ? 0.36 : f.cause[c] === Cause.Kern ? 0.2 : 0)],
+    [Ore.Sternerz, 8, (c) => (f.cause[c] === Cause.Hotspot ? 0.9 : f.height[c] - sea > 3500 ? 0.3 : 0)],
+  ];
+  for (const [kind, i, chance] of kinds) {
+    const z = 23 * i, value = (c: number) => noise(pos[c * 3] * 16 + z, pos[c * 3 + 1] * 16 - z, pos[c * 3 + 2] * 16 + 2 * z);
+    for (let c = 0; c < n; c++) {
+      if (biome[c] <= Biome.Meer || biome[c] === Biome.Eis || ore[c]) continue;
+      const p = chance(c);
+      if (!p) continue;
+      const v = value(c);
+      if (v < 1.02 - p) continue;
+      let top = true;
+      for (let q = off[c]; q < off[c + 1] && top; q++) if (value(nb[q]) > v) top = false;
+      if (top) ore[c] = kind;
+    }
+  }
+  for (let c = 0; c < n; c++) if (f.ore[c]) ore[c] = f.ore[c] === Ore.Keins || biome[c] <= Biome.Meer ? 0 : f.ore[c];
+  return { biome, fertile, ore };
+}

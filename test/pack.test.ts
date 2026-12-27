@@ -11,6 +11,15 @@ for (let i = 0; i < 12; i++) driftStep(S, start);
 const fresh = () => cloneWorld(start);
 
 describe('Weltdatei', () => {
+  it('öffnet Dateien der Version 1 ohne Landschaft und Bodenschätze', async () => {
+    const w = fresh(), n = w.cells, raw = new Uint8Array(await new Response(new Blob([await encodeFile(w, []) as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const jl = new DataView(raw.buffer).getUint32(8, true), json = JSON.parse(new TextDecoder().decode(raw.subarray(12, 12 + jl)));
+    json.version = 1; delete json.now.climate;
+    const head = new TextEncoder().encode(JSON.stringify(json)), old = new Uint8Array(12 + head.length + n * 10);
+    old.set(raw.subarray(0, 8)); new DataView(old.buffer).setUint32(8, head.length, true); old.set(head, 12); old.set(raw.subarray(12 + jl, 12 + jl + n * 10), 12 + head.length);
+    const back = await decodeFile(new Uint8Array(await new Response(new Blob([old as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()));
+    expect(packFields(back.world.f)).toEqual(packFields(w.f));
+  });
   it('merkt sich die Klimaregler und öffnet Dateien, die noch keine haben', async () => {
     const w = fresh();
     w.climate = { warm: -4, wet: 1.5 };
@@ -55,7 +64,7 @@ describe('Weltdatei', () => {
     await expect(decodeFile(new Uint8Array())).rejects.toThrow('keine Weltenbau-Datei');
     await expect(decodeFile(ok.slice(0, ok.length / 2))).rejects.toThrow('keine Weltenbau-Datei');
     const raw = new Uint8Array(await new Response(new Blob([ok as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-    const mark = [...new TextEncoder().encode('"version":1')];
+    const mark = [...new TextEncoder().encode('"version":2')];
     const at = raw.findIndex((_, i) => mark.every((x, k) => raw[i + k] === x));
     raw[at + mark.length - 1] = '9'.charCodeAt(0);
     const gz = new Uint8Array(await new Response(new Blob([raw as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());

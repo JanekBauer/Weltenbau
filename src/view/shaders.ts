@@ -15,32 +15,53 @@ export const RAIN_TINTS: [number, string][] = [
 /** Farben der Klimazonen in der Reihenfolge von `Zone` */
 export const ZONE_COLORS = ['#7fb0cb', '#1d6b43', '#a9b14a', '#e6c07b', '#d2c287', '#b98a3c', '#6fb35a', '#4a9465', '#8aa87c', '#477c78', '#a9b5a4', '#eef4f6'];
 
+/** Natürliche Farben der Landschaften in der Reihenfolge von `Biome` */
+export const BIOME_COLORS = ['#7fb0cb', '#7fb0cb', '#2f6f43', '#6f9448', '#b0ac58', '#e3cb97', '#c4b777', '#8f9a53', '#5f9a4c', '#4e8656', '#3f6f56', '#a3a88a', '#eef4f6', '#9a8c7e', '#5d8f74', '#96b95f'];
+/** Fruchtbarkeit von karg bis reich */
+export const SOIL_TINTS = ['#d9c7a0', '#d5cf8d', '#b3c774', '#7fae5c', '#4b8f4c'];
+
 const HEAD = `precision highp float; precision highp int; precision highp sampler2D; precision highp samplerCube; precision highp sampler3D;`;
+
+const FACE = `vec4 onFace(vec3 p, int f) {
+  vec3 q = f == 0 ? vec3(-p.z, -p.y, p.x) : f == 1 ? vec3(p.z, -p.y, -p.x)
+         : f == 2 ? vec3(p.x, p.z, p.y) : f == 3 ? vec3(p.x, -p.z, -p.y)
+         : f == 4 ? vec3(p.x, -p.y, p.z) : vec3(-p.x, -p.y, -p.z);
+  return vec4(q.xy, 0.0, q.z);
+}`;
 
 /** Zeichnet das Kugelnetz auf eine Würfelseite. `position` enthält die drei Zellnummern des Dreiecks. */
 export const cubeVert = `${HEAD}
 in vec3 position;
-uniform sampler2D uPos; uniform sampler2D uData; uniform int uFace;
-out vec4 vH; flat out vec3 vPlate; out vec3 vBary;
+uniform sampler2D uPos; uniform sampler2D uData; uniform int uFace; uniform vec3 uBiome[${BIOME_COLORS.length}];
+${FACE}
+out vec4 vH; out vec4 vLand; flat out vec3 vPlate; out vec3 vBary;
 const int W = 512;
 vec4 cell(sampler2D t, float i) { int k = int(i + 0.5); return texelFetch(t, ivec2(k % W, k / W), 0); }
 void main() {
   int corner = gl_VertexID % 3;
   vec4 d = cell(uData, position[corner]);
   vec3 p = cell(uPos, position[corner]).xyz;
-  // y enthält Platte + 256 × Klimazone + 4096 × Jahresschwankung
-  vH = vec4(d.x / 1000.0, d.z / 10.0, d.w / 1000.0, floor(d.y / 4096.0) / 10.0);
+  // y enthält Platte + 256 × Klimazone + 4096 × Jahresschwankung + 2^18 × Landschaft + 2^22 × Fruchtbarkeit
+  vH = vec4(d.x / 1000.0, d.z / 10.0, d.w / 1000.0, mod(floor(d.y / 4096.0), 64.0) / 10.0);
   vPlate = mod(vec3(cell(uData, position.x).y, cell(uData, position.y).y, cell(uData, position.z).y), 4096.0);
   vBary = vec3(corner == 0, corner == 1, corner == 2);
-  vec3 q = uFace == 0 ? vec3(-p.z, -p.y, p.x) : uFace == 1 ? vec3(p.z, -p.y, -p.x)
-         : uFace == 2 ? vec3(p.x, p.z, p.y) : uFace == 3 ? vec3(p.x, -p.z, -p.y)
-         : uFace == 4 ? vec3(p.x, -p.y, p.z) : vec3(-p.x, -p.y, -p.z);
-  gl_Position = vec4(q.xy, 0.0, q.z);
+  vLand = vec4(uBiome[int(d.y / 262144.0) % 16], floor(d.y / 4194304.0) / 3.0);
+  gl_Position = onFace(p, uFace);
 }`;
 /** Höhe in km, Temperatur auf Meereshöhe in 10 °C, Regen in m und Jahresschwankung in 10 °C, zwischen den Zellmitten verlaufend */
 export const heightFrag = `${HEAD}
 in vec4 vH; flat in vec3 vPlate; in vec3 vBary; out vec4 o;
 void main() { o = vH; }`;
+/** Farbe der Landschaft und Fruchtbarkeit, zwischen den Zellmitten verlaufend */
+export const landFrag = `${HEAD}
+in vec4 vLand; out vec4 o; void main() { o = vLand; }`;
+/** Flüsse als Bänder: rot = Nähe zur Flussmitte, grün = Größe des Flusses */
+export const riverVert = `${HEAD}
+in vec3 position; in vec2 side; uniform int uFace; out vec2 vSide;
+${FACE}
+void main() { vSide = side; gl_Position = onFace(position, uFace); }`;
+export const riverFrag = `${HEAD}
+in vec2 vSide; out vec4 o; void main() { o = vec4(1.0 - abs(vSide.x), vSide.y, 0.0, 1.0); }`;
 /** Plattennummer und Klimazone der nächsten Zelle */
 export const plateFrag = `${HEAD}
 in vec4 vH; flat in vec3 vPlate; in vec3 vBary; out vec4 o;
@@ -54,7 +75,7 @@ in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 export const screenFrag = `${HEAD}
 uniform vec2 uCenter; uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uPlateMix, uSel; uniform int uGlobe;
-uniform samplerCube uHeight, uPlate; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
+uniform samplerCube uHeight, uPlate, uLand, uRiver; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
@@ -148,13 +169,36 @@ void main() {
   float snow = above > 0.0 ? 1.0 - smoothstep(-2.0, 1.5, warmest + rough) : (1.0 - smoothstep(-13.5, -12.0, mean + rough)) * 0.88;
   if (uLayerMix > 0.0 && uLayer > 0) {
     float relief = clamp(0.55 + 0.45 * shade, 0.6, 1.12);
-    vec3 lay = uLayer == 1 ? tempTint(mean) : uLayer == 2 ? rainTint(air.b * 1000.0) : uZone[int(texture(uPlate, wd).g * 255.0 + 0.5)];
-    if (above <= 0.0) lay = uLayer == 3 ? col : mix(lay, vec3(0.62, 0.72, 0.78), uLayer == 2 ? 0.55 : 0.3);
+    vec3 lay = uLayer == 1 ? tempTint(mean) : uLayer == 2 ? rainTint(air.b * 1000.0) : uLayer >= 4 ? vec3(0.0) : uZone[int(texture(uPlate, wd).g * 255.0 + 0.5)];
+    if (uLayer >= 4) {
+      vec4 ld = texture(uLand, wd);
+      if (uLayer == 4) {
+        // Fleckig wie im Luftbild; steile und hohe Hänge zeigen Fels
+        vec4 g = noise(TURN * d * 70.0), g2 = noise(TURN * d * 260.0);
+        lay = ld.rgb * (1.0 + 0.10 * g.x + 0.08 * g2.x) + vec3(0.03, 0.02, -0.02) * g.y;
+        lay = mix(lay, vec3(0.60, 0.54, 0.48), smoothstep(1700.0, 3600.0, above + g.x * 500.0) * 0.8);
+      } else {
+        float s = ld.a * 4.0; int i = int(min(s, 3.0));
+        lay = mix(uSoil[i], uSoil[i + 1], clamp(s - float(i), 0.0, 1.0));
+      }
+    }
+    if (above <= 0.0) lay = uLayer >= 3 ? col : mix(lay, vec3(0.62, 0.72, 0.78), uLayer == 2 ? 0.55 : 0.3);
     else lay *= relief;
-    snow *= 1.0 - uLayerMix * (uLayer == 3 && above <= 0.0 ? 0.0 : 1.0);
+    snow *= 1.0 - uLayerMix * (uLayer == 4 || (uLayer >= 3 && above <= 0.0) ? 0.0 : 1.0);
     col = mix(col, lay, uLayerMix);
   }
   col = mix(col, vec3(0.97, 0.985, 0.99) * clamp(0.55 + 0.45 * shade, 0.6, 1.05), snow);
+  // Flüsse: große sieht man von weit weg, kleine erst beim Hineinzoomen
+  if (above > 0.0 && uRiverKm > 0.0 && uDetail > 0.0) {
+    vec4 rv = texture(uRiver, wd);
+    if (rv.r > 0.02) {
+      float big = rv.g * 3.0, dist = max(0.0, (1.0 - rv.r) * uRiverKm - 5.0) / (6371.0 * px);
+      float wide = max(0.45 + 0.75 * big, (3.0 + 5.0 * big) / (6371.0 * px) * 0.5);
+      float show = smoothstep(-0.25, 0.25, big - 0.9 + 0.75 * log2(max(uScale, 60.0) / 420.0));
+      float a = (1.0 - smoothstep(wide - 0.6, wide + 0.6, dist)) * show * uDetail;
+      col = mix(col, vec3(0.20, 0.45, 0.62), a * (uLayer > 0 && uLayer < 4 ? 1.0 - 0.45 * uLayerMix : 1.0) * (1.0 - 0.7 * snow));
+    }
+  }
   // Küstenlinie
   float line = 1.0 - smoothstep(0.5, 1.5, abs(above) / perPx);
   col = mix(col, vec3(0.16, 0.36, 0.45), line * 0.75);

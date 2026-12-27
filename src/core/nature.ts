@@ -1,19 +1,24 @@
 import { buildClimate, type Climate } from './climate';
+import { buildLand, type Land } from './land';
+import { buildRivers, type Rivers } from './rivers';
 import type { Sphere } from './sphere';
-import type { ClimateParams } from './world';
+import type { ClimateParams, Fields } from './world';
 
 /** Alles, was sich aus Gelände und Klimareglern ergibt. Es wird bei Bedarf neu berechnet und nie gespeichert. */
 export interface Nature {
   climate: Climate;
+  rivers: Rivers;
+  land: Land;
 }
 export interface NatureInput {
   cells: number;
   seed: string;
-  height: Float32Array;
+  f: Pick<Fields, 'height' | 'cause' | 'crust' | 'biome' | 'ore'>;
   sea: number;
   params: ClimateParams;
 }
 
 export function buildNature(S: Sphere, i: NatureInput): Nature {
-  return { climate: buildClimate(S, i.height, i.sea, i.params) };
+  const climate = buildClimate(S, i.f.height, i.sea, i.params), rivers = buildRivers(S, i.f.height, i.sea, climate);
+  return { climate, rivers, land: buildLand(S, i.f, i.sea, i.seed, climate, rivers) };
 }
