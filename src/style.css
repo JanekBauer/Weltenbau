@@ -462,6 +462,12 @@ dialog.tree[open] { display: grid; grid-template-rows: auto auto 1fr; }
 .card .fold { position: absolute; right: -19px; top: 50%; width: 34px; height: 30px; margin-top: -15px; padding: 0; border-radius: 15px; background: var(--ink); color: var(--paper); font-size: 15px; font-weight: 700; line-height: 1; z-index: 1; } .card .fold::after { content: ''; position: absolute; inset: -7px -5px; }
 .card .fold[aria-expanded=true] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1.5px #7f97a1; width: 24px; height: 24px; margin-top: -12px; right: -14px; } .card .fold.up { left: -19px; right: auto; font-size: 20px; }
 
+dialog.kin[open] { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.kin .choice { flex: 0 1 260px; } .kin .treebar .hint { flex: 1 1 320px; }
+.kin .card.kind { background: var(--wash); } .kin .card .open { padding-top: 12px; } .kin .card .open span { flex: 1; }
+.kinfo { border-top: 1px solid var(--line); padding: 12px 20px 16px; display: grid; gap: 6px; max-height: 34dvh; overflow: auto; } .kinfo p { max-width: 75ch; } .kinfo .toggle { justify-self: start; }
+@media (max-width: 600px) { .kin .choice { flex: 1 1 170px; } .kin .choice legend { position: absolute; clip-path: inset(50%); } .kin .treebar .hint { order: 3; flex-basis: 100%; font-size: 15px; line-height: 1.25; } }
+
 /* Herrscher-Modus: Figur in der Zeitleiste, Seite der Rolle, Spieltisch */
 .pips { margin-left: 4px; display: inline-flex; gap: 3px; vertical-align: middle; }
 .pips i { width: 11px; height: 11px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--soft); }
