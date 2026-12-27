@@ -13,6 +13,7 @@ import { armsOf } from '../core/history/arms';
 import { calledOf, grown, inherits, rulerOf, signed } from '../core/history/persons';
 import { provinceOf } from '../core/history/provinces';
 import type { Vec3 } from '../core/vec';
+import { armySection } from './army';
 import { armsDialog, armsSvg } from './arms';
 import { short } from './chart';
 import { slider } from './dialogs';
@@ -234,6 +235,7 @@ export class StoryPanel {
           this.pick('rc-glaube', 'Glaube', A.faiths.filter((f) => f.gone === undefined || f.id === r.faith).map((f) => [f.id, f.name]), r.faith, (v) => s.editStory((B) => { B.realms[r.id].faith = v; })),
           this.slide('Heer', Math.min(100, (r.army / (r.pop * 0.1 + 1)) * 100), (v) => people(r.pop * 0.1 * v / 100), (v) => s.editStory((B) => { B.realms[r.id].army = Math.max(10, r.pop * 0.1 * v / 100); })),
           this.slide('Staatsschatz', Math.min(100, Math.max(0, r.gold / (r.pop * 0.5 + 2000)) * 100), (v) => short((r.pop * 0.5 + 2000) * v / 100), (v) => s.editStory((B) => { B.realms[r.id].gold = (r.pop * 0.5 + 2000) * v / 100; })))),
+      armySection(this, A, r),
       ...court(this, A, r),
       h('section', {}, h('h2', {}, 'Schichten'), h('div', { class: 'strata', 'aria-hidden': 'true' }, ...S.map((v, i) => h('i', { style: `flex:${v};background:${STRATA_COLORS[i]}` }))),
         h('dl', { class: 'facts' }, ...S.flatMap((v, i) => [h('dt', {}, h('i', { class: 'dot', style: `background:${STRATA_COLORS[i]}` }), A.strata[i]), h('dd', {}, `${nf.format(+(v * 100).toFixed(1))} %`)])),
