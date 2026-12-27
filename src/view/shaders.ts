@@ -288,7 +288,7 @@ void main() {
         if (distance(texture(uPaint, wd + way * 3.4), own) > 0.004) halo += 0.34;
       }
       cut = min(outer, 1.0);
-      near += 0.2;
+      near += 0.3;
       own.a = step(0.5, own.a);
       inner = min(inner, 1.0) * (1.0 - cut);
       own.rgb = mix(own.rgb, vec3(1.0), 0.65 * min(halo, 1.0) * (1.0 - cut));

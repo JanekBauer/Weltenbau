@@ -171,6 +171,10 @@ Kontrolle mit simulierten Mitspielern steht unter „Balance“.
 
 Gemalte Provinzen stehen je Zelle in `Age.county` (fehlt, solange niemand malt, `NO_PROV` folgt der Stadt). Wer wissen will, zu welcher Provinz Land gehört, fragt immer `countyOf`. Vor dem ersten Strich hält `freeze` fest, welches Land die berührten Provinzen haben, deshalb wechselt nur, was unter dem Pinsel lag. Gemalt wird nur innerhalb eines Reichs. Eine neue Provinz ohne Stadt bekommt mit `closeProvince` am Ende des Strichs einen Hauptort. In der Datei steht `county` als Läufe im Kopf, ältere Fassungen überlesen das.
 
+In `main.ts` entscheidet `beginProvince` beim Ansetzen, welche Provinz der Strich malt: die angetippte, eine neue oder eine gewählte. `endProvince` schließt ihn ab.
+
+Völker lassen sich einzeln setzen (`settleFolk`, Werkzeug `siedeln`). Wer im Dialog „Ich setze sie selbst“ wählt, beginnt mit `cultures: 0` und `until: 1`, die Zeit steht dann im leeren Jahr 1. „Geschichte beginnen“ läuft danach bis zum gewählten Ausgangspunkt.
+
 Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichsfarbe und jedem Reich eine Gruppe (`kin`). Der Shader zeichnet Grenzen zwischen Gruppen breit und dunkel, Grenzen darin schmaler.
 
 `troops.ts` teilt jedes Heer in Truppenarten auf (`TROOPS`, neue nur hinten). `Realm.army` bleibt die Kopfzahl, `Realm.troops` sind Anteile mit Summe 1. `goalOf` leitet die Aufstellung aus Rasse, Waren, Schatz und Wissen ab, `wish` ist der Wunsch von Hand, `drill` ein Vielfaches durch Gebäude. `edge` sagt, wie viel besser ein Heer für diesen Boden und diesen Gegner aufgestellt ist als ein gewöhnliches. Jede Schlacht merkt sich in `Battle.told`, was man zum Nachspielen braucht; `forget` streicht das nach 150 Jahren bis auf die 40 größten.

@@ -44,9 +44,10 @@ import { plain, type Ref } from './ui/storytext';
 import { Ticker } from './ui/ticker';
 import { rulerOf } from './core/history/persons';
 import { annals } from './core/history/annals';
-import { countyOf } from './core/history/provinces';
-import { moveCity, paintFolk, paintRealm, placeCity } from './core/history/edit';
-import { NO_FOLK, NO_REALM, alive, type Age } from './core/history/types';
+import { closeProvince, countyOf, openProvince, paintProvince } from './core/history/provinces';
+import { Teller } from './core/history/teller';
+import { moveCity, paintFolk, paintRealm, placeCity, addFolk, settleFolk, MAX_FOLK } from './core/history/edit';
+import { NO_FOLK, NO_PROV, NO_REALM, alive, type Age } from './core/history/types';
 import { folkDialog, strideName } from './ui/hand';
 import { Input, type WheelMode } from './ui/input';
 import { Overlay } from './ui/overlay';
@@ -73,6 +74,10 @@ const st = {
   /** Bereich der linken Leiste, und ob sein Feld offen ist */
   area: HOME.erde, open: false, allTowns: false,
   era: 'erde' as Era, page: null as Ref | null, realm: -1, folk: -1, moving: -1,
+  /** Werkzeug Provinz: Nummer, FRESH, NO_PROV oder UNDER */
+  prov: -3,
+  /** Werkzeug Ansiedeln: Nummer eines Volks oder `newOf(rasse)` */
+  settler: -10,
   /** Der nächste Tipp auf die Karte setzt eine Notiz (-1) oder versetzt die mit dieser Nummer. */
   pinning: null as number | null,
   fate: 'vulkan' as Fate, trip: null as Trip | null,
@@ -135,9 +140,13 @@ const size = slider('Pinselgröße', { min: 0, max: 100, value: vOf(st.km), text
 const strength = slider('Stärke', { min: 1, max: 10, value: st.strength, text: String, input: (v) => { st.strength = v; } });
 const pickOf = (label: string, names: readonly string[], value: number, set: (v: number) => void) => { const p = h('select', { 'aria-label': label, onchange: () => { set(+p.value); p.blur(); } }, ...names.map((n, i) => h('option', { value: i }, n)).filter((_, i) => i !== 1)); p.value = String(value); return p; };
 const stuff = pickOf('Landschaft', BIOME_NAMES, st.stuff, (v) => { st.stuff = v; }), ore = pickOf('Bodenschatz', ORE_NAMES, st.ore, (v) => { st.ore = v; });
-const whose = h('select', { 'aria-label': 'Was gemalt wird', onchange: () => { const v = +whose.value; whose.blur(); if (st.tool === 'reich') st.realm = v; else if (v === FRESH) { whose.value = String(st.folk); newFolk(); } else st.folk = v; } });
+const whose = h('select', { 'aria-label': 'Was gemalt wird', onchange: () => { const v = +whose.value; whose.blur(); if (st.tool === 'reich') st.realm = v; else if (st.tool === 'provinz') { st.prov = v; redraw(); } else if (v === FRESH) { fillWhose(); newFolk(); } else if (st.tool === 'siedeln') st.settler = v; else st.folk = v; } });
 /** Eintrag in den Listen für ein Volk oder Reich, das es noch nicht gibt */
 const FRESH = -2;
+/** Provinz, in der der Strich beginnt */
+const UNDER = -3;
+/** Ein neues Volk dieser Rasse, mit jedem Tippen ein weiteres */
+const newOf = (race: number) => -10 - race;
 const omen = h('select', { 'aria-label': 'Was geschehen soll', onchange: () => { st.fate = omen.value as Fate; omen.blur(); layout(); } },
   ...[false, true].map((good) => h('optgroup', { label: good ? 'Glück' : 'Unglück' }, ...FATES.filter((f) => f.good === good).map((f) => h('option', { value: f.id }, f.name)))));
 const omenText = h('p', { class: 'hint' });
@@ -315,7 +324,7 @@ function tick(now: number) {
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
   overlay.draw({ plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
-  if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), from: st.trip?.from ?? -1 });
+  if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), from: st.trip?.from ?? -1 });
   if (moving) viewDirty = true;
   if ((viewDirty || movingUntil) && !frame) frame = requestAnimationFrame(tick);
 }
@@ -339,7 +348,7 @@ function refresh() {
   document.title = `${w.name} – Weltenbau`;
   undo.disabled = !s.canUndo; redo.disabled = !s.canRedo;
   const people = st.era === 'voelker', A = s.age;
-  const mine = playing(), steps = mine || (!!w.self && (!people || !!A)), label = !free ? 'Anhalten' : mine ? 'Nächstes Jahr' : steps ? `${people ? strideName(s.stride) : '5 Mio. Jahre'} weiter` : !people ? 'Zeit laufen lassen' : A ? 'Geschichte weiter' : 'Völker erschaffen';
+  const mine = playing(), steps = mine || (!!w.self && (!people || !!A)), label = !free ? 'Anhalten' : mine ? 'Nächstes Jahr' : steps ? `${people ? strideName(s.stride) : '5 Mio. Jahre'} weiter` : !people ? 'Zeit laufen lassen' : A ? A.year === 1 ? 'Geschichte beginnen' : 'Geschichte weiter' : 'Völker erschaffen';
   setIcon(play, !free ? 'pause' : steps ? 'schritt' : 'start');
   play.classList.toggle('step', steps && free); play.dataset.kurz = mine ? '+1' : people ? `+${s.stride}` : '+5';
   hero.hidden = skip.hidden = !mine; dock.classList.toggle('playing', mine); pace.hidden = mine; skip.disabled = !free;
@@ -370,6 +379,8 @@ function refresh() {
   panel.knobs();
   for (const [i, [e]] of ERAS.entries()) eraButtons[i].setAttribute('aria-pressed', String(e === st.era));
   if (st.page && !exists(st.page)) st.page = null;
+  // Nach Rückgängig kann das Gewählte fehlen
+  if (!whose.hidden && document.activeElement !== whose) fillWhose();
   drawLegend();
   town.refresh();
   desk.update();
@@ -420,7 +431,22 @@ function drawLegend() {
   drawer.setLegend(!st.open || !areaOf(st.area).views.length || (isStory(st.layer) && !A) ? null : legend(st.layer, A, { open: visit, look: (c) => fly(s.sphere.at(c)) }));
 }
 function fillWhose() {
-  const A = s.age;
+  const A = s.age, entry = (value: number, text: string) => h('option', { value }, text);
+  if (A && st.tool === 'provinz') {
+    if (st.prov >= 0 && st.prov !== NO_PROV && !(A.provinces?.[st.prov] && alive(A.provinces[st.prov]))) st.prov = UNDER;
+    const mine = st.prov === NO_PROV ? undefined : A.provinces?.[st.prov];
+    whose.replaceChildren(entry(UNDER, 'Angetippte Provinz'), ...(mine ? [entry(mine.id, mine.name)] : []), entry(FRESH, 'Neue Provinz'), entry(NO_PROV, 'Gemaltes zurücknehmen'));
+    whose.value = String(st.prov);
+    toolHint.textContent = st.prov === FRESH ? 'Male das Land der neuen Provinz. Sie liegt immer in einem einzigen Reich.' : st.prov === NO_PROV ? 'Das Land gehört danach wieder zur Provinz seiner Stadt.' : mine ? `Erweitert ${mine.name}, aber nicht über das Reich hinaus.` : 'Beginne in einer Provinz und ziehe ihre Grenze nach außen.';
+    return;
+  }
+  if (A && st.tool === 'siedeln') {
+    const live = A.cultures.filter((k) => k.gone === undefined);
+    if (st.settler >= 0 ? !A.cultures[st.settler] : !A.races[-10 - st.settler]) st.settler = newOf(A.races.find((r) => r.on)?.id ?? 0);
+    whose.replaceChildren(h('optgroup', { label: 'Neues Volk' }, ...A.races.map((r) => entry(newOf(r.id), `Neues Volk: ${r.name}`)), entry(FRESH, 'Mit eigenem Namen …')), ...(live.length ? [h('optgroup', { label: 'Noch ein Siedlungsgebiet für' }, ...live.map((k) => entry(k.id, `${k.name} (${A.races[k.race].name})`)))] : []));
+    whose.value = String(st.settler);
+    return;
+  }
   if (!A || (st.tool !== 'reich' && st.tool !== 'volk')) return;
   const realm = st.tool === 'reich', own = realm ? 'Neues Reich' : 'Neues Volk …', list = realm ? A.realms.filter(alive).sort((a, b) => b.pop - a.pop) : A.cultures.filter((k) => k.gone === undefined || k.id === st.folk);
   if (realm && !list.some((r) => r.id === st.realm) && st.realm !== NO_REALM && st.realm !== FRESH) { const open = st.page?.kind === 'reich' ? st.page.id : -1; st.realm = (list.find((r) => r.id === open) ?? list[0])?.id ?? FRESH; }
@@ -440,9 +466,10 @@ function layout() {
   omenText.textContent = FATES.find((f) => f.id === st.fate)!.hint;
   toolHint.textContent = info?.hint ?? ''; toolHint.hidden = !info?.hint;
   AREAS.forEach((a, i) => { areaButtons[i].hidden = a.era !== st.era; });
-  size.el.hidden = !['land', 'meer', 'heben', 'senken', 'glaetten', 'natur', 'reich', 'volk'].includes(st.tool) && !platePaint();
-  whose.hidden = st.tool !== 'reich' && st.tool !== 'volk';
+  size.el.hidden = !['land', 'meer', 'heben', 'senken', 'glaetten', 'natur', 'reich', 'provinz', 'volk'].includes(st.tool) && !platePaint();
+  whose.hidden = !['reich', 'provinz', 'volk', 'siedeln'].includes(st.tool);
   if (!whose.hidden) fillWhose();
+  if (st.tool === 'provinz') toolHint.hidden = false;
   strength.el.hidden = !['heben', 'senken', 'glaetten'].includes(st.tool);
   stuff.hidden = st.tool !== 'natur'; ore.hidden = st.tool !== 'schatz';
   app.classList.toggle('phone', isPhone);
@@ -471,7 +498,7 @@ function toggleMenu(on: boolean) { menu.hidden = !on; menuBtn.setAttribute('aria
 
 /* ---------- Handlungen ---------- */
 
-const painting = () => s.busy === 'nein' && (st.tool === 'land' || st.tool === 'meer' || st.tool === 'heben' || st.tool === 'senken' || st.tool === 'glaetten' || st.tool === 'natur' || ((st.tool === 'reich' || st.tool === 'volk') && !!s.age && !!s.nature) || platePaint());
+const painting = () => s.busy === 'nein' && (st.tool === 'land' || st.tool === 'meer' || st.tool === 'heben' || st.tool === 'senken' || st.tool === 'glaetten' || st.tool === 'natur' || ((st.tool === 'reich' || st.tool === 'provinz' || st.tool === 'volk') && !!s.age && !!s.nature) || platePaint());
 /** Der Pinsel malt an einer Platte, die schon da ist oder mit dem ersten Strich entsteht */
 const platePaint = () => st.tool === 'platten' && (st.draft?.way === 'malen' || (st.paintPlate && st.selected >= 0));
 /** Eine neue Platte wartet darauf, eingesetzt zu werden */
@@ -502,15 +529,19 @@ function openArea(id: string) {
 function pickArea(id: string) { if (id === st.area && st.open && !(phone.matches && st.panel)) { st.open = false; setTool('ansehen'); } else openArea(id); }
 function setStyle(i: number) { view.style = storyMap.style = i; look.value = String(i); redraw(); }
 function setMode(m: Mode) { glide = null; cam.setMode(m); setting('ansicht', m); swivel.hidden = m !== 'relief'; refresh(); }
+let otherKm = 160;
 function setTool(t: Tool) {
   if (stroke) { stroke = null; s.endStory(); s.endEdit(); }
   const was = st.tool, home = t === 'ansehen' ? undefined : areaWithTool(st.era, t);
   st.tool = t;
+  // Provinzen sind viel kleiner als Reiche und merken sich deshalb eine eigene Pinselgröße
+  if ((was === 'provinz') !== (t === 'provinz')) { [st.km, otherKm] = [otherKm, st.km]; size.set(vOf(st.km)); }
   if (home) { if (home.id !== st.area) { st.area = home.id; setLayer(lastView[home.id] ?? home.views[0] ?? home.base!); } st.open = true; }
   if (t !== 'reise' && st.page?.kind !== 'reise' && !trail.some((x) => x.page.kind === 'reise')) st.trip = null;
   st.paintPlate = false; st.draft = null; st.moving = -1; st.pinning = null;
   if (t === 'reich') { if (st.page?.kind === 'reich') st.realm = st.page.id; setLayer('reiche'); }
-  if (t === 'volk') setLayer('voelker');
+  if (t === 'provinz') { st.prov = st.page?.kind === 'provinz' ? st.page.id : UNDER; setLayer('provinzen'); }
+  if (t === 'volk' || t === 'siedeln') setLayer('voelker');
   if (t === 'reise') { st.trip = null; if (st.page?.kind === 'reise') st.page = null; }
   if (t === 'platten') { st.page = null; trail.length = 0; }
   else if (was === 'platten') st.selected = -1;
@@ -578,7 +609,7 @@ function newWorld() {
 /** Auf einer leeren Welt liegt nach dem Entstehen gleich der Pinsel für Land bereit. */
 let fresh = false;
 function newFolk() {
-  folkDialog(s, (id) => { st.folk = id; if (st.tool !== 'stadt') setTool('volk'); else layout(); say(st.tool === 'stadt' ? 'Tippe jetzt auf Land, um die erste Stadt zu gründen.' : `Male jetzt, wo die ${s.age!.cultures[id].name} leben.`, 8000); }, say);
+  folkDialog(s, (id) => { st.folk = id; if (st.tool === 'siedeln') { st.settler = id; layout(); say(`Tippe jetzt dorthin, wo die ${s.age!.cultures[id].name} leben sollen.`, 8000); return; } if (st.tool !== 'stadt') setTool('volk'); else layout(); say(st.tool === 'stadt' ? 'Tippe jetzt auf Land, um die erste Stadt zu gründen.' : `Male jetzt, wo die ${s.age!.cultures[id].name} leben.`, 8000); }, say);
 }
 /** Im Handbetrieb: genau ein Schritt. Wer schneller tippt, als gerechnet wird, bekommt trotzdem jeden Schritt. */
 let wanted = 0;
@@ -684,15 +715,17 @@ function addNote(at: Vec3) {
   f?.focus({ preventScroll: true }); f?.select();
 }
 function openCharts(start?: Parameters<typeof chartDialog>[2]) { if (s.world) chartDialog(s, tell, start ?? (st.era === 'voelker' && s.age ? { key: 'rasse' } : {})); }
+/** Das Land ist leer, gleich werden die Völker von Hand angesiedelt. */
+let settling = false;
 function openPeoples() {
   if (s.busy !== 'nein' || !s.nature) return;
-  peoplesDialog(s, (o) => { st.page = null; st.over = false; setLayer('reiche'); settle(); s.tellStory(o); if (!o.cultures) say('Das Land ist leer. Öffne „Völker“ und schalte „Volk malen“ ein, um das erste Volk zu erfinden und seine Heimat zu malen.', 9000); });
+  peoplesDialog(s, (o) => { st.page = null; st.over = false; setLayer('reiche'); settle(); settling = !o.cultures; s.tellStory(o, settling ? 1 : undefined); });
 }
 function playOrStop() {
   note.classList.remove('on');
   if ((s.world?.self || playing()) && (s.busy === 'nein' || s.single) && (st.era === 'erde' || s.age)) { stepOn(); return; }
   if (s.busy !== 'nein') { s.stop(); return; }
-  if (st.era === 'voelker') { if (s.age) s.tellStory(); else openPeoples(); return; }
+  if (st.era === 'voelker') { if (s.age && !s.age.cultures.length) { setTool('siedeln'); say('Setze zuerst mindestens ein Volk auf die Karte.'); } else if (s.age) s.tellStory(); else openPeoples(); return; }
   if (s.age) say('Die Erde bewegt sich, damit endet die Geschichte der Völker. Rückgängig holt sie zurück.', 9000);
   s.run();
 }
@@ -766,6 +799,44 @@ function foundRealm(d: Vec3): boolean {
   s.editStory((A, G) => { const n = placeCity(A, G, c, st.folk, true); st.realm = n.realm; return [{ year: A.year, kind: 'reich', cell: c, weight: 2, text: `Die {k:${n.culture}} gründen {c:${n.id}}. Daraus wächst {r:${n.realm}}.`, realms: [n.realm] }]; }, true);
   return true;
 }
+/** Setzt das gewählte Volk an diese Stelle, oder ein neues der gewählten Rasse. */
+function settleAt(d: Vec3) {
+  const G = s.ground, A = s.age, cell = s.sphere.locate(...d);
+  if (!A) return;
+  if (!G) { say('Einen Moment, das Land wird noch berechnet.'); return; }
+  if (G.wet[cell]) { say('Völker siedeln an Land.'); return; }
+  const fresh = st.settler < 0;
+  if (fresh && A.cultures.length >= MAX_FOLK) { say(`Mehr als ${MAX_FOLK} Völker passen nicht in eine Welt.`); return; }
+  let id = st.settler;
+  s.editStory((B, g) => { if (fresh) id = addFolk(B, -10 - st.settler).id; return settleFolk(B, g, cell, id); });
+  st.folk = id;
+  const k = s.age!.cultures[id];
+  say(fresh ? `Hier leben jetzt die ${k.name} (${A.races[k.race].name}).${A.year === 1 ? ' Setze weitere Völker oder lass die Geschichte beginnen.' : ''}` : `Die ${k.name} siedeln jetzt auch hier.`, 6000);
+}
+/** Provinz, die der laufende Strich malt, sonst -1. `strokeHits` zählt getroffenes Land. */
+let strokeProv = -1, strokeHits = 0, strokeNew = false;
+/** Entscheidet beim Ansetzen, welche Provinz gemalt wird. false: Hier geht es nicht. */
+function beginProvince(d: Vec3): boolean {
+  const A = s.age!, cell = s.sphere.locate(...d);
+  fillWhose();
+  strokeHits = 0; strokeNew = st.prov === FRESH; strokeProv = st.prov;
+  if (st.prov !== FRESH && st.prov !== UNDER) return true;
+  strokeProv = -1;
+  if (s.world.f.height[cell] <= s.world.sea) return false;
+  if (A.owner[cell] === NO_REALM) { say('Provinzen liegen in einem Reich. Hier herrscht noch niemand.'); return false; }
+  if (st.prov === UNDER) { strokeProv = countyOf(A, cell); if (strokeProv < 0) say('Hier ist noch keine Provinz. Wähle „Neue Provinz“.'); return strokeProv >= 0; }
+  s.editStory((B) => { strokeProv = openProvince(B, cell)?.id ?? -1; }, true);
+  return strokeProv >= 0;
+}
+/** Ende des Strichs: Eine neue Provinz bekommt ihren Hauptort. */
+function endProvince() {
+  const id = strokeProv;
+  if (strokeHits && id >= 0 && id !== NO_PROV) s.editStory((A, G) => { const T = new Teller(A); closeProvince(A, G, T, id); return T.log; }, true);
+  if (!strokeHits) { s.cancelStory(); const p = s.age?.provinces?.[id]; if (p) say(`${p.name} kann nur innerhalb des eigenen Reichs wachsen.`); }
+  s.endStory();
+  const p = s.age?.provinces?.[id];
+  if (strokeNew && strokeHits && p) { st.prov = id; say(`Neue Provinz ${p.name}, Hauptort ist ${s.age!.cities[p.seat].name}. Male weiter, um sie zu vergrößern.`, 7000); }
+}
 function startTrip(cell: number) {
   st.trip = { from: cell, to: -1, ride: st.trip?.ride ?? 1, ship: st.trip?.ship ?? true };
   if (st.page?.kind === 'reise') st.page = null;
@@ -787,6 +858,7 @@ function tapStory(x: number, y: number, touch: boolean) {
   const A = s.age!, d = cam.toDir(x, y);
   if (!d) return;
   if (st.moving >= 0) { const id = st.moving; st.moving = -1; carry(id, d); return; }
+  if (st.tool === 'siedeln' && s.busy === 'nein') { settleAt(d); return; }
   if (st.tool === 'schicksal' && s.busy === 'nein') { strike(s.sphere.locate(...d)); return; }
   const hit = storyMap.hit(x, y, touch ? 20 : 9);
   if (st.tool === 'reise') {
@@ -820,6 +892,7 @@ function paintAt(x: number, y: number, p: number) {
   const d = cam.toDir(x, y);
   if (!d) return;
   if (st.tool === 'reich') { if (st.realm !== NO_REALM && st.realm !== FRESH && !(s.age?.realms[st.realm] && alive(s.age.realms[st.realm]))) fillWhose(); s.editStory((A, G) => paintRealm(A, G, d, st.km, st.realm), true); return; }
+  if (st.tool === 'provinz') { s.editStory((A, G) => { strokeHits += paintProvince(A, G, d, st.km, strokeProv); }, true); return; }
   if (st.tool === 'volk') { if (st.folk !== NO_FOLK && !s.age?.cultures[st.folk]) fillWhose(); s.editStory((A, G) => paintFolk(A, G, d, st.km, st.folk), true); return; }
   s.beginEdit();
   if (st.tool === 'natur') { s.dab('biome', d, st.km, 1, st.stuff); return; }
@@ -881,6 +954,7 @@ const input = new Input(over, {
     if (st.tool === 'stadt') { if (s.busy === 'nein' && s.age) { carried = storyMap.cityAt(x, y, 18); carriedFrom = [x, y]; } return carried >= 0; }
     if (!painting() || !cam.toDir(x, y)) return false;
     if (st.tool === 'reich' && st.realm === FRESH && !foundRealm(cam.toDir(x, y)!)) return false;
+    if (st.tool === 'provinz' && !beginProvince(cam.toDir(x, y)!)) return false;
     if (st.tool === 'platten' && st.draft) {
       const id = s.startPlate(cam.toDir(x, y)!);
       if (id < 0) { say(NO_ROOM, 5000); return false; }
@@ -904,7 +978,8 @@ const input = new Input(over, {
     if (stroke && !cancelled) paintFrame(stroke.last);
     stroke = null; dragging = false;
     if (carried >= 0) { const id = carried, at = st.place; carried = -1; st.place = null; if (at && !cancelled) carry(id, at); else if (!cancelled) openPage({ kind: 'stadt', id }); redraw(); return; }
-    if (cancelled) { s.cancelStory(); s.cancelEdit(); if (st.tool === 'reich' && !s.age?.realms[st.realm] && st.realm !== NO_REALM) st.realm = FRESH; } else { s.endStory(); s.endEdit(); if (platePaint()) settle(); }
+    if (cancelled) { s.cancelStory(); s.cancelEdit(); if (st.tool === 'reich' && !s.age?.realms[st.realm] && st.realm !== NO_REALM) st.realm = FRESH; } else { if (st.tool === 'provinz' && strokeProv >= 0) endProvince(); s.endStory(); s.endEdit(); if (platePaint()) settle(); }
+    strokeProv = -1;
     if (!whose.hidden) fillWhose();
   },
   pan(dx, dy) { turnToLand = false; glide = null; cam.panBy(dx, dy); redraw(); },
@@ -1014,11 +1089,12 @@ s.onChange = () => {
     s.single = false;
     if (ran) { ran = false; yearDone(); }
     if (fresh) { fresh = false; setTool('land'); say('Male jetzt Land auf den Ozean. Links wechselst du das Werkzeug und änderst die Pinselgröße.', 10000); }
+    if (settling && s.age) { settling = false; setTool('siedeln'); say('Das Land ist leer. Wähle links ein Volk und tippe dorthin, wo es leben soll.', 10000); }
     if (switchTo !== null) { const on = switchTo; switchTo = null; byHand(on); }
     if (wanted > 0) { wanted--; queueMicrotask(stepOn); }
   }
 };
-s.onError = (m) => { wanted = 0; switchTo = null; fresh = false; turnToLand = false; say(m, 8000); };
+s.onError = (m) => { wanted = 0; switchTo = null; fresh = false; settling = false; turnToLand = false; say(m, 8000); };
 s.onOrigin = (y) => say(`Jahr ${y}, dein Ausgangspunkt. Sieh dich um, ändere, was du willst, und lass die Zeit dann weiterlaufen.`, 9000);
 s.onFutureDropped = () => say('Ab hier entsteht eine neue Zukunft. Rückgängig holt die alte zurück.');
 
