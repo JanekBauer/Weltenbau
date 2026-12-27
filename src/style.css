@@ -151,6 +151,16 @@ dialog form { padding: 16px 20px 0; display: grid; gap: 14px; }
 .segments span { display: grid; place-items: center; min-height: 42px; padding: 0 6px; font-weight: 500; text-align: center; line-height: 1.1; }
 .segments :checked + span { background: var(--ink); color: var(--paper); }
 .segments :focus-visible + span { outline: 2.5px solid var(--mark); outline-offset: -4px; }
+/* Viele Möglichkeiten nebeneinander brechen um, statt zu quetschen */
+.many .segments { flex-wrap: wrap; gap: 1px; background: var(--line); }
+.many .segments label { flex: 1 0 30%; background: var(--paper); }
+.many .segments label + label { border-left: 0; }
+.unseen { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.dropzone { display: grid; place-items: center; min-height: 48px; border: 1.5px dashed var(--ink); border-radius: 4px; font-weight: 500; cursor: pointer; position: relative; }
+.dropzone:focus-within { outline: 2.5px solid var(--mark); outline-offset: 2px; }
+.stack .film[width="720"] { cursor: crosshair; }
+.meer { grid-template-columns: 1fr auto; align-items: center; display: grid; }
+.meer input { width: 72px; height: 44px; padding: 3px; border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; }
 summary { min-height: 44px; display: list-item; padding: 10px 0; cursor: pointer; font-weight: 500; }
 details[open] { display: grid; gap: 12px; }
 dialog footer { position: sticky; bottom: 0; background: var(--paper); padding: 12px 0 16px; }

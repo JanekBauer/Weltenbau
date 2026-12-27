@@ -55,8 +55,8 @@ export interface Fields {
   ore: Uint8Array;
 }
 
-/** 'leer': nur Ozean, das Land malt man selbst */
-export type Layout = 'erde' | 'pangaea' | 'inseln' | 'leer';
+/** 'leer': nur Ozean, das Land malt man selbst. 'vorlage': nach einem eigenen Bild, siehe template.ts. */
+export type Layout = 'erde' | 'pangaea' | 'inseln' | 'leer' | 'vorlage';
 
 export interface Params {
   layout: Layout;
