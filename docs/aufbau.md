@@ -243,7 +243,7 @@ Nachts leuchten die Städte: `lights` malt sie als Lichtpunkte auf einen Würfel
 
 Jahreszeiten (`season`, `seasonMix`) sind nur gezeichnet. Aus Jahresmittel und Schwankung folgt je Bildpunkt die Temperatur des Monats, daraus Schnee, Meereis, Herbstlaub und das Grün der Savannen. Ohne gewählte Jahreszeit zeigt die Karte das ganze Jahr wie bisher.
 
-Auf Pergament und in Tusche stehen gezeichnete Berge, Hügel und Bäume (`glyphs.ts` malt die Vorlagen). Jede Nummer gehört zu einem festen Ort auf der Kugel, gleichmäßig verteilt und von Nord nach Süd gezählt, damit Südliches Nördliches verdeckt. `glyphVert` wählt das Zeichen erst auf der Grafikkarte nach Höhe, Rauheit und Landschaft. Beim Hineinzoomen wachsen die Zeichen, bis eine viermal so dichte Verteilung übernimmt.
+Auf Pergament und in Tusche stehen gezeichnete Berge, Hügel und Bäume (`glyphs.ts` malt die Vorlagen). Jede Nummer gehört zu einem festen Ort auf der Kugel, gleichmäßig verteilt und von Nord nach Süd gezählt, damit Südliches Nördliches verdeckt. `glyphVert` wählt das Zeichen erst auf der Grafikkarte nach Höhe, Rauheit und Landschaft. Beim Hineinzoomen wachsen die Zeichen, bis eine viermal so dichte Verteilung übernimmt. Auf hoher See stehen Wellen, selten ein Schiff oder ein Ungeheuer.
 
 Den Stadtplan zeichnet `ui/cityview.ts` auf eine 2D-Fläche. Dächer, Schatten und Baumkronen rechnet `view/townart.ts` einmal je Plan aus und legt sie als fertige Pfade ab. Beim Schieben und Zoomen werden sie nur noch gefüllt, je Helligkeit ein Pfad für alle Häuser zusammen.
 
