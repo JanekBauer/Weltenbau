@@ -63,7 +63,9 @@ export function drawShip(g: G, pennant: string, dark = false) {
 }
 
 /** Vulkan mit Krater. Der Fuß liegt etwas unter null, die Mitte bei null. Tätige rauchen, und nachts glüht ihr Krater. */
-export function volcano(g: G, live: boolean, night: boolean, dice: number) {
+/** Nicht jeder tätige Vulkan bricht gerade aus: 0 ruht, 0.5 dampft, 1 raucht kräftig */
+const plume = (dice: number) => { const r = (dice * 7.31) % 1; return r < 0.42 ? 0 : r < 0.76 ? 0.5 : 1; };
+export function volcano(g: G, live: boolean, night: boolean, dice: number, white = false) {
   const [light, mid, dark, deep] = night ? ['#565c70', '#3e4358', '#2b3044', '#1b1e2d'] : live ? ['#a5907f', '#836d60', '#5f4d47', '#3a2d2b'] : ['#aaa285', '#8b866b', '#686551', '#57533f'];
   // Erloschene sind abgetragen und flacher
   const top = live ? -14 : -9;
@@ -72,13 +74,18 @@ export function volcano(g: G, live: boolean, night: boolean, dice: number) {
   g.save(); g.beginPath(); g.moveTo(-25, 5); g.bezierCurveTo(-14, 3, -9, -7, -4.2, top); g.quadraticCurveTo(0, top + 1.6, 4.2, top); g.bezierCurveTo(9, -7, 14, 3, 25, 5); g.quadraticCurveTo(0, 10, -25, 5); g.closePath(); g.fillStyle = slope; g.fill(); g.clip();
   g.lineWidth = 0.7; g.lineCap = 'round';
   for (let i = 0; i < 9; i++) { const t = (i + 0.5) / 9 - 0.5; g.strokeStyle = t < 0 ? `rgba(40,30,30,${0.18 + 0.1 * (i % 2)})` : `rgba(255,240,225,${night ? 0.05 : 0.10 + 0.06 * (i % 2)})`; g.beginPath(); g.moveTo(t * 7, top + 2); g.quadraticCurveTo(t * 15, -3, t * 46, 7); g.stroke(); }
+  if (white) {
+    const cap = g.createLinearGradient(-9, 0, 9, 0); cap.addColorStop(0, night ? '#98a2ba' : '#ffffff'); cap.addColorStop(1, night ? '#5d6780' : '#c3cfdb');
+    const y = top * 0.42; g.fillStyle = cap; g.beginPath(); g.moveTo(-14, y); g.lineTo(-8.6, y); g.lineTo(-5.6, y - 2.6); g.lineTo(-3.4, y + 1.2); g.lineTo(-0.9, y - 2); g.lineTo(1.6, y + 1.6); g.lineTo(4, y - 2.2); g.lineTo(6.4, y + 0.6); g.lineTo(14, y - 1); g.lineTo(6, top - 3); g.lineTo(-6, top - 3); g.fill();
+  }
   g.restore();
   g.beginPath(); g.ellipse(0, top, 4.2, 1.4, 0, 0, 7); g.fillStyle = deep; g.fill(); g.lineWidth = 0.7; g.strokeStyle = light; g.stroke();
-  if (!live) return;
+  const smoke = live ? plume(dice) : 0; if (!smoke) return;
   if (night) { const glow = g.createRadialGradient(0, -14, 0, 0, -14, 24); glow.addColorStop(0, 'rgba(255,150,60,.75)'); glow.addColorStop(0.3, 'rgba(240,80,30,.35)'); glow.addColorStop(1, 'rgba(220,60,20,0)'); g.fillStyle = glow; g.fillRect(-24, -39, 48, 48); }
   g.beginPath(); g.ellipse(0, -13.9, 2.9, 0.8, 0, 0, 7); g.fillStyle = night ? '#ffc05a' : '#f0732e'; g.fill();
-  g.strokeStyle = night ? '#ff8a3a' : '#e0622a'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(1.2, -12.8); g.quadraticCurveTo(2.6, -8, 5.4 + 2 * dice, -4); g.stroke();
+  if (smoke === 1) { g.strokeStyle = night ? '#ff8a3a' : '#e0622a'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(1.2, -12.8); g.quadraticCurveTo(2.6, -8, 5.4 + 2 * dice, -4); g.stroke(); }
   // Rauch: Ballen, die nach oben größer und blasser werden und mit dem Wind abdriften
+  g.translate(0, -14); g.scale(smoke === 1 ? 1 : 0.6, smoke === 1 ? 1 : 0.62); g.translate(0, 14);
   for (let i = 0; i < 15; i++) {
     const t = i / 14, x = 24 * t ** 1.7 + 2.6 * Math.sin(i * 1.9 + dice * 20) * (0.25 + t), y = -15.5 - 40 * t ** 0.85, r = 2.6 + 9.5 * t, tone = night ? 62 + 30 * t : 112 + 96 * t, warm = Math.max(0, 1 - 4 * t) * (night ? 1 : 0.4);
     const c = (l: number, o: number) => `rgba(${Math.round(Math.min(255, l + 130 * warm))},${Math.round(l + 25 * warm)},${Math.round(l + (night ? 16 : 5))},${o})`, o = 0.85 * (1 - t) ** 0.6, puff = g.createRadialGradient(x - r * 0.35, y - r * 0.35, 0, x, y, r);
@@ -96,8 +103,8 @@ export function inkVolcano(g: G, ink: string, paper: string, live: boolean, dice
   g.beginPath(); g.moveTo(-13, 4); g.quadraticCurveTo(-5, 1, -3.4, top); g.quadraticCurveTo(-1.5, top + 1.6, 0, top + 0.6); g.quadraticCurveTo(1.6, top + 1.8, 3.4, top); g.quadraticCurveTo(5, 1, 13, 4); g.stroke();
   // Schraffur auf der Schattenseite
   g.lineWidth = 0.7; g.beginPath(); for (let i = 0; i < 5; i++) { const t = i / 4; g.moveTo(1.4 + 1.6 * t, top + 3 + t * 5); g.lineTo(2.6 + 6.6 * t, top + 8 + t * (-top - 5)); } g.stroke();
-  if (!live) return;
+  const smoke = live ? plume(dice) : 0; if (!smoke) return;
   // Rauch als aufgerollte Wolke
-  g.lineWidth = 0.95; g.fillStyle = paper; const lean = 2 + 3 * dice;
-  for (const [x, y, r] of [[lean + 4, top - 15, 4.4], [lean, top - 11, 3.7], [lean * 0.4, top - 6.6, 2.9], [0, top - 3, 2]] as const) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.beginPath(); g.arc(x, y, r, 1.9, 6.6); g.stroke(); g.beginPath(); g.arc(x + r * 0.15, y + r * 0.1, r * 0.45, 2.6, 6); g.stroke(); }
+  g.lineWidth = 0.95; g.fillStyle = paper; const lean = 2 + 3 * dice, puffs = smoke === 1 ? 0 : 2;
+  for (const [x, y, r] of [[lean + 4, top - 15, 4.4], [lean, top - 11, 3.7], [lean * 0.4, top - 6.6, 2.9], [0, top - 3, 2]].slice(puffs) as [number, number, number][]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.beginPath(); g.arc(x, y, r, 1.9, 6.6); g.stroke(); g.beginPath(); g.arc(x + r * 0.15, y + r * 0.1, r * 0.45, 2.6, 6); g.stroke(); }
 }

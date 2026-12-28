@@ -269,6 +269,11 @@ export class WorldRenderer {
       lay(at, u, v, a, b);
       if (to >= 0 && R.pool[c] > big && R.pool[to] > big) { const w = 0.9 * Math.min(b, wide(to)[1]); lay(add(at, scale(way, 0.5)), u, v, (Math.hypot(...way) * RADIUS_KM) / 2 + w, -w); }
     }
+    // Salzpfannen, in denen die Flüsse der Trockengebiete enden. Je mehr Wasser ankommt, desto größer.
+    for (let c = 0; R && c < S.n; c++) if (R.lake[c] === 3 && !(R.pool[c] > 0)) {
+      const at = S.at(c), [e, n] = eastNorth(at), t = c * 2.4, u = add(scale(e, Math.cos(t)), scale(n, Math.sin(t))), v = add(scale(e, -Math.sin(t)), scale(n, Math.cos(t))), size = Math.min(0.42 * S.spacingKm, 15 + 9 * Math.sqrt(R.flow[c] / RIVER));
+      lay(at, u, v, 1.25 * size, 0.8 * size); for (let i = side.length - 24; i < side.length; i += 4) side[i + 2] = -side[i + 2];
+    }
     const mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined;
     // Überdecken sich zwei Seen, zählt das nähere Ufer
     gl.enable(gl.BLEND); gl.blendEquation(gl.MAX);
