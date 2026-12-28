@@ -223,13 +223,24 @@ float ground(vec3 d) {
 }`;
 
 /** Himmel in Blickrichtung `way`: unten dunstig hell, oben tiefblau, um die Sonne ein Schein */
-const SKY = `uniform vec3 uLook, uRight, uUp, uZenith, uLight3; uniform float uFocal, uDip; uniform vec2 uView, uMid, uSize;
+const SKY = `// Tageszeit im Relief: Anteil von Abend und Nacht
+uniform vec2 uDusk; uniform vec3 uLook, uRight, uUp, uZenith, uLight3; uniform float uFocal, uDip; uniform vec2 uView, uMid, uSize;
 vec3 gaze() { vec2 p = gl_FragCoord.xy / uSize * uView - vec2(uMid.x, uView.y - uMid.y); return normalize(uLook * uFocal + uRight * p.x + uUp * p.y); }
 vec3 sky(vec3 way, float dip) {
   float high = clamp((dot(way, uZenith) + dip) * 1.9, 0.0, 1.0), sun = max(dot(way, uLight3), 0.0);
   vec3 c = mix(vec3(0.80, 0.87, 0.89), vec3(0.42, 0.62, 0.76), smoothstep(0.0, 0.24, high)); c = mix(c, vec3(0.20, 0.38, 0.56), smoothstep(0.14, 0.75, high));
-  return c + vec3(1.0, 0.86, 0.62) * (0.18 * pow(sun, 6.0) + 0.35 * pow(sun, 220.0));
-}`;
+  c += vec3(1.0, 0.86, 0.62) * (0.18 * pow(sun, 6.0) + 0.35 * pow(sun, 220.0));
+  if (uDusk.x > 0.0) {
+    // Abendrot steht dort, wo die Sonne untergeht, gegenüber wird es schon blau
+    float side = 0.5 + 0.5 * dot(normalize(way - uZenith * dot(way, uZenith)), normalize(uLight3 - uZenith * dot(uLight3, uZenith)));
+    vec3 red = mix(vec3(0.80, 0.60, 0.62), vec3(1.0, 0.66, 0.36), side), eve = mix(red, vec3(0.62, 0.47, 0.58), smoothstep(0.0, 0.20, high)); eve = mix(eve, vec3(0.20, 0.25, 0.45), smoothstep(0.12, 0.65, high));
+    c = mix(c, eve + vec3(1.0, 0.60, 0.25) * 0.30 * pow(side, 14.0) * exp(-high * 9.0), uDusk.x);
+  }
+  if (uDusk.y > 0.0) c = mix(c, mix(vec3(0.13, 0.20, 0.31), vec3(0.025, 0.045, 0.105), smoothstep(0.0, 0.45, high)), uDusk.y);
+  return c;
+}
+// Dunst in der Ferne
+vec3 haze() { return mix(mix(vec3(0.68, 0.79, 0.85), vec3(0.86, 0.64, 0.56), uDusk.x), vec3(0.10, 0.16, 0.26), uDusk.y); }`;
 export const screenVert = `${HEAD}
 in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -577,10 +588,17 @@ void main() {
     float f = min(260.0, 0.22 * gScale); vec4 w = noise(TURN * up * f) + 0.6 * noise(TURN * up * f * 2.7);
     vec3 tilted = normalize(up + w.yzw * 0.03), back = reflect(way, tilted); float graze = pow(1.0 - max(dot(-way, tilted), 0.0), 4.0);
     col = mix(col, sky(back, 0.0), wet * (0.05 + 0.5 * graze));
-    col += vec3(1.0, 0.92, 0.75) * pow(max(dot(back, uLight3), 0.0), 60.0) * wet * 0.5;
+    col += mix(vec3(1.0, 0.92, 0.75), vec3(1.0, 0.62, 0.35), uDusk.x) * pow(max(dot(back, uLight3), 0.0), 60.0) * wet * 0.5 * (1.0 - 0.75 * uDusk.y);
+  }
+  if (uDusk.x > 0.0) col = mix(col, col * mix(vec3(0.50, 0.50, 0.72), vec3(1.22, 0.94, 0.66), smoothstep(0.35, 1.05, shade)), uDusk.x * (1.0 - 0.7 * wet));
+  if (uDusk.y > 0.0) {
+    // Mondlicht nimmt die Farbe, aus Städten scheint es warm
+    vec3 moon = mix(vec3(dot(col, vec3(0.3, 0.55, 0.15))), col, 0.55) * vec3(0.27, 0.35, 0.52) * (0.55 + 0.6 * clamp(shade, 0.0, 1.3));
+    float lamp = texture(uLight, wd).r; moon += vec3(1.0, 0.64, 0.28) * lamp * (0.45 + 0.5 * noise(TURN * d * 700.0).x) * (1.0 - wet);
+    col = mix(col, moon, uDusk.y);
   }
   // Je weiter weg, desto mehr Luft liegt dazwischen
-  col = mix(col, vec3(0.68, 0.79, 0.85), (1.0 - exp(-max(far / uDist - 1.1, 0.0) * 0.5)) * 0.8);
+  col = mix(col, haze(), (1.0 - exp(-max(far / uDist - 1.1, 0.0) * 0.5)) * 0.8);
   o = vec4(col, 1.0); return;
 #endif
   if (uSunMix > 0.0 && uGlobe == 1) {
@@ -632,7 +650,16 @@ void main() {
 export const depthFrag = `${HEAD}
 out vec4 o; void main() { o = vec4(0.0); }`;
 export const skyFrag = `${HEAD}
-${SKY} out vec4 o; void main() { o = vec4(sky(gaze(), uDip), 1.0); }`;
+${SKY} out vec4 o;
+float lot(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+void main() {
+  vec3 way = gaze(), c = sky(way, uDip);
+  if (uDusk.y > 0.0) {
+    vec3 q = way * 70.0, id = floor(q); float r = lot(id);
+    if (r > 0.90) { vec3 off = q - id - 0.25 - 0.5 * vec3(lot(id + 7.0), lot(id + 13.0), lot(id + 29.0)); off -= way * dot(off, way); float b = (r - 0.90) * 10.0; c += vec3(0.85, 0.90, 1.0) * (0.25 + 0.75 * b * b) * smoothstep(1.0 + b, 0.3, length(off) * uFocal / 70.0) * uDusk.y * smoothstep(0.02, 0.2, dot(way, uZenith) + uDip); }
+  }
+  o = vec4(c, 1.0);
+}`;
 /**
  * Gezeichnete Berge und Bäume. Zu jeder Nummer gehört ein fester Ort der Kugel, gleichmäßig verteilt und von Nord nach Süd gezählt.
  * Deshalb verdeckt ein südliches Zeichen immer die nördlichen hinter ihm, wie auf alten Karten.

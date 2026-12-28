@@ -32,6 +32,8 @@ const PATHS = {
   relief: '<path d="M2 18.500l5.5-9 3.5 5 3-4.5 7 8.500z"/><path d="M2 18.500l3 2.500h14l2-2.5"/>',
   linksrum: '<path d="M5 5v5h5"/><path d="M5.5 10A7.5 7.5 0 1112 19.5"/>',
   rechtsrum: '<path d="M19 5v5h-5"/><path d="M18.5 10A7.5 7.5 0 1012 19.5"/>',
+  abend: '<path d="M2.500 17h19M6.500 17a5.500 5.500 0 0111 0M12 4.500v3M4.500 9.500l1.800 1.500M19.500 9.500l-1.800 1.500M7 20.500h10"/>',
+  mond: '<path d="M19.500 14.500A8 8 0 119.500 4.500a6.500 6.500 0 0010 10z"/>',
   flacher: '<path d="M3 17h18M12 5v8M8.5 9.500L12 13l3.5-3.5"/>',
   steiler: '<path d="M3 17h18M12 13V5M8.5 8.500L12 5l3.5 3.5"/>',
   diagramm: '<path d="M4 4v16h16"/><path d="M8 16v-4M12.5 16V7M17 16v-6" stroke-width="2.6"/>',
