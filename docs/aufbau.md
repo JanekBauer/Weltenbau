@@ -227,6 +227,8 @@ An steilen Hängen verwischt `ground` das Rauschen entlang der Fallrichtung (`fi
 
 Flüsse stehen im Würfel als Richtung zur Flussmitte, nicht als Entfernung (`riverFrag`). So bleiben auch dünne Läufe beim Hineinzoomen ganz. Ihre Schlingen im Flachland sind nur gezeichnet.
 
+Seen über dem Meeresspiegel (`Rivers.pool`) stehen in einem eigenen Würfel als Entfernung zum Ufer (`lakeFrag`). Der Shader behandelt sie danach wie flaches Wasser, deshalb gilt jeder Kartenstil auch für sie.
+
 Im Relief wird zuerst die Karte des sichtbaren Ausschnitts von oben gezeichnet und dann auf ein angehobenes Gitter gelegt. Jede Ebene funktioniert deshalb dort ohne eigenen Code. `Camera.toDir` und `toScreen` rechnen dieselbe Ansicht für Klicks und Beschriftungen nach.
 
 In Bewegung zeichnet die Karte einfacher (`swift`: das Schräglicht entsteht aus Nachbarpunkten) und auf langsamen Geräten gröber (`view/pace.ts` misst den Bildabstand). 220 ms nach der letzten Bewegung kommt das genaue Bild. Ändert sich nichts, wird nicht gezeichnet: Wer den Inhalt der Karte ändert, muss `stamp` im Zeichner erhöhen.
