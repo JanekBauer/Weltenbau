@@ -3,6 +3,7 @@ import type { Session } from '../app/session';
 import { conquer, crown, decree, giveCity, removeCity, settleWar } from '../core/history/edit';
 import { runs } from '../core/powers';
 import { ageName } from '../core/history/history';
+import { epochAt, epochsOf, type Epoch } from '../core/history/epochs';
 import { weatherName } from '../core/history/seasons';
 import { grip, citiesOf, reasonName, warOf } from '../core/history/politics';
 import { GOODS } from '../core/history/trade';
@@ -184,6 +185,17 @@ export class StoryPanel {
     const n = A.cultures.filter((k) => k.gone === undefined).length;
     return [h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Völker und Sprachen'), h('button', { type: 'button', class: 'toggle', onclick: () => kinDialog(this.s, (r) => this.act.open(r)) }, 'Stammbaum')), h('details', { class: 'tribes', open: this.allTribes, ontoggle: (e: Event) => { this.allTribes = (e.target as HTMLDetailsElement).open; } }, h('summary', {}, `${n === 1 ? 'Ein Volk' : `${n} Völker`} mit ${n === 1 ? 'seiner' : 'ihren'} Verwandten`), h('ul', {}, ...kids())))];
   }
+  /** Die Geschichte in Zeitaltern. Aufgeklappt steht, was sie ausmacht, und ein Tippen führt dorthin. */
+  private eras(A: Age, list: Epoch[], now?: Epoch) {
+    if (list.length < 2) return [];
+    const free = this.s.busy === 'nein';
+    return [h('section', {}, h('h2', {}, 'Zeitalter'), h('div', { class: 'epochs' }, ...list.map((e) => h('details', { class: e === now ? 'now' : '', open: this.era === e.from, ontoggle: (x: Event) => { if ((x.target as HTMLDetailsElement).open) this.era = e.from; else if (this.era === e.from) this.era = -1; } },
+      h('summary', { 'aria-current': e === now ? 'true' : false }, h('i', { class: e.kind }), h('span', {}, plain(A, e.name)), h('small', {}, `${e.from} bis ${e.to}`)),
+      h('p', {}, ...rich(A, e.text, this.act.open)),
+      h('ol', { class: 'events chron' }, ...e.events.map((x) => h('li', { class: `w${x.weight}` }, h('button', { type: 'button', class: 'when', title: 'Dort hinsehen', onclick: () => this.act.look(this.s.sphere.at(x.cell)) }, String(x.year)), h('p', {}, ...rich(A, x.text, this.act.open))))),
+      h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.s.seekYear(e.from) }, `Zum Jahr ${e.from}`)))))];
+  }
+  private era = -1;
   /** Einstieg in den Herrscher-Modus oder der Weg zurück zur eigenen Figur */
   private playing(A: Age) {
     const me = role(A), over = A.play?.over;
@@ -196,17 +208,20 @@ export class StoryPanel {
     const R = A.realms.filter(alive).sort((a, b) => b.pop - a.pop), wars = A.wars.filter((w) => w.end === undefined), log = this.s.story!.log, all = R.reduce((a, r) => a + r.pop, 0), test = FILTERS.find(([k]) => k === this.filter)![2];
     const pick = h('select', { 'aria-label': 'Chronik filtern', onchange: () => { this.filter = pick.value; this.more = 40; pick.blur(); this.update(null); } }, ...FILTERS.map(([k, n]) => h('option', { value: k }, n)));
     pick.value = this.filter;
+    const eras = epochsOf(this.s.story!), era = epochAt(eras, A.year);
     return [
-      h('section', { class: 'place' }, this.head(h('h2', {}, `Jahr ${A.year}`)), eraText(this.s, A.year) ? h('p', { class: 'hint' }, eraText(this.s, A.year)) : '', ...this.branches(), this.facts([['Zeitalter', ageName(Math.max(0, ...A.cultures.map((k) => k.tech)))], ['Klima', A.weather && weatherName(A.weather.now)], ['Bevölkerung', people(all || A.pop.reduce((a, b) => a + b, 0))], ['Städte', nf.format(A.cities.filter(alive).length)], ['Reiche', nf.format(R.length)]]),
+      h('section', { class: 'place' }, this.head(h('h2', {}, `Jahr ${A.year}`)), eraText(this.s, A.year) ? h('p', { class: 'hint' }, eraText(this.s, A.year)) : '', ...this.branches(), this.facts([['Zeitalter', era && plain(A, era.name)], ['Fortschritt', ageName(Math.max(0, ...A.cultures.map((k) => k.tech)))], ['Klima', A.weather && weatherName(A.weather.now)], ['Bevölkerung', people(all || A.pop.reduce((a, b) => a + b, 0))], ['Städte', nf.format(A.cities.filter(alive).length)], ['Reiche', nf.format(R.length)]]),
         h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', onclick: () => this.act.charts() }, 'Diagramme'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.search?.() }, 'Suchen'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.whatIf?.() }, 'Was wäre wenn'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.book?.() }, 'Weltbuch'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.lapse?.() }, 'Zeitraffer'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => loreDialog(this.s) }, 'Wissen'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.peoples() }, 'Völker'))),
-      this.playing(A),
-      this.origin(A),
       ...handSection(this.s, false),
+      ...(role(A) ? [this.playing(A)] : []),
       ...(wars.length ? [h('section', {}, h('h2', {}, 'Im Krieg'), h('div', { class: 'list' }, ...wars.map((w) => this.ref('krieg', w.id, plain(A, w.name)))))] : []),
       h('section', {}, h('h2', {}, 'Reiche'), h('div', { class: 'list' }, ...(R.length ? R.slice(0, 8).map((r) => this.chip(r)) : [h('p', { class: 'hint' }, 'Noch keine. Ein Reich beginnt mit seiner ersten Stadt.')])), ...(R.length > 8 ? [h('details', { open: this.allRealms, ontoggle: (e: Event) => { this.allRealms = (e.target as HTMLDetailsElement).open; } }, h('summary', {}, `${R.length - 8} weitere`), h('div', { class: 'list' }, ...R.slice(8).map((r) => this.chip(r))))] : [])),
+      ...this.eras(A, eras, era),
       ...pirateSection(A, (id) => this.act.open({ kind: 'nest', id })),
       ...this.tribes(A),
       ...faithSection(A, this.allFaiths, (o) => { this.allFaiths = o; }, (c) => this.act.look(this.s.sphere.at(c))),
+      ...(role(A) ? [] : [this.playing(A)]),
+      this.origin(A),
       h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Chronik'), pick), this.log(log.filter((e) => e.year <= A.year && test(e)), A, 'Noch nichts geschehen.'), this.writer(this.act.middle?.() ?? 0, [], '')),
     ];
   }

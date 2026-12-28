@@ -1,19 +1,20 @@
 /** Rechnet aus, was Weltbuch und Zeitraffer wann erzählen. */
+import type { Epoch } from '../core/history/epochs';
 import { alive, type Age, type Happening, type Story } from '../core/history/types';
 
-export interface Chapter { from: number; to: number; age: Age; events: Happening[] }
-/** Teilt die Zeit in gleich lange Kapitel mit runden Jahreszahlen. In jedes kommen die wichtigsten Ereignisse. */
-export function chapters(S: Story, until: number, most = 6): Chapter[] {
+export interface Chapter { from: number; to: number; age: Age; events: Happening[]; epoch?: Epoch }
+/** Ein Kapitel je Zeitalter aus `eras`, ohne sie gleich lange Kapitel mit runden Jahreszahlen. In jedes kommen die wichtigsten Ereignisse. */
+export function chapters(S: Story, until: number, most = 6, eras: Epoch[] = []): Chapter[] {
   const frames = S.frames.filter((f) => f.year <= until), first = Math.min(frames[0]?.year ?? 1, S.log[0]?.year ?? 1), span = until - first;
   if (!frames.length) return [];
   const long = [25, 50, 100, 200, 250, 500, 1000, 2500, 5000].find((v) => span / v <= most) ?? span, out: Chapter[] = [];
   for (let from = first; from < until || !out.length;) {
     // Ein kurzer Rest am Ende gehört noch zum letzten Kapitel
-    const next = Math.floor(from / long) * long + long, to = until - next < long * 0.35 ? until : next, all = S.log.filter((e) => e.year >= from && (e.year < to || to === until) && e.year <= until);
+    const next = Math.floor(from / long) * long + long, epoch = eras.find((e) => e.to > from), to = epoch ? Math.min(until, epoch.to) : until - next < long * 0.35 ? until : next, all = S.log.filter((e) => e.year >= from && (e.year < to || to === until) && e.year <= until);
     // Weltereignisse zuerst, sind es wenige, kommen kleinere dazu
     const top = all.filter((e) => e.weight >= 3), rest = all.filter((e) => e.weight === 2), want = 16;
     const picked = top.length >= want ? spread(top, want) : [...top, ...spread(rest, want - top.length)];
-    out.push({ from, to, age: frames.reduce((a, b) => (Math.abs(b.year - to) < Math.abs(a.year - to) ? b : a)), events: picked.sort((a, b) => a.year - b.year) });
+    out.push({ from, to, age: frames.reduce((a, b) => (Math.abs(b.year - to) < Math.abs(a.year - to) ? b : a)), events: picked.sort((a, b) => a.year - b.year), ...(epoch ? { epoch } : {}) });
     if (to <= from) break;
     from = to;
   }
