@@ -25,7 +25,7 @@ describe('Berühmte Schätze', () => {
     for (const x of all) expect(log.some((e) => e.text.includes(`{s:${x.id}}`))).toBe(true);
   });
   it('fallen dem Eroberer zu und kommen mit der Stadt wieder heim', () => {
-    const A = copy(), R = A.realms.filter((r) => alive(r) && r.cities > 1), a = R[0], b = R[1], c = A.cities.find((x) => alive(x) && x.realm === a.id)!;
+    const A = copy(), R = A.realms.filter((r) => alive(r) && r.cities > 1), a = R[0], b = R[1], c = A.cities.find((x) => alive(x) && x.realm === a.id && x.id !== a.capital)!;
     A.relics = []; A.ties = {};
     const T = new Teller(A), x = forge(A, T, KRONE, c)!;
     c.realm = b.id;

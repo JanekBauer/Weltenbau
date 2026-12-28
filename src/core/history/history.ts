@@ -23,7 +23,7 @@ import { splitYear } from './split';
 import { phrase, Teller } from './teller';
 import { GOODS, needOf, tradeYear } from './trade';
 import { TROOPS, forget, troopsOf, troopsYear } from './troops';
-import { NO_CITY, NO_FOLK, NO_REALM, STEP, STRATA, alive, type Age, type Happening, type Series } from './types';
+import { NO_CITY, NO_FOLK, NO_REALM, STEP, STRATA, alive, type Age, type City, type Happening, type Series } from './types';
 
 export interface Start { races: Race[]; /** Zahl der Völker, die sich von selbst verteilen. 0: Sie werden von Hand angesiedelt. */ cultures: number; /** höchste Zahl der Städte */ cities: number; /** Bis zu diesem Jahr läuft die Vorgeschichte, dann steht die Zeit */ origin?: number; /** Platz in `MAGIC` */ magic?: number }
 export const defaultStart = (cells: number): Start => ({ races: RACES.map((r) => ({ ...r, likes: [...r.likes], tongues: [...r.tongues] })), cultures: 16, cities: cells > 50000 ? 340 : 260, magic: 1 });
@@ -72,8 +72,8 @@ function cityYear(A: Age, G: Ground, T: Teller, on: Runs) {
   for (const c of A.cities) {
     if (!alive(c)) continue;
     const k = A.cultures[c.culture], food = [0, 1, 2].reduce((s, g) => s + Math.max(0, c.has[g]) * [1, 0.8, 1.2][g], 0) / (c.pop / 1000 + 0.01), cap = A.realms[c.realm].capital === c.id, plus = aid(A, c);
-    const lure = links[c.id] ? clamp((c.pop / (near[c.id] / links[c.id] + 1)) ** 0.6, 0.25, 1.6) : 0.7;
-    const goal = (c.rural * (0.024 + 0.05 * k.tech) * lure + Math.sqrt(Math.max(0, c.wealth)) * 55) * gifts(k).city * (cap ? 1.5 : 1) * clamp(0.35 + (food + (plus?.food ?? 0)) * 0.65, 0.3, 1.25) * (1 + (plus?.room ?? 0)) * (c.fades ? 0.02 : 1) + 200;
+    const lure = links[c.id] ? clamp(c.pop / (near[c.id] / links[c.id] + 1), 0.12, 2.2) : 0.5;
+    const goal = (c.rural * (0.024 + 0.05 * k.tech) * lure + Math.sqrt(Math.max(0, c.wealth)) * 55) * gifts(k).city * (cap ? clamp(1.1 + 0.2 * Math.sqrt(A.realms[c.realm].cities), 1.3, 2.3) : 1) * clamp(0.35 + (food + (plus?.food ?? 0)) * 0.65, 0.3, 1.25) * (1 + (plus?.room ?? 0)) * (c.fades ? 0.02 : 1) + 200;
     if (on('leute')) c.pop += (goal - c.pop) * (goal > c.pop ? 0.028 : 0.05);
     // Wohlstand aus Gebäuden und Gesetzen: Das Geld bleibt länger in der Stadt, am Ende sammelt sich genau dieser Anteil mehr an
     if (on('wirtschaft')) c.wealth = c.wealth * (1 - 0.05 / (1 + (plus?.wealth ?? 0))) + c.pop * 0.012;
@@ -84,6 +84,14 @@ function cityYear(A: Age, G: Ground, T: Teller, on: Runs) {
     const r = A.realms[c.realm];
     if (on('glaube') && c.culture !== r.culture && T.r() < (A.cultures[r.culture].race === k.race ? 0.006 : 0.0012) * (A.year - c.under.at(-1)![0] > 40 ? 1 : 0)) c.culture = r.culture;
   }
+  if (on('staedte') && A.year % 5 === 0) crown(A, T);
+}
+/** Erzählt, wenn eine Stadt die bisher größte der Welt deutlich überholt. */
+function crown(A: Age, T: Teller) {
+  const top = A.cities.reduce<City | undefined>((m, c) => (alive(c) && !(m && m.pop >= c.pop) ? c : m), undefined), old = A.prime === undefined ? undefined : A.cities[A.prime];
+  if (!top || top === old || top.pop < 20000 || (old && alive(old) && top.pop < old.pop * 1.2)) return;
+  A.prime = top.id;
+  if (old) T.tell('stadt', top.cell, 2, `{c:${top.id}} ist jetzt die größte Stadt der Welt${alive(old) ? ` und überholt {c:${old.id}}` : `, seit es {c:${old.id}} nicht mehr gibt`}.`, [top.realm]);
 }
 
 function foundCities(A: Age, G: Ground, T: Teller, habitable: number): boolean {
