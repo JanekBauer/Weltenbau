@@ -1,0 +1,54 @@
+/** Kleine Stadtmodelle für das Relief und die gezeichneten Karten: Weiler, Marktstadt, Stadt mit Mauer, Hauptstadt mit Burg */
+import { mulberry32 } from '../core/random';
+
+export interface ModelLook { ink: string; /** Wände und Mauern, Licht- und Schattenseite */ wall: string; shade: string; stone: string; dark: string; roofs: string[]; flag: string }
+type G = CanvasRenderingContext2D;
+/** Farben im Relief. Auf Papier genügt Tinte mit einem Hauch Farbe. */
+export const lookOf = (style: string, flag: string): ModelLook =>
+  style === 'pergament' ? { ink: '#3b2412', wall: '#f6ead0', shade: '#dcc79d', stone: '#eadbb6', dark: '#cdb68a', roofs: ['#c98d62', '#bd7d55', '#d09c70'], flag }
+  : style === 'tusche' ? { ink: '#17191b', wall: '#ffffff', shade: '#dcdcd8', stone: '#f4f4f1', dark: '#cfcfca', roofs: ['#8d8d88', '#a3a39e', '#77776f'], flag }
+  : { ink: '#22323b', wall: '#f3e8d2', shade: '#cdbd9f', stone: '#c9c5b9', dark: '#9d998d', roofs: ['#b5573a', '#a5663f', '#c1703c', '#8f4a38'], flag };
+
+const poly = (g: G, p: number[], fill: string, look: ModelLook, edge = 0.8) => {
+  g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+  g.closePath(); g.fillStyle = fill; g.fill(); if (edge) { g.strokeStyle = look.ink; g.lineWidth = edge; g.stroke(); }
+};
+/** Haus schräg von vorn: Giebelseite links, Dachfläche rechts */
+function house(g: G, x: number, y: number, a: number, b: number, high: number, roof: string, L: ModelLook) {
+  const top = high + a * 0.95;
+  poly(g, [x + a, y, x + a + b, y - 1.2, x + a + b, y - high - 1.2, x + a, y - high], L.shade, L);
+  poly(g, [x - a, y - 0.6, x + a, y, x + a, y - high, x, y - top, x - a, y - high - 0.6], L.wall, L);
+  poly(g, [x, y - top - 0.4, x + b, y - top - 1.4, x + a + b + 0.7, y - high - 0.4, x + a + 0.5, y - high + 0.8], roof, L);
+  g.fillStyle = L.ink; g.globalAlpha *= 0.75; g.fillRect(x - 0.7, y - high * 0.62, 1.4, high * 0.62); g.globalAlpha = 1;
+}
+function tower(g: G, x: number, y: number, a: number, high: number, roof: string | null, L: ModelLook) {
+  poly(g, [x - a, y, x + a, y, x + a, y - high, x - a, y - high], L.stone, L); g.fillStyle = L.dark; g.fillRect(x + a * 0.2, y - high + 0.4, a * 0.8 - 0.4, high - 0.8);
+  if (roof) poly(g, [x - a - 0.8, y - high, x + a + 0.8, y - high, x, y - high - a * 2.5], roof, L);
+  else for (const k of [-1, 0, 1]) poly(g, [x + k * a * 0.8 - 0.8, y - high, x + k * a * 0.8 + 0.8, y - high, x + k * a * 0.8 + 0.8, y - high - 1.8, x + k * a * 0.8 - 0.8, y - high - 1.8], L.stone, L, 0.6);
+  g.fillStyle = L.ink; g.fillRect(x - 0.45, y - high * 0.72, 0.9, 2.2);
+}
+const flag = (g: G, x: number, y: number, L: ModelLook) => { g.strokeStyle = L.ink; g.lineWidth = 0.9; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 8); g.stroke(); poly(g, [x, y - 8, x + 7, y - 6.4, x + 5, y - 5.2, x + 7, y - 3.6, x, y - 3.4], L.flag, L, 0.7); };
+
+/** Größe der Vorlage in Einheiten. Der Fuß liegt bei `FOOT`, die Mitte bei der halben Breite. */
+export const MODEL = 56, FOOT = 46;
+/** Zeichnet eine Vorlage: 0 Weiler, 1 Marktstadt, 2 Stadt mit Mauer, 3 Hauptstadt. `seed` ändert die Häuser. */
+export function townModel(kind: number, look: ModelLook, seed: number, scale: number): HTMLCanvasElement {
+  const c = document.createElement('canvas'), g = c.getContext('2d')!, r = mulberry32(seed + 5), roof = () => look.roofs[Math.floor(r() * look.roofs.length)];
+  c.width = c.height = Math.ceil(MODEL * scale); g.scale(scale, scale); g.translate(MODEL / 2, FOOT); g.lineJoin = 'round';
+  const wide = [12, 16, 22, 25][kind];
+  g.fillStyle = 'rgba(20,40,50,.22)'; g.beginPath(); g.ellipse(1.5, 1, wide + 1.5, wide * 0.3, 0, 0, 7); g.fill();
+  const row = (y: number, from: number, to: number, size: number) => { for (let x = from + 2 * r(); x < to;) { const a = size * (0.85 + 0.3 * r()), b = size * (0.9 + 0.8 * r()); if (x + a + b > to + 2) break; house(g, x + a, y + r() * 1.2, a, b, size * (1.2 + 0.4 * r()), roof(), look); x += 2 * a + b + 0.4; } };
+  if (kind === 0) { row(-2.5, -9, 9, 2.3); row(1.5, -11, 11, 2.6); }
+  else if (kind === 1) { row(-4.5, -14, 14, 2.4); tower(g, 1, -2.5, 2, 12, look.roofs[0], look); row(-1, -16, -2, 2.6); row(-1, 3, 16, 2.6); row(3, -12, 13, 2.8); }
+  else {
+    const n = kind === 3 ? 3 : 2, half = wide - 3;
+    if (kind === 3) { tower(g, -7, -9, 2.6, 15, look.roofs[0], look); tower(g, 7.5, -9, 2.6, 14, look.roofs[0], look); tower(g, 0, -8, 4.6, 19, null, look); flag(g, 0, -28.6, look); }
+    row(-7.5, -half, half, 2.5); if (kind === 2) tower(g, -3, -5.5, 2.1, 14, look.roofs[0], look); row(-3.5, -half, half, 2.7);
+    // Mauer vorne herum, mit Tor in der Mitte
+    for (const s of [-1, 1]) { poly(g, [s * 3, 3.6, s * half, 0, s * half, -5.4, s * 3, -2], s < 0 ? look.stone : look.dark, look); for (let i = 0; i < 4; i++) { const t = (i + 0.5) / 4, x = s * (3 + (half - 3) * t), y = -2 - 3.4 * t; poly(g, [x - 1, y + 0.2, x + 1, y + 0.2, x + 1, y - 1.5, x - 1, y - 1.5], look.stone, look, 0.55); } }
+    for (const s of [-1, 1]) { tower(g, s * half, 0.6, 2.4, 9.5, n > 2 ? look.roofs[1] : null, look); tower(g, s * 4, 4.2, 2, 9, look.roofs[1], look); }
+    poly(g, [-2.2, 4, 2.2, 4, 2.2, -1, 0, -3, -2.2, -1], look.ink, look);
+    if (kind === 2) flag(g, -3, -24, look);
+  }
+  return c;
+}

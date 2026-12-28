@@ -55,7 +55,7 @@ class Painter {
       g.strokeStyle = 'rgba(20,48,63,.5)'; g.lineWidth = Math.max(1.5, o.cell / 50, 0.6 / part); g.stroke();
     }
     g.setTransform(k, 0, 0, k, 0, 0);
-    if (A && o.names) { const M = new StoryMap(out, cam, { age: A, sphere: s.sphere, world: s.world } as unknown as Session); M.style = o.style; M.draw({ layer: o.layer, city: -1, realm: -1, keep: [], trip: null, from: -1, more: 3 }); }
+    if (A && o.names) { const M = new StoryMap(out, cam, { age: A, sphere: s.sphere, world: s.world } as unknown as Session); M.style = o.style; M.models = setting('zeichen') !== 'aus'; M.draw({ layer: o.layer, city: -1, realm: -1, keep: [], trip: null, from: -1, more: 3 }); }
     if (o.notes) for (const n of s.world.notes) {
       const q = cam.toScreen(n.at);
       if (!q || q[0] < 0 || q[1] < 0 || q[0] > cam.w || q[1] > cam.h) continue;
