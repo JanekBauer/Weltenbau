@@ -155,6 +155,24 @@ export function buildRivers(S: Sphere, height: Float32Array, sea: number, k: Cli
   return { to, flow, carve, order: order.slice(0, count).reverse(), lake };
 }
 
+/**
+ * Ströme, die ihre Mündung mit Schlamm zuschütten: Zelle an der Küste und Größe des Deltas von 0 bis 1.
+ * Dazu braucht es viel Wasser, flaches Land und ein flaches Meer davor. Wo die Flut zu stark ist, bleibt ein Trichter wie an Elbe und Themse.
+ */
+export function deltas(S: Sphere, height: Float32Array, sea: number, r: Rivers): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const c of r.order) {
+    const d = r.to[c];
+    if (d < 0 || r.flow[c] < 1200 || height[c] <= sea || height[c] - sea > 350 || height[d] > sea || r.lake[d] || height[d] - sea < -500 || wobble(c) < 0.25) continue;
+    // Nur an offener Küste ist Platz, in einer Bucht oder Meerenge nicht
+    let shut = 0;
+    for (let q = S.off[d]; q < S.off[d + 1]; q++) if (height[S.nb[q]] > sea) shut++;
+    if (shut > 3) continue;
+    out.set(c, Math.min(1, Math.log10(r.flow[c] / 1200) / 1.4 + 0.25));
+  }
+  return out;
+}
+
 /** Folgt dem Wasser durch alle Seen, bis zum Meer, in einen Endsee oder eine Salzpfanne. */
 export function downstream(r: Rivers, c: number): number[] {
   const path = [c];

@@ -1,7 +1,7 @@
 import { mulberry32 } from '../core/random';
 import { RADIUS_KM, type Sphere } from '../core/sphere';
 import { zonalTemp } from '../core/climate';
-import { RIVER } from '../core/rivers';
+import { RIVER, deltas } from '../core/rivers';
 import type { Nature } from '../core/nature';
 import { R2D, add, cross, dot, eastNorth, norm, scale, smooth, sub, toLonLat, type Vec3 } from '../core/vec';
 import type { World } from '../core/world';
@@ -132,7 +132,7 @@ export class WorldRenderer {
   }
   /** Nach jeder Änderung an Höhen, Platten oder Natur aufrufen. Solange das Klima noch rechnet, gilt der Breitengrad. `settled` ist false, während Platten wandern: Dann passen die alten Täler nicht mehr. */
   upload(W: World, N?: Nature, settled = true) {
-    const f = W.f, S = this.sphere!, k = N?.climate, cut = settled ? N?.rivers.carve : undefined;
+    const f = W.f, S = this.sphere!, k = N?.climate, cut = settled ? N?.rivers.carve : undefined, fans = N && settled ? deltas(S, f.height, W.sea, N.rivers) : undefined;
     for (let c = 0; c < f.height.length; c++) {
       const lat = k ? 0 : Math.asin(S.pos[c * 3 + 1]) * R2D;
       // Meer übernimmt Klimazone und Landschaft der Küste, sonst läge an Land ein blauer Schleier
@@ -143,16 +143,22 @@ export class WorldRenderer {
       this.data[c * 4 + 2] = k ? k.sea[c] : zonalTemp(lat) + W.climate.warm;
       this.data[c * 4 + 3] = k ? k.rain[c] : 0;
     }
+    // Vor einem Delta ist das Meer seicht, dadurch wölbt sich die Küste dort nach außen
+    if (fans) for (const [c, fan] of fans) {
+      const d = N!.rivers.to[c], raise = (m: number, to: number) => { if (f.height[m] <= W.sea) this.data[m * 4] = Math.max(this.data[m * 4], W.sea + to); };
+      raise(d, -7 + 4 * fan);
+      for (let q = S.off[c]; q < S.off[c + 1]; q++) for (let w = S.off[d]; w < S.off[d + 1]; w++) if (S.nb[q] === S.nb[w]) raise(S.nb[q], -16 + 6 * fan);
+    }
     this.kit.fill(this.dataTex!, DATA_W, this.rows, this.data);
     this.stamp++;
     this.u.uSea = this.sea = W.sea;
     this.paintCube(this.heightCube, this.prog.height);
     this.platesFresh = this.landFresh = false;
-    if (N?.rivers !== this.rivers) this.drawRivers(N?.rivers);
+    if (N?.rivers !== this.rivers) this.drawRivers(N?.rivers, fans, (c) => f.height[c] <= W.sea);
   }
 
   /** Malt jeden Fluss als weiches Band. Im Bild wird daraus eine Linie, die in jeder Vergrößerung scharf bleibt. */
-  private drawRivers(R?: Nature['rivers']) {
+  private drawRivers(R?: Nature['rivers'], fans = new Map<number, number>(), sea = (_: number) => true) {
     this.rivers = R;
     const S = this.sphere!, km = S.spacingKm * 0.36, reach = km / RADIUS_KM, pos: number[] = [], side: number[] = [];
     if (R) {
@@ -177,7 +183,20 @@ export class WorldRenderer {
         if (!fed[c]) curve(at, mid(at, out), out, 0, big(c));
         fed[d] = 1;
         const e = R.to[d];
-        if (e >= 0) curve(out, next, mid(next, S.at(e)), big(c), big(d)); else curve(out, mid(out, next), next, big(c), big(c));
+        const fan = fans.get(c);
+        if (e >= 0) curve(out, next, mid(next, S.at(e)), big(c), big(d));
+        else if (fan) {
+          // Der Strom teilt sich vor der Küste in Arme, die wie Finger auseinanderlaufen
+          const arms = fan > 0.6 ? 5 : 3, way = sub(next, at), across = cross(at, way), size = big(c);
+          for (let i = 0; i < arms; i++) {
+            const x = (i / (arms - 1) - 0.5) * 2, turn = x * (0.45 + 0.25 * fan) + 0.1 * Math.sin(c * 1.7 + i * 2.3), far = 1.9 - 0.3 * x * x;
+            const end = norm(add(at, add(scale(way, far * Math.cos(turn)), scale(across, far * Math.sin(turn)))));
+            // Ein Arm, der wieder an Land enden würde, entfällt. Der mittlere bleibt immer.
+            if (2 * i !== arms - 1 && !sea(S.locate(...end))) continue;
+            const from = norm(add(at, scale(way, 0.1 * (1 + Math.sin(c + i * 1.9)))));
+            curve(from, norm(add(at, add(scale(way, 0.75), scale(across, 0.2 * x)))), end, size * 0.6, Math.max(0.12, size * (0.5 - 0.15 * Math.abs(x))));
+          }
+        } else curve(out, mid(out, next), next, big(c), big(c));
       }
     }
     const { kit } = this, { gl } = kit, mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined;
