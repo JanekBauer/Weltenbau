@@ -28,6 +28,8 @@ export interface Land {
 export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'crust' | 'biome' | 'ore'>, sea: number, seed: string, k: Climate, r: Rivers): Land {
   const { n, off, nb, pos } = S, biome = new Uint8Array(n), fertile = new Float32Array(n), ore = new Uint8Array(n);
   const noise = makeNoise(mulberry32(hashStr(seed + '/natur'))), steep = new Float32Array(n);
+  /** Große Zellen glätten Hänge. Ohne diesen Ausgleich stünde auf groben Netzen doppelt so viel Moor. */
+  const rough = 0.33 * Math.sqrt(S.spacingKm / 92);
   for (let c = 0; c < n; c++) {
     const h = f.height[c] - sea;
     if (h <= 0) { biome[c] = Biome.Meer; continue; }
@@ -62,7 +64,7 @@ export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'crust
       else if (b === Biome.Tundra) b = wet < 450 ? Biome.Steppe : Biome.Nadelwald;
     }
     // Wo mehr Regen fällt, als verdunstet, und das Land zu flach zum Ablaufen ist, entstehen Moore und Sumpfwälder, an großen Strömen Auen wie Sudd und Pantanal
-    const spare = clamp(rain / (300 + 50 * Math.max(0, t)), 0, 1.7), soak = spare + 1.1 * river - 0.33 * steep[c] - h / 1500 + 0.9 * patch;
+    const spare = clamp(rain / (300 + 50 * Math.max(0, t)), 0, 1.7), soak = spare + 1.1 * river - rough * steep[c] - h / 1500 + 0.9 * patch;
     if (h < 1000 && hot > 8 && t > -9 && rain > 250 && soak > 1.8) b = Biome.Sumpf;
     if (f.biome[c] > Biome.Meer) b = f.biome[c];
     biome[c] = b;
