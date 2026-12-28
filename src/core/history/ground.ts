@@ -16,6 +16,8 @@ export interface Ground {
   fertile: Float32Array;
   ore: Uint8Array;
   height: Float32Array;
+  /** Fischfang je Küstenzelle, im Durchschnitt aller Küsten 1 */
+  fish: Float32Array;
   /** 1 = hier steht ein aktiver Vulkan */
   volcano: Uint8Array;
   /** Reisetage durch eine Zelle, auf dem Wasser mit gutem Schiff */
@@ -26,18 +28,21 @@ export interface Ground {
 
 const HARD: number[] = [1, 1, 2.2, 1.4, 1.1, 1.9, 1, 1.1, 1.3, 1.4, 1.7, 1.8, 6, 3.4, 2.5, 1];
 
-export function buildGround(S: Sphere, w: Pick<World, 'f' | 'sea'>, N: Pick<Nature, 'land' | 'rivers'>): Ground {
-  const n = S.n, h = w.f.height, list: number[] = [], wet = new Uint8Array(n), coast = new Uint8Array(n), river = new Uint8Array(n), days = new Float32Array(n), volcano = new Uint8Array(n);
+export function buildGround(S: Sphere, w: Pick<World, 'f' | 'sea'>, N: Pick<Nature, 'land' | 'rivers' | 'fish'>): Ground {
+  const n = S.n, h = w.f.height, list: number[] = [], wet = new Uint8Array(n), coast = new Uint8Array(n), river = new Uint8Array(n), days = new Float32Array(n), volcano = new Uint8Array(n), fish = new Float32Array(n);
+  let caught = 0, shores = 0;
   for (let c = 0; c < n; c++) if (N.land.biome[c] <= Biome.Meer) wet[c] = 1; else list.push(c);
   for (let c = 0; c < n; c++) {
     if (wet[c]) { days[c] = S.spacingKm / 110; continue; }
     let steep = 0;
-    for (let q = S.off[c]; q < S.off[c + 1]; q++) { const m = S.nb[q]; if (wet[m]) coast[c] = 1; else steep = Math.max(steep, Math.abs(h[m] - h[c])); }
+    for (let q = S.off[c]; q < S.off[c + 1]; q++) { const m = S.nb[q]; if (wet[m]) { coast[c] = 1; fish[c] = Math.max(fish[c], N.fish[m]); } else steep = Math.max(steep, Math.abs(h[m] - h[c])); }
+    if (coast[c]) { caught += fish[c]; shores++; }
     river[c] = N.rivers.flow[c] > RIVER ? 1 : 0;
     volcano[c] = +(N.land.volcano[c] === Volcano.Aktiv);
     days[c] = (S.spacingKm / 28) * HARD[N.land.biome[c]] * (1 + Math.min(2, steep / 1200)) * (river[c] ? 0.75 : 1);
   }
-  return { S, land: Int32Array.from(list), wet, coast, river, volcano, biome: N.land.biome, fertile: N.land.fertile, ore: N.land.ore, height: h, days, area: 510.07e6 / n };
+  for (const c of list) fish[c] *= shores / (caught || 1);
+  return { S, land: Int32Array.from(list), wet, coast, river, fish, volcano, biome: N.land.biome, fertile: N.land.fertile, ore: N.land.ore, height: h, days, area: 510.07e6 / n };
 }
 
 export const isOre = (o: number) => o >= Ore.Eisen;
