@@ -125,8 +125,10 @@ function setHour(i: number) {
   hourButton.replaceChildren(icon(HOURS[i][1])); hourButton.setAttribute('aria-label', text); hourButton.title = text;
   redraw();
 }
-/** Abend und Nacht gibt es im Relief über der Landschaft, nicht auf Papier und nicht im Nachtstil */
-const hourly = () => cam.mode === 'relief' && (st.layer === 'landschaft' || st.layer === 'gelaende') && !STYLES[view.style].drawn && STYLES[view.style].key !== 'nacht';
+/** Natürliches Land in natürlichen Farben: Landschaft oder Gelände, nicht auf Papier und nicht im Nachtstil */
+const natural = () => (st.layer === 'landschaft' || st.layer === 'gelaende') && !STYLES[view.style].drawn && STYLES[view.style].key !== 'nacht';
+/** Abend und Nacht gibt es nur im Relief */
+const hourly = () => cam.mode === 'relief' && natural();
 
 const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'], ['maus', 'Mausrad'], ['touchpad', 'Touchpad']], (setting('rad') as WheelMode) ?? 'auto', (v) => { input.wheel = v; town.wheel(v); setting('rad', v); });
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
@@ -349,7 +351,7 @@ function tick(now: number) {
   if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature, still); fieldsDirty = false; storyDirty = true; }
   if (storyDirty && A && isStory(st.layer)) { paintStory(view, s, A, st.layer); storyDirty = false; }
   target.paint = A && isStory(st.layer) ? 1 : 0;
-  view.fields = A && st.layer === 'landschaft' && !STYLES[view.style].drawn && STYLES[view.style].key !== 'nacht' ? 1 : 0;
+  view.fields = A && st.layer === 'landschaft' && natural() ? 1 : 0;
   if ((target.sun || target.dark || (view.fields && cam.scale > 1000)) && A !== litBy) { litBy = A; const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop)); view.lights(towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }))); }
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
   let moving = !!stroke;
@@ -390,7 +392,7 @@ function tick(now: number) {
   view.swift = drew = movingUntil > 0;
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
-  overlay.draw({ plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
+  overlay.draw({ vents: drawnOn.checked && natural() && cam.scale > (cam.mode === 'relief' ? 1300 : 2600) ? (view.dark > 0.5 ? 2 : 1) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
   storyMap.dark = view.dark > 0.5;
   if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
   if (moving) viewDirty = true;

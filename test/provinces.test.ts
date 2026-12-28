@@ -67,7 +67,9 @@ describe('Provinzen', () => {
 
   it('sind zusammenhängend und ähnlich groß', () => {
     const A = start, P = A.provinces!.filter(alive), size = P.map((p) => townsOf(A, p.id).length);
-    expect(size.filter((n) => n === 1).length / P.length).toBeLessThan(0.4);
+    // Ein Reich mit einer einzigen Stadt hat zwangsläufig eine Provinz mit einer Stadt, es zählt hier nicht
+    const bigger = P.map((p, i) => [A.realms[townsOf(A, p.id)[0].realm].cities, size[i]]).filter(([cities]) => cities > 1);
+    expect(bigger.filter(([, n]) => n === 1).length / bigger.length).toBeLessThan(0.35);
     let main = 0, all = 0;
     for (const p of P) {
       const left = new Set([...G.land].filter((c) => countyOf(A, c) === p.id)); let most = 0; all += left.size;

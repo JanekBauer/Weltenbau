@@ -137,8 +137,8 @@ export class Session {
     }
     this.natureStale = false;
     this.natureBusy = true;
-    const w = this.world, { height, cause, crust, biome, ore } = w.f;
-    this.natureWorker.postMessage({ cells: w.cells, seed: w.seed, f: { height, cause, crust, biome, ore }, sea: w.sea, params: w.climate } satisfies NatureInput);
+    const w = this.world, { height, cause, causeT, crust, biome, ore } = w.f;
+    this.natureWorker.postMessage({ cells: w.cells, seed: w.seed, f: { height, cause, causeT, crust, biome, ore }, sea: w.sea, params: w.climate } satisfies NatureInput);
   }
 
   private send(m: SimRequest) {

@@ -13,7 +13,7 @@ export interface Nature {
 export interface NatureInput {
   cells: number;
   seed: string;
-  f: Pick<Fields, 'height' | 'cause' | 'crust' | 'biome' | 'ore'>;
+  f: Pick<Fields, 'height' | 'cause' | 'causeT' | 'crust' | 'biome' | 'ore'>;
   sea: number;
   params: ClimateParams;
 }

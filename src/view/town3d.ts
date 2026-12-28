@@ -34,7 +34,7 @@ export function ground(c: TownCam, w: number, h: number, x: number, y: number): 
   return [e[0] + d[0] * t, e[1] + d[1] * t];
 }
 
-/** Sammelt Dreiecke. Je Ecke Ort, Farbe und Stoff (0 Dach, 1 Putz, 2 Stein, 3 Laub, 4 glatt). */
+/** Sammelt Dreiecke. Je Ecke Ort, Farbe und Stoff (0 Dach, 1 Putz, 2 Stein, 3 Laub, 4 glatt, 5 Fachwerk). */
 class Heap {
   at = new Float32Array(3 << 16); look = new Float32Array(4 << 16); n = 0;
   corner(p: V, c: V, stuff: number) {
@@ -62,7 +62,7 @@ const strip = (a: P, b: P, w: number, off = 0): P[] => { const l = Math.hypot(b[
 const along = (a: P, b: P, t: number): P => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
 const blend = (l: V[], t: number) => { const i = Math.min(l.length - 2, Math.floor(t * (l.length - 1))), f = t * (l.length - 1) - i; return l[i].map((x, k) => x + (l[i + 1][k] - x) * f); };
-const STONE = rgb('#a3a6a2'), SLATE = rgb('#4d5a6b'), WOOD = rgb('#8a6b48');
+const STONE = rgb('#a3a6a2'), SLATE = rgb('#4d5a6b'), WOOD = rgb('#8a6b48'), BRICK = rgb('#96705c');
 const PLASTER = ['#eadfc4', '#e0cda6', '#d9c3a0', '#e6d8cc', '#cfc0a2'].map(rgb), POOR = ['#a8906e', '#94805f', '#b19c7a'].map(rgb), FINE = ['#efe9da', '#e4dccb', '#dfe0dc'].map(rgb);
 export const WALL_HIGH = 0.15;
 
@@ -82,11 +82,13 @@ export function townMesh(p: Plan, needle: boolean): { at: Float32Array; look: Fl
       continue;
     }
     const pick = (l: V[]) => l[Math.floor(dice * l.length)], tone = 0.86 + 0.26 * lot(q[1]), top = rgb(ROOF[k]).map((x) => Math.min(1, x * tone * 1.08)) as V;
-    o.walls(q, 0, h, b.great ? FINE[0] : pick(poor ? POOR : fine ? FINE : PLASTER), 1);
+    o.walls(q, 0, h, b.great ? FINE[0] : pick(poor ? POOR : fine ? FINE : PLASTER), !b.great && !fine && lot(q[2] ?? q[1]) < (poor ? 0.4 : 0.6) ? 5 : 1);
     const facets = roof(q, b.great ? 0.05 : dice < 0.45 ? 0.12 : 0.7);
     let s = 0; for (let i = 0; i < q.length; i++) { const a = q[i], d = q[(i + 1) % q.length]; s += (a[0] * d[1] - d[0] * a[1]) / 2; }
     const rise = Math.min(b.great ? 0.16 : 0.09, Math.sqrt(Math.abs(s)) * (b.great ? 0.7 : 0.42));
     for (const f of facets) { const n = 0.75, l = Math.hypot(1, n); o.face(f.pts.map((x, i): V => [...x, f.up[i] ? h + rise : h - 0.002]), top, [f.fall[0] / l, f.fall[1] / l, n / l], 0); }
+    // Schornstein auf dem First, neben der Mitte des Hauses
+    if (!b.great && !poor && Math.abs(s) > 0.004 && lot(q[1]) < 0.55) { const at = along(c, middle([q[0], q[1]]), 0.28); o.block(ring(at, 0.0095, 4, Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]) + 0.785), h + rise * 0.3, h + rise + 0.022, BRICK, 4); }
     if (b.great && (k === W.Tempel || k === W.Markt)) {
       const long = Math.max(...q.map((a, i) => Math.hypot(a[0] - q[(i + 1) % q.length][0], a[1] - q[(i + 1) % q.length][1]))), big = k === W.Tempel;
       if (long > 0.5 || !big) { const r = big ? 0.055 : 0.03, z = h + rise + (big ? 0.1 : 0.03), m = big ? along(q[0], q[1], 0.5) : c, at = big ? along(m, c, 0.2) : c; o.walls(ring(at, r, 8, 0.39), 0, z, FINE[0], 1); o.cone(at, r * 1.15, z, z + (big ? 0.26 : 0.09), big ? SLATE : top); }
@@ -117,10 +119,10 @@ export function townMesh(p: Plan, needle: boolean): { at: Float32Array; look: Fl
   for (const [x, y, r] of p.trees) {
     const dice = lot([x, y]), f = 0.82 + 0.36 * dice, turn = dice * 6;
     if (needle) { const c: V = [0.19 * f, 0.36 * f, 0.24 * f]; o.cone([x, y], r * 0.9, r * 0.3, r * 3.1, c, 5); continue; }
-    // Krone aus zwei Ringen, je Ecke beleuchtet, damit sie rund wirkt
-    const c: V = [0.36 * f, 0.52 * f, 0.22 * f], lower = ring([x, y], r * 0.75, 5, turn), wide = ring([x, y], r, 5, turn + 0.63), z = [r * 0.45, r * 1.15, r * 2.05];
+    // Krone aus drei Ringen, je Ecke beleuchtet, damit sie rund wirkt
+    const c: V = [0.36 * f, 0.52 * f, 0.22 * f], n = 7, lower = ring([x, y], r * 0.75, n, turn), wide = ring([x, y], r, n, turn + 0.45), over = ring([x, y], r * 0.66, n, turn + 0.9), z = [r * 0.45, r * 1.1, r * 1.75, r * 2.05];
     const point = (q: P, h: number) => { const n: V = [q[0] - x, q[1] - y, (h - r * 1.1) * 0.9], l = Math.hypot(...n) || 1; o.corner([...q, h], lit(c, [n[0] / l, n[1] / l, n[2] / l]), 3); };
-    for (let i = 0; i < 5; i++) { const j = (i + 1) % 5; point(lower[i], z[0]); point(lower[j], z[0]); point(wide[i], z[1]); point(lower[j], z[0]); point(wide[i], z[1]); point(wide[j], z[1]); point(wide[i], z[1]); point(wide[j], z[1]); point([x, y], z[2]); }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; point(lower[i], z[0]); point(lower[j], z[0]); point(wide[i], z[1]); point(lower[j], z[0]); point(wide[i], z[1]); point(wide[j], z[1]); point(wide[i], z[1]); point(wide[j], z[1]); point(over[i], z[2]); point(wide[j], z[1]); point(over[i], z[2]); point(over[j], z[2]); point(over[i], z[2]); point(over[j], z[2]); point([x, y], z[3]); }
   }
   return { at: o.at.subarray(0, o.n * 3), look: o.look.subarray(0, o.n * 4), n: o.n };
 }
@@ -160,7 +162,7 @@ const vec3 LAMP = vec3(1.0, 0.72, 0.34);
 // Abends erst warm, dann blau und dunkel
 vec3 dusk(vec3 c) { return c * (uNight < 0.5 ? mix(vec3(1.0), vec3(0.88, 0.62, 0.52), uNight * 2.0) : mix(vec3(0.88, 0.62, 0.52), vec3(0.25, 0.32, 0.50), uNight * 2.0 - 1.0)); }
 vec3 air(vec3 c) {
-  float rim = smoothstep(uHalf * 0.66, uHalf * 0.97, length(vAt.xy)), far = 1.0 - exp(-max(0.0, vFar - uDist) * 0.035);
+  float rim = smoothstep(uHalf * 0.9, uHalf * 2.9, length(vAt.xy)), far = 1.0 - exp(-max(0.0, vFar - uDist) * 0.035);
   return mix(c, uHaze, max(rim, far));
 }`;
 const HOUSE = `${HEAD}
@@ -168,16 +170,23 @@ void main() {
   vec3 c = vLook.rgb, glow = vec3(0.0); float kind = floor(vLook.a + 0.5);
   float fine = 1.0 - smoothstep(0.003, 0.011, length(fwidth(vAt)));
   if (kind < 0.5) c *= 1.0 - 0.13 * fine * step(0.6, fract(vAt.z / 0.0085));
-  else if (kind < 2.5) {
+  else if (kind < 3.5 && kind > 2.5) { vec3 q = floor(vAt / 0.011); c *= 1.0 + fine * (0.42 * fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453) - 0.24); }
+  else if (kind < 2.5 || kind > 4.5) {
     vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt)));
     float u = dot(vAt.xy, normalize(vec2(-n.y, n.x) + 1e-5));
-    if (kind < 1.5) {
+    if (kind < 1.5 || kind > 4.5) {
       vec2 f = fract(vec2(u / 0.03, vAt.z / 0.036 + 0.1));
       float pane = step(0.34, f.x) * step(f.x, 0.66) * step(0.38, f.y) * step(f.y, 0.8);
+      if (kind > 4.5) {
+        // Fachwerk: Ständer und Riegel, in jedem dritten Feld eine Strebe
+        vec2 at = floor(vec2(u / 0.03, vAt.z / 0.036 + 0.1)); float dice = fract(sin(dot(at, vec2(39.35, 11.13))) * 24634.63);
+        float beam = max(max(step(f.x, 0.11), step(f.y, 0.13)), step(0.66, dice) * step(abs(f.x - (dice > 0.83 ? f.y : 1.0 - f.y)), 0.09)); pane *= step(dice, 0.66);
+        c = mix(c * mix(1.0, 0.86, 1.0 - fine), vec3(0.34, 0.23, 0.16) * (0.7 + 0.5 * c.g), beam * 0.85 * fine);
+      }
       c = mix(c, vec3(0.20, 0.24, 0.30), pane * 0.75 * fine);
       // Hinter manchen Fenstern brennt Licht. Von weitem bleibt davon ein Schimmer auf der Wand.
       vec2 cell = floor(vec2(u / 0.03, vAt.z / 0.036 + 0.1)); float on = step(0.52, fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453));
-      glow = LAMP * smoothstep(0.25, 0.7, uNight) * mix(0.10, pane * on, fine);
+      glow = LAMP * smoothstep(0.25, 0.7, uNight) * mix(0.30, pane * on, fine);
       c *= 1.0 - 0.16 * fine * step(f.y, 0.08);
     } else {
       float row = floor(vAt.z / 0.014); vec2 f = fract(vec2(u / 0.03 + 0.5 * mod(row, 2.0), vAt.z / 0.014));
@@ -187,23 +196,44 @@ void main() {
   }
   outColor = vec4(air(dusk(c) + glow), 1.0);
 }`;
+/** Weiches Rauschen von 0 bis 1 */
+const WAVE = `float wave(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 k = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + 1.0, vec2(12.9898, 78.233)))) * 43758.5453); return mix(mix(k.x, k.y, f.x), mix(k.z, k.w, f.x), f.y); }`;
 const FLOOR = `${HEAD}
-uniform sampler2D uPlan; uniform float uReach;
+uniform sampler2D uPlan; uniform float uReach; uniform vec3 uEye, uSky;
+${WAVE}
 void main() {
   vec2 uv = vAt.xy / (2.0 * uHalf) + 0.5;
-  vec3 c = texture(uPlan, uv).rgb;
+  // Jenseits des Plans geht das Land gespiegelt und verschwommen weiter, bis es im Dunst verschwindet
+  vec2 over = max(abs(uv - 0.5) - 0.5, 0.0); uv = 1.0 - abs(1.0 - mod(uv, 2.0));
+  vec3 c = texture(uPlan, uv, 5.0 * smoothstep(0.0, 0.25, max(over.x, over.y))).rgb;
+  // Wasser: Der Plan malt es blau. Flach betrachtet spiegelt es den Himmel, dazu kleine Wellen.
+  float wet = smoothstep(0.12, 0.22, c.b - c.r) * smoothstep(0.02, 0.06, c.b - c.g);
+  vec3 mirror = vec3(0.0);
+  if (wet > 0.0) {
+    vec3 look = normalize(vAt - uEye); float near = 1.0 - smoothstep(0.004, 0.02, length(fwidth(vAt.xy))), bump = (wave(vAt.xy * vec2(60.0, 110.0)) + wave(vAt.xy * vec2(-95.0, 140.0) + 7.0) - 1.0) * near;
+    float graze = pow(1.0 - clamp(-look.z + 0.12 * bump, 0.0, 1.0), 3.0); c *= 1.0 + 0.10 * bump; mirror = mix(uSky, uHaze, 0.45) * (0.10 + 0.75 * graze) + vec3(1.0, 0.95, 0.85) * smoothstep(0.62, 0.9, bump) * 0.35 * (1.0 - uNight);
+  }
   // Laternen: helle Straßen und Plätze der Stadt leuchten nachts warm
   float lane = smoothstep(0.80, 0.90, min(c.r, c.g)) * (1.0 - smoothstep(uReach * 0.75, uReach, length(vAt.xy))) * smoothstep(0.3, 0.9, uNight);
-  outColor = vec4(air(dusk(c) + LAMP * lane * 0.55), 1.0);
+  outColor = vec4(air(mix(dusk(c), dusk(c) * 0.72 + mirror, wet) + LAMP * lane * 0.55), 1.0);
 }`;
 const AIR = `precision highp float;
 in vec3 vAt; out vec4 outColor;
 uniform vec3 uRight, uUp, uFwd, uHaze, uSky; uniform vec4 uLens; uniform float uNight;
+${WAVE}
 void main() {
   vec3 d = normalize(uFwd + uRight * vAt.x / uLens.x + uUp * vAt.y / uLens.y);
   vec3 g = d * 90.0, i = floor(g); float dice = fract(sin(dot(i, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
   float star = step(0.985, dice) * smoothstep(0.42, 0.1, length(fract(g) - 0.5)) * smoothstep(0.7, 1.0, uNight) * smoothstep(0.02, 0.2, d.z);
-  outColor = vec4(mix(uHaze, uSky, smoothstep(0.0, 0.42, d.z)) + star * 0.8, 1.0);
+  vec3 c = mix(uHaze, uSky, smoothstep(0.0, 0.42, d.z)) + star * 0.8;
+  if (d.z > 0.0) {
+    // Wolken als flache Schicht, zum Horizont hin gedrängt
+    vec2 p = d.xy / (d.z + 0.12) * 1.5; float t = 0.0, k = 0.55, s = 0.0; for (int i = 0; i < 5; i++) { t += k * wave(p); s += k * wave(p + vec2(-0.16, 0.10)); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.7; k *= 0.5; }
+    float body = smoothstep(0.52, 0.72, t) * smoothstep(0.01, 0.10, d.z), bright = clamp(0.65 + 2.2 * (t - s), 0.0, 1.0);
+    vec3 day = mix(vec3(0.78, 0.83, 0.88), vec3(1.0), bright), eve = mix(vec3(0.62, 0.45, 0.55), vec3(1.0, 0.76, 0.56), bright), dark = mix(vec3(0.07, 0.10, 0.18), vec3(0.17, 0.22, 0.33), bright);
+    c = mix(c, uNight < 0.5 ? mix(day, eve, uNight * 2.0) : mix(eve, dark, uNight * 2.0 - 1.0), body * 0.85);
+  }
+  outColor = vec4(c, 1.0);
 }`;
 const FULL = `in vec3 position; out vec3 vAt; void main() { vAt = position; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
