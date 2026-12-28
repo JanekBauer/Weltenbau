@@ -1,3 +1,4 @@
+import type { Race } from '../core/history/peoples';
 import { STEP, alive, type Age, type City, type Realm, type Series } from '../core/history/types';
 import { GOVS } from '../core/history/types';
 import { h } from './dom';
@@ -44,3 +45,15 @@ export function line(series: Series, key: string, from: number, to: number): num
 export const lastEntry = (A: Age) => Math.floor(A.year / STEP);
 export const stateOf = (c: City) => (c.pop > 400000 ? 'Weltstadt' : c.pop > 120000 ? 'Großstadt' : c.pop > 30000 ? 'Stadt' : c.pop > 6000 ? 'Kleinstadt' : 'Siedlung');
 export { alive };
+/** „Salz (4-facher Preis) und Wein (3-facher Preis)“, bei gleichem Preis nur einmal genannt */
+export function dearText(rare: { n: string; f: number }[]) {
+  const times = rare.map((x) => `${String(+x.f.toFixed(1)).replace('.', ',')}-facher Preis`);
+  return rare.length > 1 && times.every((t) => t === times[0]) ? `${names(rare.map((x) => x.n))} (je ${times[0]})` : names(rare.map((x, i) => `${x.n} (${times[i]})`));
+}
+/** Was diese Rasse ausmacht, in Worten statt Zahlen */
+export function nature(r: Race): string {
+  const say = (v: number, high: string, low: string) => (v >= 1.15 ? [high] : v <= 0.88 ? [low] : []);
+  const l = [...say(r.war, 'gefürchtete Krieger', 'friedliche Nachbarn'), ...say(r.craft, 'meisterhafte Handwerker', 'grobe Handwerker'), ...say(r.trade, 'geschickte Händler', 'zurückhaltende Händler')];
+  const list = l.length > 1 ? `${l.slice(0, -1).join(', ')} und ${l[l.length - 1]}` : l[0] ?? 'vielseitig und ohne große Schwächen';
+  return `Sie gelten als ${list}. Ein langes Leben dauert bei ihnen etwa ${r.life} Jahre${r.growth >= 1.1 ? ', und die Familien sind groß' : r.growth <= 0.88 ? ', und Kinder sind selten' : ''}.`;
+}
