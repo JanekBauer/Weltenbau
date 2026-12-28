@@ -99,13 +99,27 @@ export function compassName(name: string, from: Vec3, to: Vec3): string {
   return COMPASS[Math.abs(y) > Math.abs(x) ? (y > 0 ? 0 : 2) : x > 0 ? 1 : 3] + name.toLowerCase();
 }
 function tidy(x: string, s: Speech): string {
-  const t = sound(x.toLowerCase(), s).replace(/(.)\1\1+/g, '$1$1').replace(/([aeiou])([aeiou])[aeiou]+/g, '$1$2');
+  let t = sound(x.toLowerCase(), s).replace(/(.)\1\1+/g, '$1$1').replace(/([aeiou])([aeiou])[aeiou]+/g, '$1$2').replace(/(sh|ch|th|kh|gh)\1/g, '$1');
+  // Wo zwei Silben mit demselben Vokal aneinanderstoßen, verschmelzen sie. Nur eine Sprache kennt das lange a.
+  t = t.replace(/([aeiu])\1/g, (all, v: string) => (s.tongue === 7 && v === 'a' ? all : v));
+  if (t.length < 3) t += /[aeiou]$/.test(t) ? 'r' : 'a';
+  // Zu bekannte Namen klingen besser etwas anders
+  if (/^(mordor|gondor|gimli|elrond|arwen|sauron)/.test(t)) t = t.replace(/o(?=[^o]*$)|i$|e(?=[^e]*$)/, 'a');
   return t[0].toUpperCase() + t.slice(1);
 }
 const stem = (r: Rand, s: Speech) => TONGUES[s.tongue].on[pick(r, s.on)];
 const middle = (r: Rand, s: Speech) => TONGUES[s.tongue].mid[pick(r, s.mid)];
 
-export const cityName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.45 ? middle(r, s) : '') + pick(r, TONGUES[s.tongue].city), s);
+/** Was es an einem Ort gibt. Danach richten sich Endungen, die etwas bedeuten. */
+export interface Place { coast?: boolean; river?: boolean; hill?: boolean; wood?: boolean }
+const NEEDS: Record<string, keyof Place> = { hafen: 'coast', furt: 'river', brück: 'river', bach: 'river', berg: 'hill', bühl: 'hill', fels: 'hill', tiefen: 'hill', schacht: 'hill', wald: 'wood' };
+export function cityName(r: Rand, s: Speech, at?: Place): string {
+  const ends = TONGUES[s.tongue].city, name = stem(r, s) + (r() < 0.45 ? middle(r, s) : '');
+  let i = Math.floor(r() * ends.length);
+  // Kein „-hafen“ im Binnenland: Passt die Endung nicht zum Ort, gilt die nächste, die passt
+  if (at) for (let k = 0; k < ends.length && NEEDS[ends[i]] && !at[NEEDS[ends[i]]]; k++) i = (i + 1) % ends.length;
+  return tidy(name + ends[i], s);
+}
 export const landName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.5 ? middle(r, s) + (r() < 0.4 ? pick(r, TONGUES[s.tongue].end) : '') : '') + pick(r, TONGUES[s.tongue].land), s);
 export const personName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.25 ? middle(r, s) : '') + pick(r, TONGUES[s.tongue].who), s);
 export const folkName = (r: Rand, s: Speech) => tidy(stem(r, s) + middle(r, s) + pick(r, TONGUES[s.tongue].end), s) + pick(r, ['er', 'en', 'ar', 'i']);
