@@ -625,7 +625,9 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
           const wide = 30 + 300 * smooth(10, 70, age) * smooth(-0.35, 0.5, noise(x * 3.1 + 21, y * 3.1, z * 3.1));
           bed = Math.max(bed, marginDepth(margin.km[c] - S.spacingKm * 0.5, wide, bed));
         }
-        H[c] += (bed - H[c]) * (island ? 0.05 : 0.3) * k;
+        // Zieht der Graben weiter, erlischt der Inselbogen dahinter. Er kühlt aus und sinkt, wie die Rücken östlich der Philippinen.
+        const dead = G.cause[c] === Cause.Inselbogen && W.t - G.causeT[c] >= 10;
+        H[c] += (bed - H[c]) * (dead ? 0.16 : island ? 0.05 : 0.3) * k;
         if (G.cause[c] === Cause.Inselbogen && H[c] > 350) { G.crust[c] = 1; G.age[c] = 0; }
         // Buchten, enge Spalten und abgeschnittene Becken füllen sich mit dem Schutt der Kontinente ringsum
         else if (land >= 2 && rand() < k * (basin[c] ? 0.4 : active ? 0 : land >= 4 ? 0.12 : land === 3 ? lack * 0.6 : 0)) { G.crust[c] = 1; G.age[c] = 0; H[c] = -140; G.cause[c] = Cause.Kern; G.causeBy[c] = NO_PLATE; }

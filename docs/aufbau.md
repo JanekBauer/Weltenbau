@@ -54,7 +54,7 @@ Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Urs
 
 1. Jede Platte dreht sich starr um ihre Achse, die Zellen werden neu verteilt.
 2. Wo Platten auseinandergehen, entsteht junger Meeresboden. Er sinkt mit dem Alter ab.
-3. Wo sie zusammenstoßen, taucht Meeresboden unter (Graben, Vulkanbogen, Inselbogen) oder Kontinente falten sich auf.
+3. Wo sie zusammenstoßen, taucht Meeresboden unter (Graben, Vulkanbogen, Inselbogen; zieht der Graben weiter, sinkt der erloschene Bogen ab) oder Kontinente falten sich auf.
    Gebirge wachsen in Ketten, die neben der Naht herlaufen (`chains`), davor drückt ihr Gewicht das Vorland zu Ebenen ein.
 4. Heiße Stellen im Mantel setzen Vulkane auf die darüberziehende Platte.
 5. Verwitterung trägt Gebirge ab, Küsten gleichen sich aus. Das Innere der Kontinente schwimmt auf, enge Buchten und abgeschnittene kleine Becken verlanden. Über heißem Mantel wölben sich weite Hochländer.
@@ -70,7 +70,7 @@ Jede Zelle merkt sich, welcher Vorgang sie zuletzt geformt hat (`cause`, `causeT
 
 Das Klima folgt ganz aus Gelände, Meeresspiegel und zwei Reglern (`World.climate`). Gespeichert werden nur die Regler, der Rest wird nach jeder Änderung neu gerechnet.
 
-1. Zwei Halbjahre: Die Windgürtel wandern mit der Sonne, über Land weiter als über Meer. Große Landflächen ziehen im Sommer Seeluft an. Die Gürtel verlaufen leicht gewellt (`sway`), damit keine geraden Streifen entstehen.
+1. Zwei Halbjahre: Die Windgürtel wandern mit der Sonne, über Land weiter als über Meer. Große Landflächen ziehen im Sommer Seeluft an. Die Gürtel verlaufen gewellt (`sway`), in den Tropen am stärksten, damit keine geraden Streifen entstehen.
 2. Meeresströmungen (`currents`) kühlen in den Subtropen die Westküsten und wärmen die Ostküsten, in hohen Breiten ist es umgekehrt. Über kaltem Wasser regnet es kaum, deshalb reichen Wüsten dort bis ans Meer. Hochebenen heizen sich in trockener Luft auf. In den Tropen steigt der Passat an breiten Ostküsten erst weiter innen auf, deshalb liegt der Regenwald im Westen und Inneren der Kontinente.
 3. Der Wind trägt Meereseinfluss und Wasser ins Land. Je länger der Weg, desto härter der Winter und desto trockener die Luft.
 4. Kalte Luft hält weniger Wasser. Steigt sie an einem Gebirge auf, regnet sie ab, dahinter liegt der Regenschatten.
