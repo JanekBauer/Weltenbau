@@ -18,7 +18,7 @@ export const RAIN_TINTS: [number, string][] = [
 export const ZONE_COLORS = ['#7fb0cb', '#1d6b43', '#a9b14a', '#e6c07b', '#d2c287', '#b98a3c', '#6fb35a', '#4a9465', '#8aa87c', '#477c78', '#a9b5a4', '#eef4f6'];
 
 /** Natürliche Farben der Landschaften in der Reihenfolge von `Biome` */
-export const BIOME_COLORS = ['#7fb0cb', '#7fb0cb', '#2f6f43', '#6f9448', '#b0ac58', '#e3cb97', '#c4b777', '#8f9a53', '#5f9a4c', '#4e8656', '#3f6f56', '#a3a88a', '#eef4f6', '#9a8c7e', '#5d8f74', '#96b95f'];
+export const BIOME_COLORS = ['#7fb0cb', '#7fb0cb', '#2f6f43', '#6f9448', '#b0ac58', '#e3cb97', '#c4b777', '#8f9a53', '#5f9a4c', '#4e8656', '#3f6f56', '#a3a88a', '#eef4f6', '#9a8c7e', '#7d7a4e', '#96b95f'];
 /** Fruchtbarkeit von karg bis reich */
 export const SOIL_TINTS = ['#d9c7a0', '#d5cf8d', '#b3c774', '#7fae5c', '#4b8f4c'];
 
@@ -372,6 +372,13 @@ void main() {
         // Fleckig wie im Luftbild; steile und hohe Hänge zeigen Fels
         vec4 g = noise(TURN * d * 70.0), g2 = noise(TURN * d * 260.0);
         lay = ld.rgb * (1.0 + 0.10 * g.x + 0.08 * g2.x) + vec3(0.03, 0.02, -0.02) * g.y;
+        float close = smoothstep(1300.0, 3200.0, gScale);
+        if (close > 0.0) {
+          // Aus der Nähe bekommt der Boden Struktur: Baumkronen und Lichtungen im Wald, Dünenkämme im Sand
+          float lum = dot(ld.rgb, vec3(0.3, 0.55, 0.15)), wood = smoothstep(0.04, 0.10, ld.g - ld.b) * smoothstep(0.52, 0.42, lum), sand = smoothstep(0.70, 0.78, lum) * step(ld.g, ld.r) * smoothstep(0.12, 0.2, ld.r - ld.b);
+          if (wood > 0.0) { float crown = noise(TURN * d * 4200.0).x, stand = noise(TURN * d * 1100.0 + 2.0).y; lay *= 1.0 + close * wood * (0.30 * crown + 0.16 * stand); lay = mix(lay, vec3(0.50, 0.60, 0.33), close * wood * 0.34 * smoothstep(0.38, 0.72, noise(TURN * d * 620.0 + 9.0).z + 0.25 * crown)); }
+          if (sand > 0.0) { float ridge = fract(dot(d, vec3(0.74, 0.31, 0.60)) * 330.0 + 1.5 * noise(TURN * d * 42.0).x + 0.22 * noise(TURN * d * 300.0).y); lay *= 1.0 + close * sand * (0.10 * smoothstep(0.0, 0.75, ridge) * smoothstep(1.0, 0.85, ridge) - 0.10 * smoothstep(0.78, 0.92, ridge)) * smoothstep(-0.35, 0.15, noise(TURN * d * 45.0).z); }
+        }
         if (uSeason.z > 0.0) {
           // Laub und Gras verfärben sich, Nadelwald (dunkel) bleibt grün
           float light = dot(ld.rgb, vec3(0.3, 0.55, 0.15)), leafy = smoothstep(0.38, 0.47, light) * smoothstep(0.0, 0.10, ld.g - ld.b) * uSeason.z;
@@ -384,6 +391,19 @@ void main() {
           // In den wechselfeuchten Tropen bringt der Sommer den Regen
           float monsoon = smoothstep(17.0, 23.0, mean) * smoothstep(0.25, 0.55, air.b) * smoothstep(0.36, 0.50, light) * uSeason.z;
           lay = mix(lay, summer > 0.0 ? lay * vec3(0.72, 1.02, 0.66) : lay * vec3(1.12, 1.0, 0.86), monsoon * 0.75 * abs(summer));
+        }
+        // Moor: olivbrauner Grund voller Tümpel. Aus der Ferne nur fleckig, beim Hineinzoomen erst große, dann kleine Wasserlöcher.
+        float moor = 1.0 - smoothstep(0.035, 0.11, distance(ld.rgb, vec3(0.490, 0.478, 0.306)));
+        if (moor > 0.0) {
+          float warm = smoothstep(17.0, 23.0, mean), big = smoothstep(500.0, 1100.0, gScale), small = smoothstep(1800.0, 3600.0, gScale);
+          vec4 g3 = noise(TURN * d * 900.0 + 3.0);
+          vec3 bog = mix(lay, lay * vec3(0.62, 0.95, 0.80), warm) * (1.0 + 0.16 * g2.y);
+          bog = mix(bog, bog * vec3(0.80, 0.98, 0.74), smoothstep(0.0, 0.5, g.z));
+          // Verbogene Ufer, sonst zeichnen sich die Würfel des Rauschens ab
+          vec3 w = d + g3.yzw * 0.0005; vec4 g4 = noise(TURN * (d + noise(TURN * d * 4000.0).yzw * 0.00016) * 1900.0);
+          float soft = clamp(300.0 / gScale, 0.05, 0.25), pool = big * smoothstep(0.40 - soft, 0.40 + soft, noise(TURN * w * 300.0 + 7.0).x * 0.8 + 0.3 * g3.x) + small * smoothstep(0.42 - soft, 0.42 + soft, g4.x);
+          bog = mix(bog, mix(vec3(0.20, 0.33, 0.38), vec3(0.15, 0.27, 0.26), warm), min(pool, 1.0) * 0.78) * (1.0 - 0.08 * (1.0 - big));
+          lay = mix(lay, bog, moor);
         }
         lay = mix(lay, vec3(0.60, 0.54, 0.48), smoothstep(1700.0, 3600.0, above + g.x * 500.0) * 0.8);
       } else {
@@ -614,11 +634,13 @@ uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintM
 out vec2 vUv; flat out vec4 vOwn; flat out float vLeaf; out float vShow;
 const float PI = 3.14159265;
 ${GROUND}
+// Gut gemischte Zufallszahl. Bloßes Malnehmen ließe die Bäume in schrägen Reihen stehen.
+float lot(uint u, uint k) { u = (u ^ 61u) * k; u = (u ^ (u >> 15)) * 2246822519u; u = (u ^ (u >> 13)) * 3266489917u; u ^= u >> 16; return float(u >> 8) / 16777216.0; }
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vUv = vec2(0.0); vOwn = vec4(0.0); vShow = 0.0; vLeaf = 0.0;
   int id = uFirst + gl_InstanceID; uint u = uint(id);
   gScale = uScale;
-  float r1 = float((u * 2654435769u) >> 8) / 16777216.0, r2 = float((u * 1597334677u) >> 8) / 16777216.0, r3 = float((u * 3812015801u) >> 8) / 16777216.0;
+  float r1 = float((u * 2654435769u) >> 8) / 16777216.0, r2 = lot(u, 1597334677u), r3 = lot(u, 3812015801u);
   float y = 1.0 - 2.0 * (float(id) + 0.5) / float(uCount), lon = r1 * 2.0 * PI, lat = asin(y);
   // Etwas verschoben, sonst sieht man die Spirale der Orte
   lat += (r2 - 0.5) * uGlyphStep * 0.95; lon += (r3 - 0.5) * uGlyphStep * 0.95 / max(cos(lat), 0.2);
