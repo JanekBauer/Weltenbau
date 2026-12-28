@@ -12,7 +12,7 @@ import type { Person } from './persons';
 import { STEP, type Age, type Happening } from './types';
 
 export type StoryRequest =
-  | { cmd: 'run'; cells: number; seed: string; sea: number; f: Pick<Fields, 'height' | 'cause'>; nature: Pick<Nature, 'land' | 'rivers'>; now?: Age; start?: Start; until: number; pace: number; self?: Power[] }
+  | { cmd: 'run'; cells: number; seed: string; sea: number; f: Pick<Fields, 'height' | 'cause'>; nature: Pick<Nature, 'land' | 'rivers' | 'fish'>; now?: Age; start?: Start; until: number; pace: number; self?: Power[] }
   | { cmd: 'pace'; pace: number }
   | { cmd: 'stop' }
   /** Die Anzeige hat einen Stand übernommen */

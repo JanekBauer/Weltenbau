@@ -13,7 +13,8 @@ import { h, nf } from './dom';
 import { LAYERS, STORY_LAYERS, isStory, layerNumber, type Layer } from './layers';
 import { drawPin } from './notes';
 import { ornament } from './ornament';
-import { StoryMap, paintStory } from './storymap';
+import { Overlay, ventsFor } from './overlay';
+import { StoryMap, paintStory, townLights } from './storymap';
 
 interface Order extends Cut { layer: Layer; style: number; names: boolean; notes: boolean; frame: boolean }
 const TILE = 2048;
@@ -22,6 +23,7 @@ class Painter {
   private cam = new Camera();
   private view: WorldRenderer;
   readonly seam: number;
+  private lit?: Age;
   constructor(private s: Session, small: boolean) {
     this.cam.mode = 'karte';
     this.seam = quietSeam(s);
@@ -36,6 +38,8 @@ class Painter {
     const story = isStory(o.layer) && !!A;
     view.style = o.style; view.glyphs = setting('zeichen') !== 'aus';
     view.layer = layerNumber(o.layer); view.layerMix = s.nature ? 1 : 0; view.paintMix = story ? 1 : 0;
+    const look = STYLES[o.style]; view.fields = A && o.layer === 'landschaft' && !look.drawn && look.key !== 'nacht' ? 1 : 0;
+    if (view.fields && this.lit !== A) { this.lit = A; view.lights(townLights(s, A)); }
     if (story) paintStory(view, s, A, o.layer as never);
     const across = Math.ceil(W / TILE), down = Math.ceil(H / TILE), size = part < 1 ? [W, H] : [TILE, TILE];
     for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
@@ -55,6 +59,8 @@ class Painter {
       g.strokeStyle = 'rgba(20,48,63,.5)'; g.lineWidth = Math.max(1.5, o.cell / 50, 0.6 / part); g.stroke();
     }
     g.setTransform(k, 0, 0, k, 0, 0);
+    const vents = view.glyphs ? ventsFor(o.layer, o.style, cam) : 0;
+    if (vents) new Overlay(out, cam, s).drawVents(vents);
     if (A && o.names) { const M = new StoryMap(out, cam, { age: A, sphere: s.sphere, world: s.world } as unknown as Session); M.style = o.style; M.models = setting('zeichen') !== 'aus'; M.draw({ layer: o.layer, city: -1, realm: -1, keep: [], trip: null, from: -1, more: 3 }); }
     if (o.notes) for (const n of s.world.notes) {
       const q = cam.toScreen(n.at);

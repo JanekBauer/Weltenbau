@@ -31,6 +31,8 @@ export interface Climate {
   shadow: Float32Array;
   /** Anteil des Regens, der durch Aufstieg am Hang fällt */
   uplift: Float32Array;
+  /** Um so viele Grad macht die Meeresströmung das Wasser wärmer oder kälter, an Land 0 */
+  current: Float32Array;
 }
 
 const TABLE = [26.5, 26.5, 25.5, 21, 15, 8.5, 0.5, -10, -19, -23];
@@ -63,14 +65,20 @@ export function zoneOf(land: boolean, mean: number, swing: number, rain: number,
 function currents(S: Sphere, land: Float32Array, lat: Float32Array, de: Float32Array, dn: Float32Array): Float32Array {
   const { n, off, nb } = S, out = new Float32Array(n), fade = Math.exp(-S.spacingKm / 1900);
   /** 1 an einer Küste in dieser Himmelsrichtung, mit dem Abstand abnehmend */
+  const seas: number[] = [], share = new Float32Array(nb.length);
+  for (let c = 0; c < n; c++) if (!land[c]) seas.push(c);
   const shore = (toward: (c: number, q: number) => number) => {
     const v = land.slice();
-    for (let i = 0; i < 8; i++) for (let j = 0; j < n; j++) {
-      const c = i % 2 ? n - 1 - j : j;
-      if (land[c]) continue;
-      let s = 0, w = 0;
-      for (let q = off[c]; q < off[c + 1]; q++) { const g = Math.max(0, toward(c, q)) ** 3; s += g * v[nb[q]]; w += g; }
-      v[c] = w ? (s / w) * fade : 0;
+    for (const c of seas) {
+      let w = 0;
+      for (let q = off[c]; q < off[c + 1]; q++) { const g = Math.max(0, toward(c, q)); w += share[q] = g * g * g; }
+      for (let q = off[c]; q < off[c + 1]; q++) share[q] = w ? (share[q] / w) * fade : 0;
+    }
+    for (let i = 0; i < 8; i++) for (let j = 0; j < seas.length; j++) {
+      const c = seas[i % 2 ? seas.length - 1 - j : j];
+      let s = 0;
+      for (let q = off[c], end = off[c + 1]; q < end; q++) s += share[q] * v[nb[q]];
+      v[c] = s;
     }
     return v;
   };
@@ -94,7 +102,7 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
   const { n, off, nb, pos } = S, dx = S.spacingKm, E = nb.length;
   const out: Climate = {
     sea: new Float32Array(n), swing: new Float32Array(n), rain: new Float32Array(n), summer: new Float32Array(n), zone: new Uint8Array(n),
-    east: new Float32Array(n), north: new Float32Array(n), ocean: new Float32Array(n), shadow: new Float32Array(n), uplift: new Float32Array(n),
+    east: new Float32Array(n), north: new Float32Array(n), ocean: new Float32Array(n), shadow: new Float32Array(n), uplift: new Float32Array(n), current: new Float32Array(n),
   };
   const h = new Float32Array(n), lat = new Float32Array(n);
   let land = new Float32Array(n), next = new Float32Array(n);
@@ -128,7 +136,7 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
     front[c] = (4 * waves(x * 2.7 - 5, y * 2.7, z * 2.7 + 8) + 3 * waves(x * 7.5, y * 7.5 - 9, z * 7.5)) * smooth(26, 42, Math.abs(lat[c]));
     sway[c] = 5 * waves(x * 2.3 + 9, y * 2.3, z * 2.3) + 2.6 * waves(x * 6, y * 6 + 5, z * 6) + 8 * waves(x * 9, y * 9 + 5, z * 9) * (1 - smooth(9, 20, Math.abs(lat[c]))) + 3 * clamp(gn * 14 * (92 / dx), -1, 1) * (1 - smooth(10, 25, Math.abs(lat[c])));
   }
-  const current = currents(S, isLand, lat, de, dn);
+  const current = out.current = currents(S, isLand, lat, de, dn);
   const rains: Float32Array[] = [], temps: Float32Array[] = [];
   for (const north of [1, -1]) {
     const u = new Float32Array(n), v = new Float32Array(n), rise = new Float32Array(n), weight = new Float32Array(E);
@@ -173,7 +181,7 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
       for (let i = 0; i < rounds; i++) if (i % 2) for (let c = n - 1; c >= 0; c--) cell(c); else for (let c = 0; c < n; c++) cell(c);
     };
     const rounds = Math.round(26 * (92 / dx));
-    const ocean = new Float32Array(n).fill(0.5), toSea = 1 - Math.exp(-dx / 350), toLand = Math.exp(-dx / 2200);
+    const ocean = new Float32Array(n).fill(0.5), toSea = 1 - Math.exp(-dx / 350), toLand = Math.exp(-dx / 2500);
     carry(rounds, (c) => {
       let s = 0;
       for (let q = off[c]; q < off[c + 1]; q++) s += weight[q] * ocean[nb[q]];
@@ -193,7 +201,7 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
     for (let c = 0; c < n; c++) {
       const a = Math.abs(lat[c]), o = ocean[c];
       // Seeluft macht Winter mild, trockenes Land wird in den Subtropen besonders heiß
-      const mean = zonalTemp(a) + front[c] + params.warm * (0.8 + 0.5 * smooth(30, 80, a)) + (isLand[c] ? 9 * (o - 0.42) * smooth(36, 56, a) + 9 * (1 - o) * smooth(9, 20, a) * (1 - smooth(28, 40, a)) : 0) + drift[c]
+      const mean = zonalTemp(a) + front[c] + params.warm * (0.8 + 0.5 * smooth(30, 80, a)) + (isLand[c] ? 9 * (o - 0.42) * smooth(36, 56, a) + 4.4 * (1 - o) * smooth(9, 20, a) * (1 - smooth(28, 40, a)) : 0) + drift[c]
         // Hochebenen heizen sich in trockener Luft stärker auf als freie Luft in derselben Höhe
         + 3.2 * Math.min(1.6, h[c] / 1000) * (1 - o) * smooth(18, 28, a) * (1 - smooth(42, 50, a));
       const swing = (o * 0.1 + (1 - o) * 0.4) * Math.min(a, 62) * (1 - 0.25 * smooth(68, 88, a));
@@ -202,18 +210,26 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
       cap[c] = capacity(temp[c] - LAPSE * h[c]);
     }
     const water = cap.slice(), lost = new Float32Array(n), rain = new Float32Array(n), slope = new Float32Array(n), wet = 1 - Math.exp(-dx / 900);
+    // Was sich je Zelle nicht ändert, steht vor der Schleife fest: der Anteil, der ausregnet, und wie stark ein Hang den Wind auspresst
+    const falls = new Float32Array(n), press = new Float32Array(n);
+    for (let c = 0; c < n; c++) {
+      let up = 0;
+      if (isLand[c]) for (let q = off[c]; q < off[c + 1]; q++) up += weight[q] * Math.max(0, h[c] - h[nb[q]]);
+      falls[c] = 1 - Math.exp((-dx * rise[c]) / 1500);
+      press[c] = Math.min(0.3, up / CLIMB) * smooth(28, 42, Math.abs(lat[c]));
+    }
     carry(rounds, (c) => {
       let w = 0, l = 0;
       for (let q = off[c]; q < off[c + 1]; q++) { const m = nb[q]; w += weight[q] * water[m]; l += weight[q] * lost[m]; }
       if (!isLand[c]) { w += Math.max(0, 0.8 * cap[c] - w) * wet; l *= 1 - wet; }
-      const hang = Math.max(0, w - 0.8 * cap[c]) * 0.55, fall = (w - hang) * (1 - Math.exp((-dx * rise[c]) / 1500));
-      rain[c] = 0.3 * hang + fall; slope[c] = 0.3 * hang;
+      const hang = Math.max(0, w - 0.8 * cap[c]) * 0.55, squeeze = w * press[c], fall = (w - hang - squeeze) * falls[c];
+      rain[c] = 0.3 * hang + fall + squeeze; slope[c] = 0.3 * hang + squeeze;
       // Ein großer Teil des Regens verdunstet über Land wieder und zieht weiter
-      water[c] = w - hang * 0.85 - fall * (isLand[c] ? 0.22 : 0.6);
-      lost[c] = Math.min(1, l + (hang / (w + 1e-6)) * (1 - l));
+      water[c] = w - squeeze * 0.85 - hang * 0.85 - fall * (isLand[c] ? 0.22 : 0.6);
+      lost[c] = Math.min(1, l + ((hang + squeeze) / (w + 1e-6)) * (1 - l));
     });
     for (let c = 0; c < n; c++) {
-      rain[c] *= (RAIN / dx) * params.wet * (0.55 + 0.45 * Math.min(1.2, Math.hypot(u[c], v[c])));
+      rain[c] *= (RAIN / dx) * params.wet * (0.55 + 0.45 * Math.min(1.2, Math.hypot(u[c], v[c]))) * (lat[c] * north > 0 ? 1 : 1 + GALES * ocean[c] * smooth(36, 48, Math.abs(lat[c])) * (1 - smooth(66, 80, Math.abs(lat[c]))));
       out.shadow[c] += lost[c] / 2;
       out.uplift[c] += slope[c] * (RAIN / dx) * params.wet;
     }
@@ -235,3 +251,7 @@ const CALM = 4;
 const STORMS = 0.35;
 /** Rechnet Wasser der Luft in mm Regen im Jahr um, an der Erde geeicht */
 const RAIN = 1500000;
+/** Steigt der Wind an einer Küste um so viele Meter, regnet er sich ganz aus. Darum ist es in Westnorwegen und Patagonien so nass. */
+const CLIMB = 10000;
+/** Winterstürme bringen den Küsten der mittleren Breiten zusätzlichen Regen */
+const GALES = 0.4;

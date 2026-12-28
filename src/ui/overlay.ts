@@ -5,6 +5,7 @@ import { Cause } from '../core/world';
 import { dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
 import { drawPin } from './notes';
 import { inkVolcano, volcano } from '../view/model';
+import { STYLES } from '../view/styles';
 import { Camera, ahead, heading } from '../view/camera';
 
 const INK = '#14303f', PAPER = '#f7fafa', MAGENTA = '#a3195b';
@@ -29,6 +30,14 @@ export interface OverlayState {
   /** gewählte Notiz */
   note?: number;
   brush: { x: number; y: number; km: number; value: string } | null;
+}
+
+/** Wie Vulkane in dieser Ansicht erscheinen, 0 heißt gar nicht */
+export function ventsFor(layer: string, style: number, cam: Camera, night = false): NonNullable<OverlayState['vents']> {
+  const map = STYLES[style], flat = cam.mode !== 'relief';
+  if ((layer !== 'landschaft' && layer !== 'gelaende') || map.key === 'nacht') return 0;
+  if (map.drawn) return flat && cam.scale > 1500 ? map : 0;
+  return cam.scale > (flat ? 2600 : 1300) ? (night ? 2 : 1) : 0;
 }
 
 /** Pfeile, Namen, Pinselkreis und Ortsmarke über der Karte. */
@@ -72,7 +81,7 @@ export class Overlay {
       if (top && this.vents.every((v) => dot(v.at, at) < gap)) this.vents.push({ at, dice: dice * 2, live: dice < 0.38 });
     }
   }
-  private drawVents(way: 1 | 2 | { ink: string; paper: string }) {
+  drawVents(way: 1 | 2 | { ink: string; paper: string }) {
     this.findVents();
     const { g, cam } = this, pen = typeof way === 'object', size = pen ? Math.min(1.6, cam.scale / 1500) : cam.mode === 'relief' ? Math.min(1.5, Math.max(0.6, cam.scale / 2200)) : Math.min(0.9, cam.scale / 4500), seen: { x: number; y: number; dice: number; live: boolean }[] = [];
     for (const v of this.vents) {

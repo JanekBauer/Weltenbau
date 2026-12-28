@@ -35,7 +35,7 @@ import { townsDialog } from './ui/towns';
 import { relicPlace } from './ui/relics';
 import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
-import { StoryMap, paintStory } from './ui/storymap';
+import { StoryMap, townLights, paintStory } from './ui/storymap';
 import { STYLES, styleIndex } from './view/styles';
 import { StoryPanel } from './ui/storypanel';
 import { DeskWindow } from './ui/desk';
@@ -55,7 +55,7 @@ import { moveCity, paintFolk, paintRealm, placeCity, addFolk, settleFolk, MAX_FO
 import { NO_FOLK, NO_PROV, NO_REALM, alive, type Age } from './core/history/types';
 import { folkDialog, strideName } from './ui/hand';
 import { Input, type WheelMode } from './ui/input';
-import { Overlay } from './ui/overlay';
+import { Overlay, ventsFor } from './ui/overlay';
 import { Panel } from './ui/panel';
 import type { PlateDraft } from './ui/plates';
 import { Drawer } from './ui/drawer';
@@ -353,7 +353,7 @@ function tick(now: number) {
   if (storyDirty && A && isStory(st.layer)) { paintStory(view, s, A, st.layer); storyDirty = false; }
   target.paint = A && isStory(st.layer) ? 1 : 0;
   view.fields = A && st.layer === 'landschaft' && natural() ? 1 : 0;
-  if ((target.sun || target.dark || (view.fields && cam.scale > 1000)) && A !== litBy) { litBy = A; const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop)); view.lights(towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }))); }
+  if ((target.sun || target.dark || (view.fields && cam.scale > 1000)) && A !== litBy) { litBy = A; view.lights(townLights(s, A)); }
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
   let moving = !!stroke;
   if (flight) { if (st.trip && st.page?.kind === 'reise' && cam.mode === 'relief' && flight.step(Math.min(gap, 60))) moving = true; else land(); }
@@ -393,8 +393,7 @@ function tick(now: number) {
   view.swift = drew = movingUntil > 0;
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
-  const map = STYLES[view.style], pen = map.drawn && cam.mode !== 'relief' && (st.layer === 'landschaft' || st.layer === 'gelaende');
-  overlay.draw({ vents: !drawnOn.checked ? 0 : pen ? (cam.scale > 1500 ? map : 0) : natural() && cam.scale > (cam.mode === 'relief' ? 1300 : 2600) ? (view.dark > 0.5 ? 2 : 1) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
+  overlay.draw({ vents: drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
   storyMap.dark = view.dark > 0.5;
   if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, good: st.page?.kind === 'ware' ? st.page.id : -1, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
   if (moving) viewDirty = true;

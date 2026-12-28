@@ -112,6 +112,13 @@ describe('Landschaft', () => {
     const sum = (L: typeof N.land) => at.reduce((a, c) => a + L.fertile[c], 0);
     expect(sum(N.land)).toBeGreaterThan(sum(old.land) * 1.1);
   });
+  it('hat Fischgründe über dem Schelf und vor kalten Küsten, der offene Ozean ist fast leer', () => {
+    const mean = (ok: (c: number, deep: number) => boolean) => { let s = 0, k = 0; for (let c = 0; c < S.n; c++) if (!land(c) && ok(c, W.sea - W.f.height[c])) { s += N.fish[c]; k++; } return s / k; };
+    expect(mean((_, d) => d < 200)).toBeGreaterThan(5 * mean((_, d) => d > 3000));
+    const shore = (c: number) => [...S.nb.subarray(S.off[c], S.off[c + 1])].some(land);
+    expect(mean((c) => shore(c) && N.climate.current[c] < -4)).toBeGreaterThan(mean((c) => shore(c) && N.climate.current[c] > 0));
+    for (let c = 0; c < S.n; c++) if (land(c) && !N.rivers.lake[c]) expect(N.fish[c]).toBe(0);
+  });
   it('wiederholt sich bei gleichem Startwert', () => expect(build()).toEqual(N));
   it('übernimmt Gemaltes und lässt es wieder los', () => {
     let c = 0;
