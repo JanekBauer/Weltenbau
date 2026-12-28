@@ -28,6 +28,8 @@ FIELDS[Biome.Wueste] = [[2, 0.25], [4, 0.05]]; FIELDS[Biome.Steppe] = [[2, 0.75]
 FIELDS[Biome.Laubwald] = [[3, 0.6], [0, 0.28]]; FIELDS[Biome.Mischwald] = [[3, 0.7], [0, 0.2], [12, 0.03]]; FIELDS[Biome.Nadelwald] = [[3, 0.9], [12, 0.13]];
 FIELDS[Biome.Tundra] = [[12, 0.22], [2, 0.2]]; FIELDS[Biome.Fels] = [[2, 0.3]]; FIELDS[Biome.Sumpf] = [[1, 0.2], [0, 0.1]]; FIELDS[Biome.Grasland] = [[0, 0.42], [2, 0.45]];
 
+/** So viel ihrer überschüssigen Lebensmittel bringen Bauern in die Stadt. An den Brotpreisen geeicht. */
+const SPARE = 0.72;
 /** Erträge des Umlands je Stadt. Läuft mit jeder Neuverteilung des Umlands. */
 export function harvest(A: Age, G: Ground) {
   for (const c of A.cities) { c.made = GOODS.map(() => 0); c.rural = 0; }
@@ -36,9 +38,9 @@ export function harvest(A: Age, G: Ground) {
     if (h === NO_CITY) continue;
     const city = A.cities[h], p = A.pop[c] / 1000;
     city.rural += A.pop[c];
-    for (const [good, much] of FIELDS[G.biome[c]] ?? []) city.made[good] += p * much;
-    city.made[0] += p * G.fertile[c] * 0.25;
-    if (G.coast[c]) city.made[1] += p * 0.3;
+    for (const [good, much] of FIELDS[G.biome[c]] ?? []) city.made[good] += p * much * (good < 4 ? SPARE : 1);
+    city.made[0] += p * G.fertile[c] * 0.25 * SPARE;
+    if (G.coast[c]) city.made[1] += p * 0.3 * SPARE;
     const dug = FROM_ORE[G.ore[c]];
     if (dug !== undefined) city.made[dug] += DUG[dug] * (0.4 + A.cultures[city.culture].tech * 1.4) * gifts(A.cultures[city.culture]).mine;
   }

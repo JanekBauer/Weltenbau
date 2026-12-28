@@ -9,7 +9,7 @@ import type { Teller } from './teller';
 /** Menschen, die eine Zelle ernährt */
 export function room(A: Age, G: Ground, c: number, folk: number): number {
   const k = A.cultures[folk], like = A.races[k.race].likes[G.biome[c]], f = G.fertile[c];
-  return G.area * like * (f ** 1.15 * (6 + 15 * k.tech) * gifts(k).feed + (G.coast[c] ? 0.7 : 0) + (isOre(G.ore[c]) ? 0.5 : 0) + 0.12);
+  return G.area * like * (f ** 1.15 * (6 + 8 * k.tech) * gifts(k).feed + (G.coast[c] ? 0.7 : 0) + (isOre(G.ore[c]) ? 0.5 : 0) + 0.12);
 }
 
 /** Landvolk wächst, bis der Boden voll ist, und zieht dann weiter. */
