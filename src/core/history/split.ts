@@ -48,6 +48,7 @@ export function branch(A: Age, G: Ground, T: Teller, from: Culture, heart: numbe
   for (const c of G.land) if (A.folk[c] === from.id && mine(c)) A.folk[c] = id;
   for (const c of A.cities) if (alive(c) && c.culture === from.id && mine(c.cell)) c.culture = id;
   for (const r of A.realms) if (alive(r) && r.culture === from.id && mine(A.cities[r.capital].cell)) r.culture = id;
+  delete from.high;
   // Der Adel spricht wie sein Land
   for (const p of A.people ?? []) if (p.folk === from.id && p.at >= 0 && A.realms[p.at].culture === id) { p.folk = id; const h = A.houses![p.house]; if (h.folk === from.id && A.realms.some((r) => alive(r) && r.id === p.at && r.ruler.id === p.id)) h.folk = id; }
   return k;

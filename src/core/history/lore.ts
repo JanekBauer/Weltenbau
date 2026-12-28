@@ -48,6 +48,14 @@ export const ARTS: Art[] = [
   art('magie', 0.56, 'Wettermagie', 'die Wettermagie', [19, 0], { feed: 1.1, sail: 1.1 }, 'Regen und Wind kommen auf Befehl.'),
   art('magie', 0.72, 'Golems', 'den Bau von Golems', [21, 4], { mine: 1.3, craft: 1.15 }, 'Sie arbeiten im Berg, ohne müde zu werden.'),
   art('magie', 0.88, 'Fernportale', 'die Fernportale', [22, 23], { grip: 1.12, trade: 1.2, road: 1.1 }, 'Weit entfernte Orte liegen einen Schritt auseinander.'),
+  art('geist', 0.9, 'Fernrohr', 'das Fernrohr', [13], { learn: 1.1, sail: 1.08 }, 'Der Blick zu den Sternen lenkt auch die Schiffe.'),
+  art('krieg', 0.96, 'Gezogene Läufe', 'Gewehre mit gezogenen Läufen', [10], { power: 1.15 }, 'Schützen treffen auf dreifache Entfernung.'),
+  art('geist', 0.98, 'Impfung', 'die Impfung', [12, 13], { plague: 0.5 }, 'Die schlimmsten Seuchen verlieren ihren Schrecken.'),
+  art('land', 1, 'Dünger aus dem Werk', 'den Dünger aus dem Werk', [2], { feed: 1.1 }, 'Müde Böden tragen wieder.'),
+  art('magie', 1, 'Luftschiffe', 'den Bau von Luftschiffen', [22, 23], { sail: 1.2, road: 1.08, power: 1.05 }, 'Kein Gebirge und kein Meer hält sie auf.'),
+  art('handel', 1.02, 'Eisenbahn', 'die Eisenbahn', [6, 16], { road: 1.2, trade: 1.2, grip: 1.05 }, 'Waren fahren in Tagen, wo sie früher Monate brauchten.'),
+  art('handwerk', 1.05, 'Elektrischer Strom', 'den elektrischen Strom', [6], { craft: 1.2, city: 1.08 }, 'Licht und Kraft kommen aus der Leitung.'),
+  art('handel', 1.07, 'Telegraf', 'den Telegrafen', [18, 31], { grip: 1.12, trade: 1.08 }, 'Eine Nachricht braucht Minuten statt Wochen.'),
 ];
 const WHAT: Record<Gift, string> = { feed: 'Ernte', city: 'Städte', mine: 'Bergbau', craft: 'Handwerk', road: 'Umland', sail: 'Reichweite der Schiffe', trade: 'Handel', power: 'Kampfkraft', grip: 'Zusammenhalt', learn: 'Lernen', plague: 'Tote bei Seuchen' };
 export const giftText = (a: Art) => Object.entries(a.gives).map(([k, v]) => `${WHAT[k as Gift]} ${v > 1 ? '+' : '−'}${Math.round(Math.abs(v - 1) * 100)} %`).join(', ');
@@ -86,6 +94,20 @@ export function seed(k: Culture, year: number) {
   ARTS.forEach((a, i) => { if (a.branch !== 'magie' && a.at < k.tech - 0.06 && a.needs.every((n) => k.arts![n] !== undefined)) k.arts![i] = year; });
 }
 
+/** Höchster Wissensstand */
+const TOP = 1.1;
+/** Verfallen die Städte eines Volks, fehlen Meister und Schüler: Wissen geht verloren, das Schwierigste zuerst. Handel mit Kundigen bewahrt es. */
+function decline(A: Age, T: Teller, k: Culture, town: number, meet: Set<number>) {
+  k.high = Math.max(town, (k.high ?? town) * 0.997);
+  if (town > k.high * 0.4 || k.high < 20000) return;
+  k.tech = Math.max(0.1, k.tech - 0.0012);
+  const lost = Object.keys(k.arts!).map(Number).filter((i) => !ARTS.some((a, j) => knows(k, j) && a.needs.includes(i)) && ![...meet].some((m) => knows(A.cultures[m], i))).sort((a, b) => ARTS[b].at - ARTS[a].at)[0];
+  if (lost === undefined || ARTS[lost].at < 0.2 || T.r() > 0.012) return;
+  setArt(k, lost, false, A.year);
+  const c = A.cities.reduce<(typeof A.cities)[number] | undefined>((b, c) => (alive(c) && c.culture === k.id && (!b || c.pop > b.pop) ? c : b), undefined);
+  if (c) T.tell('wissen', c.cell, 2, `Mit dem Verfall ihrer Städte vergessen die {k:${k.id}} ${ARTS[lost].what}.`, [c.realm]);
+}
+
 export function loreYear(A: Age, T: Teller) {
   const n = A.cultures.length, town = new Float64Array(n), ports = new Float64Array(n), star = new Uint8Array(n), top = new Float64Array(n), meet: Set<number>[] = A.cultures.map(() => new Set());
   for (const c of A.cities) if (alive(c)) { town[c.culture] += c.pop; if (c.port) ports[c.culture] += c.pop; if ((c.made[11] ?? 0) > 5) star[c.culture] = 1; }
@@ -95,7 +117,9 @@ export function loreYear(A: Age, T: Teller) {
     if (k.gone !== undefined) continue;
     if (!k.arts) seed(k, A.year);
     const race = A.races[k.race], known = gifts(k);
-    k.tech = Math.min(1.1, k.tech + (0.00022 + 0.00042 * clamp(Math.log10(town[k.id] + 1) / 6, 0, 1) * (0.5 + 0.5 * race.craft) * learned(A, k.faith)) * known.learn + Math.max(0, top[k.id] - k.tech) * 0.006 + (taught_.get(k.id) ?? 0));
+    decline(A, T, k, town[k.id], meet[k.id]);
+    // Das Leichte ist schnell gefunden. Je weiter ein Volk ist, desto mühsamer wird der nächste Schritt.
+    k.tech = Math.min(TOP, k.tech + Math.min(1, Math.max(0, TOP - k.tech) / 0.35) * ((0.00022 + 0.00042 * clamp(Math.log10(town[k.id] + 1) / 6, 0, 1) * (0.5 + 0.5 * race.craft) * learned(A, k.faith)) * known.learn + Math.max(0, top[k.id] - k.tech) * 0.006 + (taught_.get(k.id) ?? 0)));
     if (!town[k.id]) continue;
     // Was liegt diesem Volk nahe? Nachbarn, die es schon können, sind die besten Lehrer.
     // Seltene Magie braucht Sternerz, ein langes Leben oder schlicht eine Begabung
