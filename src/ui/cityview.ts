@@ -6,6 +6,7 @@ import { Biome } from '../core/land';
 import { hashStr } from '../core/random';
 import { dot, type Vec3 } from '../core/vec';
 import { BIOME_COLORS } from '../view/shaders';
+import { townArt, type TownArt } from '../view/townart';
 import { short } from './chart';
 import { h, icon, onBack } from './dom';
 import { Input, type WheelMode } from './input';
@@ -51,6 +52,7 @@ export class CityView {
   private redoBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Wiederherstellen', title: 'Wiederherstellen', onclick: () => this.s.redo() }, icon('vor'));
   private id = -1;
   private plan?: Plan;
+  private art?: TownArt;
   private key = '';
   private ground = '#a8b56f';
   private x = 0; private y = 0; private zoom = 80;
@@ -122,7 +124,7 @@ export class CityView {
     const o = planInput(s, c), key = JSON.stringify([o, c.plan, c.name, this.free]);
     if (key === this.key) return;
     this.key = key;
-    this.plan = cityPlan(o, c.plan);
+    this.plan = cityPlan(o, c.plan); this.art = townArt(this.plan);
     this.ground = BIOME_COLORS[s.ground.biome[c.cell]] ?? '#a8b56f';
     this.title.textContent = c.name;
     const r = s.age!.realms[c.realm];
@@ -324,7 +326,7 @@ export class CityView {
 
   /** `z`: Bildpunkte je Einheit. Alle Strichstärken stehen in Einheiten des Plans, damit der Plan in jeder Größe gleich aussieht. */
   private paint(g: CanvasRenderingContext2D, w: number, H: number, cx: number, cy: number, z: number, live: boolean, ratio = 2) {
-    const p = this.plan!, base = this.ground, path = (q: P[], shut = true) => { g.beginPath(); q.forEach((a, i) => (i ? g.lineTo(a[0], a[1]) : g.moveTo(a[0], a[1]))); if (shut) g.closePath(); };
+    const p = this.plan!, art = this.art!, near = z > 60 * ratio, base = this.ground, path = (q: P[], shut = true) => { g.beginPath(); q.forEach((a, i) => (i ? g.lineTo(a[0], a[1]) : g.moveTo(a[0], a[1]))); if (shut) g.closePath(); };
     const all = (list: P[][]) => { g.beginPath(); for (const q of list) { q.forEach((a, i) => (i ? g.lineTo(a[0], a[1]) : g.moveTo(a[0], a[1]))); g.closePath(); } };
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = tint(base, '#f3eedd', 0.42); g.fillRect(0, 0, w, H);
     g.setTransform(z, 0, 0, z, w / 2 - cx * z, H / 2 - cy * z); g.lineCap = g.lineJoin = 'round';
@@ -337,7 +339,8 @@ export class CityView {
     const ways = this.stroke && live ? [...p.ways, { id: -1, kind: this.wayKind, line: this.stroke }] : p.ways, of = (kind: number) => ways.filter((q) => q.kind === kind).map((q) => q.line);
     const streams: [P[], number][] = [...(p.river ? [[p.river, p.stream] as [P[], number]] : []), ...of(CANAL).map((q): [P[], number] => [q, WAYS[CANAL].wide])];
     for (const [more, c] of [[0.035, bank], [0, water]] as const) for (const [q, wide] of streams) { path(q, false); g.strokeStyle = c; g.lineWidth = wide + more; g.stroke(); }
-    if (p.sea) { path(p.sea); g.fillStyle = water; g.fill(); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 0.16; g.save(); g.clip(); g.stroke(); g.restore(); g.strokeStyle = bank; g.lineWidth = 0.022; g.stroke(); }
+    g.strokeStyle = 'rgba(255,255,255,.14)'; for (const [q, wide] of streams) { path(q, false); g.lineWidth = wide * 0.55; g.stroke(); }
+    if (p.sea) { path(p.sea); g.fillStyle = water; g.fill(); g.save(); g.clip(); g.strokeStyle = 'rgba(255,255,255,.13)'; for (const wide of [1.5, 0.85, 0.42, 0.16]) { g.lineWidth = wide; g.stroke(); } g.restore(); g.strokeStyle = bank; g.lineWidth = 0.022; g.stroke(); }
     g.setLineDash([0.05, 0.055]); g.strokeStyle = '#7d6638'; g.lineWidth = WAYS[2].wide; for (const q of of(2)) { path(q, false); g.stroke(); } g.setLineDash([]);
     // Erst alle Ränder, dann alle Flächen, damit Wege ohne Strich ineinander münden
     for (const [edge, c] of [[0, '#b7a582'], [0.03, '#f4ecd9']] as const) { g.strokeStyle = c; for (const [kind, list] of [[0, [...p.roads, ...of(0)]], [1, of(1)]] as const) { g.lineWidth = WAYS[kind].wide - edge; for (const q of list) { path(q, false); g.stroke(); } } }
@@ -345,14 +348,21 @@ export class CityView {
     g.strokeStyle = '#6e5a41'; g.lineWidth = 0.05; g.beginPath(); for (const [a, b] of p.piers) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke(); g.lineCap = 'round';
     const by = new Map<string, P[][]>();
     for (const b of p.blocks) { const c = (b.great ? '!' : '') + ROOF[b.kind]; (by.get(c) ?? by.set(c, []).get(c)!).push(b.poly); }
-    if (z > 60 * ratio) { g.save(); g.translate(0.014, 0.018); g.fillStyle = 'rgba(20,48,63,.28)'; all(p.blocks.map((b) => b.poly)); g.fill(); g.restore(); }
+    if (near) { g.fillStyle = 'rgba(24,34,58,.3)'; g.fill(art.shadow); }
     for (const [c, list] of by) { const great = c[0] === '!'; all(list); g.fillStyle = great ? tint(c.slice(1), INK, 0.22) : c; g.fill(); g.strokeStyle = 'rgba(40,28,20,.75)'; g.lineWidth = great ? 0.014 : 0.0055; g.stroke(); }
+    // Dächer: Licht und Schatten je Dachseite, einzelne Häuser anders gedeckt. Aus der Ferne wäre davon nichts zu sehen.
+    if (near) { for (const { path: q, tone } of [...art.hues, ...art.sides]) { g.fillStyle = tone; g.fill(q); } g.strokeStyle = 'rgba(50,28,18,.5)'; g.lineWidth = 0.003; g.stroke(art.ridge); }
     for (const [x, y] of p.wells) for (const [r, c] of [[0.05, '#5d6b72'], [0.036, '#dfe3e0'], [0.024, water]] as const) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = c; g.fill(); }
-    for (const [d, c] of [[0.012, 'rgba(20,48,63,.3)'], [0, tint('#4f7d43', base, 0.2)]] as const) { g.fillStyle = c; g.beginPath(); for (const [x, y, r] of p.trees) { g.moveTo(x + d + r, y + d); g.arc(x + d, y + d, r, 0, 7); } g.fill(); }
+    const leaf = tint('#4f7d43', base, 0.2);
+    g.fillStyle = 'rgba(24,34,58,.3)'; g.fill(art.trees[0]); g.fillStyle = leaf; g.fill(art.trees[1]);
+    if (near) { g.strokeStyle = 'rgba(20,50,30,.35)'; g.lineWidth = 0.004; g.stroke(art.trees[1]); g.fillStyle = 'rgba(235,240,150,.26)'; g.fill(art.trees[2]); }
     for (const q of p.keep) { path(q); g.strokeStyle = '#39434b'; g.lineWidth = 0.065; g.stroke(); g.fillStyle = '#39434b'; for (const a of q) { g.beginPath(); g.arc(a[0], a[1], 0.062, 0, 7); g.fill(); } }
+    if (near) for (const q of p.keep) { path(q); g.setLineDash([0.02, 0.028]); g.lineCap = 'butt'; g.strokeStyle = '#8d979b'; g.lineWidth = 0.022; g.stroke(); g.setLineDash([]); g.fillStyle = '#75818a'; for (const a of q) { g.beginPath(); g.arc(a[0], a[1], 0.036, 0, 7); g.fill(); } g.lineCap = 'round'; }
     if (p.walls.length) {
+      if (near) { g.save(); g.translate(0.05, 0.066); g.strokeStyle = 'rgba(24,34,58,.3)'; g.lineWidth = 0.1; for (const q of p.walls) { path(q, Math.hypot(q[0][0] - q[q.length - 1][0], q[0][1] - q[q.length - 1][1]) < 0.01); g.stroke(); } g.restore(); }
       for (const [lw, c] of [[0.1, '#2f393f'], [0.05, '#8d979b']] as const) { g.strokeStyle = c; g.lineWidth = lw; for (const q of p.walls) { path(q, Math.hypot(q[0][0] - q[q.length - 1][0], q[0][1] - q[q.length - 1][1]) < 0.01); g.stroke(); } }
       g.fillStyle = '#2f393f'; g.beginPath(); for (const [x, y] of p.towers) { g.moveTo(x + 0.075, y); g.arc(x, y, 0.075, 0, 7); } g.fill();
+      if (near) { g.fillStyle = '#75818a'; g.beginPath(); for (const [x, y] of p.towers) { g.moveTo(x + 0.048, y); g.arc(x, y, 0.048, 0, 7); } g.fill(); }
       for (const [x, y, a] of p.gates) { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = '#2f393f'; g.fillRect(-0.09, -0.15, 0.18, 0.3); g.fillStyle = '#f4ecd9'; g.fillRect(-0.11, -0.05, 0.22, 0.1); g.restore(); }
     }
     if (live && this.stroke && this.wayKind === WALL) { path(this.stroke, false); g.strokeStyle = '#2f393f'; g.lineWidth = WAYS[WALL].wide; g.stroke(); }
