@@ -53,3 +53,11 @@ export function townModel(kind: number, look: ModelLook, seed: number, scale: nu
   }
   return c;
 }
+
+/** Segelschiff von der Seite, der Bug zeigt nach rechts, der Kiel liegt bei null */
+export function drawShip(g: G, pennant: string, dark = false) {
+  g.strokeStyle = dark ? '#0c1420' : '#14303f'; g.lineWidth = 0.8; g.lineJoin = 'round';
+  const part = (d: string, fill: string) => { const q = new Path2D(d); g.fillStyle = fill; g.fill(q); g.stroke(q); }, sail = dark ? '#7d8290' : '#f6ead0';
+  part('M-8 -4H9L6 1H-6Z', dark ? '#4a3a38' : '#8a5f3c'); part('M0 -4V-20', 'none'); part('M0 -18Q8 -13 7 -6H0Z', sail); part('M-1 -16Q-6 -11 -6 -6H-1Z', sail); part('M0 -20L-5 -18.6L0 -17.4Z', pennant);
+  if (dark) { g.fillStyle = '#ffc862'; g.beginPath(); g.arc(-6.6, -5.4, 1.1, 0, 7); g.fill(); }
+}

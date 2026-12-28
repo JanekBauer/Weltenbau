@@ -224,7 +224,7 @@ float ground(vec3 d) {
 
 /** Himmel in Blickrichtung `way`: unten dunstig hell, oben tiefblau, um die Sonne ein Schein */
 const SKY = `// Tageszeit im Relief: Anteil von Abend und Nacht
-uniform vec2 uDusk; uniform vec3 uLook, uRight, uUp, uZenith, uLight3; uniform float uFocal, uDip; uniform vec2 uView, uMid, uSize;
+uniform vec2 uDusk; /* Himmel gezeichneter Karten: Papierfarbe und Anteil */ uniform vec4 uBlank; uniform vec3 uLook, uRight, uUp, uZenith, uLight3; uniform float uFocal, uDip; uniform vec2 uView, uMid, uSize;
 vec3 gaze() { vec2 p = gl_FragCoord.xy / uSize * uView - vec2(uMid.x, uView.y - uMid.y); return normalize(uLook * uFocal + uRight * p.x + uUp * p.y); }
 vec3 sky(vec3 way, float dip) {
   float high = clamp((dot(way, uZenith) + dip) * 1.9, 0.0, 1.0), sun = max(dot(way, uLight3), 0.0);
@@ -237,10 +237,10 @@ vec3 sky(vec3 way, float dip) {
     c = mix(c, eve + vec3(1.0, 0.60, 0.25) * 0.30 * pow(side, 14.0) * exp(-high * 9.0), uDusk.x);
   }
   if (uDusk.y > 0.0) c = mix(c, mix(vec3(0.13, 0.20, 0.31), vec3(0.025, 0.045, 0.105), smoothstep(0.0, 0.45, high)), uDusk.y);
-  return c;
+  return mix(c, uBlank.rgb * (1.0 - 0.16 * high), uBlank.a);
 }
 // Dunst in der Ferne
-vec3 haze() { return mix(mix(vec3(0.68, 0.79, 0.85), vec3(0.86, 0.64, 0.56), uDusk.x), vec3(0.10, 0.16, 0.26), uDusk.y); }`;
+vec3 haze() { return mix(mix(mix(vec3(0.68, 0.79, 0.85), vec3(0.86, 0.64, 0.56), uDusk.x), vec3(0.10, 0.16, 0.26), uDusk.y), uBlank.rgb, uBlank.a); }`;
 export const screenVert = `${HEAD}
 in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -629,7 +629,7 @@ void main() {
     float f = min(260.0, 0.22 * gScale); vec4 w = noise(TURN * up * f) + 0.6 * noise(TURN * up * f * 2.7);
     vec3 tilted = normalize(up + w.yzw * 0.03), back = reflect(way, tilted); float graze = pow(1.0 - max(dot(-way, tilted), 0.0), 4.0);
     col = mix(col, sky(back, 0.0), wet * (0.05 + 0.5 * graze));
-    col += mix(vec3(1.0, 0.92, 0.75), vec3(1.0, 0.62, 0.35), uDusk.x) * pow(max(dot(back, uLight3), 0.0), 60.0) * wet * 0.5 * (1.0 - 0.75 * uDusk.y);
+    col += mix(vec3(1.0, 0.92, 0.75), vec3(1.0, 0.62, 0.35), uDusk.x) * pow(max(dot(back, uLight3), 0.0), 60.0) * wet * (uStyle == 3 ? 0.5 : 0.26) * (1.0 - 0.75 * uDusk.y) * (1.0 - uBlank.a);
   }
   if (uDusk.x > 0.0) col = mix(col, col * mix(vec3(0.50, 0.50, 0.72), vec3(1.22, 0.94, 0.66), smoothstep(0.35, 1.05, shade)), uDusk.x * (1.0 - 0.7 * wet));
   if (uDusk.y > 0.0) {
@@ -645,8 +645,10 @@ void main() {
   if (uSunMix > 0.0 && uGlobe == 1) {
     float high = dot(d, uSun), day = smoothstep(-0.12, 0.38, high);
     // Sonnenglanz auf offenem Wasser, von Wellen zerstreut
-    float glint = above < 0.0 ? pow(max(dot(normalize(d + noise(TURN * d * 130.0).yzw * 0.010), normalize(uSun + C)), 0.0), 150.0) * (1.0 - cloud) * (1.0 - snow) : 0.0;
-    vec3 lit = col * mix(vec3(0.10, 0.14, 0.22), vec3(1.10, 1.08, 1.04), day) + vec3(1.0, 0.90, 0.72) * glint * 0.55 * day;
+    // Sonnenglanz auf dem Meer: ein heller Kern in einem weiten, rauen Schein, wie auf Bildern aus der Umlaufbahn
+    float mirror = above < 0.0 ? max(dot(normalize(d + noise(TURN * d * 130.0).yzw * 0.004), normalize(uSun + C)), 0.0) : 0.0;
+    float glint = above < 0.0 ? (1.0 * pow(mirror, 420.0) + 0.42 * pow(mirror, 70.0) * (0.85 + 0.25 * noise(TURN * d * 90.0).x)) * (1.0 - cloud) * (1.0 - snow) : 0.0;
+    vec3 lit = col * mix(vec3(0.10, 0.14, 0.22), vec3(1.10, 1.08, 1.04), day) + mix(vec3(1.0, 0.62, 0.30), vec3(1.0, 0.92, 0.74), clamp(glint * 1.2, 0.0, 1.0)) * glint * 0.85 * day;
     // An der Grenze zur Nacht scheint die Sonne durch viel Luft und wird rötlich
     lit *= mix(vec3(1.0), vec3(1.22, 0.92, 0.74), smoothstep(-0.12, 0.05, high) * smoothstep(0.32, 0.08, high) * 0.7);
     if (day < 1.0) {
@@ -691,13 +693,31 @@ void main() {
 export const depthFrag = `${HEAD}
 out vec4 o; void main() { o = vec4(0.0); }`;
 export const skyFrag = `${HEAD}
-${SKY} out vec4 o;
+${SKY} out vec4 o; uniform sampler3D uNoise; uniform float uPuffs;
+${NOISE}
+// Dicke der Wolken an einem Ort ihrer Schicht
+float puffs(vec3 q) {
+  vec4 a = noise(q), b = noise(TURN * q * 2.3 + a.yzw * 0.35), c = noise(q * 6.1 + b.yzw * 0.5), d = noise(TURN * q * 14.0 + c.yzw * 0.5);
+  return a.x * 0.62 + b.x * 0.36 + abs(c.x) * 0.20 + abs(d.x) * 0.13;
+}
 float lot(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 void main() {
   vec3 way = gaze(), c = sky(way, uDip);
   if (uDusk.y > 0.0) {
     vec3 q = way * 70.0, id = floor(q); float r = lot(id);
     if (r > 0.90) { vec3 off = q - id - 0.25 - 0.5 * vec3(lot(id + 7.0), lot(id + 13.0), lot(id + 29.0)); off -= way * dot(off, way); float b = (r - 0.90) * 10.0; c += vec3(0.85, 0.90, 1.0) * (0.25 + 0.75 * b * b) * smoothstep(1.0 + b, 0.3, length(off) * uFocal / 70.0) * uDusk.y * smoothstep(0.02, 0.2, dot(way, uZenith) + uDip); }
+  }
+  float up = dot(way, uZenith) + uDip;
+  if (uPuffs > 0.0 && up > 0.0) {
+    // Haufenwolken auf einer flachen Schicht über dem Land, zum Horizont hin dichter gedrängt. Sie hängen an der Himmelsrichtung und ziehen beim Verschieben ein wenig mit.
+    vec3 east = normalize(vec3(uZenith.z, 0.0, -uZenith.x) + vec3(1e-5, 0.0, 0.0)), north = cross(uZenith, east), level = way - uZenith * dot(way, uZenith);
+    vec2 at = vec2(dot(level, east), dot(level, north)) / (up + 0.10) * 1.15; vec3 q = vec3(at, 3.0) + uZenith * 5.0;
+    float thick = puffs(q), body = smoothstep(0.10, 0.42, thick);
+    if (body > 0.0) {
+      vec2 sun = normalize(vec2(dot(uLight3, east), dot(uLight3, north))); float lit = clamp(0.62 + 1.1 * (thick - puffs(q + vec3(sun * 0.13, 0.0))) - 0.25 * smoothstep(0.35, 0.9, thick), 0.0, 1.0);
+      vec3 tone = mix(vec3(0.70, 0.77, 0.83), vec3(0.99, 0.99, 0.97), lit); tone = mix(tone, mix(vec3(0.50, 0.38, 0.50), vec3(1.0, 0.74, 0.52), lit), uDusk.x); tone = mix(tone, mix(vec3(0.06, 0.09, 0.16), vec3(0.20, 0.26, 0.36), lit), uDusk.y);
+      c = mix(c, tone, body * uPuffs * 0.88 * smoothstep(0.012, 0.10, up) * (1.0 - 0.45 * uDusk.y));
+    }
   }
   o = vec4(c, 1.0);
 }`;
