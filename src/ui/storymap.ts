@@ -9,7 +9,7 @@ import type { Sphere } from '../core/sphere';
 import type { Camera } from '../view/camera';
 import type { WorldRenderer } from '../view/renderer';
 import { figure } from '../view/tin';
-import { FOOT, MODEL, lookOf, townModel } from '../view/model';
+import { FOOT, MODEL, drawShip, lookOf, townModel } from '../view/model';
 import { STYLES } from '../view/styles';
 import { armsOf } from '../core/history/arms';
 import { drawArms } from './arms';
@@ -181,9 +181,7 @@ export class StoryMap {
     g.beginPath(); g.ellipse(0, 0, 11, 4.4, 0, 0, 7); g.lineWidth = 3; g.strokeStyle = PAPER; g.stroke(); g.lineWidth = 1.5; g.strokeStyle = RED; g.stroke();
     if (r.sea) {
       if (r.left) g.scale(-1, 1);
-      g.strokeStyle = '#14303f'; g.lineWidth = 0.8; g.lineJoin = 'round';
-      const part = (d: string, fill: string) => { const q = new Path2D(d); g.fillStyle = fill; g.fill(q); g.stroke(q); };
-      part('M-8 -4H9L6 1H-6Z', '#8a5f3c'); part('M0 -4V-20', 'none'); part('M0 -18Q8 -13 7 -6H0Z', '#f6ead0'); part('M-1 -16Q-6 -11 -6 -6H-1Z', '#f6ead0'); part('M0 -20L-5 -18.6L0 -17.4Z', RED);
+      drawShip(g, RED);
     } else { if (r.left) g.scale(-1, 1); figure(g, 3, '#a3195b', { back: true }); }
     g.restore();
   }
@@ -212,6 +210,22 @@ export class StoryMap {
       g.strokeStyle = w.sea ? 'rgba(20,48,63,.6)' : trade ? '#8a4b1f' : 'rgba(92,58,32,.85)'; g.lineWidth = thick; g.stroke();
     }
     g.setLineDash([]);
+    // Handelsschiffe auf den Seewegen im Relief. Mit den Jahren ziehen sie weiter.
+    const fleet: [number, number][] = [];
+    if (this.models && cam.mode === 'relief' && !STYLES[this.style].drawn && STYLES[this.style].key !== 'nacht' && near < 5) this.ways.forEach((w, i) => {
+      if (!w.sea || w.pts.length < 3) return;
+      for (let n = 0; n < Math.min(3, Math.ceil(w.pts.length / 9)); n++) {
+        const back = (i + n) % 2, t = (i * 0.618 + n * 0.37 + A.year * 0.013) % 1, at = 0.5 + (w.pts.length - 2) * (back ? 1 - t : t), a = Math.floor(at), here = norm(add(scale(w.pts[a], 1 - at + a), scale(w.pts[a + 1], at - a)));
+        if (this.s.world.f.height[S.locate(...here)] > this.s.world.sea) continue;
+        const p = cam.toScreen(here), q = cam.toScreen(w.pts[back ? a : a + 1]);
+        if (!on(p) || !q || fleet.some((f) => Math.abs(f[0] - p[0]) < 34 && Math.abs(f[1] - p[1]) < 22)) continue;
+        fleet.push(p);
+        const size = 1.05 * Math.min(1.2, Math.max(0.6, (3 / near) ** 0.35)), wake = q[0] < p[0] ? 1 : -1;
+        g.save(); g.translate(...p); g.scale(size * -wake, size);
+        g.strokeStyle = this.dark ? 'rgba(150,175,205,.35)' : 'rgba(255,255,255,.75)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-7, 1.4); g.lineTo(-17, 2.6); g.moveTo(-6, 2.4); g.lineTo(-13, 4.6); g.moveTo(-4, 2); g.lineTo(8, 1.6); g.stroke();
+        drawShip(g, RED, this.dark); g.restore();
+      }
+    });
     if (o.trip) this.drawTrip(o.trip); else if (o.from >= 0) this.flag(cam.toScreen(S.at(o.from)));
     // Schlachten der letzten zehn Jahre, nach dem Frieden verblassen sie bald
     for (const w of A.wars) if ((w.end ?? A.year) > A.year - 4) for (const b of w.battles) if (b.year > A.year - 10) {

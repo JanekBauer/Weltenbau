@@ -316,7 +316,7 @@ export class WorldRenderer {
     this.drawn = all;
     const signs = this.glyphs && c.mode !== 'relief' && STYLES[this.style].drawn && this.plateMix <= 0 && (this.layer === 0 || this.layer === 4 || this.layerMix <= 0);
     // Bäume im Relief nur dort, wo man die Landschaft selbst sieht
-    const woods = this.glyphs && c.mode === 'relief' && this.layer === 4 && this.layerMix > 0.5 && this.paintMix <= 0 && this.plateMix <= 0 && c.scale > 1100 && (this.style === 0 || STYLES[this.style].key === 'satellit');
+    const woods = this.glyphs && c.mode === 'relief' && this.layer === 4 && this.layerMix > 0.5 && this.paintMix <= 0 && this.plateMix <= 0 && c.scale > 1500 && (this.style === 0 || STYLES[this.style].key === 'satellit');
     if ((signs || woods || this.plateMix > 0 || (this.layer === 3 && this.layerMix > 0)) && !this.platesFresh) { this.paintCube(this.plateCube, this.prog.plate); this.platesFresh = true; }
     if (this.layer >= 4 && this.layerMix > 0 && !this.landFresh) { this.paintCube(this.landCube, this.prog.land); this.landFresh = true; }
     if (this.cloudMix > 0 && !this.cloudFresh) { this.cloudCube.faces.forEach((f, face) => { u.uFace = face; this.pass(this.prog.cloud, f, this.cloudCube.size, this.cloudCube.size); }); this.cloudFresh = true; }
@@ -397,7 +397,7 @@ export class WorldRenderer {
     // Doppelt so viele Orte je Stufe, die Bäume stehen dadurch in der Bildmitte 11 bis 16 Bildpunkte auseinander, auf kleinen Geräten etwas weiter
     const count = 3000 * 2 ** Math.max(0, Math.min(11, Math.floor(2 * Math.log2(c.scale / (this.small ? 14 : 11) / Math.sqrt(3000 / (4 * Math.PI)))))), step = Math.sqrt((4 * Math.PI) / count);
     const at = (lat: number) => Math.round(((1 - Math.sin(Math.max(-Math.PI / 2, Math.min(Math.PI / 2, lat)))) / 2) * count), first = at(c.lat + reach + step), last = at(c.lat - reach - step);
-    Object.assign(u, { uGlyphStep: step, uTall: step * Math.min(1, (c.scale - 1100) / 500), uReach: reach, uFirst: first, uCount: count });
+    Object.assign(u, { uGlyphStep: step, uTall: step * Math.min(1, (c.scale - 1000) / 800), uReach: reach, uFirst: first, uCount: count });
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     this.woods.prog.use(u); kit.repeat(this.woods.card, Math.max(0, last - first));
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
