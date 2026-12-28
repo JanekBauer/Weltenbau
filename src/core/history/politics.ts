@@ -7,6 +7,7 @@ import { gifts } from './lore';
 import { lawful } from './acts';
 import { bookYear, musterOf, stir } from './estate';
 import { ask, campaign, ctx, isMe, me, offer, played } from './me';
+import { freshName, realmTint } from './distinct';
 import { landName } from './peoples';
 import { AELTESTE, ERSTGEBURT, TEILUNG, WAHL, grown, living, nameRef, person, rulerOf, seatOf, type Person } from './persons';
 import { razed } from './ruins';
@@ -36,10 +37,9 @@ export const titleOf = (A: Age, r: Realm) => TITLES[r.gov][rulerOf(A, r)?.sex ??
 /** `lead` regiert das neue Reich, sonst erhebt sich ein Haus aus der Stadt. */
 export function addRealm(A: Age, T: Teller, city: City, name?: string, lead?: Person): Realm {
   const k = A.cultures[city.culture];
-  let n = name ?? landName(T.r, k.speech);
-  for (let i = 0; !name && i < 8 && A.realms.some((r) => r.name === n); i++) n = landName(T.r, k.speech);
+  const n = name ?? freshName(() => landName(T.r, k.speech), A.realms.filter(alive).map((r) => r.name), new Set(A.realms.map((r) => r.name)));
   const r: Realm = {
-    id: A.realms.length, name: n, color: realmColor(A.realms.length), culture: city.culture, faith: city.faith, capital: city.id, founded: A.year, gov: k.tech < 0.22 ? 0 : 1,
+    id: A.realms.length, name: n, color: realmTint(A, city), culture: city.culture, faith: city.faith, capital: city.id, founded: A.year, gov: k.tech < 0.22 ? 0 : 1,
     ruler: { name: '', house: '', born: A.year, since: A.year, war: 0, wise: 0 }, law: T.r() < 0.6 - k.tech ? T.pick([TEILUNG, TEILUNG, WAHL, AELTESTE]) : ERSTGEBURT, line: T.pick([0, 0, 0, 1, 1, 2]), gold: 100, army: city.pop * 0.05, tired: 0, strata: [0.01, 0.01, 0.01, 0.02, 0.9, 0.05], pop: city.pop, cities: 1, cells: 0, trade: 0,
   };
   A.realms.push(r);

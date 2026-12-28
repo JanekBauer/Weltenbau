@@ -3,7 +3,8 @@ import type { Runs } from '../powers';
 import { km, type Ground } from './ground';
 import { faithName, personName, schismName } from './peoples';
 import { played } from './me';
-import { cityOf, realmColor, setGov, startWar, tie, warOf } from './politics';
+import { freshColor } from './distinct';
+import { cityOf, setGov, startWar, tie, warOf } from './politics';
 import type { Teller } from './teller';
 import { alive, type Age, type City, type Faith, type Realm } from './types';
 
@@ -35,7 +36,7 @@ export const welcome = (A: Age, a: Realm, b: Realm, worth: number) => (worth > 3
 
 export function addFaith(A: Age, T: Teller, city: City, o: { name?: string; from?: number; rule?: number } = {}): Faith {
   const taken = A.faiths.map((f) => f.name), up = o.from === undefined ? undefined : A.faiths[o.from];
-  const f: Faith = { id: A.faiths.length, name: o.name || (up ? schismName(T.r, up.name, taken) : faithName(T.r, taken)), color: realmColor(A.faiths.length * 5 + 2), since: A.year, holy: city.id, rule: o.rule ?? Math.floor(T.r() * RULES.length), ...(up ? { from: up.id } : {}) };
+  const f: Faith = { id: A.faiths.length, name: o.name || (up ? schismName(T.r, up.name, taken) : faithName(T.r, taken)), color: freshColor(A.faiths.filter(alive).map((x) => x.color), up ? [up.color] : [], A.faiths.length), since: A.year, holy: city.id, rule: o.rule ?? Math.floor(T.r() * RULES.length), ...(up ? { from: up.id } : {}) };
   A.faiths.push(f);
   city.faith = f.id;
   return f;

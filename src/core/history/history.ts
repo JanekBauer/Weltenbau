@@ -9,8 +9,9 @@ import { courtYear, ensure } from './dynasty';
 import { aid, barriers, hoards, storeYear } from './estate';
 import { gifts, loreYear } from './lore';
 import { RACES, folkName, newSpeech, faithName, type Race } from './peoples';
+import { freshColor } from './distinct';
 import { newTownName, wane } from './ruins';
-import { addRealm, checkRealm, cityOf, politicsYear, realmColor, realmYear } from './politics';
+import { addRealm, checkRealm, cityOf, politicsYear, realmYear } from './politics';
 import { addCity, findSites, growYear, room, sailYear, spread } from './settle';
 import { ctx } from './me';
 import { fresh, playYear } from './play';
@@ -39,7 +40,7 @@ export function begin(G: Ground, w: Pick<World, 'seed'>, o: Start): { now: Age; 
   for (let i = 0; i < Math.min(24, o.cultures); i++) {
     const race = races[i % races.length], id = A.cultures.length;
     const speech = newSpeech(T.r, race);
-    A.cultures.push({ id, race: race.id, name: folkName(T.r, speech), color: realmColor(id * 4 + 1), speech, faith: 0, tech: 0.1 });
+    A.cultures.push({ id, race: race.id, name: folkName(T.r, speech), color: freshColor(A.cultures.map((x) => x.color), [], id), speech, faith: 0, tech: 0.1 });
     let best = -1, most = 0;
     for (let k = 0; k < 500; k++) {
       const c = G.land[Math.floor(T.r() * G.land.length)], near = spots.reduce((m, s) => Math.min(m, km(G.S, s, c)), 1e9);
@@ -50,7 +51,7 @@ export function begin(G: Ground, w: Pick<World, 'seed'>, o: Start): { now: Age; 
     spots.push(best);
     const like = A.faiths.find((f) => f.id < i && T.r() < 0.12);
     if (like) A.cultures[id].faith = like.id;
-    else { A.faiths.push({ id: A.faiths.length, name: faithName(T.r, A.faiths.map((f) => f.name)), color: realmColor(A.faiths.length * 5 + 2), since: 1 }); A.cultures[id].faith = A.faiths.length - 1; }
+    else { A.faiths.push({ id: A.faiths.length, name: faithName(T.r, A.faiths.map((f) => f.name)), color: freshColor(A.faiths.map((x) => x.color), [], A.faiths.length), since: 1 }); A.cultures[id].faith = A.faiths.length - 1; }
     // Die Heimat reicht in jedem Netz etwa 400 km weit
     const ring = [best], near = new Set(ring);
     for (let x = 0; x < ring.length; x++) for (let q = G.S.off[ring[x]]; q < G.S.off[ring[x] + 1]; q++) { const m = G.S.nb[q]; if (!near.has(m) && (!x || km(G.S, best, m) < 400)) { near.add(m); ring.push(m); } }

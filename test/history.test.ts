@@ -12,6 +12,7 @@ import { buildNature } from '../src/core/nature';
 import { addFrame, decodeFile, encodeFile } from '../src/core/pack';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
+import { KLUG, LEIB } from '../src/core/history/persons';
 import { plain } from '../src/ui/storytext';
 
 const S = buildSphere(8000), W = createWorld(S, 'Probe', 'volk', { layout: 'pangaea', land: 0.34, plates: 10, mountains: 1, prehistory: 0 });
@@ -58,7 +59,9 @@ describe('Geschichte', () => {
     const unrest = (wise: number) => {
       const B = fresh(), r = B.realms.filter(alive).reduce((a, b) => (b.cities > a.cities ? b : a));
       for (const c of B.cities) if (alive(c) && c.id % 3) { c.realm = r.id; c.under = [[B.year, r.id]]; c.unrest = 0.3; }
-      r.ruler = { ...r.ruler, wise, born: B.year - 20 };
+      // Stirbt der Herrscher in diesem Jahr oder regiert jemand für ihn, zählen andere Werte
+      const p = B.people!.find((q) => q.id === r.ruler.id)!; p.born = B.year - Math.round(B.races[B.cultures[p.folk].race].life * 0.4); p.stats[LEIB] = 1; p.stats[KLUG] = wise; r.tired = 0;
+      r.ruler = { ...r.ruler, wise, born: p.born, regent: undefined };
       new Historian(B, G).year();
       const own = citiesOf(B, r.id);
       expect(own.length > grip(B, r)).toBe(true);
