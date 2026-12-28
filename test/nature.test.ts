@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dab } from '../src/core/edit';
 import { Biome, Ore } from '../src/core/land';
 import { buildNature } from '../src/core/nature';
-import { RIVER, downstream } from '../src/core/rivers';
+import { RIVER, deltas, downstream } from '../src/core/rivers';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
 
@@ -43,6 +43,16 @@ describe('Flüsse', () => {
     }
     expect(all).toBeGreaterThan(50);
     expect(up / all).toBeLessThan(0.02);
+  });
+  it('bilden Deltas nur an offener, flacher Küste und nur, wenn sie viel Wasser führen', () => {
+    const list = deltas(S, W.f.height, W.sea, N.rivers), big = N.rivers.order.filter((c) => N.rivers.flow[c] >= 1200 && N.rivers.to[c] >= 0 && land(c) && !land(N.rivers.to[c]) && !N.rivers.lake[N.rivers.to[c]]);
+    expect(list.size).toBeGreaterThan(0);
+    expect(list.size).toBeLessThan(big.length);
+    for (const [c, size] of list) {
+      expect(big.includes(c)).toBe(true);
+      expect(W.f.height[c] - W.sea).toBeLessThan(351);
+      expect(size > 0 && size <= 1).toBe(true);
+    }
   });
   it('graben, ohne Land unter den Meeresspiegel zu drücken', () => {
     for (let c = 0; c < S.n; c++) if (land(c)) expect(W.f.height[c] + N.rivers.carve[c]).toBeGreaterThan(W.sea);

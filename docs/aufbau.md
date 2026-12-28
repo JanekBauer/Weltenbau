@@ -84,7 +84,7 @@ Auch sie werden immer neu gerechnet. Gespeichert wird nur, was jemand von Hand g
 
 1. Vom Meer aus wird das Land in der Reihenfolge seiner Höhe geflutet. So findet jede Zelle einen Weg zum Wasser, auch aus Senken. Eingeschlossene Wasserflächen unter 0,4 % der Kugel sind Seen (`Rivers.lake`): Fließt mehr hinein, als verdunstet, laufen sie an ihrer niedrigsten Stelle über, sonst sind sie Endseen. Senken in Trockengebieten, die tiefer als 220 m sind, bleiben Salzpfannen, in denen Flüsse versiegen. Dort liegt auch Salz.
 2. Regen, der nicht verdunstet, sammelt sich entlang dieser Wege. Ab 220 m³/s gilt ein Lauf als Fluss.
-3. Viel Wasser und Gefälle graben Täler (`Rivers.carve`). Das Tal liegt über der gespeicherten Höhe und verschwindet, wenn der Fluss verschwindet.
+3. Viel Wasser und Gefälle graben Täler (`Rivers.carve`). Das Tal liegt über der gespeicherten Höhe und verschwindet, wenn der Fluss verschwindet. Große Ströme an flachen, offenen Küsten bilden ein Delta (`deltas`). Arme und vorgeschobene Küste zeichnet nur die Ansicht.
 4. Aus Klima, Höhe, Hang und Wasser folgt die Landschaft, daraus die Fruchtbarkeit.
 5. Bodenschätze liegen dort, wo ihre Entstehung passt: Kupfer an Vulkanbögen, Eisen in alten Kernen, Salz in Trockengebieten.
 
