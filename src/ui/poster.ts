@@ -12,9 +12,10 @@ import { choice, dialog } from './dialogs';
 import { h, nf } from './dom';
 import { LAYERS, STORY_LAYERS, isStory, layerNumber, type Layer } from './layers';
 import { drawPin } from './notes';
+import { ornament } from './ornament';
 import { StoryMap, paintStory } from './storymap';
 
-interface Order extends Cut { layer: Layer; style: number; names: boolean; notes: boolean }
+interface Order extends Cut { layer: Layer; style: number; names: boolean; notes: boolean; frame: boolean }
 const TILE = 2048;
 class Painter {
   private gl = document.createElement('canvas');
@@ -63,6 +64,10 @@ class Painter {
       g.lineWidth = 3.5; g.strokeStyle = 'rgba(247,250,250,.9)'; g.strokeText(n.title, q[0], q[1] + 12); g.fillStyle = '#14303f'; g.fillText(n.title, q[0], q[1] + 12);
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
+    if (o.frame) {
+      const calm = (x: number, y: number, bw: number, bh: number) => { let sea = 0; for (let i = 0; i < 64; i++) { const d = cam.toDir((x + bw * ((i % 8) + 0.5) / 8) / k, (y + bh * ((i >> 3) + 0.5) / 8) / k); if (d && s.world.f.height[s.sphere.locate(...d)] < s.world.sea) sea++; } return sea / 64; };
+      ornament(g, W, H, STYLES[o.style], { title: s.world.name, under: A ? `im Jahr ${nf.format(A.year)}` : 'Karte der Welt', lon: cam.lon, lat: cam.lat, scale: cam.scale * k }, calm);
+    }
     return true;
   }
   dispose() { this.view.dispose(); }
@@ -79,14 +84,14 @@ export function posterDialog(s: Session, view: Camera, now: Layer, small: boolea
   const layer = pick('bd-ebene', [...LAYERS.map(([k, n]): [string, string] => [k, n]), ...(A ? STORY_LAYERS.map(([k, n]): [string, string] => [k, n]) : [])], isStory(now) && !A ? 'landschaft' : now), width = pick('bd-breite', [[2048, 'Klein, 2048 breit'], [4096, 'Groß, 4096 breit'], [8192, 'Riesig, 8192 breit']], 4096);
   const style = pick('bd-stil', STYLES.map((x, i): [number, string] => [i, x.name]), styleNow);
   const cell = pick('bd-feld', [[50, '50 Bildpunkte'], [70, '70 Bildpunkte, üblich bei Roll20'], [100, '100 Bildpunkte, üblich bei Foundry'], [140, '140 Bildpunkte']], 100), cells = field(cell, 'Größe eines Felds');
-  const names = check('Städte, Namen und Zeichen', true), notes = check('Meine Notizen', false);
+  const names = check('Städte, Namen und Zeichen', true), notes = check('Meine Notizen', false), frame = check('Zierrahmen mit Titel, Windrose und Maßstab', !!STYLES[styleNow].drawn);
   const go = h('button', { type: 'button', class: 'primary', onclick: () => void save() }, 'Bild sichern');
-  const order = (): Order => ({ part, layer: layer.value as Layer, style: +style.value, width: +width.value, grid, cell: +cell.value, names: names.box.checked, notes: notes.box.checked });
+  const order = (): Order => ({ part, layer: layer.value as Layer, style: +style.value, width: +width.value, grid, cell: +cell.value, names: names.box.checked, notes: notes.box.checked, frame: frame.box.checked });
   const d = dialog('Karte als Bild', h('div', { class: 'poster' }, shown, info,
     choice<Order['part']>('Was soll aufs Bild?', [['welt', 'Ganze Welt'], ['ausschnitt', 'Gezeigter Ausschnitt']], part, (v) => { part = v; void preview(); }).el,
     h('div', { class: 'pick' }, field(layer, 'Karte zeigt'), field(style, 'Kartenstil'), field(width, 'Größe')),
     choice<Grid>('Spielraster', [['keins', 'Keins'], ['quadrate', 'Quadrate'], ['sechsecke', 'Sechsecke']], grid, (v) => { grid = v; void preview(); }).el, cells,
-    h('div', {}, A && names.el, s.world.notes.length > 0 && notes.el),
+    h('div', {}, A && names.el, s.world.notes.length > 0 && notes.el, frame.el),
     choice<'png' | 'jpg'>('Dateiart', [['png', 'PNG, beste Qualität'], ['jpg', 'JPEG, kleinere Datei']], format, (v) => { format = v; }).el), h('footer', {}, go));
   d.classList.add('wide');
   const make = () => (painter ??= new Painter(s, small));
