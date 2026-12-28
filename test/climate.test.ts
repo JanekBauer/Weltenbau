@@ -23,6 +23,12 @@ describe('Klima', () => {
     expect(k.rain[at(-20, 25)]).toBeLessThan(k.rain[at(-20, 0)] / 3);
     expect(k.rain[at(-50, 50)]).toBeGreaterThan(k.rain[at(-20, 25)]);
   });
+  it('hat Wüsten so groß wie auf der Erde, etwa ein Fünftel des Landes', () => {
+    let desert = 0, dry = 0, all = 0;
+    for (let c = 0; c < S.n; c++) if (H[c] > 0) { all++; if (k.zone[c] === Zone.Wueste) desert++; if (k.zone[c] === Zone.Steppe) dry++; }
+    expect(desert / all).toBeGreaterThan(0.12); expect(desert / all).toBeLessThan(0.32);
+    expect(dry / all).toBeGreaterThan(0.05); expect(dry / all).toBeLessThan(0.2);
+  });
   it('hat an der Küste mildere Winter als im Inneren', () => {
     expect(k.swing[at(-57, 50)]).toBeLessThan(k.swing[at(20, 50)] * 0.7);
   });

@@ -77,7 +77,7 @@ Das Klima folgt ganz aus Gelände, Meeresspiegel und zwei Reglern (`World.climat
 4. Kalte Luft hält weniger Wasser. Steigt sie an einem Gebirge auf, regnet sie ab, dahinter liegt der Regenschatten.
 5. Aus Temperatur, Schwankung, Regenmenge und Regenzeit ergeben sich die Klimazonen, vereinfacht nach Köppen.
 
-Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen Sahara, Amazonas- und Kongoregenwald, Monsun in Indien und Taiga an den richtigen Stellen. Von 77 bekannten Orten treffen 53 die Klimazone genau und 16 eine verwandte, die Temperatur liegt im Schnitt 2,8 °C daneben.
+Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen Sahara, Amazonas- und Kongoregenwald, Monsun in Indien und Taiga an den richtigen Stellen. Von 77 bekannten Orten treffen 53 die Klimazone genau und 17 eine verwandte, die Temperatur liegt im Schnitt 2,8 °C daneben. Wüsten bedecken 18 % des Landes, Steppen 12 % (Erde nach Köppen etwa 19 und 11 %).
 
 ## Flüsse und Landschaften
 
@@ -231,7 +231,7 @@ Flüsse stehen im Würfel als Richtung zur Flussmitte, nicht als Entfernung (`ri
 
 Seen über dem Meeresspiegel (`Rivers.pool`) stehen in einem eigenen Würfel als Entfernung zum Ufer (`lakeFrag`). Der Shader behandelt sie danach wie flaches Wasser, deshalb gilt jeder Kartenstil auch für sie.
 
-Im Relief wird zuerst die Karte des sichtbaren Ausschnitts von oben gezeichnet und dann auf ein angehobenes Gitter gelegt. Jede Ebene funktioniert deshalb dort ohne eigenen Code. `Camera.toDir` und `toScreen` rechnen dieselbe Ansicht für Klicks und Beschriftungen nach.
+Das Relief ist dieselbe Karte, Bildpunkt für Bildpunkt auf angehobenem Gelände: `screenCode` liefert beide Fassungen, `RELIEF` trennt sie. Jede Ebene und jeder Stil funktionieren deshalb dort ohne eigenen Code. Das Gitter ist ein Fächer vor dem Auge (`reliefVert`), nah dicht und fern weit, im Bild also überall gleich eng. Zuerst wird nur seine Tiefe gezeichnet, damit verdeckte Hänge nichts kosten. `Camera.toDir` und `toScreen` rechnen dieselbe Ansicht für Klicks und Beschriftungen nach.
 
 In Bewegung zeichnet die Karte einfacher (`swift`: das Schräglicht entsteht aus Nachbarpunkten) und auf langsamen Geräten gröber (`view/pace.ts` misst den Bildabstand). 220 ms nach der letzten Bewegung kommt das genaue Bild. Ändert sich nichts, wird nicht gezeichnet: Wer den Inhalt der Karte ändert, muss `stamp` im Zeichner erhöhen.
 
@@ -240,6 +240,8 @@ Im Stil „Aus dem All“ kommen Sonne, Nachtseite, Lufthülle und Sterne dazu (
 Nachts leuchten die Städte: `lights` malt sie als Lichtpunkte auf einen Würfel, neu nur, wenn sich das Jahr der Geschichte ändert.
 
 Jahreszeiten (`season`, `seasonMix`) sind nur gezeichnet. Aus Jahresmittel und Schwankung folgt je Bildpunkt die Temperatur des Monats, daraus Schnee, Meereis, Herbstlaub und das Grün der Savannen. Ohne gewählte Jahreszeit zeigt die Karte das ganze Jahr wie bisher.
+
+Auf Pergament und in Tusche stehen gezeichnete Berge, Hügel und Bäume (`glyphs.ts` malt die Vorlagen). Jede Nummer gehört zu einem festen Ort auf der Kugel, gleichmäßig verteilt und von Nord nach Süd gezählt, damit Südliches Nördliches verdeckt. `glyphVert` wählt das Zeichen erst auf der Grafikkarte nach Höhe, Rauheit und Landschaft. Beim Hineinzoomen wachsen die Zeichen, bis eine viermal so dichte Verteilung übernimmt.
 
 `view/styles.ts` nennt die Kartenstile. Die Nummer geht als `uStyle` an den Shader, der Land, Meer, Küste und Flüsse umfärbt. `ui/storymap.ts` nimmt daraus Tinte und Papier für Namen und Zeichen. Der Stil gehört zum Gerät (`setting('stil')`), nicht zur Weltdatei.
 

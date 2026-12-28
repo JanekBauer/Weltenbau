@@ -1,3 +1,5 @@
+import { GLYPH_COLS, GLYPH_ROWS } from './glyphs';
+
 /** Alle Farben der Karte: Höhenstufen eines physischen Schulatlas. Höhe in Metern über dem Meer, Farbe als RGB 0 bis 255. */
 export const TINTS: [number, string][] = [
   [-7500, '#1f4a77'], [-6000, '#2f6a99'], [-5000, '#4a8ab2'], [-4000, '#69a5c5'], [-2500, '#8abdd4'], [-1000, '#9bc8db'], [-200, '#b7dae5'],
@@ -43,7 +45,7 @@ void main() {
   vec3 p = cell(uPos, position[corner]).xyz;
   // y enthält Platte + 256 × Klimazone + 4096 × Jahresschwankung + 2^18 × Landschaft + 2^22 × Fruchtbarkeit
   vH = vec4(d.x / 1000.0, d.z / 10.0, d.w / 1000.0, mod(floor(d.y / 4096.0), 64.0) / 10.0);
-  vPlate = mod(vec3(cell(uData, position.x).y, cell(uData, position.y).y, cell(uData, position.z).y), 4096.0);
+  vPlate = vec3(cell(uData, position.x).y, cell(uData, position.y).y, cell(uData, position.z).y);
   vPaint = vec3(cell(uPos, position.x).w, cell(uPos, position.y).w, cell(uPos, position.z).w);
   vBary = vec3(corner == 0, corner == 1, corner == 2);
   vLand = vec4(uBiome[int(d.y / 262144.0) % 16], floor(d.y / 4194304.0) / 3.0);
@@ -93,12 +95,12 @@ void main() {
 export const lightFrag = `${HEAD}
 in vec4 vSide; out vec4 o;
 void main() { float r = length(vSide.xy); o = vec4(vSide.z * (exp(-r * r * 9.0) + 0.22 * max(0.0, 1.0 - r)), 0.0, 0.0, 1.0); }`;
-/** Plattennummer und Klimazone der nächsten Zelle */
+/** Plattennummer, Klimazone und Landschaft der nächsten Zelle */
 export const plateFrag = `${HEAD}
 in vec4 vH; flat in vec3 vPlate; in vec3 vBary; out vec4 o;
 void main() {
   float p = vBary.x > vBary.y ? (vBary.x > vBary.z ? vPlate.x : vPlate.z) : (vBary.y > vBary.z ? vPlate.y : vPlate.z);
-  o = vec4(mod(p, 256.0) / 255.0, floor(p / 256.0) / 255.0, 0.0, 1.0);
+  o = vec4(mod(p, 256.0) / 255.0, mod(floor(p / 256.0), 16.0) / 255.0, mod(floor(p / 262144.0), 16.0) / 255.0, 1.0);
 }`;
 
 /** Weiches Rauschen aus dem Würfel der Zufallswerte, je Wert von -1 bis 1 */
@@ -147,7 +149,9 @@ void main() {
 }`;
 
 /** Geländehöhe eines Orts samt gezeichneter Feinheiten, gemeinsam für Bildpunkte und Relief */
-const GROUND = `uniform float uSwift;
+const GROUND = `// Bildpunkte oder Gitterpunkte je Radiant an dieser Stelle, bestimmt die kleinste gezeichnete Feinheit
+float gScale = 1.0;
+uniform float uSwift;
 ${NOISE}
 // Mal glatte Strandküste, mal zerklüftete Fjorde, wie auf der Erde je nach Gegend verschieden
 float wildness(vec3 d) { return 0.45 + 1.1 * smoothstep(-0.25, 0.45, noise(TURN * d * 2.3 + 3.0).x); }
@@ -158,7 +162,7 @@ vec3 bend(vec3 d, float wild) {
   return d + n * uCell * uDetail * wild;
 }
 vec3 warp(vec3 d) {
-  float wild = wildness(d), f = 4.77 / uCell, limit = uScale / 2.5;
+  float wild = wildness(d), f = 4.77 / uCell, limit = gScale / 2.5;
   vec3 b = bend(d, wild), q = TURN * d, n = vec3(0.0);
   if (f >= limit) return b;
   // Nur um den Meeresspiegel herum, im Hochland und in der Tiefsee wäre die Mühe umsonst
@@ -189,7 +193,7 @@ float ground(vec3 d) {
   float above = h - uSea, rough = above > 0.0 ? 70.0 + 0.42 * above : 90.0 + min(-above, 3000.0) * 0.05;
   // Knapp über und unter dem Meeresspiegel bleibt es flach, sonst stünden in jeder Flussaue Pfützen
   rough = min(rough, above > 0.0 ? 0.9 * above : 6.0 - 0.7 * above);
-  float f = 0.7 / uCell, a = 0.5, s = 0.0, limit = uScale / 5.0;
+  float f = 0.7 / uCell, a = 0.5, s = 0.0, limit = gScale / 5.0;
   vec3 q = TURN * d;
   // An Hängen läuft das Wasser bergab und schneidet Rinnen ein. Dazwischen bleiben Grate stehen, die in Fallrichtung ziehen:
   // Dafür wird das Rauschen dort entlang der Fallrichtung verwischt.
@@ -217,19 +221,27 @@ float ground(vec3 d) {
   return h + rough * s * uDetail;
 }`;
 
+/** Himmel in Blickrichtung `way`: unten dunstig hell, oben tiefblau, um die Sonne ein Schein */
+const SKY = `uniform vec3 uLook, uRight, uUp, uZenith, uLight3; uniform float uFocal, uDip; uniform vec2 uView, uMid, uSize;
+vec3 gaze() { vec2 p = gl_FragCoord.xy / uSize * uView - vec2(uMid.x, uView.y - uMid.y); return normalize(uLook * uFocal + uRight * p.x + uUp * p.y); }
+vec3 sky(vec3 way, float dip) {
+  float high = clamp((dot(way, uZenith) + dip) * 1.9, 0.0, 1.0), sun = max(dot(way, uLight3), 0.0);
+  vec3 c = mix(vec3(0.80, 0.87, 0.89), vec3(0.42, 0.62, 0.76), smoothstep(0.0, 0.24, high)); c = mix(c, vec3(0.20, 0.38, 0.56), smoothstep(0.14, 0.75, high));
+  return c + vec3(1.0, 0.86, 0.62) * (0.18 * pow(sun, 6.0) + 0.35 * pow(sun, 220.0));
+}`;
 export const screenVert = `${HEAD}
 in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
-export const screenFrag = `${HEAD}
+const screenCode = (relief: boolean) => `${HEAD}${relief ? '\n#define RELIEF' : ''}
 uniform vec2 uCenter; uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uPlateMix, uSel; uniform int uGlobe;
 uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaintMix, uPaintEdge, uPaintKin; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
-uniform vec3 uSpace, uSun, uSeason; uniform float uFlat, uSunMix, uCloudMix; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake;
+${relief ? `in vec3 vWorld; uniform vec3 uEye; uniform float uShade, uDist;\n${SKY}` : ''}
+uniform vec3 uSpace, uSun, uSeason; uniform float uGlyphs, uSunMix, uCloudMix; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake;
 out vec4 o;
 const float PI = 3.14159265;
-
 ${GROUND}
 // w: Höhenunterschied von einem Bildpunkt zum nächsten, macht die Stufenränder glatt
 vec3 tint(float h, float w) {
@@ -261,8 +273,14 @@ vec3 stars(vec3 way, float px) {
   return mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.88, 0.72), r.r) * (0.22 + 0.78 * bright) * smoothstep(1.0 + 0.9 * bright, 0.2, length(off) / (46.0 * px));
 }
 void main() {
+#ifdef RELIEF
+  // Den Ort auf der Kugel liefert hier das Gitter. Quer zum Blick liegen die Bildpunkte dichter als in die Tiefe.
+  vec3 d = normalize(vWorld), up = d; float px = min(max(length(dFdx(d)), length(dFdy(d))) * 0.85, 0.012), edge = 1.0, z = 1.0, glow = 0.0; vec3 C = d, space = uSpace, halo = vec3(0.0);
+  gScale = 1.0 / max(px, 1e-6);
+#else
   vec2 p = (gl_FragCoord.xy - uCenter) / uScale;
   vec3 C = vec3(cos(uLat) * sin(uLon), sin(uLat), cos(uLat) * cos(uLon)), E = vec3(cos(uLon), 0.0, -sin(uLon)), N = cross(C, E), d;
+  gScale = uScale;
   float edge = 1.0, px = 1.0 / uScale, glow = 0.0, z = 1.0; vec3 space = uSpace, halo = vec3(0.36, 0.52, 0.58);
   if (uGlobe == 1) {
     float r = length(p);
@@ -284,6 +302,7 @@ void main() {
     if (edge <= 0.0) { o = vec4(uSpace, 1.0); return; }
     d = vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon));
   }
+#endif
   vec3 e = normalize(vec3(d.z, 0.0, -d.x) + vec3(1e-6, 0.0, 0.0)), n = cross(d, e);
   float eps = px * 1.3, h = ground(d);
   float hx, hy;
@@ -314,7 +333,25 @@ void main() {
   float boost = 22.0 * pow(uScale / 300.0, -0.55);
   vec2 slope = vec2(hx - h, hy - h) / (eps * 6371000.0) * boost * (above > 0.0 ? 1.0 : 0.4);
   float shade = dot(normalize(vec3(-slope, 1.0)), normalize(vec3(-0.55, 0.6, 0.9))) / 0.7415;
-  col *= clamp(0.35 + 0.65 * shade, 0.45, 1.25);
+  if (above > 0.0 && uDetail > 0.0) {
+    // Täler bekommen weniger Himmelslicht als Grate. Verglichen wird mit dem Gelände ringsum, in zwei Weiten.
+    vec3 at = bend(d, wildness(d)); float mid = texture(uHeight, at).r, round_ = 0.0;
+    for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472; vec3 way = cos(a) * e + sin(a) * n; round_ += texture(uHeight, at + way * uCell * 0.9).r + 0.7 * texture(uHeight, at + way * uCell * 2.4).r; }
+    float open_ = (mid - round_ / 10.2) * 1.5 + (h * 0.001 - mid) * 0.9;
+    shade *= 1.0 + clamp(open_ * 0.42, -0.30, 0.16);
+#ifdef RELIEF
+    {
+      // Schlagschatten: Ragt auf dem Weg zur Sonne etwas über den Lichtstrahl hinaus?
+      vec3 sun = normalize(-0.68 * e + 0.74 * n); float dark = 0.0; int steps = uSwift > 0.5 ? 6 : 12;
+      for (int i = 1; i <= steps; i++) {
+        float way = uCell * 0.34 * float(i) * (uSwift > 0.5 ? 2.0 : 1.0), ray = h * 0.001 + way * uShade;
+        dark = max(dark, clamp((texture(uHeight, at + sun * way).r - ray) * 3.2, 0.0, 1.0) * (1.0 - float(i) / float(steps + 1)));
+      }
+      shade *= 1.0 - 0.52 * dark;
+    }
+#endif
+  }
+  col *= clamp(0.35 + 0.65 * shade, 0.40, 1.28);
   vec3 wd = warp(d);
   vec4 air = texture(uHeight, wd);
   // Schnee bleibt liegen, wo selbst der Sommer kaum über null kommt; Meer friert erst bei strenger Kälte zu
@@ -376,6 +413,7 @@ void main() {
       paper = vec3(0.945, 0.875, 0.705) * (1.0 + 0.05 * a.x + 0.025 * b.x + 0.025 * f.x);
       vec3 land = paper * clamp(0.60 + 0.42 * shade, 0.42, 1.06);
       land = mix(land, land * vec3(0.80, 0.66, 0.50), smoothstep(700.0, 3000.0, above) * 0.75);
+      land = mix(land, paper * clamp(0.82 + 0.20 * shade, 0.76, 1.04), 0.72 * uGlyphs);
       vec3 sea = paper * vec3(0.90, 0.93, 0.90) * (1.0 - 0.10 * smoothstep(0.0, 4000.0, -above));
       vec3 wash = above > 0.0 ? paper * mix(vec3(lum), col, 0.8) * 1.35 : sea;
       col = thematic ? mix(above > 0.0 ? land : sea, paper * col * 1.12, 0.72) : above > 0.0 ? mix(land, wash, 0.34) : sea;
@@ -385,7 +423,7 @@ void main() {
       paper = vec3(0.975, 0.972, 0.96);
       // Schraffur im Schatten, dichter bei steilen Hängen, dazu Punkte im Wald
       vec2 q = gl_FragCoord.xy * 0.62; float s1 = abs(fract((q.x + q.y) * 0.16) - 0.5) * 2.0, s2 = abs(fract((q.x - q.y) * 0.16) - 0.5) * 2.0;
-      float hatch = above > 0.0 ? smoothstep(-0.12, 0.12, dark * 1.7 - 0.10 - s1) * 0.72 + smoothstep(-0.12, 0.12, dark * 1.5 - 0.42 - s2) * 0.5 : 0.0;
+      float hatch = above > 0.0 ? smoothstep(-0.12, 0.12, dark * 1.7 - 0.10 - s1) * 0.72 + smoothstep(-0.12, 0.12, dark * 1.5 - 0.42 - s2) * 0.5 : 0.0; hatch *= 1.0 - uGlyphs;
       col = thematic ? mix(paper, col, 0.6) * (1.0 - 0.35 * min(hatch, 1.0)) : mix(paper * (above > 0.0 ? 1.0 : 0.93), vec3(0.10), min(hatch, 1.0) * 0.8);
       col = mix(col, vec3(0.10), rings * 0.6);
       river = vec3(0.16); shoreInk = vec3(0.06); shore = 1.0;
@@ -434,7 +472,7 @@ void main() {
   // Küstenlinie
   // Vor allem auf der Seite des Wassers, sonst sprenkelt sie jede Flussaue
   float line = above > 0.0 ? 1.0 - smoothstep(0.2, 0.7, above / perPx) : 1.0 - smoothstep(0.8, 1.9, -above / perPx);
-  if (above > 0.0) line = max(line, smoothstep(-1.2, -0.2, rim));
+  if (above > 0.0) line = max(line, smoothstep(-1.2, -0.2, rim)); else if (rim <= 0.0) line *= 1.0 - smoothstep(150.0, 500.0, -above);
   col = mix(col, shoreInk, line * shore);
   if (uPaintMix > 0.0 && above > 0.0) {
     vec4 own = texture(uPaint, wd);
@@ -495,7 +533,19 @@ void main() {
     vec3 top = vec3(0.95, 0.965, 0.98) * clamp(0.93 + 0.35 * (here.r - over.r) + 0.75 * (here.b - over.b), 0.66, 1.07);
     col = mix(col, top, cloud * 0.95);
   }
-  if (uFlat > 0.5) { o = vec4(col, 1.0); return; }
+#ifdef RELIEF
+  vec3 way = vWorld - uEye; float far = length(way), wet = above > 0.0 ? 0.0 : (1.0 - snow) * (1.0 - line); way /= far;
+  if (wet > 0.01) {
+    // Wasser spiegelt den Himmel, je flacher der Blick, desto mehr. Kleine Wellen zerstreuen die Sonne, in der Ferne verschwimmen sie.
+    float f = min(260.0, 0.22 * gScale); vec4 w = noise(TURN * up * f) + 0.6 * noise(TURN * up * f * 2.7);
+    vec3 tilted = normalize(up + w.yzw * 0.03), back = reflect(way, tilted); float graze = pow(1.0 - max(dot(-way, tilted), 0.0), 4.0);
+    col = mix(col, sky(back, 0.0), wet * (0.05 + 0.5 * graze));
+    col += vec3(1.0, 0.92, 0.75) * pow(max(dot(back, uLight3), 0.0), 60.0) * wet * 0.5;
+  }
+  // Je weiter weg, desto mehr Luft liegt dazwischen
+  col = mix(col, vec3(0.68, 0.79, 0.85), (1.0 - exp(-max(far / uDist - 1.1, 0.0) * 0.5)) * 0.8);
+  o = vec4(col, 1.0); return;
+#endif
   if (uSunMix > 0.0 && uGlobe == 1) {
     float high = dot(d, uSun), day = smoothstep(-0.12, 0.38, high);
     // Sonnenglanz auf offenem Wasser, von Wellen zerstreut
@@ -515,32 +565,105 @@ void main() {
   else col = mix(uSpace, col, edge);
   o = vec4(col, 1.0);
 }`;
+export const screenFrag = screenCode(false);
+/** Dieselbe Karte, Bildpunkt für Bildpunkt auf dem angehobenen Gelände */
+export const reliefFrag = screenCode(true);
 
-/** Relief: Ein Gitter über dem sichtbaren Ausschnitt wird angehoben und mit dem fertigen Kartenbild bezogen. */
+/**
+ * Relief: Ein Fächer vor dem Auge wird angehoben. Seine Reihen stehen nah dicht und fern weit, im Bild also überall gleich eng.
+ * `uFan` = Augenhöhe, nächste und fernste Reihe, halbe Breite je Entfernung.
+ */
 export const reliefVert = `${HEAD}
 in vec3 position;
-uniform samplerCube uHeight; uniform sampler3D uNoise; uniform float uScale, uSea, uDetail, uCell, uHalf, uLift, uFocal, uNear, uFar;
-uniform vec3 uC, uE, uN, uEye, uLook, uRight, uUp; uniform vec2 uView, uMid;
-out vec2 vAt;
+uniform samplerCube uHeight; uniform sampler3D uNoise; uniform float uMesh, uSea, uDetail, uCell, uLift, uFocal, uNear, uFar;
+uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp; uniform vec2 uView, uMid; uniform vec4 uFan;
+out vec3 vWorld;
+invariant gl_Position;
 ${GROUND}
 void main() {
-  vAt = position.xy;
-  vec2 q = position.xy * uHalf;
-  vec3 d = q.x * uE + q.y * uN + sqrt(max(0.0, 1.0 - dot(q, q))) * uC;
-  vec3 v = d * (1.0 + max(ground(d), uSea) * uLift) - uEye;
+  float a = 1.0 / (uFan.y + uFan.x), b = 1.0 / (uFan.z + uFan.x), g = mix(a, b, position.y * 0.5 + 0.5), y = 1.0 / g - uFan.x, wide = min(uFan.w * length(vec2(y, uFan.x)), 1.5), x = position.x * wide;
+  gScale = uMesh / max(2.0 * wide, (a - b) / (g * g));
+  float far = length(vec2(x, y));
+  vec3 d = normalize(cos(far) * uFoot + sin(far) * (x * uRight + y * uAhead) / max(far, 1e-6));
+  vWorld = d * (1.0 + max(ground(d), uSea) * uLift);
+  vec3 v = vWorld - uEye;
   float z = dot(v, uLook);
   gl_Position = vec4((uMid.x * 2.0 / uView.x - 1.0) * z + uFocal * dot(v, uRight) * 2.0 / uView.x, (1.0 - uMid.y * 2.0 / uView.y) * z + uFocal * dot(v, uUp) * 2.0 / uView.y,
     (z * (uFar + uNear) - 2.0 * uFar * uNear) / (uFar - uNear), z);
 }`;
-const SKY = `uniform vec2 uSize; vec3 sky() { return mix(vec3(0.72, 0.82, 0.85), vec3(0.30, 0.47, 0.56), smoothstep(0.55, 1.05, gl_FragCoord.y / uSize.y)); }`;
-export const reliefFrag = `${HEAD}
-in vec2 vAt; uniform sampler2D uSkin; uniform vec2 uAhead; ${SKY} out vec4 o;
-void main() {
-  float ahead = dot(vAt, uAhead), side = dot(vAt, vec2(-uAhead.y, uAhead.x));
-  float fog = smoothstep(0.72, 0.98, length(vec2(side, max(ahead, 0.0))));
-  o = vec4(mix(texture(uSkin, vAt * 0.5 + 0.5).rgb, sky(), fog), 1.0);
-}`;
+/** Nur Tiefe: Danach rechnet der teure Teil bloß noch, was wirklich zu sehen ist. */
+export const depthFrag = `${HEAD}
+out vec4 o; void main() { o = vec4(0.0); }`;
 export const skyFrag = `${HEAD}
-${SKY} out vec4 o; void main() { o = vec4(sky(), 1.0); }`;
+${SKY} out vec4 o; void main() { o = vec4(sky(gaze(), uDip), 1.0); }`;
+/**
+ * Gezeichnete Berge und Bäume. Zu jeder Nummer gehört ein fester Ort der Kugel, gleichmäßig verteilt und von Nord nach Süd gezählt.
+ * Deshalb verdeckt ein südliches Zeichen immer die nördlichen hinter ihm, wie auf alten Karten.
+ */
+export const glyphVert = `${HEAD}
+in vec3 position;
+uniform samplerCube uHeight, uPlate, uRiver, uLake, uPaint; uniform sampler3D uNoise;
+uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintMix, uPaintKin, uRiverKm; uniform int uGlobe, uFirst, uCount; uniform vec2 uCenter, uSize;
+out vec2 vUv; flat out vec4 vOwn; flat out float vLeaf; out float vShow;
+const float PI = 3.14159265;
+${GROUND}
+void main() {
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vUv = vec2(0.0); vOwn = vec4(0.0); vShow = 0.0; vLeaf = 0.0;
+  int id = uFirst + gl_InstanceID; uint u = uint(id);
+  gScale = uScale;
+  float r1 = float((u * 2654435769u) >> 8) / 16777216.0, r2 = float((u * 1597334677u) >> 8) / 16777216.0, r3 = float((u * 3812015801u) >> 8) / 16777216.0;
+  float y = 1.0 - 2.0 * (float(id) + 0.5) / float(uCount), lon = r1 * 2.0 * PI, lat = asin(y);
+  // Etwas verschoben, sonst sieht man die Spirale der Orte
+  lat += (r2 - 0.5) * uGlyphStep * 0.95; lon += (r3 - 0.5) * uGlyphStep * 0.95 / max(cos(lat), 0.2);
+  if (abs(lat) > 1.5) return;
+  vec3 d = vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon)); vec2 at;
+  if (uGlobe == 1) {
+    vec3 C = vec3(cos(uLat) * sin(uLon), sin(uLat), cos(uLat) * cos(uLon)), E = vec3(cos(uLon), 0.0, -sin(uLon));
+    if (dot(d, C) < 0.25) return;
+    at = vec2(dot(d, E), dot(d, cross(C, E)));
+  } else { float x = lon - uLon; at = vec2((x - 2.0 * PI * floor(x / (2.0 * PI) + 0.5)) * uKx, lat - uLat); }
+  at = at * uScale + uCenter;
+  float step_ = uGlyphStep * uScale;
+  if (at.x < -step_ * 2.0 || at.y < -step_ * 2.0 || at.x > uSize.x + step_ * 2.0 || at.y > uSize.y + step_ * 2.0) return;
+  vec3 e = normalize(vec3(d.z, 0.0, -d.x) + vec3(1e-6, 0.0, 0.0)), n = cross(d, e), w = warp(d);
+  float h = texture(uHeight, w).r, above = h - uSea * 0.001;
+  if (above < 0.01) return;
+  float hi = h, lo = h; for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472, q = texture(uHeight, w + (cos(a) * e + sin(a) * n) * uCell * 1.1).r; hi = max(hi, q); lo = min(lo, max(q, uSea * 0.001)); }
+  float rough = hi - lo; int kind = int(texture(uPlate, w).b * 255.0 + 0.5);
+  float size = 1.0, row, col = floor(r2 * 8.0);
+  if ((above > 1.3 && rough > 0.75 && h > mix(lo, hi, 0.35)) || kind == 13) { row = 0.0; size = 1.05 + 0.75 * smoothstep(1.2, 4.2, above) + 0.45 * r2 * r2; if (r3 < 0.42) return; }
+  else if (rough > 0.42 && above > 0.35) { row = 1.0; size = 0.95 + 0.4 * r2; if (r3 < 0.55) return; }
+  else if (kind == 10) { row = 2.0; size = 1.1; }
+  else if (kind == 9) row = r3 < 0.5 ? 2.0 : 3.0;
+  else if (kind == 8) row = 3.0;
+  else if (kind == 2) row = 4.0;
+  else if (kind == 3 || kind == 7) { row = 3.0; if (r3 < 0.55) return; }
+  else if (kind == 4) { row = 5.0; col = 5.0 + floor(r2 * 3.0); if (r3 < 0.80) return; }
+  else if (kind == 5) { row = 5.0; col = floor(r2 * 3.0); if (r3 < 0.72) return; }
+  else if (kind == 14) { row = 5.0; col = 3.0 + floor(r2 * 2.0); if (r3 < 0.4) return; }
+  else return;
+  // Der Fuß steht frei von Küste, Fluss und See
+  if (texture(uHeight, warp(normalize(d - n * uGlyphStep * 0.3))).r * 1000.0 < uSea + 4.0 || texture(uHeight, warp(normalize(d + e * uGlyphStep * 0.45))).r * 1000.0 < uSea || texture(uHeight, warp(normalize(d - e * uGlyphStep * 0.45))).r * 1000.0 < uSea) return;
+  vec3 b = bend(d, wildness(d)); vec4 rv = texture(uRiver, b);
+  if (row > 0.5 && uRiverKm > 0.0 && rv.a > 0.62 && rv.b * 3.0 > 0.9 - 0.75 * log2(max(uScale, 60.0) / 420.0)) return;
+  if ((texture(uLake, b).r - 0.5) * ${(2 * LAKE_REACH).toFixed(1)} > -min(uGlyphStep * 2500.0, 30.0)) return;
+  vOwn = texture(uPaint, w); if (uPaintKin > 0.0) vOwn.a = step(0.5, vOwn.a); vOwn.a *= uPaintMix;
+  // Wächst beim Hineinzoomen mit, bis die nächste, dichtere Verteilung übernimmt
+  vLeaf = row == 2.0 || row == 4.0 ? 1.0 : row == 3.0 || (row > 4.5 && col > 2.5) ? 0.75 : 0.0;
+  float px = step_ * size * 1.25; vShow = smoothstep(0.0, 0.2, uDetail);
+  vUv = (vec2(col, row) + vec2(position.x * 0.5 + 0.5, 0.5 - position.y * 0.5)) / vec2(${GLYPH_COLS}.0, ${GLYPH_ROWS}.0);
+  vec2 corner = at + vec2(position.x * 0.5, position.y * 0.5 + 0.40) * px;
+  gl_Position = vec4(corner / uSize * 2.0 - 1.0, 0.0, 1.0);
+}`;
+export const glyphFrag = `${HEAD}
+in vec2 vUv; flat in vec4 vOwn; flat in float vLeaf; in float vShow; uniform sampler2D uSheet; uniform int uStyle; out vec4 o;
+void main() {
+  vec4 g = texture(uSheet, vUv); if (g.a < 0.02) discard;
+  vec3 paper = uStyle == 1 ? vec3(0.925, 0.85, 0.68) : vec3(0.975, 0.972, 0.96), ink = uStyle == 1 ? vec3(0.25, 0.16, 0.09) : vec3(0.09);
+  if (uStyle == 1) paper *= mix(vec3(1.0), vec3(0.80, 0.90, 0.68), vLeaf);
+  paper = mix(paper, paper * mix(vec3(1.0), vOwn.rgb, 0.62), vOwn.a);
+  vec3 col = mix(paper, uStyle == 1 ? paper * vec3(0.80, 0.72, 0.62) : paper * 0.80, clamp(g.g / max(g.a, 0.05) * 1.7, 0.0, 1.0));
+  o = vec4(mix(col, ink, clamp(g.r / max(g.a, 0.05) * 1.15, 0.0, 1.0) * 0.92), g.a * vShow);
+}`;
 export const copyFrag = `${HEAD}
 uniform sampler2D uSkin; uniform vec2 uSize; out vec4 o; void main() { o = vec4(texture(uSkin, gl_FragCoord.xy / uSize).rgb, 1.0); }`;

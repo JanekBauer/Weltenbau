@@ -59,6 +59,7 @@ export class Program {
         [gl.INT]: (l: WebGLUniformLocation, v: number) => gl.uniform1i(l, v),
         [gl.FLOAT]: (l: WebGLUniformLocation, v: number | number[]) => (typeof v === 'number' ? gl.uniform1f(l, v) : gl.uniform1fv(l, v)),
         [gl.FLOAT_VEC2]: (l: WebGLUniformLocation, v: number[]) => gl.uniform2fv(l, v),
+        [gl.FLOAT_VEC4]: (l: WebGLUniformLocation, v: number[]) => gl.uniform4fv(l, v),
         [gl.FLOAT_VEC3]: (l: WebGLUniformLocation, v: number[]) => gl.uniform3fv(l, v),
       }[u.type];
       if (!set) throw new Error(`Für ${name} fehlt die Übergabe.`);
@@ -101,6 +102,16 @@ export class Kit {
     const { gl } = this;
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, data instanceof Float32Array ? gl.FLOAT : gl.UNSIGNED_BYTE, data);
+  }
+  /** Bild mit verkleinerten Fassungen, damit es auch winzig sauber aussieht */
+  picture(from: HTMLCanvasElement): Texture {
+    const { gl } = this, t = this.texture(gl.TEXTURE_2D, true, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, from);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    return t;
   }
   /** Würfel aus Zufallswerten, der sich in alle Richtungen wiederholt */
   block(size: number, data: Uint8Array): Texture {
@@ -173,6 +184,9 @@ export class Kit {
     if (m.indexed) gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0); else gl.drawArrays(gl.TRIANGLES, 0, m.count);
     gl.bindVertexArray(null);
   }
+
+  /** Zeichnet dasselbe Netz `n`-mal, der Shader unterscheidet die Stücke an ihrer Nummer. */
+  repeat(m: Mesh, n: number) { const { gl } = this; gl.bindVertexArray(m.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, n); gl.bindVertexArray(null); }
 
   drop(...list: (Texture | CubeTarget | FlatTarget | Mesh | undefined)[]) {
     const { gl } = this;
