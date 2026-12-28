@@ -631,9 +631,15 @@ p.legend { line-height: 1.25; }
 .epochs summary { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; list-style: none; cursor: pointer; line-height: 1.2; } .epochs summary::-webkit-details-marker { display: none; }
 .epochs summary i { flex: none; width: 11px; height: 11px; border-radius: 2px; background: var(--soft); } .epochs summary small { margin-left: auto; white-space: nowrap; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .epochs .now summary span { font-weight: 700; } .epochs summary:hover { background: var(--wash); }
-.epochs i.aufbruch { background: #6f9a4a; } .epochs i.sterben { background: #3b3b46; } .epochs i.vormacht { background: #7a5bb0; } .epochs i.krieg { background: #a8174f; } .epochs i.aufruhr { background: #d0702a; } .epochs i.kaelte { background: #7fb3cf; } .epochs i.frieden { background: #2f8f86; } .epochs i.bluete { background: #d9ab2b; }
+:is(.epochs, .bands) i.aufbruch { background: #6f9a4a; } :is(.epochs, .bands) i.sterben { background: #3b3b46; } :is(.epochs, .bands) i.vormacht { background: #7a5bb0; } :is(.epochs, .bands) i.krieg { background: #a8174f; } :is(.epochs, .bands) i.aufruhr { background: #d0702a; } :is(.epochs, .bands) i.kaelte { background: #7fb3cf; } :is(.epochs, .bands) i.frieden { background: #2f8f86; } :is(.epochs, .bands) i.bluete { background: #d9ab2b; }
 .phone .epochs summary { min-height: 46px; }
 
 .jump { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0 -6px; } .jump button { min-height: 32px; padding: 0 6px; border-radius: 4px; font-size: 16px; color: var(--blue); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; } .jump button:hover { background: var(--wash); }
 .phone .jump { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 10px; } .phone .jump button { flex: none; min-height: 44px; }
 .stack { display: grid; justify-items: end; gap: 2px; }
+.bands { position: absolute; left: 7px; right: 7px; bottom: -1px; height: 7px; } .bands i { position: absolute; top: 0; height: 5px; border-right: 2px solid var(--paper); background: var(--soft); opacity: .55; cursor: pointer; } .bands i:hover, .bands .now { opacity: 1; height: 7px; }
+.clock small { display: block; font-size: 15px; font-weight: 400; line-height: 1.15; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+.clock.told { width: 196px; line-height: 1.15; }
+.phone .bands { pointer-events: none; } .phone .clock small { display: none; } .phone .clock.told { width: auto; line-height: inherit; }
+@media (max-width: 1100px) { .clock small { display: none; } .clock.told { width: auto; } }
+.phone .tooling:not(.single):not(:has(:nth-child(4))) { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); } .phone .tooling:not(.single):not(:has(:nth-child(4))) button { flex-direction: row; min-height: 44px; gap: 8px; font-size: 16px; }
