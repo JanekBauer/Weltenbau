@@ -15,7 +15,8 @@ export function room(A: Age, G: Ground, c: number, folk: number): number {
 
 /** Landvolk wächst, bis der Boden voll ist, und zieht dann weiter. */
 export function growYear(A: Age, G: Ground, T: Teller) {
-  const { S } = G, { pop, folk, home } = A, wander = clamp(10 / S.spacingKm, 0.01, 0.3);
+  // Jede neue Zelle muss sich erst füllen, ehe es weitergeht. Kleine Zellen bräuchten für dieselbe Strecke länger, das gleicht der Nenner aus.
+  const { S } = G, { pop, folk, home } = A, dx = S.spacingKm, wander = clamp(10 / dx / clamp(1.28 - 66.7 / dx, 0.25, 1), 0.01, 0.6);
   for (const c of G.land) {
     const p = pop[c];
     if (p <= 0) continue;

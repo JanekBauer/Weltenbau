@@ -51,7 +51,9 @@ export function begin(G: Ground, w: Pick<World, 'seed'>, o: Start): { now: Age; 
     const like = A.faiths.find((f) => f.id < i && T.r() < 0.12);
     if (like) A.cultures[id].faith = like.id;
     else { A.faiths.push({ id: A.faiths.length, name: faithName(T.r, A.faiths.map((f) => f.name)), color: realmColor(A.faiths.length * 5 + 2), since: 1 }); A.cultures[id].faith = A.faiths.length - 1; }
-    const ring = [best, ...G.S.nb.slice(G.S.off[best], G.S.off[best + 1])];
+    // Die Heimat reicht in jedem Netz etwa 400 km weit
+    const ring = [best], near = new Set(ring);
+    for (let x = 0; x < ring.length; x++) for (let q = G.S.off[ring[x]]; q < G.S.off[ring[x] + 1]; q++) { const m = G.S.nb[q]; if (!near.has(m) && (!x || km(G.S, best, m) < 400)) { near.add(m); ring.push(m); } }
     for (const c of ring) if (!G.wet[c] && A.folk[c] === NO_FOLK) { A.folk[c] = id; A.pop[c] = room(A, G, c, id) * 0.35; }
     T.tell('reich', best, 2, `Die {k:${id}} (${race.name}) werden sesshaft.`);
   }
