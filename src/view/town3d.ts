@@ -2,7 +2,7 @@
  *  Das Licht ist fest und schon in den Farben enthalten, so kostet ein Bild auch am Handy wenig. */
 import { W, middle, type P, type Plan } from '../core/history/cityplan';
 import { Kit, Program, type FlatTarget, type Mesh, type Texture } from './gl';
-import { ROOF, lot, roof, tall } from './townart';
+import { ROOF, hullOf, lot, roof, ships, tall } from './townart';
 
 /** Wohin geschaut wird: Mitte im Plan, Bildpunkte je Einheit in der Mitte, Drehung und Neigung im Bogenmaß */
 export interface TownCam { x: number; y: number; zoom: number; turn: number; tilt: number }
@@ -61,6 +61,7 @@ const ring = (at: P, r: number, n: number, turn = 0): P[] => Array.from({ length
 const strip = (a: P, b: P, w: number, off = 0): P[] => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = -(b[1] - a[1]) / l, y = (b[0] - a[0]) / l, s = (p: P, k: number): P => [p[0] + x * k, p[1] + y * k]; return [s(a, off - w), s(b, off - w), s(b, off + w), s(a, off + w)]; };
 const along = (a: P, b: P, t: number): P => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
+const blend = (l: V[], t: number) => { const i = Math.min(l.length - 2, Math.floor(t * (l.length - 1))), f = t * (l.length - 1) - i; return l[i].map((x, k) => x + (l[i + 1][k] - x) * f); };
 const STONE = rgb('#a3a6a2'), SLATE = rgb('#4d5a6b'), WOOD = rgb('#8a6b48');
 const PLASTER = ['#eadfc4', '#e0cda6', '#d9c3a0', '#e6d8cc', '#cfc0a2'].map(rgb), POOR = ['#a8906e', '#94805f', '#b19c7a'].map(rgb), FINE = ['#efe9da', '#e4dccb', '#dfe0dc'].map(rgb);
 export const WALL_HIGH = 0.15;
@@ -100,6 +101,17 @@ export function townMesh(p: Plan, needle: boolean): { at: Float32Array; look: Fl
   for (const q of p.keep) { q.forEach((a, i) => rampart(o, a, q[(i + 1) % q.length], 0.13, 0.03, [])); for (const a of q) crown(o, ring(a, 0.055, 8), 0.2, STONE); }
   for (const [a, b] of p.bridges) for (const s of [-0.062, 0.062]) o.block(strip(a, b, 0.009, s), 0, 0.028, STONE);
   for (const [a, b] of p.piers) o.block(strip(a, b, 0.024), 0, 0.014, WOOD, 4);
+  for (const s of ships(p)) {
+    const [x, y, a, r] = s, at = (t: number, v = 0): P => [x + (t * Math.cos(a) - v * Math.sin(a)) * r, y + (t * Math.sin(a) + v * Math.cos(a)) * r], cloth = rgb('#f3ead6');
+    const low = hullOf(s, 0.82), top = hullOf(s), h = r * 0.34;
+    low.forEach((q, i) => { const j = (i + 1) % low.length, m = middle([top[i], top[j]]), l = Math.hypot(m[0] - x, m[1] - y) || 1; o.face([[...q, 0], [...low[j], 0], [...top[j], h], [...top[i], h]], rgb('#6b4a2e'), [(m[0] - x) / l, (m[1] - y) / l, 0], 4); });
+    o.face(top.map((q): V => [...q, h * 0.85]), rgb('#b08a5c'), [0, 0, 1], 4);
+    for (const [t, tallest, wide] of [[0.12, 1.75, 0.44], [-0.45, 1.35, 0.34]]) {
+      o.walls(strip(at(t - 0.02), at(t + 0.02), r * 0.02), 0, r * tallest, WOOD, 4);
+      // Ein Segel ist von beiden Seiten hell
+      for (const side of [-1, 1]) o.face([[...at(t + side * 0.03, -wide), h + r * 0.3], [...at(t + 0.1 + side * 0.03, 0), h + r * 0.24], [...at(t + 0.1 + side * 0.03, 0), r * tallest * 0.92], [...at(t + side * 0.03, -wide * 0.85), r * tallest * 0.88]], cloth, [-0.3, 0.3, 0.8], 4), o.face([[...at(t + side * 0.03, wide), h + r * 0.3], [...at(t + 0.1 + side * 0.03, 0), h + r * 0.24], [...at(t + 0.1 + side * 0.03, 0), r * tallest * 0.92], [...at(t + side * 0.03, wide * 0.85), r * tallest * 0.88]], cloth, [-0.3, 0.3, 0.8], 4);
+    }
+  }
   for (const w of p.wells) { o.block(ring(w, 0.042, 8), 0, 0.03, STONE); o.cone(w, 0.05, 0.075, 0.1, WOOD, 4); }
   for (const [x, y, r] of p.trees) {
     const dice = lot([x, y]), f = 0.82 + 0.36 * dice, turn = dice * 6;
@@ -142,14 +154,17 @@ void main() {
 }`;
 const HEAD = `precision highp float;
 in vec3 vAt; in vec4 vLook; in float vFar; out vec4 outColor;
-uniform vec3 uHaze; uniform float uHalf, uDist;
+uniform vec3 uHaze; uniform float uHalf, uDist, uNight;
+const vec3 LAMP = vec3(1.0, 0.72, 0.34);
+// Abends erst warm, dann blau und dunkel
+vec3 dusk(vec3 c) { return c * (uNight < 0.5 ? mix(vec3(1.0), vec3(0.88, 0.62, 0.52), uNight * 2.0) : mix(vec3(0.88, 0.62, 0.52), vec3(0.25, 0.32, 0.50), uNight * 2.0 - 1.0)); }
 vec3 air(vec3 c) {
   float rim = smoothstep(uHalf * 0.66, uHalf * 0.97, length(vAt.xy)), far = 1.0 - exp(-max(0.0, vFar - uDist) * 0.035);
   return mix(c, uHaze, max(rim, far));
 }`;
 const HOUSE = `${HEAD}
 void main() {
-  vec3 c = vLook.rgb; float kind = floor(vLook.a + 0.5);
+  vec3 c = vLook.rgb, glow = vec3(0.0); float kind = floor(vLook.a + 0.5);
   float fine = 1.0 - smoothstep(0.003, 0.011, length(fwidth(vAt)));
   if (kind < 0.5) c *= 1.0 - 0.13 * fine * step(0.6, fract(vAt.z / 0.0085));
   else if (kind < 2.5) {
@@ -159,6 +174,9 @@ void main() {
       vec2 f = fract(vec2(u / 0.03, vAt.z / 0.036 + 0.1));
       float pane = step(0.34, f.x) * step(f.x, 0.66) * step(0.38, f.y) * step(f.y, 0.8);
       c = mix(c, vec3(0.20, 0.24, 0.30), pane * 0.75 * fine);
+      // Hinter manchen Fenstern brennt Licht. Von weitem bleibt davon ein Schimmer auf der Wand.
+      vec2 cell = floor(vec2(u / 0.03, vAt.z / 0.036 + 0.1)); float on = step(0.52, fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453));
+      glow = LAMP * smoothstep(0.25, 0.7, uNight) * mix(0.10, pane * on, fine);
       c *= 1.0 - 0.16 * fine * step(f.y, 0.08);
     } else {
       float row = floor(vAt.z / 0.014); vec2 f = fract(vec2(u / 0.03 + 0.5 * mod(row, 2.0), vAt.z / 0.014));
@@ -166,26 +184,34 @@ void main() {
     }
     c *= mix(0.72, 1.0, smoothstep(0.0, 0.05, vAt.z));
   }
-  outColor = vec4(air(c), 1.0);
+  outColor = vec4(air(dusk(c) + glow), 1.0);
 }`;
 const FLOOR = `${HEAD}
-uniform sampler2D uPlan;
+uniform sampler2D uPlan; uniform float uReach;
 void main() {
   vec2 uv = vAt.xy / (2.0 * uHalf) + 0.5;
-  outColor = vec4(air(texture(uPlan, vec2(uv.x, uv.y)).rgb), 1.0);
+  vec3 c = texture(uPlan, uv).rgb;
+  // Laternen: helle Straßen und Plätze der Stadt leuchten nachts warm
+  float lane = smoothstep(0.80, 0.90, min(c.r, c.g)) * (1.0 - smoothstep(uReach * 0.75, uReach, length(vAt.xy))) * smoothstep(0.3, 0.9, uNight);
+  outColor = vec4(air(dusk(c) + LAMP * lane * 0.55), 1.0);
 }`;
 const AIR = `precision highp float;
 in vec3 vAt; out vec4 outColor;
-uniform vec3 uRight, uUp, uFwd, uHaze; uniform vec4 uLens;
+uniform vec3 uRight, uUp, uFwd, uHaze, uSky; uniform vec4 uLens; uniform float uNight;
 void main() {
   vec3 d = normalize(uFwd + uRight * vAt.x / uLens.x + uUp * vAt.y / uLens.y);
-  outColor = vec4(mix(uHaze, vec3(0.47, 0.66, 0.82), smoothstep(0.0, 0.42, d.z)), 1.0);
+  vec3 g = d * 90.0, i = floor(g); float dice = fract(sin(dot(i, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float star = step(0.985, dice) * smoothstep(0.42, 0.1, length(fract(g) - 0.5)) * smoothstep(0.7, 1.0, uNight) * smoothstep(0.02, 0.2, d.z);
+  outColor = vec4(mix(uHaze, uSky, smoothstep(0.0, 0.42, d.z)) + star * 0.8, 1.0);
 }`;
 const FULL = `in vec3 position; out vec3 vAt; void main() { vAt = position; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 export class Town3d {
   readonly kit: Kit;
   private house: Program; private floor: Program; private air: Program;
+  /** 0 = Tag, 0,5 = Abend, 1 = Nacht */
+  night = 0;
+  private reach = 4;
   private mesh?: Mesh; private plan?: Texture; private half = 8;
   private plane: Mesh; private screen: Mesh; private target?: FlatTarget;
 
@@ -200,7 +226,7 @@ export class Town3d {
   build(plan: Plan, needle: boolean, picture: HTMLCanvasElement, half: number) {
     const m = townMesh(plan, needle), { gl } = this.kit, more = gl.getExtension('EXT_texture_filter_anisotropic');
     this.kit.drop(this.mesh, this.plan);
-    this.mesh = this.kit.mesh(m.at, 3, m.look); this.plan = this.kit.picture(picture); this.half = half;
+    this.mesh = this.kit.mesh(m.at, 3, m.look); this.plan = this.kit.picture(picture); this.half = half; this.reach = plan.reach;
     if (more) gl.texParameterf(gl.TEXTURE_2D, more.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(more.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number));
   }
   /** `h` in Bildpunkten der Kamera, die Fläche selbst darf feiner sein */
@@ -209,7 +235,7 @@ export class Town3d {
     const { kit } = this, { gl } = kit;
     if (this.target?.w !== w || this.target.h !== H) { kit.drop(this.target); this.target = kit.flat(w, H, 4); }
     const { right, up, fwd } = axes(c), dist = (FOCAL * h) / c.zoom, near = Math.max(0.02, dist * 0.08), far = dist * 3 + 60;
-    const all = { uEye: eyeOf(c, h, fwd), uRight: right, uUp: up, uFwd: fwd, uLens: [(2 * FOCAL * H) / w, 2 * FOCAL, (far + near) / (far - near), (-2 * far * near) / (far - near)], uHaze: [0.87, 0.9, 0.9], uHalf: this.half, uDist: dist, uPlan: this.plan };
+    const all = { uEye: eyeOf(c, h, fwd), uRight: right, uUp: up, uFwd: fwd, uLens: [(2 * FOCAL * H) / w, 2 * FOCAL, (far + near) / (far - near), (-2 * far * near) / (far - near)], uHaze: blend([[0.87, 0.9, 0.9], [0.95, 0.72, 0.55], [0.09, 0.13, 0.24]], this.night), uSky: blend([[0.47, 0.66, 0.82], [0.42, 0.42, 0.62], [0.02, 0.04, 0.11]], this.night), uNight: this.night, uReach: this.reach, uHalf: this.half, uDist: dist, uPlan: this.plan };
     kit.target(this.target.multi!.frame, w, H);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     this.air.use(all); kit.draw(this.screen);

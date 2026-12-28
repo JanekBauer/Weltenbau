@@ -7,7 +7,7 @@ import { hashStr } from '../core/random';
 import { dot, type Vec3 } from '../core/vec';
 import { BIOME_COLORS } from '../view/shaders';
 import { SHADE, SUN, TILT, Town3d, ground, project, type TownCam } from '../view/town3d';
-import { ROOF, shadows, townArt, type TownArt } from '../view/townart';
+import { ROOF, hullOf, shadows, ships, townArt, type TownArt } from '../view/townart';
 import { short } from './chart';
 import { h, icon, onBack } from './dom';
 import { Input, type WheelMode } from './input';
@@ -19,6 +19,8 @@ type Tool = '' | 'weg' | 'bauwerk' | 'abriss' | 'schrift';
 interface Grip { at: P; main: boolean; fits?: (to: P) => boolean; set: (e: PlanEdit, to: P) => void }
 const round = (p: P): P => [+p[0].toFixed(3), +p[1].toFixed(3)];
 const swap = <T>(list: T[], i: number, to: T): T[] => list.map((x, k) => (k === i ? to : x));
+/** Tageszeiten der 3D-Ansicht: Name und wie weit die Nacht ist */
+const HOURS = [['Tag', 0], ['Abend', 0.5], ['Nacht', 1]] as const;
 const INK = '#14303f', MARK = '#a3195b';
 const tint = (a: string, b: string, t: number) => { const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16), f = (s: number) => Math.round(((x >> s) & 255) * (1 - t) + ((y >> s) & 255) * t); return `rgb(${f(16)} ${f(8)} ${f(0)})`; };
 
@@ -56,7 +58,7 @@ export class CityView {
   /** Zeichner für 3D. Er entsteht beim ersten Mal und verschwindet mit der Ansicht. */
   private solid?: Town3d;
   private deep = false; private stale = true; private needle = false;
-  private turn = 0; private tilt = 0.7;
+  private turn = 0; private tilt = 0.7; private hour = 0;
   private flight = 0;
   private deepBtn = h('button', { type: 'button', class: 'toggle', 'aria-pressed': 'false', title: 'Stadt in 3D ansehen', onclick: () => this.lift(!this.deep) }, '3D');
   private key = '';
@@ -331,6 +333,7 @@ export class CityView {
     if (this.deep) {
       const slope = h('input', { type: 'range', id: 'stadt-blick', min: TILT[0], max: TILT[1], step: 0.01, value: this.tilt, oninput: () => this.look(this.turn, +slope.value) });
       nodes[w || way || thing ? 'push' : 'unshift'](h('section', {}, h('h2', {}, 'Blick'), h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', 'aria-label': 'Nach links drehen', onclick: () => this.look(this.turn + 0.4, this.tilt) }, '⟲'), h('button', { type: 'button', class: 'toggle', 'aria-label': 'Nach rechts drehen', onclick: () => this.look(this.turn - 0.4, this.tilt) }, '⟳'), h('button', { type: 'button', class: 'toggle', 'aria-pressed': String(!!this.flight), onclick: () => this.fly(!this.flight) }, 'Rundflug')),
+        h('div', { class: 'buttons' }, ...HOURS.map(([name], i) => h('button', { type: 'button', class: 'toggle', 'aria-pressed': String(this.hour === i), onclick: () => { this.hour = i; this.panel(); this.redraw(); } }, name))),
         h('div', { class: 'field' }, h('label', { for: 'stadt-blick' }, 'Von flach bis senkrecht'), slope), h('p', { class: 'hint' }, matchMedia('(pointer: coarse)').matches ? 'Mit zwei Fingern drehst und zoomst du.' : 'Mit gedrückter rechter Maustaste drehst und kippst du.')));
     }
     const o = planInput(this.s, c), walls = e.walls ?? o.walls, castle = e.castle ?? o.castle, roads = e.roads !== false;
@@ -382,7 +385,7 @@ export class CityView {
       s.build(p, this.needle, c, half); this.stale = false; c.width = 0;
     }
     if (s.canvas.width !== w || s.canvas.height !== H) { s.canvas.width = w; s.canvas.height = H; }
-    s.draw(this.cam, this.el.clientHeight);
+    s.night = HOURS[this.hour][1]; s.draw(this.cam, this.el.clientHeight);
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, H);
     const cam = this.cam, cw = this.el.clientWidth, ch = this.el.clientHeight, at = (q: P, z = 0) => { const a = project(cam, cw, ch, q, z); return a && ([a[0] * ratio, a[1] * ratio] as P); };
     const line = (q: P[], shut: boolean) => { g.beginPath(); let on = false; for (const a of q) { const b = at(a); if (!b) continue; if (on) g.lineTo(...b); else g.moveTo(...b); on = true; } if (shut) g.closePath(); };
@@ -432,6 +435,12 @@ export class CityView {
     for (const [edge, c] of [[0, '#b7a582'], [0.03, '#f4ecd9']] as const) { g.strokeStyle = c; for (const [kind, list] of [[0, [...p.roads, ...of(0)]], [1, of(1)]] as const) { g.lineWidth = WAYS[kind].wide - edge; for (const q of list) { path(q, false); g.stroke(); } } }
     for (const [lw, c] of [[0.15, '#6b6252'], [0.105, '#efe5cf']] as const) { g.lineCap = 'butt'; g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); for (const [a, b] of p.bridges) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke(); }
     g.strokeStyle = '#6e5a41'; g.lineWidth = 0.05; g.beginPath(); for (const [a, b] of p.piers) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke(); g.lineCap = 'round';
+    if (near && !bare) for (const s of ships(p)) {
+      const [x, y, a, r] = s, sail = (t: number, wide: number): P[] => [[t, -wide], [t + 0.16, 0], [t, wide]].map(([u, v]) => [x + (u * Math.cos(a) - v * Math.sin(a)) * r, y + (u * Math.sin(a) + v * Math.cos(a)) * r]);
+      g.save(); g.translate(r * 0.12, r * 0.16); all([hullOf(s)]); g.fillStyle = 'rgba(24,34,58,.3)'; g.fill(); g.restore();
+      all([hullOf(s)]); g.fillStyle = '#6b4a2e'; g.fill(); g.strokeStyle = 'rgba(40,28,20,.8)'; g.lineWidth = 0.007; g.stroke(); all([hullOf(s, 0.72)]); g.fillStyle = '#b08a5c'; g.fill();
+      all([sail(0.12, 0.42), sail(-0.45, 0.34)]); g.fillStyle = '#f5efdf'; g.fill(); g.stroke();
+    }
     if (bare) { g.fillStyle = 'rgba(24,34,58,.36)'; g.fill(shadows(p, SUN, SHADE, true)); return; }
     const by = new Map<string, P[][]>();
     for (const b of p.blocks) { const c = (b.great ? '!' : '') + ROOF[b.kind]; (by.get(c) ?? by.set(c, []).get(c)!).push(b.poly); }

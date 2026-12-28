@@ -58,6 +58,19 @@ export function shadows(plan: Plan, light: P, long: number, trees = false): Path
   return out;
 }
 
+/** Schiffe neben den Stegen: Ort, Richtung des Bugs, Größe. Etwa jeder zweite Steg ist belegt, draußen liegt ab und zu eines vor Anker. */
+export function ships(plan: Plan): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  for (const [a, b] of plan.piers) {
+    const dice = lot(a), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u: P = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], turn = Math.atan2(u[1], u[0]), size = 0.09 + 0.07 * lot(b);
+    if (dice < 0.6) out.push([b[0] - u[0] * size * 0.7 - u[1] * (size * 0.3 + 0.045), b[1] - u[1] * size * 0.7 + u[0] * (size * 0.3 + 0.045), turn, size]);
+    if (dice > 0.8) { const d = 0.5 + 1.1 * lot([b[0], a[1]]); out.push([b[0] + u[0] * d, b[1] + u[1] * d, turn + 1.2 + dice * 3, size * 1.2]); }
+  }
+  return out;
+}
+/** Umriss eines Rumpfs, vorn spitz */
+export const hullOf = ([x, y, a, s]: readonly number[], k = 1): P[] => ([[-0.9, -0.24], [0.35, -0.3], [1.05, 0], [0.35, 0.3], [-0.9, 0.24]] as P[]).map(([p, q]) => [x + (p * Math.cos(a) - q * Math.sin(a)) * s * k, y + (p * Math.sin(a) + q * Math.cos(a)) * s * k]);
+
 export interface TownArt {
   /** Schatten aller Häuser */ shadow: Path2D;
   /** Dachflächen nach Helligkeit, mit der Farbe, die darüberkommt */ sides: { path: Path2D; tone: string }[];
