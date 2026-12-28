@@ -7,10 +7,12 @@ import { R2D, add, cross, dot, eastNorth, fromLonLat, norm, scale, smooth, sub, 
 import type { World } from '../core/world';
 import type { Camera } from './camera';
 import { Kit, Program, type CubeTarget, type FlatTarget, type Mesh, type Texture, type Uniforms } from './gl';
-import { STORMS, cloudFrag, paintFrag, copyFrag, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
+import { STORMS, cloudFrag, lightFrag, paintFrag, copyFrag, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
 export const SPACE = '#153243';
+/** Stand der Sonne nach rechts, oben und zum Betrachter hin: Tag, Abend, Nacht */
+const SUNS = [[-0.56, 0.42, 0.78], [-0.9, 0.3, 0.05], [-0.72, 0.42, -0.62]];
 
 export function plateColor(id: number): [number, number, number] {
   // Farbton je Platte weit auseinander, Sättigung und Helligkeit fest
@@ -28,7 +30,7 @@ export class WorldRenderer {
   private net?: Mesh;
   private quad: Mesh;
   private grid: Mesh;
-  private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'screen' | 'sky' | 'copy' | 'relief' | 'cloud', Program>;
+  private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'screen' | 'sky' | 'copy' | 'relief' | 'cloud' | 'light', Program>;
   /** Werte für alle Programme zusammen, gleiche Namen bedeuten überall dasselbe */
   private u: Uniforms;
   private heightCube: CubeTarget;
@@ -37,6 +39,7 @@ export class WorldRenderer {
   private riverCube: CubeTarget;
   private paintOn: CubeTarget;
   private cloudCube: CubeTarget;
+  private lightCube: CubeTarget;
   private skin: FlatTarget;
   private stage?: FlatTarget;
   private data = new Float32Array(0);
@@ -70,6 +73,11 @@ export class WorldRenderer {
   /** Wolken von 0 bis 1, und Sonnenlicht mit Nachtseite auf dem Globus */
   cloudMix = 0;
   sunMix = 0;
+  /** Zeit im Jahr von 0 bis 1 (0 = tiefster Winter im Norden) und wie stark die Karte sie zeigt */
+  season = 0;
+  seasonMix = 0;
+  /** Platz in `SUNS` */
+  hour = 0;
   quality = 1;
   /** Während einer Bewegung: Das Schräglicht entsteht aus Nachbarpunkten, das kostet nur etwa ein Drittel. */
   swift = false;
@@ -79,11 +87,11 @@ export class WorldRenderer {
     const make = (vert: string, frag: string) => new Program(gl, vert, frag);
     this.prog = {
       screen: make(screenVert, screenFrag), height: make(cubeVert, heightFrag), land: make(cubeVert, landFrag), paint: make(cubeVert, paintFrag), plate: make(cubeVert, plateFrag),
-      river: make(riverVert, riverFrag), sky: make(screenVert, skyFrag), copy: make(screenVert, copyFrag), relief: make(reliefVert, reliefFrag), cloud: make(screenVert, cloudFrag),
+      river: make(riverVert, riverFrag), sky: make(screenVert, skyFrag), copy: make(screenVert, copyFrag), relief: make(reliefVert, reliefFrag), cloud: make(screenVert, cloudFrag), light: make(riverVert, lightFrag),
     };
     this.heightCube = kit.cube(size, true, true);
     this.plateCube = kit.cube(size, false); this.paintOn = kit.cube(size, false);
-    this.landCube = kit.cube(size, true); this.riverCube = kit.cube(size, true, false, true); this.cloudCube = kit.cube(small ? 512 : 768, true);
+    this.landCube = kit.cube(size, true); this.riverCube = kit.cube(size, true, false, true); this.cloudCube = kit.cube(small ? 512 : 768, true); this.lightCube = kit.cube(small ? 512 : 768, true);
     const wide = small ? 1280 : 2048;
     this.skin = kit.flat(wide, wide);
 
@@ -93,7 +101,7 @@ export class WorldRenderer {
     for (let i = 0; i < 256; i++) pc.set([...plateColor(i), 255], i * 4);
     const storms = this.storms();
     this.u = {
-      uCloud: this.cloudCube, uCloudMix: 0, uSun: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
+      uCloud: this.cloudCube, uLight: this.lightCube, uCloudMix: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
       uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uFlat: 0, uSwift: 0, uStyle: 0,
       uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintMix: 0, uPaintEdge: 1, uPaintKin: 0, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
@@ -228,6 +236,24 @@ export class WorldRenderer {
     this.u.uRiverKm = mesh ? km : 0;
   }
 
+  /** Städte als Lichter für die Nachtseite, `size` von 0 bis 1 */
+  lights(towns: { at: Vec3; size: number }[]) {
+    const { kit } = this, { gl } = kit, pos: number[] = [], side: number[] = [];
+    for (const { at, size } of towns) {
+      const [e, n] = eastNorth(at), r = 0.009 + 0.02 * size, corner = (x: number, y: number) => { pos.push(...add(at, add(scale(e, x * r), scale(n, y * r)))); side.push(x, y, 0.35 + 0.65 * size, 0); };
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) corner(x, y);
+    }
+    const mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined;
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    this.lightCube.faces.forEach((f, face) => {
+      kit.target(f, this.lightCube.size, this.lightCube.size); gl.clear(gl.COLOR_BUFFER_BIT);
+      if (mesh) { this.u.uFace = face; this.prog.light.use(this.u); kit.draw(mesh); }
+    });
+    gl.disable(gl.BLEND);
+    kit.drop(mesh);
+    this.stamp++;
+  }
+
   private paintCube(target: CubeTarget, prog: Program) {
     if (!this.net) return;
     target.faces.forEach((f, face) => {
@@ -243,7 +269,7 @@ export class WorldRenderer {
     const { u, cam: c, canvas } = this, k = dpr;
     if (!this.net) return;
     const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k));
-    const looks = [this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.swift, this.style, this.cloudMix, this.sunMix].join();
+    const looks = [this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.swift, this.style, this.cloudMix, this.sunMix, this.hour, this.seasonMix && [this.season, this.seasonMix]].join();
     const all = [looks, w, h, c.mode, c.cx, c.cy, c.scale, c.lon, c.lat, c.kx, c.yaw, c.tilt, c.w, c.h, c.exaggeration].join();
     if (all === this.drawn && !always) return;
     this.drawn = all;
@@ -253,12 +279,13 @@ export class WorldRenderer {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     u.uDetail = this.detail; u.uPlateMix = this.plateMix; u.uSel = this.selected; u.uSwift = this.swift ? 1 : 0;
     u.uStyle = this.style; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge; u.uCloudMix = c.mode === 'relief' ? 0 : this.cloudMix; u.uSunMix = this.sunMix;
+    u.uSeason = [-Math.cos(2 * Math.PI * this.season), Math.sin(2 * Math.PI * this.season), this.seasonMix];
     if (c.mode === 'relief') { this.drawRelief(w, h, looks); return; }
     u.uFlat = 0; u.uCenter = [c.cx * k, (c.h - c.cy) * k];
     u.uScale = c.scale * k; u.uLon = c.lon; u.uLat = c.lat; u.uKx = c.kx;
-    // Die Sonne steht links über dem Betrachter, so bleibt beim Drehen immer die Tagseite vorn
+    // Die Sonne steht fest zum Betrachter, so bleibt beim Drehen immer dieselbe Seite hell
     const at = fromLonLat(c.lon, c.lat), [e, n] = eastNorth(at);
-    u.uSun = norm(add(add(scale(e, -0.56), scale(n, 0.42)), scale(at, 0.78)));
+    u.uSun = norm(add(add(scale(e, SUNS[this.hour][0]), scale(n, SUNS[this.hour][1])), scale(at, SUNS[this.hour][2])));
     u.uGlobe = c.mode === 'globus' ? 1 : 0;
     this.pass(this.prog.screen, null, w, h);
   }

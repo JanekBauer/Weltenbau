@@ -367,7 +367,8 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 8px 10px; border
 .whatif h3, .whatif h4, .whatif p { margin: 0; }
 .whatif h4 { display: flex; align-items: center; font-size: 17px; }
 .check { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; }
-.menu .group > .check { padding: 8px 12px 0; align-items: center; }
+.menu .skies { padding: 4px 12px; }
+.menu .skies .check { align-items: center; }
 .check input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }
 .check small { display: block; color: var(--soft); font-size: 15px; line-height: 1.3; }
 .way { display: grid; grid-template-columns: auto minmax(120px, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
