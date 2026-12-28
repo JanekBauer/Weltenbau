@@ -77,7 +77,7 @@ Das Klima folgt ganz aus Gelände, Meeresspiegel und zwei Reglern (`World.climat
 4. Kalte Luft hält weniger Wasser. Steigt sie an einem Gebirge auf, regnet sie ab, dahinter liegt der Regenschatten.
 5. Aus Temperatur, Schwankung, Regenmenge und Regenzeit ergeben sich die Klimazonen, vereinfacht nach Köppen.
 
-Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen Sahara, Amazonas- und Kongoregenwald, Monsun in Indien und Taiga an den richtigen Stellen. Von 77 bekannten Orten treffen 53 die Klimazone genau und 17 eine verwandte, die Temperatur liegt im Schnitt 2,7 °C daneben.
+Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen Sahara, Amazonas- und Kongoregenwald, Monsun in Indien und Taiga an den richtigen Stellen. Von 77 bekannten Orten treffen 53 die Klimazone genau und 16 eine verwandte, die Temperatur liegt im Schnitt 2,8 °C daneben.
 
 ## Flüsse und Landschaften
 
