@@ -15,6 +15,7 @@ import { armsSvg } from './arms';
 import { Atlas } from './atlas';
 import { short } from './chart';
 import { coords } from './describe';
+import { relicWhere, relicWord } from './relics';
 import { h, icon, nf } from './dom';
 import { houseArms, titleFor } from './family';
 import { toFaith } from './faiths';
@@ -94,6 +95,7 @@ export async function writeBook(s: Session, map: (A: Age | undefined) => string,
   if (great.length) add('Die großen Häuser', p('Diese Familien saßen am längsten auf den Thronen der Welt.'), ...great.map((x) => housePart(s, A, x.id)));
   if (wars.length) add('Die großen Kriege', ...wars.map((x) => h('section', { class: 'war' }, h('h3', {}, plain(A, x.name)), h('p', { class: 'sub' }, `${x.end === undefined ? `Seit dem Jahr ${x.start}` : x.end === x.start ? `Jahr ${x.start}` : `Jahr ${x.start} bis ${x.end}`}${plain(A, x.name).startsWith(reasonName(x.reason)) ? '' : `, ${reasonName(x.reason)}`}`), p(`${plain(A, x.why)} ${x.battles.length ? `In ${x.battles.length === 1 ? 'einer Schlacht' : `${x.battles.length} Schlachten`} sterben ${people(x.dead)}.` : 'Es kommt zu keiner Schlacht.'} ${x.result ? plain(A, x.result) : x.end === undefined ? 'Ein Ende ist nicht in Sicht.' : ''}`))));
   if (towns.length) add('Die größten Städte', h('div', { class: 'cols' }, ...towns.slice(0, 16).map((c) => h('section', { class: 'folk' }, h('h3', {}, c.name), p(`${stateOf(c)} in ${A.realms[c.realm].name}, gegründet im Jahr ${c.founded}, ${short(Math.round(c.pop))} Einwohner.${c.port ? ' Sie hat einen Hafen.' : ''}${c.walls !== undefined ? ` Ihre Mauern stehen seit dem Jahr ${c.walls}.` : ''}${c.wonder ? ` Berühmt für: ${c.wonder}.` : ''}`)))));
+  if (A.relics?.length) add('Schätze und Reliquien', p('Von diesen Dingen erzählt man sich in jedem Wirtshaus.'), h('div', { class: 'cols' }, ...A.relics.map((x) => h('section', { class: 'folk' }, h('h3', {}, x.name), h('p', { class: 'sub' }, `${relicWord(x)}, seit dem Jahr ${x.made}, ${relicWhere(A, x)}`), p(log.filter((e) => e.text.includes(`{s:${x.id}}`)).slice(0, 5).map((e) => `Jahr ${e.year}: ${plain(A, e.text)}`).join(' '))))));
   if (w.notes.length) add('Notizen', ...w.notes.map((n) => h('section', { class: 'folk' }, h('h3', {}, n.title), h('p', { class: 'sub' }, `${NOTE_KINDS[n.kind]?.[0] ?? 'Ort'}, ${coords(n.at)}`), n.text ? h('p', { class: 'free' }, n.text) : '')));
   const big = log.filter((e) => e.weight >= 3);
   if (big.length > 20) add('Zeittafel', events(s, A, spread(big, 90)));

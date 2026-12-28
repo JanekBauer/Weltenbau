@@ -176,7 +176,7 @@ describe('Lange Verwaltung', () => {
     for (const A of [reign(), baron(), court]) {
       for (let y = 0; y < 3; y++) year(A);
       // Ein Grenzstreit braucht einen Nachbarn mit eigenem Lehen
-      const at = ctx(A, G)!; if (!at.R && at.H && !lordsOf(A, at.H.id, at.m.id).length) enfeoff(citiesOf(A, at.H.id).filter((c) => c.lord === undefined && c.id !== at.H!.capital).slice(0, 1), (A.people ?? []).find((p) => living(p) && grown(A, p) && p.at === at.H!.id && p !== at.m && p.id !== at.H!.ruler.id));
+      const at = ctx(A, G)!; if (!at.R && at.H && !lordsOf(A, at.H.id, at.m.id).length) enfeoff(citiesOf(A, at.H.id).filter((c) => c.lord === undefined).sort((a, b) => Number(a.id === at.H!.capital) - Number(b.id === at.H!.capital)).slice(0, 1), (A.people ?? []).find((p) => living(p) && grown(A, p) && p.at === at.H!.id && p !== at.m && p.id !== at.H!.ruler.id));
       const x = ctx(A, G)!, live = (A.people ?? []).filter((p) => living(p) && p !== x.m && p.at === x.m.at), other = A.realms.find((r) => alive(r) && r.id !== (x.R ?? x.H)?.id)!, town = x.own[0] ?? A.cities.find((c) => alive(c) && c.realm === x.H?.id)!, kid = live.find((p) => p.dad === x.m.id || p.mom === x.m.id) ?? live[0];
       const home = x.R ?? x.H, war = home ? startWar(A, new Teller(A), other.id, home.id, 'beute', 'Es geht um Beute.', town.id).id : undefined, wars = ['ueberfallen', 'hilferuf', 'friede', 'heerfolge'];
       for (const def of CARDS) {
