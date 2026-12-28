@@ -48,6 +48,8 @@ Standard ist der Urkontinent: ein offener Bogen um eine große Bucht, wie Pangae
 
 Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Ursache `Senke`). Zielwert sind im Schnitt 20 bis 25 Binnenmeere.
 
+Über 1500 bis 3000 m trägt das Wetter gut doppelt so schnell ab wie im Hügelland. So liegen wie auf der Erde nur 1 bis 1,5 % der Kugel über 3000 m.
+
 Grabenbrüche wie in Ostafrika (`tear`, Ursache `Riss`) laufen 900 bis 3800 km durch einen Kontinent. Der Boden sinkt 30 Mio. Jahre lang ein, die Ränder heben sich, daneben brechen einzelne Vulkane aus. In den schmalen, tiefen Stücken stehen Ketten langer Seen (`pools`). Fast immer ist einer davon aktiv.
 
  Die Vergleichswerte stammen aus echten Küstendaten (Natural Earth) auf demselben Netz: rund 29 % Land, davon etwa 17 % der Zellen an der Küste.
@@ -194,7 +196,7 @@ Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichs
 
 `troops.ts` teilt jedes Heer in Truppenarten auf (`TROOPS`, neue nur hinten). `Realm.army` bleibt die Kopfzahl, `Realm.troops` sind Anteile mit Summe 1. `goalOf` leitet die Aufstellung aus Rasse, Waren, Schatz und Wissen ab, `wish` ist der Wunsch von Hand, `drill` ein Vielfaches durch Gebäude. `edge` sagt, wie viel besser ein Heer für diesen Boden und diesen Gegner aufgestellt ist als ein gewöhnliches. Jede Schlacht merkt sich in `Battle.told`, was man zum Nachspielen braucht; `forget` streicht das nach 150 Jahren bis auf die 40 größten.
 
-`battle.ts` spielt Schlachten nach und verändert dabei nichts. `replay` kennt Ausgang und Verluste und füllt nur den Verlauf, `exchange` rechnet einen Abschnitt mit echten Befehlen (`ORDERS`), `answer` wählt den Befehl des Gegners. `Told.odds` ist das Kräfteverhältnis aus `fight`. Erst `rewrite` in `edit.ts` schreibt ein anderes Ergebnis in die Welt, und nur solange `canRewrite` es erlaubt. Wer ein Reich spielt, darf eine Schlacht des laufenden Jahres genau einmal selbst führen (`Told.led`), dann zählt das Ergebnis. Gezeichnet wird das Feld in `view/field.ts`, bedient in `ui/battle.ts`.
+`battle.ts` spielt Schlachten nach und verändert dabei nichts. `replay` kennt Ausgang und Verluste und füllt nur den Verlauf, `exchange` rechnet einen Abschnitt mit echten Befehlen (`ORDERS`), `answer` wählt den Befehl des Gegners. `Told.odds` ist das Kräfteverhältnis aus `fight`. Erst `rewrite` in `edit.ts` schreibt ein anderes Ergebnis in die Welt, und nur solange `canRewrite` es erlaubt. Wer ein Reich spielt, darf eine Schlacht des laufenden Jahres genau einmal selbst führen (`Told.led`), dann zählt das Ergebnis. Gezeichnet wird das Feld in `view/field.ts`, Figuren und Landschaft kommen aus `view/tin.ts`, bedient in `ui/battle.ts`.
 
 `shadow.ts` regelt Piraten und Spione (Regel `schatten`). Ein Nest (`Age.nests`, verschwundene bleiben mit `gone` in der Liste) nimmt Seewegen in 900 km Umkreis einen Teil ihres Werts, je nach eigener Flotte und Begleitschutz. Spione gehen zwischen Reichen, die Kontakt haben und sich nicht mögen. Ertappte stehen in `Tie.spy` und sind zwölf Jahre lang ein Kriegsgrund. Kontrolle bei 20000 Zellen über 2000 Jahre: 20 bis 35 Nester, meist 0 bis 3 zugleich, 150 bis 180 Spionagefälle, 5 bis 8 Kriege deswegen.
 
