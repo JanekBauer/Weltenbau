@@ -22,7 +22,7 @@ export const BIOME_COLORS = ['#7fb0cb', '#7fb0cb', '#2f6f43', '#6f9448', '#b0ac5
 /** Fruchtbarkeit von karg bis reich */
 export const SOIL_TINTS = ['#d9c7a0', '#d5cf8d', '#b3c774', '#7fae5c', '#4b8f4c'];
 
-const HEAD = `precision highp float; precision highp int; precision highp sampler2D; precision highp samplerCube; precision highp sampler3D;`;
+export const HEAD = `precision highp float; precision highp int; precision highp sampler2D; precision highp samplerCube; precision highp sampler3D;`;
 
 const FACE = `vec4 onFace(vec3 p, int f) {
   vec3 q = f == 0 ? vec3(-p.z, -p.y, p.x) : f == 1 ? vec3(p.z, -p.y, -p.x)
@@ -150,7 +150,7 @@ void main() {
 }`;
 
 /** Geländehöhe eines Orts samt gezeichneter Feinheiten, gemeinsam für Bildpunkte und Relief */
-const GROUND = `// Bildpunkte oder Gitterpunkte je Radiant an dieser Stelle, bestimmt die kleinste gezeichnete Feinheit
+export const GROUND = `// Bildpunkte oder Gitterpunkte je Radiant an dieser Stelle, bestimmt die kleinste gezeichnete Feinheit
 float gScale = 1.0;
 uniform float uSwift;
 ${NOISE}

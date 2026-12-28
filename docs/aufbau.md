@@ -247,6 +247,8 @@ Jahreszeiten (`season`, `seasonMix`) sind nur gezeichnet. Aus Jahresmittel und S
 
 Auf Pergament und in Tusche stehen gezeichnete Berge, Hügel und Bäume (`glyphs.ts` malt die Vorlagen). Jede Nummer gehört zu einem festen Ort auf der Kugel, gleichmäßig verteilt und von Nord nach Süd gezählt, damit Südliches Nördliches verdeckt. `glyphVert` wählt das Zeichen erst auf der Grafikkarte nach Höhe, Rauheit und Landschaft. Beim Hineinzoomen wachsen die Zeichen, bis eine viermal so dichte Verteilung übernimmt. Auf hoher See stehen Wellen, selten ein Schiff oder ein Ungeheuer.
 
+Im Relief stehen in der Ansicht Landschaft ab `scale` 1100 farbige Bäume (`woods.ts`), nach demselben Muster aus festen Orten. Es sind aufrechte Karten mit Tiefenprüfung, die Ränder glättet die Mehrfachabtastung. Der Fuß wird mit derselben Feinheit berechnet, die das Gitter dort hat, sonst schwebt er. Das Häkchen `zeichen` schaltet beides ab.
+
 Den Stadtplan zeichnet `ui/cityview.ts` auf eine 2D-Fläche. Dächer, Schatten und Baumkronen rechnet `view/townart.ts` einmal je Plan aus und legt sie als fertige Pfade ab. Beim Schieben und Zoomen werden sie nur noch gefüllt, je Helligkeit ein Pfad für alle Häuser zusammen.
 
 `view/town3d.ts` zeigt dieselbe Stadt in 3D. Der Plan ohne Häuser liegt als Bild auf dem Boden, darauf steht ein einziges Netz aus Häusern, Mauern und Bäumen. Licht und Farbe stecken schon in den Ecken, Fenster, Ziegel und Mauersteine malt der Shader. `project` und `ground` rechnen zwischen Bildpunkt und Plan um. Weil `toScreen` und `toPlan` der Stadtansicht sie benutzen, funktionieren Auswählen, Malen, Bauen und Abreißen in 3D ohne eigenen Code.

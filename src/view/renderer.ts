@@ -9,6 +9,7 @@ import type { Camera } from './camera';
 import { STYLES } from './styles';
 import { glyphSheet } from './glyphs';
 import { Kit, Program, type CubeTarget, type FlatTarget, type Mesh, type Texture, type Uniforms } from './gl';
+import { woodFrag, woodSheet, woodVert } from './woods';
 import { STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
@@ -36,6 +37,7 @@ export class WorldRenderer {
   /** Das Relief braucht eine eigene Fassung der ganzen Karte. Übersetzt wird sie erst, wenn jemand es ansieht. */
   private lifted?: { depth: Program; skin: Program };
   private signs?: { prog: Program; card: Mesh };
+  private woods?: { prog: Program; card: Mesh };
   /** Werte für alle Programme zusammen, gleiche Namen bedeuten überall dasselbe */
   private u: Uniforms;
   private heightCube: CubeTarget;
@@ -306,7 +308,9 @@ export class WorldRenderer {
     if (all === this.drawn && !always) return;
     this.drawn = all;
     const signs = this.glyphs && c.mode !== 'relief' && STYLES[this.style].drawn && this.plateMix <= 0 && (this.layer === 0 || this.layer === 4 || this.layerMix <= 0);
-    if ((signs || this.plateMix > 0 || (this.layer === 3 && this.layerMix > 0)) && !this.platesFresh) { this.paintCube(this.plateCube, this.prog.plate); this.platesFresh = true; }
+    // Bäume im Relief nur dort, wo man die Landschaft selbst sieht
+    const woods = this.glyphs && c.mode === 'relief' && this.layer === 4 && this.layerMix > 0.5 && this.paintMix <= 0 && this.plateMix <= 0 && c.scale > 1100 && (this.style === 0 || STYLES[this.style].key === 'satellit');
+    if ((signs || woods || this.plateMix > 0 || (this.layer === 3 && this.layerMix > 0)) && !this.platesFresh) { this.paintCube(this.plateCube, this.prog.plate); this.platesFresh = true; }
     if (this.layer >= 4 && this.layerMix > 0 && !this.landFresh) { this.paintCube(this.landCube, this.prog.land); this.landFresh = true; }
     if (this.cloudMix > 0 && !this.cloudFresh) { this.cloudCube.faces.forEach((f, face) => { u.uFace = face; this.pass(this.prog.cloud, f, this.cloudCube.size, this.cloudCube.size); }); this.cloudFresh = true; }
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -314,7 +318,7 @@ export class WorldRenderer {
     u.uStyle = this.style; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge; u.uCloudMix = c.mode === 'relief' ? 0 : this.cloudMix; u.uSunMix = this.sunMix;
     u.uSeason = [-Math.cos(2 * Math.PI * this.season), Math.sin(2 * Math.PI * this.season), this.seasonMix];
     u.uGlyphs = signs ? 1 : 0;
-    if (c.mode === 'relief') { this.drawRelief(w, h, k); return; }
+    if (c.mode === 'relief') { this.drawRelief(w, h, k, woods); return; }
     u.uCenter = [c.cx * k, (c.h - c.cy) * k];
     u.uScale = c.scale * k; u.uLon = c.lon; u.uLat = c.lat; u.uKx = c.kx;
     // Die Sonne steht fest zum Betrachter, so bleibt beim Drehen immer dieselbe Seite hell
@@ -348,7 +352,7 @@ export class WorldRenderer {
   /** Lässt das Relief übersetzen, ohne darauf zu warten. Früh genug aufgerufen, öffnet es sich ohne Pause. */
   warm() { const { gl } = this.kit; return (this.lifted ??= { depth: new Program(gl, reliefVert, depthFrag), skin: new Program(gl, reliefVert, reliefFrag) }); }
   /** Himmel, dann das angehobene Gitter: zuerst nur seine Tiefe, dann die Karte darauf */
-  private drawRelief(w: number, h: number, k: number) {
+  private drawRelief(w: number, h: number, k: number, woods: boolean) {
     const { u, kit, cam: c } = this, { gl } = kit, r = c.relief(), [e, n] = eastNorth(r.c);
     const { depth, skin } = this.warm();
     if (this.stage?.w !== w || this.stage.h !== h) { kit.drop(this.stage); this.stage = kit.flat(w, h, this.small ? 2 : 4); }
@@ -372,10 +376,24 @@ export class WorldRenderer {
     depth.use(u); kit.draw(this.grid);
     gl.colorMask(true, true, true, true);
     skin.use(u); kit.draw(this.grid);
+    if (woods) this.drawWoods(r.dist);
     gl.disable(gl.DEPTH_TEST);
     kit.resolve(stage);
     u.uSkin = stage;
     this.pass(this.prog.copy, null, w, h);
+  }
+
+  /** Bäume als aufrechte Karten. Ihre Ränder glättet die Mehrfachabtastung, deshalb ist die Reihenfolge gleich. */
+  private drawWoods(dist: number) {
+    const { u, kit, cam: c } = this, { gl } = kit, reach = dist * (this.small ? 1.9 : 2.4);
+    if (!this.woods) { u.uWoods = kit.picture(woodSheet()); this.woods = { prog: new Program(gl, woodVert, woodFrag), card: kit.mesh(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3) }; }
+    // Doppelt so viele Orte je Stufe, die Bäume stehen dadurch in der Bildmitte 11 bis 16 Bildpunkte auseinander, auf kleinen Geräten etwas weiter
+    const count = 3000 * 2 ** Math.max(0, Math.min(11, Math.floor(2 * Math.log2(c.scale / (this.small ? 14 : 11) / Math.sqrt(3000 / (4 * Math.PI)))))), step = Math.sqrt((4 * Math.PI) / count);
+    const at = (lat: number) => Math.round(((1 - Math.sin(Math.max(-Math.PI / 2, Math.min(Math.PI / 2, lat)))) / 2) * count), first = at(c.lat + reach + step), last = at(c.lat - reach - step);
+    Object.assign(u, { uGlyphStep: step, uTall: step * Math.min(1, (c.scale - 1100) / 500), uReach: reach, uFirst: first, uCount: count });
+    gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    this.woods.prog.use(u); kit.repeat(this.woods.card, Math.max(0, last - first));
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   }
 
   /** Aktuelle Ansicht als PNG in doppelter Auflösung */
