@@ -270,6 +270,7 @@ export function become(A: Age, p: Person) {
 export function tidy(A: Age, G: Ground, T: Teller) {
   const P = A.play;
   if (!P || P.over) return;
+  P.luck = Math.min(MOST_LUCK, P.luck);
   mourn(A, G, T);
   const dead = me(A);
   if (!dead || dead.died !== undefined) {
