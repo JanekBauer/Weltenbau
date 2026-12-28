@@ -81,6 +81,14 @@ void main() {
   o = vec4((-vSide.x * normalize(vSide.zw) * 127.0 + 128.0) / 255.0, vSide.y, 1.0 - far);
   gl_FragDepth = far;
 }`;
+/** Seen als Entfernung zum Ufer: `side` = Platz im Quadrat und halbe Achsen in km. Im Bild steht 0,5 für das Ufer, darüber liegt Wasser. */
+export const LAKE_REACH = 40;
+export const lakeFrag = `${HEAD}
+in vec4 vSide; out vec4 o;
+void main() {
+  vec2 half_ = vSide.zw, at = vSide.xy * (half_ + ${LAKE_REACH.toFixed(1)}); float far = length(at / half_);
+  o = vec4(0.5 + (1.0 - far) * length(at) / max(far, 0.02) / ${(2 * LAKE_REACH).toFixed(1)}, 0.0, 0.0, 1.0);
+}`;
 /** Schein einer Stadt bei Nacht: `side` = Platz im Quadrat und Stärke */
 export const lightFrag = `${HEAD}
 in vec4 vSide; out vec4 o;
@@ -218,7 +226,7 @@ uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaint
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
-uniform vec3 uSpace, uSun, uSeason; uniform float uFlat, uSunMix, uCloudMix; uniform int uStyle; uniform samplerCube uCloud, uLight;
+uniform vec3 uSpace, uSun, uSeason; uniform float uFlat, uSunMix, uCloudMix; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake;
 out vec4 o;
 const float PI = 3.14159265;
 
@@ -287,9 +295,21 @@ void main() {
     vec2 s = abs(det) > px * px * 0.02 ? vec2(g.x * b.y - g.y * a.y, a.x * g.y - b.x * g.x) / det : vec2(0.0);
     hx = h + s.x * eps; hy = h + s.y * eps;
   } else { hx = ground(normalize(d + e * eps)); hy = ground(normalize(d + n * eps)); }
-  float above = h - uSea;
+  float above = h - uSea, tall = max(above, 0.0);
   float perPx = max(length(vec2(hx - h, hy - h)) / 1.3, 1.0);
-  vec3 col = tint(above, perPx);
+  // Seen im Hochland liegen über dem Meeresspiegel. Für alles Weitere gelten sie als flaches Wasser, rim ist der Weg zum Ufer in Bildpunkten.
+  float rim = -9.0;
+  if (above > 0.0 && uRiverKm > 0.0 && uDetail > 0.0) {
+    vec3 at = bend(d, wildness(d));
+    float far = (texture(uLake, at).r - 0.5) * ${(2 * LAKE_REACH).toFixed(1)};
+    if (far > -20.0) {
+      vec3 q = TURN * d / uCell;
+      far += min(6.0 + 0.4 * max(far, 0.0), 16.0) * (1.3 * noise(q * 2.4 + 5.0).x + 0.8 * noise(q * 5.5).y + 0.35 * noise(q * 13.0).z);
+      rim = far / (6371.0 * px) - 0.5;
+      if (rim > 0.0) { above = -rim * perPx; hx = hy = h; }
+    }
+  }
+  vec3 col = tint(rim > 0.0 ? -2300.0 : above, perPx);
   // Schräglicht von Nordwesten; aus der Ferne überhöht, damit Gebirge lesbar bleiben
   float boost = 22.0 * pow(uScale / 300.0, -0.55);
   vec2 slope = vec2(hx - h, hy - h) / (eps * 6371000.0) * boost * (above > 0.0 ? 1.0 : 0.4);
@@ -298,12 +318,13 @@ void main() {
   vec3 wd = warp(d);
   vec4 air = texture(uHeight, wd);
   // Schnee bleibt liegen, wo selbst der Sommer kaum über null kommt; Meer friert erst bei strenger Kälte zu
-  float mean = air.g * 10.0 - 0.006 * max(above, 0.0), warmest = mean + air.a * 10.0;
+  float mean = air.g * 10.0 - 0.006 * tall, warmest = mean + air.a * 10.0;
   float rough = noise(TURN * d * 38.0).x * 1.6;
   // Jahreszeit: uSeason = Stand der Sonne (1 = Sommer im Norden), Erwärmung (1 = Frühling im Norden), Stärke
   float half_ = clamp(d.y * 6.0, -1.0, 1.0), summer = half_ * uSeason.x, spring = half_ * uSeason.y, now = mean + air.a * 10.0 * summer * uSeason.z;
-  float snow = above > 0.0 ? 1.0 - smoothstep(-2.0, 1.5, warmest + rough) : (1.0 - smoothstep(-13.5, -12.0, mean + rough)) * 0.88;
-  if (uSeason.z > 0.0) snow = mix(snow, above > 0.0 ? (1.0 - smoothstep(-3.5, 1.0, now + rough)) * smoothstep(0.02, 0.09, air.b) : (1.0 - smoothstep(-13.5, -12.0, mean + 4.5 * summer + rough)) * 0.88, uSeason.z);
+  bool frozenLand = above > 0.0 || rim > 0.0;
+  float snow = frozenLand ? 1.0 - smoothstep(-2.0, 1.5, warmest + rough) : (1.0 - smoothstep(-13.5, -12.0, mean + rough)) * 0.88;
+  if (uSeason.z > 0.0) snow = mix(snow, frozenLand ? (1.0 - smoothstep(-3.5, 1.0, now + rough)) * smoothstep(0.02, 0.09, air.b) : (1.0 - smoothstep(-13.5, -12.0, mean + 4.5 * summer + rough)) * 0.88, uSeason.z);
   if (uLayerMix > 0.0 && uLayer > 0) {
     float relief = clamp(0.55 + 0.45 * shade, 0.6, 1.12);
     vec3 lay = uLayer == 1 ? tempTint(now) : uLayer == 2 ? rainTint(air.b * 1000.0) : uLayer >= 4 ? vec3(0.0) : uZone[int(texture(uPlate, wd).g * 255.0 + 0.5)];
@@ -413,6 +434,7 @@ void main() {
   // Küstenlinie
   // Vor allem auf der Seite des Wassers, sonst sprenkelt sie jede Flussaue
   float line = above > 0.0 ? 1.0 - smoothstep(0.2, 0.7, above / perPx) : 1.0 - smoothstep(0.8, 1.9, -above / perPx);
+  if (above > 0.0) line = max(line, smoothstep(-1.2, -0.2, rim));
   col = mix(col, shoreInk, line * shore);
   if (uPaintMix > 0.0 && above > 0.0) {
     vec4 own = texture(uPaint, wd);

@@ -7,7 +7,7 @@ import { R2D, add, cross, dot, eastNorth, fromLonLat, norm, scale, smooth, sub, 
 import type { World } from '../core/world';
 import type { Camera } from './camera';
 import { Kit, Program, type CubeTarget, type FlatTarget, type Mesh, type Texture, type Uniforms } from './gl';
-import { STORMS, cloudFrag, lightFrag, paintFrag, copyFrag, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
+import { STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, paintFrag, copyFrag, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
 export const SPACE = '#153243';
@@ -30,7 +30,7 @@ export class WorldRenderer {
   private net?: Mesh;
   private quad: Mesh;
   private grid: Mesh;
-  private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'screen' | 'sky' | 'copy' | 'relief' | 'cloud' | 'light', Program>;
+  private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'screen' | 'sky' | 'copy' | 'relief' | 'cloud' | 'light' | 'lake', Program>;
   /** Werte für alle Programme zusammen, gleiche Namen bedeuten überall dasselbe */
   private u: Uniforms;
   private heightCube: CubeTarget;
@@ -40,6 +40,7 @@ export class WorldRenderer {
   private paintOn: CubeTarget;
   private cloudCube: CubeTarget;
   private lightCube: CubeTarget;
+  private lakeCube: CubeTarget;
   private skin: FlatTarget;
   private stage?: FlatTarget;
   private data = new Float32Array(0);
@@ -87,11 +88,11 @@ export class WorldRenderer {
     const make = (vert: string, frag: string) => new Program(gl, vert, frag);
     this.prog = {
       screen: make(screenVert, screenFrag), height: make(cubeVert, heightFrag), land: make(cubeVert, landFrag), paint: make(cubeVert, paintFrag), plate: make(cubeVert, plateFrag),
-      river: make(riverVert, riverFrag), sky: make(screenVert, skyFrag), copy: make(screenVert, copyFrag), relief: make(reliefVert, reliefFrag), cloud: make(screenVert, cloudFrag), light: make(riverVert, lightFrag),
+      river: make(riverVert, riverFrag), sky: make(screenVert, skyFrag), copy: make(screenVert, copyFrag), relief: make(reliefVert, reliefFrag), cloud: make(screenVert, cloudFrag), light: make(riverVert, lightFrag), lake: make(riverVert, lakeFrag),
     };
     this.heightCube = kit.cube(size, true, true);
     this.plateCube = kit.cube(size, false); this.paintOn = kit.cube(size, false);
-    this.landCube = kit.cube(size, true); this.riverCube = kit.cube(size, true, false, true); this.cloudCube = kit.cube(small ? 512 : 768, true); this.lightCube = kit.cube(small ? 512 : 768, true);
+    this.landCube = kit.cube(size, true); this.riverCube = kit.cube(size, true, false, true); this.cloudCube = kit.cube(small ? 512 : 768, true); this.lightCube = kit.cube(small ? 512 : 768, true); this.lakeCube = kit.cube(size, true);
     const wide = small ? 1280 : 2048;
     this.skin = kit.flat(wide, wide);
 
@@ -101,7 +102,7 @@ export class WorldRenderer {
     for (let i = 0; i < 256; i++) pc.set([...plateColor(i), 255], i * 4);
     const storms = this.storms();
     this.u = {
-      uCloud: this.cloudCube, uLight: this.lightCube, uCloudMix: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
+      uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
       uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uFlat: 0, uSwift: 0, uStyle: 0,
       uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintMix: 0, uPaintEdge: 1, uPaintKin: 0, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
@@ -234,6 +235,31 @@ export class WorldRenderer {
     gl.disable(gl.DEPTH_TEST);
     kit.drop(mesh);
     this.u.uRiverKm = mesh ? km : 0;
+    this.drawLakes(R);
+  }
+
+  /** Seen als Ellipsen. In steilem Gelände liegen sie lang und schmal im Tal, wie Seen aus der Eiszeit. */
+  private drawLakes(R?: Nature['rivers']) {
+    const { kit } = this, { gl } = kit, S = this.sphere!, pos: number[] = [], side: number[] = [];
+    for (let c = 0; R && c < S.n; c++) if (R.pool[c] > 0) {
+      const at = S.at(c), [e, n] = eastNorth(at), to = R.to[c], way = to >= 0 ? sub(S.at(to), at) : e;
+      let x = dot(way, e), y = dot(way, n); const l = Math.hypot(x, y) || 1; x /= l; y /= l;
+      const long = 1.15 + 0.9 * ((c * 0.618034) % 1) ** 2, r = Math.sqrt(R.pool[c] / Math.PI), a = r * Math.sqrt(long), b = r / Math.sqrt(long);
+      const u = add(scale(e, x), scale(n, y)), v = add(scale(e, -y), scale(n, x));
+      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+        pos.push(...add(at, add(scale(u, (i * (a + LAKE_REACH)) / RADIUS_KM), scale(v, (j * (b + LAKE_REACH)) / RADIUS_KM))));
+        side.push(i, j, a, b);
+      }
+    }
+    const mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined;
+    // Überdecken sich zwei Seen, zählt das nähere Ufer
+    gl.enable(gl.BLEND); gl.blendEquation(gl.MAX);
+    this.lakeCube.faces.forEach((f, face) => {
+      kit.target(f, this.lakeCube.size, this.lakeCube.size); gl.clear(gl.COLOR_BUFFER_BIT);
+      if (mesh) { this.u.uFace = face; this.prog.lake.use(this.u); kit.draw(mesh); }
+    });
+    gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
+    kit.drop(mesh);
   }
 
   /** Städte als Lichter für die Nachtseite, `size` von 0 bis 1 */
