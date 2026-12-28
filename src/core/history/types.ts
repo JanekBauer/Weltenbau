@@ -157,6 +157,8 @@ export interface Age {
   nests?: Nest[];
   /** berühmte Schätze, fehlt in älteren Dateien */
   relics?: Relic[];
+  /** größte Stadt der Welt, von der zuletzt erzählt wurde */
+  prime?: number;
   found: number;
   /** Wer gerade lebt oder eben erst gestorben ist, die Häuser und die nächste freie Personennummer */
   people?: Person[]; houses?: House[]; next?: number;

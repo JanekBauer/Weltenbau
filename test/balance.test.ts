@@ -32,6 +32,9 @@ describe('Balance', () => {
     const share = (v: number) => bread.filter((p) => p > v).length / bread.length;
     expect(share(DEAR)).toBeGreaterThan(0.01); expect(share(DEAR)).toBeLessThan(0.2); expect(share(HUNGER)).toBeGreaterThan(0); expect(share(HUNGER)).toBeLessThan(0.08);
   });
+  it('kennt wenige Metropolen und viele kleine Städte', () => {
+    for (const A of worlds) { const p = A.cities.filter(alive).map((c) => c.pop).sort((a, b) => b - a), n = p.length >> 1; expect(p[0] / p[n]).toBeGreaterThan(8); expect(p[0] / p[n]).toBeLessThan(120); }
+  });
   it('lässt kein Volk die ganze Welt erobern', () => { for (const A of worlds) { const all = A.cities.filter(alive); for (const r of A.realms.filter(alive)) expect(all.filter((c) => c.realm === r.id).length / all.length).toBeLessThan(0.5); } });
   it('ruft Nachbarn zu Hilfe, wenn ein Riese einen Zwerg angreift', () => {
     let helped = 0;
