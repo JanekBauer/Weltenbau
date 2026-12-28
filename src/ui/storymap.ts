@@ -99,6 +99,8 @@ export class StoryMap {
   style = 0;
   /** Städte als kleine Modelle, wo es passt */
   models = true;
+  /** Nacht im Relief: In den Stadtmodellen brennt Licht */
+  dark = false;
   private art = new Map<string, HTMLCanvasElement>();
   constructor(canvas: HTMLCanvasElement, private cam: Camera, private s: Session) { this.g = canvas.getContext('2d')!; }
   forget() { this.of = undefined; }
@@ -263,11 +265,13 @@ export class StoryMap {
     for (const t of stand.sort((a, b) => a.y - b.y)) {
       // Eine Lichtung, sonst verschwindet die Stadt zwischen gezeichneten Bäumen
       if (look.drawn) { const q = [14, 19, 26, 29][t.kind] * k, y = t.y - q * 0.32, glow = g.createRadialGradient(t.x, y, q * 0.45, t.x, y, q); glow.addColorStop(0, `rgba(${HALO},.9)`); glow.addColorStop(1, `rgba(${HALO},0)`); g.fillStyle = glow; g.beginPath(); g.arc(t.x, y, q, 0, 7); g.fill(); }
+      // Nachts liegt der Schein der Fenster auf dem Land ringsum
+      if (this.dark) { const q = [16, 22, 32, 38][t.kind] * k, y = t.y - q * 0.12; g.save(); g.translate(t.x, y); g.scale(1, 0.55); const glow = g.createRadialGradient(0, 0, 0, 0, 0, q); glow.addColorStop(0, 'rgba(255,184,86,.62)'); glow.addColorStop(0.45, 'rgba(255,160,66,.24)'); glow.addColorStop(1, 'rgba(255,150,60,0)'); g.fillStyle = glow; g.beginPath(); g.arc(0, 0, q, 0, 7); g.fill(); g.restore(); }
       const chosen = t.c.id === o.city, half = [12, 16, 22, 25][t.kind] * k;
       if (chosen || sick.has(t.c.id)) { g.beginPath(); g.ellipse(t.x, t.y, half * 1.15, half * 0.42, 0, 0, 7); if (chosen) { g.lineWidth = 6; g.strokeStyle = PAPER; g.stroke(); g.lineWidth = 3; g.strokeStyle = RED; g.stroke(); } else { g.fillStyle = 'rgba(163,25,91,.45)'; g.fill(); } }
-      const fine = Math.min(4, k * Math.max(1, g.getTransform().a)), color = A.realms[t.c.realm]?.color ?? '#7d93a0', key = `${look.key}${t.kind}${t.c.id % 5}${color}${fine}`;
+      const fine = Math.min(4, k * Math.max(1, g.getTransform().a)), color = A.realms[t.c.realm]?.color ?? '#7d93a0', style = this.dark ? 'mondlicht' : look.key, key = `${style}${t.kind}${t.c.id % 5}${color}${fine}`;
       let art = this.art.get(key);
-      if (!art) { if (this.art.size > 400) this.art.clear(); this.art.set(key, art = townModel(t.kind, lookOf(look.key, color), t.c.id % 5, fine)); }
+      if (!art) { if (this.art.size > 400) this.art.clear(); this.art.set(key, art = townModel(t.kind, lookOf(style, color), t.c.id % 5, fine)); }
       g.drawImage(art, t.x - (MODEL / 2) * k, t.y - (FOOT - 2) * k, MODEL * k, MODEL * k);
     }
     if (o.rider) this.drawRider(o.rider);

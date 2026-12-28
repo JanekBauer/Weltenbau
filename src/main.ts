@@ -114,13 +114,25 @@ const turn = (yaw: number, tilt: number) => { cam.yaw += yaw; cam.tilt += tilt; 
 const swivel = h('div', { class: 'swivel', role: 'group', 'aria-label': 'Blickwinkel', hidden: true },
   iconButton('linksrum', 'Nach links drehen (Q)', () => turn(-0.26, 0)), iconButton('rechtsrum', 'Nach rechts drehen (W)', () => turn(0.26, 0)),
   iconButton('steiler', 'Mehr von oben (Bild auf)', () => turn(0, -0.12)), iconButton('flacher', 'Flacher über das Land (Bild ab)', () => turn(0, 0.12)));
+/** Tageszeit für Globus und Relief */
+const HOURS: [string, Icon][] = [['Tag', 'klima'], ['Abend', 'abend'], ['Nacht', 'mond']];
+const hourButton = iconButton('klima', 'Tageszeit: Tag. Weiter zu Abend', () => setHour((view.hour + 1) % 3));
+swivel.append(hourButton);
+function setHour(i: number) {
+  view.hour = i; hours.set(String(i) as '0');
+  const text = `Tageszeit: ${HOURS[i][0]}. Weiter zu ${HOURS[(i + 1) % 3][0]}`;
+  hourButton.replaceChildren(icon(HOURS[i][1])); hourButton.setAttribute('aria-label', text); hourButton.title = text;
+  redraw();
+}
+/** Abend und Nacht gibt es im Relief über der Landschaft, nicht auf Papier und nicht im Nachtstil */
+const hourly = () => cam.mode === 'relief' && (st.layer === 'landschaft' || st.layer === 'gelaende') && !STYLES[view.style].drawn && STYLES[view.style].key !== 'nacht';
 
 const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'], ['maus', 'Mausrad'], ['touchpad', 'Touchpad']], (setting('rad') as WheelMode) ?? 'auto', (v) => { input.wheel = v; town.wheel(v); setting('rad', v); });
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const nameRow = h('label', { class: 'worldname' }, h('span', {}, 'Name der Welt'));
 const look = h('select', { id: 'kartenstil', onchange: () => { setStyle(+look.value); setting('stil', STYLES[+look.value].key); } }, ...STYLES.map((x, i) => h('option', { value: i }, x.name)));
 const drawnOn = h('input', { type: 'checkbox', checked: setting('zeichen') !== 'aus', onchange: () => { setting('zeichen', drawnOn.checked ? 'an' : 'aus'); view.glyphs = storyMap.models = drawnOn.checked; redraw(); } }), drawn = h('div', { class: 'skies', hidden: true }, h('label', { class: 'check' }, drawnOn, h('span', {}, 'Bäume, Berge, Städte und Schiffe zeichnen')));
-const cloudy = h('input', { type: 'checkbox', checked: setting('wolken') !== 'aus', onchange: () => { setting('wolken', cloudy.checked ? 'an' : 'aus'); redraw(); } }), hours = choice<'0' | '1' | '2'>('Sonne über dem Globus', [['0', 'Tag'], ['1', 'Abend'], ['2', 'Nacht']], '0', (v) => { view.hour = +v; redraw(); });
+const cloudy = h('input', { type: 'checkbox', checked: setting('wolken') !== 'aus', onchange: () => { setting('wolken', cloudy.checked ? 'an' : 'aus'); redraw(); } }), hours = choice<'0' | '1' | '2'>('Sonne über dem Globus', [['0', 'Tag'], ['1', 'Abend'], ['2', 'Nacht']], '0', (v) => setHour(+v));
 const skies = h('div', { class: 'skies', hidden: true }, h('label', { class: 'check' }, cloudy, h('span', {}, 'Wolken zeigen')), hours.el);
 /** Untermenü. Es ist immer höchstens eines offen. */
 const group = (title: string, ...kids: Node[]) => h('details', { name: 'menue', class: 'group' }, h('summary', {}, title), ...kids);
@@ -289,7 +301,7 @@ let movingUntil = 0, drew = false, lastAt = '';
 const flow = new Pace();
 /** Stand der Geschichte, dessen Städte nachts leuchten */
 let litBy: Session['age'];
-const target = { paint: 0, plates: 0, detail: 1, layer: 0, sun: 0, cloud: 0, season: 0 };
+const target = { paint: 0, plates: 0, detail: 1, layer: 0, sun: 0, cloud: 0, season: 0, eve: 0, dark: 0 };
 /** Eine frisch entstandene Welt dreht am Ende ihre Landseite nach vorn, außer man hat sie schon selbst gedreht. */
 let turnToLand = false, glide: { lon: number; lat: number; scale: number } | null = null;
 /** Fährt sanft zu einem Ort. */
@@ -304,7 +316,7 @@ function takeOff() {
   if (cam.mode !== 'relief') setMode('relief');
   if (s.nature) setLayer('landschaft');
   flight = new Flight(cam, j);
-  if (phone.matches) { st.panel = false; layout(); }
+  if (phone.matches) { st.panel = st.open = false; layout(); }
   say('Tippe auf die Karte, um den Flug anzuhalten.');
   refresh(); redraw();
 }
@@ -313,6 +325,8 @@ function land() {
   if (!flight || !before) return;
   const at = flight.at, was = before;
   flight = before = null;
+  // Das Blatt der Reise kommt auf dem Handy zurück, es war nur für den Flug beiseitegelegt
+  if (phone.matches && st.page?.kind === 'reise') { st.panel = true; layout(); }
   if (st.layer === 'landschaft') setLayer(was.layer);
   if (cam.mode === 'relief') { cam.yaw = was.yaw; cam.tilt = was.tilt; if (was.mode !== 'relief') setMode(was.mode); cam.scale = was.scale; [cam.lon, cam.lat] = toLonLat(at); cam.limit(); }
   refresh(); redraw();
@@ -334,7 +348,7 @@ function tick(now: number) {
   if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature, still); fieldsDirty = false; storyDirty = true; }
   if (storyDirty && A && isStory(st.layer)) { paintStory(view, s, A, st.layer); storyDirty = false; }
   target.paint = A && isStory(st.layer) ? 1 : 0;
-  if (target.sun && A !== litBy) { litBy = A; const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop)); view.lights(towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }))); }
+  if ((target.sun || target.dark) && A !== litBy) { litBy = A; const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop)); view.lights(towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }))); }
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
   let moving = !!stroke;
   if (flight) { if (st.trip && st.page?.kind === 'reise' && cam.mode === 'relief' && flight.step(Math.min(gap, 60))) moving = true; else land(); }
@@ -352,8 +366,9 @@ function tick(now: number) {
   // Sonne, Nacht und Wolken gibt es nur beim bloßen Ansehen der Landschaft, sonst verdecken sie, worum es geht
   const space = STYLES[view.style].key === 'satellit' && st.tool === 'ansehen' && (st.layer === 'landschaft' || st.layer === 'gelaende');
   target.season = season.value && s.nature && still && (st.layer === 'landschaft' || st.layer === 'temperatur') ? 1 : 0;
+  hourButton.hidden = !hourly(); target.eve = hourly() && view.hour === 1 ? 1 : 0; target.dark = hourly() && view.hour === 2 ? 1 : 0;
   target.sun = space ? 1 : 0; target.cloud = space && cloudy.checked && still && s.nature ? 1 : 0;
-  for (const [key, goal] of [['paintMix', target.paint], ['layerMix', target.layer], ['plateMix', target.plates], ['detail', target.detail], ['sunMix', target.sun], ['cloudMix', target.cloud], ['seasonMix', target.season]] as const) {
+  for (const [key, goal] of [['paintMix', target.paint], ['layerMix', target.layer], ['plateMix', target.plates], ['detail', target.detail], ['sunMix', target.sun], ['cloudMix', target.cloud], ['seasonMix', target.season], ['eve', target.eve], ['dark', target.dark]] as const) {
     const d = goal - view[key];
     if (Math.abs(d) <= step || (key === 'detail' && goal === 0)) view[key] = goal;
     else { view[key] += Math.sign(d) * step; moving = true; }
@@ -374,6 +389,7 @@ function tick(now: number) {
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
   overlay.draw({ plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
+  storyMap.dark = view.dark > 0.5;
   if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
   if (moving) viewDirty = true;
   if ((viewDirty || movingUntil) && !frame) frame = requestAnimationFrame(tick);

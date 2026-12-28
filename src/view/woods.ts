@@ -71,12 +71,14 @@ void main() {
   gl_Position = vec4((uMid.x * 2.0 / uView.x - 1.0) * z + uFocal * dot(v, uRight) * 2.0 / uView.x, (1.0 - uMid.y * 2.0 / uView.y) * z + uFocal * dot(v, uUp) * 2.0 / uView.y, (z * (uFar + uNear) - 2.0 * uFar * uNear) / (uFar - uNear), z);
 }`;
 export const woodFrag = `${HEAD}
-in vec2 vUv; in float vUp; flat in vec4 vMood; flat in float vAir, vBare; uniform sampler2D uWoods; out vec4 o;
+in vec2 vUv; in float vUp; flat in vec4 vMood; flat in float vAir, vBare; uniform sampler2D uWoods; uniform vec2 uDusk; out vec4 o;
 void main() {
   vec4 t = texture(uWoods, vUv); if (t.a < 0.25) discard;
   vec3 c = t.rgb / max(t.a, 0.01); float lum = dot(c, vec3(0.3, 0.55, 0.15));
   c = mix(c, mix(vec3(1.5, 0.95, 0.32), vec3(1.45, 0.62, 0.28), vMood.w) * lum, vMood.x * step(0.32, vUp)) * vMood.z;
   c = mix(c, vec3(0.95, 0.80, 0.64) * lum, vBare * step(0.32, vUp) * 0.85);
   c = mix(c, vec3(0.93, 0.96, 0.99) * (0.55 + 0.9 * lum), vMood.y * smoothstep(0.15, 0.5, vUp) * 0.85);
-  o = vec4(mix(c, vec3(0.68, 0.79, 0.85), vAir), smoothstep(0.25, 0.75, t.a));
+  c *= mix(vec3(1.0), vec3(1.02, 0.80, 0.68), uDusk.x);
+  c = mix(c, mix(vec3(lum), c, 0.55) * vec3(0.22, 0.30, 0.44), uDusk.y);
+  o = vec4(mix(c, mix(mix(vec3(0.68, 0.79, 0.85), vec3(0.86, 0.64, 0.56), uDusk.x), vec3(0.10, 0.16, 0.26), uDusk.y), vAir), smoothstep(0.25, 0.75, t.a));
 }`;
