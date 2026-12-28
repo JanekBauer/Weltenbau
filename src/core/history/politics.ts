@@ -425,12 +425,13 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
   else for (const w of A.wars) if (w.end === undefined) {
     const n = w.battles.length; fight(A, G, T, w); if (w.battles.length > n) changed = true; }
   // Aufstände
+  // Reiche, die in dieser Runde erst entstehen, stehen noch nicht darin und sind jung
   const stale = A.realms.map((x) => (alive(x) ? rust(A, x) : 0));
   if (on('politik')) for (const c of A.cities) {
     if (!alive(c)) continue;
     const x = A.realms[c.realm], cap = cityOf(A, x);
     const far = km(G.S, c.cell, cap.cell) / (900 + 2600 * A.cultures[x.culture].tech);
-    c.unrest = clamp(c.unrest + (c.culture !== x.culture ? 0.022 : 0) + (c.faith !== x.faith ? 0.006 : 0) + Math.min(0.03, far * 0.012) + Math.min(0.08, Math.max(0, x.cities - grip(A, x)) * 0.003) + x.tired * 0.012 + (c.price[0] > HUNGER ? 0.03 : 0) - 0.034 + stir(A, c, x) + 0.006 * stale[x.id] - 0.012 * x.ruler.wise - 0.016 * Math.min(1, (A.year - c.under.at(-1)![0]) / 120), 0, 1.4);
+    c.unrest = clamp(c.unrest + (c.culture !== x.culture ? 0.022 : 0) + (c.faith !== x.faith ? 0.006 : 0) + Math.min(0.03, far * 0.012) + Math.min(0.08, Math.max(0, x.cities - grip(A, x)) * 0.003) + x.tired * 0.012 + (c.price[0] > HUNGER ? 0.03 : 0) - 0.034 + stir(A, c, x) + 0.014 * (stale[x.id] ?? 0) - 0.012 * x.ruler.wise - 0.016 * Math.min(1, (A.year - c.under.at(-1)![0]) / 120), 0, 1.4);
     if (c.id === cap.id || c.unrest < 1 || r() > 0.09 || x.cities < 2) continue;
     revolt(A, G, T, c);
     changed = true;
