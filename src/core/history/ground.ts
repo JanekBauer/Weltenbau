@@ -2,7 +2,8 @@ import type { Nature } from '../nature';
 import { Biome, Ore } from '../land';
 import { RIVER } from '../rivers';
 import type { Sphere } from '../sphere';
-import { Cause, type World } from '../world';
+import { Volcano } from '../volcanoes';
+import type { World } from '../world';
 
 /** Alles am Gelände, was die Geschichte braucht. Einmal je Welt berechnet. */
 export interface Ground {
@@ -15,6 +16,7 @@ export interface Ground {
   fertile: Float32Array;
   ore: Uint8Array;
   height: Float32Array;
+  /** 1 = hier steht ein aktiver Vulkan */
   volcano: Uint8Array;
   /** Reisetage durch eine Zelle, auf dem Wasser mit gutem Schiff */
   days: Float32Array;
@@ -32,7 +34,7 @@ export function buildGround(S: Sphere, w: Pick<World, 'f' | 'sea'>, N: Pick<Natu
     let steep = 0;
     for (let q = S.off[c]; q < S.off[c + 1]; q++) { const m = S.nb[q]; if (wet[m]) coast[c] = 1; else steep = Math.max(steep, Math.abs(h[m] - h[c])); }
     river[c] = N.rivers.flow[c] > RIVER ? 1 : 0;
-    volcano[c] = (w.f.cause[c] === Cause.Vulkanbogen || w.f.cause[c] === Cause.Hotspot || w.f.cause[c] === Cause.Inselbogen) && h[c] - w.sea > 500 ? 1 : 0;
+    volcano[c] = +(N.land.volcano[c] === Volcano.Aktiv);
     days[c] = (S.spacingKm / 28) * HARD[N.land.biome[c]] * (1 + Math.min(2, steep / 1200)) * (river[c] ? 0.75 : 1);
   }
   return { S, land: Int32Array.from(list), wet, coast, river, volcano, biome: N.land.biome, fertile: N.land.fertile, ore: N.land.ore, height: h, days, area: 510.07e6 / n };

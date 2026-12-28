@@ -5,6 +5,7 @@ import { buildNature } from '../src/core/nature';
 import { RIVER, deltas, downstream } from '../src/core/rivers';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
+import { Cause } from '../src/core/world';
 
 const S = buildSphere(8000);
 const W = createWorld(S, 'Test', 'natur', { layout: 'pangaea', land: 0.32, plates: 12, mountains: 1, prehistory: 0 });
@@ -97,6 +98,19 @@ describe('Landschaft', () => {
     const lowest = (a: number, b: number) => { let m = Infinity; for (let c = 0; c < S.n; c++) { const lat = (Math.asin(Math.abs(S.pos[c * 3 + 1])) * 180) / Math.PI; if (M.land.biome[c] === Biome.Fels && lat >= a && lat < b) m = Math.min(m, height[c]); } return m; };
     expect(lowest(0, 15)).toBeGreaterThan(3000); expect(lowest(0, 15)).toBeLessThan(5000);
     expect(lowest(40, 50)).toBeLessThan(lowest(0, 15) - 800);
+  });
+  it('setzt einzelne Vulkane auf Bögen und heiße Stellen, und ihre Asche macht den Boden fruchtbarer', () => {
+    const v = N.land.volcano, at = [...v.keys()].filter((c) => v[c]);
+    expect(at.length).toBeGreaterThan(5); expect(at.length).toBeLessThan(S.n * 0.02);
+    for (const c of at) {
+      expect([Cause.Vulkanbogen, Cause.Inselbogen, Cause.Hotspot]).toContain(W.f.cause[c]); expect(land(c)).toBe(true);
+      for (let q = S.off[c]; q < S.off[c + 1]; q++) expect(v[S.nb[q]]).toBe(0);
+    }
+    // Dieselbe Welt, aber alle Vulkane sind seit Langem abgetragen
+    const old = buildNature(S, { cells: S.n, seed: W.seed, f: { ...W.f, causeT: W.f.causeT.map((t, c) => (W.f.cause[c] === Cause.Ruecken ? t : -500)) }, sea: W.sea, params: W.climate });
+    expect(old.land.volcano.some((x) => x > 0)).toBe(false);
+    const sum = (L: typeof N.land) => at.reduce((a, c) => a + L.fertile[c], 0);
+    expect(sum(N.land)).toBeGreaterThan(sum(old.land) * 1.1);
   });
   it('wiederholt sich bei gleichem Startwert', () => expect(build()).toEqual(N));
   it('übernimmt Gemaltes und lässt es wieder los', () => {
