@@ -10,6 +10,7 @@ import { ask, campaign, ctx, isMe, me, offer, played } from './me';
 import { freshName, realmTint } from './distinct';
 import { landName } from './peoples';
 import { AELTESTE, ERSTGEBURT, TEILUNG, WAHL, grown, living, nameRef, person, rulerOf, seatOf, type Person } from './persons';
+import { dawn, rust, rustYear } from './rust';
 import { razed } from './ruins';
 import { addCity, paintOwners } from './settle';
 import { akin } from './split';
@@ -103,7 +104,7 @@ export function absorb(A: Age, small: number, big: number) {
 }
 
 /** So viele Städte kann ein Hof zusammenhalten. Ein kluger Herrscher trägt ein Weltreich, sein schwacher Erbe verliert es. */
-export const grip = (A: Age, r: Realm) => (10 + 20 * A.cultures[r.culture].tech) * (0.5 + 0.9 * r.ruler.wise) * (r.gov === 4 ? 1.3 : 1) * gifts(A.cultures[r.culture]).grip;
+export const grip = (A: Age, r: Realm) => (10 + 20 * A.cultures[r.culture].tech) * (0.5 + 0.9 * r.ruler.wise) * (r.gov === 4 ? 1.3 : 1) * gifts(A.cultures[r.culture]).grip * (1 - 0.3 * rust(A, r));
 
 /** Kennzahlen, Steuern, Heer, Schichten und Herrscher */
 export function realmYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
@@ -144,6 +145,7 @@ export function realmYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     if (on('herrscher')) {
       const p = rulerOf(A, r);
       if (p && (!living(p) || dice() < risk(A, p))) { if (living(p)) deathOf(A, T, p); succeed(A, G, T, r, on('familien')); if (!alive(r)) continue; C = citiesOf(A, r.id); if (!C.length) continue; }
+      rustYear(A, T, r);
       if (r.gov === 0 && k.tech > 0.24 && C.length > 1) setGov(A, T, r, 2);
       else if (r.gov === 0 && k.tech > 0.24) r.gov = 1;
       else if (r.gov === 1 && C.length > 3) setGov(A, T, r, r.trade > urban * MERCHANT && dice() < 0.5 && !played(A, r) ? 3 : 2);
@@ -219,7 +221,7 @@ const prize = (ratio: number) => Math.min(1.8, ratio) * Math.min(1, 3 / ratio);
 /** Landwehr: Wer die eigene Stadt verteidigt, hat auch die Leute von dort auf den Mauern, gleich ob das Volk kriegerisch ist oder nicht. */
 const militia = (A: Age, r: Realm) => r.pop * 0.004 * (0.55 + A.cultures[r.culture].tech);
 /** So stark ist ein Reich, wenn man es im eigenen Land angreift, noch ohne Mauern und Gelände. */
-export const defence = (A: Age, r: Realm) => power(A, r) + militia(A, r);
+export const defence = (A: Age, r: Realm) => power(A, r) * (1 + 0.35 * dawn(A, r)) + militia(A, r);
 /** Ab diesem Vorsprung fürchten sich die Nachbarn und helfen dem Opfer. */
 export const LOOMING = 1.4;
 
@@ -423,11 +425,12 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
   else for (const w of A.wars) if (w.end === undefined) {
     const n = w.battles.length; fight(A, G, T, w); if (w.battles.length > n) changed = true; }
   // Aufstände
+  const stale = A.realms.map((x) => (alive(x) ? rust(A, x) : 0));
   if (on('politik')) for (const c of A.cities) {
     if (!alive(c)) continue;
     const x = A.realms[c.realm], cap = cityOf(A, x);
     const far = km(G.S, c.cell, cap.cell) / (900 + 2600 * A.cultures[x.culture].tech);
-    c.unrest = clamp(c.unrest + (c.culture !== x.culture ? 0.022 : 0) + (c.faith !== x.faith ? 0.006 : 0) + Math.min(0.03, far * 0.012) + Math.min(0.08, Math.max(0, x.cities - grip(A, x)) * 0.003) + x.tired * 0.012 + (c.price[0] > HUNGER ? 0.03 : 0) - 0.034 + stir(A, c, x) - 0.012 * x.ruler.wise - 0.016 * Math.min(1, (A.year - c.under.at(-1)![0]) / 120), 0, 1.4);
+    c.unrest = clamp(c.unrest + (c.culture !== x.culture ? 0.022 : 0) + (c.faith !== x.faith ? 0.006 : 0) + Math.min(0.03, far * 0.012) + Math.min(0.08, Math.max(0, x.cities - grip(A, x)) * 0.003) + x.tired * 0.012 + (c.price[0] > HUNGER ? 0.03 : 0) - 0.034 + stir(A, c, x) + 0.006 * stale[x.id] - 0.012 * x.ruler.wise - 0.016 * Math.min(1, (A.year - c.under.at(-1)![0]) / 120), 0, 1.4);
     if (c.id === cap.id || c.unrest < 1 || r() > 0.09 || x.cities < 2) continue;
     revolt(A, G, T, c);
     changed = true;

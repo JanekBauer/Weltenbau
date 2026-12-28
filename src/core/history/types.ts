@@ -79,6 +79,8 @@ export interface Realm {
   tired: number;
   /** Erbrecht und Vorrang, Plätze in `LAWS` und `LINES` */
   law?: number; line?: number;
+  /** seit wann die heutige Ordnung gilt, siehe rust.ts */
+  order?: { year: number; house: string; gov: number };
   /** wie oft ein Herrschername schon vorkam */
   names?: Record<string, number>;
   /** Anteile der Truppenarten am Heer, Plätze in `TROOPS`, Summe 1 */

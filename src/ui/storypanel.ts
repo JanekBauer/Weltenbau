@@ -37,6 +37,7 @@ import { look, pips } from './stage';
 import type { Tab } from '../core/history/manage';
 import { relicsIn, relicsOf } from '../core/history/relics';
 import { relicPage, relicSection, treasures } from './relics';
+import { rust } from '../core/history/rust';
 import { dearText, govName, names, plain, rich, stateOf, type Ref } from './storytext';
 
 export interface StoryActions {
@@ -274,6 +275,7 @@ export class StoryPanel {
         h('div', { class: 'withshield' }, shield, h('p', {}, ...this.lead(A, r))),
         this.facts([['Im Krieg', wars.length ? listed(wars.map((w) => this.ref('krieg', w.id, plain(A, w.name)))) : null], ['Verbündet mit', allies.length ? listed(allies.map((o) => this.ref('reich', o.id, o.name))) : null], ['Bevölkerung', people(r.pop)], ['Städte', nf.format(r.cities)], ['Fläche', `${short(r.cells * 510.07e6 / A.pop.length)} km²`], ['Heer', people(r.army)], ['Staatsschatz', r.gold < 0 ? `${short(-r.gold)} Schulden` : short(r.gold)], ['Bankrott', r.broke && A.year - r.broke < 60 ? `im Jahr ${r.broke}` : null], ['Handel im Jahr', short(r.trade)], ['Schätze', treasures(this, relicsOf(A, r.id))], ['Glaube', this.ref('glaube', r.faith, A.faiths[r.faith].name)], ['Zusammenhalt', r.cities > grip(A, r) ? 'überdehnt' : r.cities > grip(A, r) * 0.75 ? 'angespannt' : 'fest'], ['Kriegsmüde', r.tired > 0.15 ? `${Math.min(100, Math.round(r.tired * 100))} %` : null]]),
         r.cities > grip(A, r) && h('p', { class: 'hint' }, `Das Reich ist größer, als ${ruler.name} zusammenhalten kann. Ferne Städte werden unruhig.`),
+        rust(A, r) > 0.5 && h('p', { class: 'hint' }, `Seit dem Jahr ${r.order?.year ?? r.founded} hat sich hier nichts erneuert. Ämter sind erblich, und das Umland murrt. Ein kluger Herrscher oder ein neues Haus könnte das ändern.`),
         h('div', { class: 'between' }, h('span', {}, 'Farbe auf der Karte'), color),
         h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => loreDialog(s, r.culture) }, `Wissen der ${k.name}`),
         this.edit('reich', 'Herrscher, Regierung und Heer ändern',
