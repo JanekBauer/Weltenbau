@@ -31,6 +31,7 @@ import { posterDialog } from './ui/poster';
 import { timelapseDialog } from './ui/timelapse';
 import { kinDialog } from './ui/kin';
 import { townsDialog } from './ui/towns';
+import { relicPlace } from './ui/relics';
 import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
 import { StoryMap, paintStory } from './ui/storymap';
@@ -223,7 +224,7 @@ function visit(r: Ref | null) {
   openPage(r);
   const n = r?.kind === 'notiz' && s.world.notes.find((x) => x.id === r.id);
   if (n) { fly(n.at); return; }
-  const A = s.age, c = r && A && (r.kind === 'stadt' ? A.cities[r.id] : r.kind === 'reich' ? A.cities[A.realms[r.id].capital] : r.kind === 'nest' ? A.nests?.[r.id] ?? null : r.kind === 'provinz' ? A.cities[A.provinces![r.id].seat] : r.kind === 'volk' ? A.cities.filter((x) => alive(x) && x.culture === r.id).sort((x, y) => y.pop - x.pop)[0] : null);
+  const A = s.age, c = r && A && (r.kind === 'stadt' ? A.cities[r.id] : r.kind === 'reich' ? A.cities[A.realms[r.id].capital] : r.kind === 'nest' ? A.nests?.[r.id] ?? null : r.kind === 'schatz' ? relicPlace(A, A.relics![r.id]) : r.kind === 'provinz' ? A.cities[A.provinces![r.id].seat] : r.kind === 'volk' ? A.cities.filter((x) => alive(x) && x.culture === r.id).sort((x, y) => y.pop - x.pop)[0] : null);
   if (c) { const p = cam.toScreen(s.sphere.at(c.cell)), m = 60; if (!p || p[0] < m || p[1] < m || p[0] > cam.w - (phone.matches ? m : 340) || p[1] > cam.h - (phone.matches ? cam.h * 0.66 : 90)) fly(s.sphere.at(c.cell)); }
   redraw();
 }
@@ -471,6 +472,7 @@ function exists(r: Ref): boolean {
   if (r.kind === 'notiz') return s.world.notes.some((n) => n.id === r.id);
   const A = st.era === 'voelker' ? s.age : undefined;
   if (r.kind === 'nest') return !!A?.nests?.[r.id];
+  if (r.kind === 'schatz') return !!A?.relics?.[r.id];
   if (r.kind === 'volk') return !!A?.cultures[r.id];
   if (r.kind === 'provinz') return !!A?.provinces?.[r.id];
   if (r.kind === 'spiel') return !!A?.play;

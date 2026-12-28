@@ -10,7 +10,7 @@ export const POWERS: { id: Power; earth: boolean; name: string; hint: string }[]
   { id: 'herrscher', earth: false, name: 'Herrscher sterben und werden ersetzt', hint: 'Dabei kann sich auch die Regierungsform ändern.' },
   { id: 'familien', earth: false, name: 'Familien wachsen', hint: 'An den Höfen wird geheiratet, geboren und gestorben. Sonst bestimmst du das im Stammbaum.' },
   { id: 'intrigen', earth: false, name: 'Höfe spinnen Intrigen', hint: 'Morde, Umstürze und Skandale geschehen auch ohne dich.' },
-  { id: 'helden', earth: false, name: 'Große Leute treten auf', hint: 'Feldherren, Gelehrte und Ungeheuertöter machen sich einen Namen.' },
+  { id: 'helden', earth: false, name: 'Große Leute treten auf', hint: 'Feldherren, Gelehrte und Ungeheuertöter machen sich einen Namen. Berühmte Schätze entstehen, werden geraubt und wiedergefunden.' },
   { id: 'provinzen', earth: false, name: 'Reiche ordnen ihre Provinzen', hint: 'Neue und eroberte Städte kommen zur nächsten Provinz. Sonst teilst du sie auf der Seite der Stadt zu.' },
   { id: 'politik', earth: false, name: 'Reiche handeln selbst', hint: 'Sie schließen Verträge, erklären Kriege, vereinen sich, und unruhige Städte fallen ab.' },
   { id: 'kriege', earth: false, name: 'Erklärte Kriege werden ausgefochten', hint: 'Sonst entscheidest du auf der Seite des Kriegs, wer siegt.' },

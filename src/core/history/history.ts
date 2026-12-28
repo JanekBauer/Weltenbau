@@ -8,6 +8,7 @@ import { km, type Ground } from './ground';
 import { courtYear, ensure } from './dynasty';
 import { aid, barriers, hoards, storeYear } from './estate';
 import { gifts, loreYear } from './lore';
+import { relicYear } from './relics';
 import { RACES, folkName, newSpeech, faithName, type Race } from './peoples';
 import { freshColor } from './distinct';
 import { newTownName, wane } from './ruins';
@@ -141,7 +142,7 @@ export class Historian {
       A.dirty = false;
     }
     if (A.cities.length) {
-      tradeYear(A, barriers(A), hoards(A) ? () => { const x = ctx(A, G, T); if (x) storeYear(x); } : undefined); cityYear(A, G, T, on); realmYear(A, G, T, on); troopsYear(A, on); courtYear(A, G, T, on); politicsYear(A, G, T, on);
+      tradeYear(A, barriers(A), hoards(A) ? () => { const x = ctx(A, G, T); if (x) storeYear(x); } : undefined); cityYear(A, G, T, on); realmYear(A, G, T, on); troopsYear(A, on); courtYear(A, G, T, on); if (on('helden')) relicYear(A, G, T); politicsYear(A, G, T, on);
       // Zerstörte und verlassene Städte haben ab sofort kein Umland und keine Wege mehr
       if (A.dirty) { spread(A, G); A.dirty = false; }
       provinceYear(A, G, T, on);

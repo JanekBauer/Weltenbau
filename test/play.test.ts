@@ -101,7 +101,7 @@ describe('Herrscher-Modus', () => {
     const P = A.play!; expect(P.open).toBeDefined(); expect(waiting(A)).toBe(true);
     const luck = P.luck; settle(A, G, true); expect(P.luck).toBe(luck - 1);
     P.luck = 0; if (P.open) settle(A, G, true); expect(P.open).toBeUndefined();
-    tries = 0; do { P.will = 4; P.wait = {}; P.hurt = undefined; act(A, G, { id: 'jagd' }); } while (P.last?.roll?.ok && tries++ < 60);
+    tries = 0; do { P.luck = 0; P.will = 4; P.wait = {}; P.hurt = undefined; act(A, G, { id: 'jagd' }); } while (P.last?.roll?.ok && tries++ < 60);
     expect(P.open).toBeUndefined(); expect(P.last!.roll!.ok).toBe(false);
   });
   it('zählt Stärken, Berater und Härte zusammen', () => {

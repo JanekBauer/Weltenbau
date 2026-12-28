@@ -126,6 +126,8 @@ export interface War {
 export interface Route { a: number; b: number; cells: number[]; days: number; sea: boolean; /** Menge je Ware, positiv von a nach b */ flow: number[]; worth: number }
 /** Teil eines Reichs mit einem Hauptort (Stadt `seat`). `fixed`: von Hand geformt, wird nicht von selbst zusammengelegt */
 export interface Province { id: number; name: string; seat: number; since: number; gone?: number; fixed?: boolean }
+/** Berühmter Schatz, `kind` ist der Platz in `RELICS`. `city`: wo er liegt oder zuletzt lag, `realm`: wem die Stadt gehörte, `born`: Stadt, aus der er stammt, `by`: wer ihn schuf oder trug, `at`: Zelle, an der er verloren ging, `due`: Reich, das ihn zurückwill, und seit wann */
+export interface Relic { id: number; kind: number; name: string; made: number; born: number; city: number; realm: number; by?: string; arm?: string; faith?: number; lost?: number; at?: number; due?: [number, number] }
 /** Piratennest */
 export interface Nest { id: number; name: string; cell: number; captain: string; since: number; gone?: number; ships: number; loot: number; /** Reich, das ihnen einen Kaperbrief gab */ boss?: number }
 /** `kill`: Anteil der Toten, `wave`: die wievielte Rückkehr, `dead`: Tote bisher. Fehlt in älteren Dateien. */
@@ -153,6 +155,8 @@ export interface Age {
   echoes?: { name: string; year: number; kill: number; wave: number }[];
   weather?: Weather;
   nests?: Nest[];
+  /** berühmte Schätze, fehlt in älteren Dateien */
+  relics?: Relic[];
   found: number;
   /** Wer gerade lebt oder eben erst gestorben ist, die Häuser und die nächste freie Personennummer */
   people?: Person[]; houses?: House[]; next?: number;
