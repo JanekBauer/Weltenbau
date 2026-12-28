@@ -4,7 +4,7 @@ import { velocityAt } from '../core/tectonics';
 import { Cause } from '../core/world';
 import { dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
 import { drawPin } from './notes';
-import { volcano } from '../view/model';
+import { inkVolcano, volcano } from '../view/model';
 import { Camera, ahead, heading } from '../view/camera';
 
 const INK = '#14303f', PAPER = '#f7fafa', MAGENTA = '#a3195b';
@@ -24,8 +24,8 @@ export interface OverlayState {
   wind?: boolean;
   /** Bodenschätze zeigen */
   ores?: boolean;
-  /** Rauch über tätigen Vulkanen, 2 heißt bei Nacht */
-  vents?: 0 | 1 | 2;
+  /** Vulkane zeigen: 1 bei Tag, 2 bei Nacht, sonst mit der Feder in diesen Farben */
+  vents?: 0 | 1 | 2 | { ink: string; paper: string };
   /** gewählte Notiz */
   note?: number;
   brush: { x: number; y: number; km: number; value: string } | null;
@@ -72,14 +72,14 @@ export class Overlay {
       if (top && this.vents.every((v) => dot(v.at, at) < gap)) this.vents.push({ at, dice: dice * 2, live: dice < 0.38 });
     }
   }
-  private drawVents(night: boolean) {
+  private drawVents(way: 1 | 2 | { ink: string; paper: string }) {
     this.findVents();
-    const { g, cam } = this, size = cam.mode === 'relief' ? Math.min(1.5, Math.max(0.6, cam.scale / 2200)) : Math.min(0.9, cam.scale / 4500), seen: { x: number; y: number; dice: number; live: boolean }[] = [];
+    const { g, cam } = this, pen = typeof way === 'object', size = pen ? Math.min(1.6, cam.scale / 1500) : cam.mode === 'relief' ? Math.min(1.5, Math.max(0.6, cam.scale / 2200)) : Math.min(0.9, cam.scale / 4500), seen: { x: number; y: number; dice: number; live: boolean }[] = [];
     for (const v of this.vents) {
       const p = cam.toScreen(v.at);
       if (p && p[0] > -60 && p[1] > -20 && p[0] < cam.w + 60 && p[1] < cam.h + 90) seen.push({ x: p[0], y: p[1], dice: v.dice, live: v.live });
     }
-    for (const v of seen.sort((a, b) => a.y - b.y)) { g.save(); g.translate(v.x, v.y); g.scale(size * (0.85 + 0.35 * v.dice), size * (0.85 + 0.35 * v.dice)); volcano(g, v.live, night, v.dice); g.restore(); }
+    for (const v of seen.sort((a, b) => a.y - b.y)) { g.save(); g.translate(v.x, v.y); g.scale(size * (0.85 + 0.35 * v.dice), size * (0.85 + 0.35 * v.dice)); if (pen) inkVolcano(g, way.ink, way.paper, v.live, v.dice); else volcano(g, v.live, way === 2, v.dice); g.restore(); }
   }
 
   private screenDir(at: Vec3, v: Vec3): [number, number] | null {
@@ -119,7 +119,7 @@ export class Overlay {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     g.setTransform(k, 0, 0, k, 0, 0);
     g.clearRect(0, 0, cam.w, cam.h);
-    if (st.vents) this.drawVents(st.vents === 2);
+    if (st.vents) this.drawVents(st.vents);
     if (st.wind) this.drawWind();
     if (st.ores) this.drawOres();
     if (st.plates) this.drawPlates(st);
