@@ -241,6 +241,8 @@ Jahreszeiten (`season`, `seasonMix`) sind nur gezeichnet. Aus Jahresmittel und S
 
 Auf Pergament und in Tusche stehen gezeichnete Berge, Hügel und Bäume (`glyphs.ts` malt die Vorlagen). Jede Nummer gehört zu einem festen Ort auf der Kugel, gleichmäßig verteilt und von Nord nach Süd gezählt, damit Südliches Nördliches verdeckt. `glyphVert` wählt das Zeichen erst auf der Grafikkarte nach Höhe, Rauheit und Landschaft. Beim Hineinzoomen wachsen die Zeichen, bis eine viermal so dichte Verteilung übernimmt.
 
+Den Stadtplan zeichnet `ui/cityview.ts` auf eine 2D-Fläche. Dächer, Schatten und Baumkronen rechnet `view/townart.ts` einmal je Plan aus und legt sie als fertige Pfade ab. Beim Schieben und Zoomen werden sie nur noch gefüllt, je Helligkeit ein Pfad für alle Häuser zusammen.
+
 `view/styles.ts` nennt die Kartenstile. Die Nummer geht als `uStyle` an den Shader, der Land, Meer, Küste und Flüsse umfärbt. `ui/storymap.ts` nimmt daraus Tinte und Papier für Namen und Zeichen. Der Stil gehört zum Gerät (`setting('stil')`), nicht zur Weltdatei.
 
 `core/template.ts` liest ein eigenes Bild als Vorlage: Farben (Land oder Meer) oder Graustufen (Höhen in Metern). `createWorld` bekommt daraus je Zelle Landanteil und Höhe (`trace`), die Küste läuft dort, wo eine Zelle halb Land ist. Platten und Meeresboden würfelt sie wie sonst dazu, `params.layout` ist dann `vorlage`. Das Bild selbst steht nicht in der Weltdatei.
