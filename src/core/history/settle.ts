@@ -88,8 +88,11 @@ export function findSites(A: Age, G: Ground, most: number, habitable: number): n
   }
   list.sort((a, b) => b[0] - a[0]);
   const out: number[] = [], spots = towns.map((t) => t.cell), room = Math.max(2, Math.round(most / 30));
+  // Ein gutes Viertel der Plätze bleibt dem herrenlosen Land, sonst füllt sich nur die Mitte der Reiche
+  const inner = most * 0.72;
   for (const [, c] of list) {
     if (out.length >= room || towns.length + out.length >= most) break;
+    if (A.owner[c] !== NO_REALM && spots.length >= inner) continue;
     if (spots.every((s) => km(S, s, c) > gap)) { out.push(c); spots.push(c); }
   }
   return out;
@@ -104,7 +107,7 @@ export function spread(A: Age, G: Ground) {
   while (heap.size) {
     const [d, c] = heap.pop();
     if (d > dist[c]) continue;
-    const id = A.home[c], city = A.cities[id], pull = 1.25 - 0.09 * Math.log10(city.pop + 10), reach = (9 + 14 * A.cultures[city.culture].tech) * gifts(A.cultures[city.culture]).road;
+    const id = A.home[c], city = A.cities[id], pull = 1.25 - 0.09 * Math.log10(city.pop + 10), reach = (9 + 20 * A.cultures[city.culture].tech) * gifts(A.cultures[city.culture]).road;
     for (let q = S.off[c]; q < S.off[c + 1]; q++) {
       const m = S.nb[q];
       if (G.wet[m]) continue;
