@@ -1,4 +1,4 @@
-import { LAPSE, Zone, type Climate } from './climate';
+import { LAPSE, Zone, zoneOf, type Climate } from './climate';
 import { hashStr, makeNoise, mulberry32 } from './random';
 import { RIVER, type Rivers } from './rivers';
 import type { Sphere } from './sphere';
@@ -31,12 +31,16 @@ export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'crust
   for (let c = 0; c < n; c++) {
     const h = f.height[c] - sea;
     if (h <= 0) { biome[c] = Biome.Meer; continue; }
-    let slope = 0;
-    for (let q = off[c]; q < off[c + 1]; q++) slope = Math.max(slope, Math.abs(f.height[c] - Math.max(sea, f.height[nb[q]])));
+    let slope = 0, around = 0;
+    for (let q = off[c]; q < off[c + 1]; q++) { const o = Math.max(sea, f.height[nb[q]]); slope = Math.max(slope, Math.abs(f.height[c] - o)); around += o / (off[c + 1] - off[c]); }
     steep[c] = slope / S.spacingKm;
     const t = k.sea[c] - LAPSE * h, rain = k.rain[c], hot = t + k.swing[c], patch = noise(pos[c * 3] * 14, pos[c * 3 + 1] * 14, pos[c * 3 + 2] * 14);
+    const river = clamp(Math.log10(1 + r.flow[c] / RIVER), 0, 1.2);
+    // Wie viel Regen den Pflanzen bleibt, entscheidet der Boden: Senken und Ufer halten Wasser, Höhen laufen trocken.
+    // Deshalb greifen Wald, Steppe und Wüste ineinander, statt an einer Linie zu enden.
+    const soil = 1 + clamp(0.5 * patch + 0.35 * noise(pos[c * 3] * 34, pos[c * 3 + 1] * 34 + 6, pos[c * 3 + 2] * 34) + 0.0008 * (around - f.height[c]) + 0.2 * river, -0.35, 0.45), wet = rain * soil;
     let b: number;
-    switch (k.zone[c]) {
+    switch (zoneOf(true, t, k.swing[c], wet, k.summer[c])) {
       case Zone.Regenwald: b = Biome.Regenwald; break;
       case Zone.Savanne: b = rain > 1500 + patch * 350 ? Biome.Trockenwald : Biome.Savanne; break;
       case Zone.Wueste: b = Biome.Wueste; break;
@@ -54,7 +58,6 @@ export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'crust
     if (h < 230 && steep[c] < 2.6 && r.flow[c] > 1100 && rain > 550 && hot > 8 && patch > -0.05) b = Biome.Sumpf;
     if (f.biome[c] > Biome.Meer) b = f.biome[c];
     biome[c] = b;
-    const river = clamp(Math.log10(1 + r.flow[c] / RIVER), 0, 1.2);
     // Flüsse machen auch Wüsten fruchtbar, steile Hänge und Kälte verhindern Felder
     fertile[c] = clamp((SOIL[b] + (b === Biome.Eis ? 0 : 0.42 * river * smooth(6, 14, hot))) * (1 - 0.75 * smooth(4, 18, steep[c])) * (0.9 + 0.25 * patch), 0, 1);
   }

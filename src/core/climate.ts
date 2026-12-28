@@ -124,7 +124,7 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
     const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2];
     let gn = 0;
     for (let q = off[c]; q < off[c + 1]; q++) gn += (land[nb[q]] - land[c]) * dn[q];
-    sway[c] = 5 * waves(x * 2.3 + 9, y * 2.3, z * 2.3) + 2.6 * waves(x * 6, y * 6 + 5, z * 6) + 3 * clamp(gn * 14 * (92 / dx), -1, 1) * (1 - smooth(10, 25, Math.abs(lat[c])));
+    sway[c] = 5 * waves(x * 2.3 + 9, y * 2.3, z * 2.3) + 2.6 * waves(x * 6, y * 6 + 5, z * 6) + 8 * waves(x * 9, y * 9 + 5, z * 9) * (1 - smooth(9, 20, Math.abs(lat[c]))) + 3 * clamp(gn * 14 * (92 / dx), -1, 1) * (1 - smooth(10, 25, Math.abs(lat[c])));
   }
   const current = currents(S, isLand, lat, de, dn);
   const rains: Float32Array[] = [], temps: Float32Array[] = [];

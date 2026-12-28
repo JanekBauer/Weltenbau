@@ -44,6 +44,14 @@ describe('Klima', () => {
     const at = (from: number, to: number) => mean(k.rain, (c) => { const [lon, lat] = toLonLat(S.at(c)).map((x) => x * R2D); return H[c] > 0 && Math.abs(lat) < 6 && lon > from && lon < to; });
     expect(at(48, 60)).toBeLessThan(at(-30, 30) * 0.85);
   });
+  it('zieht auch auf glattem Land keine geraden Grenzen durch die Tropen', () => {
+    // Nördlichste Regenwaldzelle je 8 Längengrade
+    const edge = new Map<number, number>();
+    for (let c = 0; c < S.n; c++) if (k.zone[c] === Zone.Regenwald) { const [lon, lat] = toLonLat(S.at(c)).map((x) => x * R2D), i = Math.floor(lon / 8); edge.set(i, Math.max(edge.get(i) ?? -90, lat)); }
+    const all = [...edge.values()];
+    expect(all.length).toBeGreaterThan(5);
+    expect(Math.max(...all) - Math.min(...all)).toBeGreaterThan(5);
+  });
   it('folgt den Reglern', () => {
     const hot = buildClimate(S, H, 0, { warm: 6, wet: 1 }), wet = buildClimate(S, H, 0, { warm: 0, wet: 1.5 }), dry = (c: number) => H[c] > 0;
     expect(mean(hot.sea, dry) - mean(k.sea, dry)).toBeGreaterThan(4);
