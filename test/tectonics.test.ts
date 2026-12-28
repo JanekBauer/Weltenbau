@@ -119,6 +119,20 @@ describe('Plattentektonik', () => {
     expect(sum / seeds.length - 1).toBeGreaterThan(16);
     expect(sum / seeds.length - 1).toBeLessThan(32);
   });
+  it('das Landesinnere bleibt hügelig wie auf der Erde, auch wenn die Platten lange wandern', () => {
+    const fine = buildSphere(20000), rel: number[] = [];
+    for (const seed of ['relief1', 'relief2']) {
+      const w = createWorld(fine, 'x', seed, params('pangaea')), km = new Float32Array(fine.n).fill(-1), queue: number[] = [];
+      for (let i = 0; i < 40; i++) driftStep(fine, w);
+      const H = w.f.height;
+      for (let c = 0; c < fine.n; c++) if (H[c] <= 0) { km[c] = 0; queue.push(c); }
+      for (const c of queue) for (let q = fine.off[c]; q < fine.off[c + 1]; q++) if (km[fine.nb[q]] < 0) { km[fine.nb[q]] = km[c] + fine.spacingKm; queue.push(fine.nb[q]); }
+      for (let c = 0; c < fine.n; c++) if (km[c] >= 500) { const h = [...fine.nb.slice(fine.off[c], fine.off[c + 1])].map((m) => H[m]); rel.push(Math.max(...h) - Math.min(...h)); }
+    }
+    // Höhenunterschied im Umkreis einer Zelle: Auf der Erde sind es im Mittel rund 300 m, ohne den Ausgleich in `carryRock` blieben 100 m
+    const mid = rel.sort((a, b) => a - b)[rel.length >> 1];
+    expect(mid).toBeGreaterThan(190); expect(mid).toBeLessThan(480);
+  }, 60000);
   it('hohe Berge haben eine Ursache', () => {
     const w = run('warum', 40);
     let high = 0, explained = 0;

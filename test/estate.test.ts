@@ -141,7 +141,7 @@ describe('Lehen und Ränge', () => {
     handOver(B, B.cities[small.id], to); expect(B.cities[small.id].lord).toBeUndefined(); tidy(B, G, new Teller(B)); year(B, 1); sound(B);
   });
   it('fragt nach dem Verlust der letzten Stadt, wie es mit dem neuen Herrn weitergeht', () => {
-    const A = baron(), to = A.realms.find((r) => alive(r) && r.id !== small.realm)!.id; year(A, 1);
+    const A = baron(), to = A.realms.filter((r) => alive(r) && r.id !== small.realm).sort((a, b) => b.cities - a.cities)[0].id; year(A, 1);
     if (A.play!.over || !holdings(A, A.play!.who).length) return;
     for (const c of holdings(A, A.play!.who)) handOver(A, c, to);
     tidy(A, G, new Teller(A)); new Historian(A, G).year(); const card = A.play!.cards.find((c) => c.id === 'neuerherr'); expect(card).toBeDefined();

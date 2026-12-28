@@ -421,15 +421,20 @@ function carryRock(S: Sphere, F: Fields, live: Plate[], back: { id: number; m: M
     // Höhe und Alter zwischen den Nachbarn derselben Platte mitteln
     const R = turn[p]!, kind0 = FC[s];
     const ux = R[0] * vx + R[1] * vy + R[2] * vz, uy = R[3] * vx + R[4] * vy + R[5] * vz, uz = R[6] * vx + R[7] * vy + R[8] * vz;
-    let sw = 0, sh = 0, sa = 0;
+    let sw = 0, sh = 0, sa = 0, ring = 0, count = 0, low = Infinity, top = -Infinity, near = 0;
     for (let q = off[s] - 1, end = off[s + 1]; q < end; q++) {
       const m = q < off[s] ? s : nb[q];
       if (FP[m] !== p || FC[m] !== kind0) continue;
       const dx = pos[m * 3] - ux, dy = pos[m * 3 + 1] - uy, dz = pos[m * 3 + 2] - uz;
       const l = (dx * dx + dy * dy + dz * dz) * n + 0.15, g = 1 / (l * l * l);
       sw += g; sh += g * FH[m]; sa += g * FA[m];
+      ring += FH[m]; count++; low = Math.min(low, FH[m]); top = Math.max(top, FH[m]);
+      if (m === s) near = l - 0.15;
     }
-    G.height[c] = sh / sw; G.age[c] = F.crust[s] ? 0 : sa / sw + dt;
+    G.height[c] = sh / sw;
+    // Mitteln verwischt bei jeder Drehung etwas. Ohne Ausgleich wären nach 200 Mio. Jahren alle alten Bergzüge glatt.
+    if (kind0) G.height[c] = clamp(G.height[c] + 1.2 * Math.min(1, near / 3) * (G.height[c] - ring / count), low, top);
+    G.age[c] = F.crust[s] ? 0 : sa / sw + dt;
     for (let i = 0; i < candP.length; i++) {
       if (i === w) continue;
       const o = candP[i], cm = len(velocityAt(sub(spin[p]!, spin[o]!), [vx, vy, vz]));

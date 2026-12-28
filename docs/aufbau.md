@@ -58,6 +58,7 @@ Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Urs
    Gebirge wachsen in Ketten, die neben der Naht herlaufen (`chains`), davor drückt ihr Gewicht das Vorland zu Ebenen ein.
 4. Heiße Stellen im Mantel setzen Vulkane auf die darüberziehende Platte.
 5. Verwitterung trägt Gebirge ab, Küsten gleichen sich aus. Das Innere der Kontinente schwimmt auf, enge Buchten und abgeschnittene kleine Becken verlanden. Über heißem Mantel wölben sich weite Hochländer.
+   Gestein wandert mit seiner Platte (`carryRock`). Das Mitteln zwischen den Zellen wird ausgeglichen, sonst wären alte Bergzüge nach 200 Mio. Jahren glatt: Mitten im Land ist der Höhenunterschied im Umkreis von 100 km wie auf der Erde rund 300 m.
    Vor ruhigen Küsten häuft sich Schutt zu Schelf, Kontinentalhang und Fächer (`marginDepth`), an Gräben und jungen Rissen nicht. Vorbild ist die Höhenverteilung der Erde: 4 % der Oberfläche liegen zwischen 0 und −200 m, 13 % zwischen −200 und −3000 m, 10 % zwischen 500 und 2000 m.
 6. Abtauchender Boden zieht seine Platte schneller, Zusammenstöße bremsen. Lange aneinandergepresste Kontinente verwachsen, große Platten brechen.
 
@@ -81,7 +82,7 @@ Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen 
 
 Auch sie werden immer neu gerechnet. Gespeichert wird nur, was jemand von Hand gemalt hat (`Fields.biome`, `Fields.ore`, 0 heißt automatisch).
 
-1. Vom Meer aus wird das Land in der Reihenfolge seiner Höhe geflutet. So findet jede Zelle einen Weg zum Wasser, auch aus Senken. Eingeschlossene Wasserflächen unter 0,4 % der Kugel sind Seen (`Rivers.lake`): Fließt mehr hinein, als verdunstet, laufen sie an ihrer niedrigsten Stelle über, sonst sind sie Endseen. Tiefe Senken in Trockengebieten bleiben Salzpfannen, in denen Flüsse versiegen. Dort liegt auch Salz.
+1. Vom Meer aus wird das Land in der Reihenfolge seiner Höhe geflutet. So findet jede Zelle einen Weg zum Wasser, auch aus Senken. Eingeschlossene Wasserflächen unter 0,4 % der Kugel sind Seen (`Rivers.lake`): Fließt mehr hinein, als verdunstet, laufen sie an ihrer niedrigsten Stelle über, sonst sind sie Endseen. Senken in Trockengebieten, die tiefer als 220 m sind, bleiben Salzpfannen, in denen Flüsse versiegen. Dort liegt auch Salz.
 2. Regen, der nicht verdunstet, sammelt sich entlang dieser Wege. Ab 220 m³/s gilt ein Lauf als Fluss.
 3. Viel Wasser und Gefälle graben Täler (`Rivers.carve`). Das Tal liegt über der gespeicherten Höhe und verschwindet, wenn der Fluss verschwindet.
 4. Aus Klima, Höhe, Hang und Wasser folgt die Landschaft, daraus die Fruchtbarkeit.

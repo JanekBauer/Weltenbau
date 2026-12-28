@@ -5,6 +5,7 @@ import { ARTS, gifts, knows, ready, setArt } from './lore';
 import { played } from './me';
 import { personName } from './peoples';
 import { addRealm, citiesOf, cityOf, tie } from './politics';
+import { foundProvince } from './provinces';
 import { addCity } from './settle';
 import { Teller } from './teller';
 import { atWar } from './trade';
@@ -102,6 +103,7 @@ function pirates(A: Age, G: Ground, T: Teller) {
       const c = addCity(A, G, T, n.cell, A.folk[n.cell], 0), y = addRealm(A, T, c);
       c.realm = y.id; c.under = [[A.year, y.id]]; c.pop = 4000; c.wealth = Math.min(1e5, n.loot * 0.2); y.gov = 3; y.gold = Math.min(1e5, n.loot * 0.2); y.army = n.ships * 60;
       n.gone = A.year; A.dirty = true;
+      if (A.provinces) foundProvince(A, c);
       T.tell('pirat', n.cell, 3, `Aus dem Piratennest „${n.name}“ wird eine freie Stadt. In {c:${c.id}} regieren die Kapitäne selbst und nennen ihr Reich {r:${y.id}}.`, [y.id]);
     }
   }
