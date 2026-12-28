@@ -562,6 +562,14 @@ void main() {
     vec2 up = vec2(hx - h, hy - h); up /= max(length(up), 1e-6);
     line *= smoothstep(-0.7, 0.0, (ground(normalize(d + (e * up.x + n * up.y) * px * (1.5 - 1.3 * above / perPx))) - uSea) / perPx);
   }
+  if (above < 0.0 && rim <= 0.0 && gScale > 1500.0 && uDetail > 0.0 && uPaintMix <= 0.0 && (uLayerMix <= 0.0 || uLayer == 4) && (uStyle == 0 || uStyle == 3) && snow < 0.3) {
+    // Aus der Nähe lebt das Wasser: Brandung in zwei, drei Säumen vor der Küste, draußen kleine Wellen
+    float close = smoothstep(1500.0, 3000.0, gScale), way = -above / perPx * 1000.0 / gScale;
+    vec4 w1 = noise(TURN * d * 900.0), w2 = noise(TURN * d * 3400.0 + w1.yzw * 0.4);
+    float run = way * 1.1 + 0.55 * w1.x, surf = smoothstep(0.24, 0.0, abs(fract(run) - 0.5)) * smoothstep(2.9, 0.5, run) * smoothstep(-0.25, 0.25, w1.y + 0.4 * w2.x);
+    col *= 1.0 + close * (uStyle == 3 ? 0.20 : 0.032) * (w2.y + 0.6 * w1.z) * uDetail;
+    col = mix(col, uStyle == 3 ? vec3(0.72, 0.84, 0.88) : vec3(0.97, 0.99, 1.0), close * uDetail * 0.70 * surf);
+  }
   col = mix(col, shoreInk, line * shore);
   if (uPaintMix > 0.0 && above > 0.0) {
     vec4 own = texture(uPaint, wd);
