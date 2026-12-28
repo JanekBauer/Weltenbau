@@ -31,11 +31,20 @@ export interface Land {
   volcano: Uint8Array;
 }
 
+/** 1 für jede Zelle, die höchstens so viele km von einer markierten entfernt liegt */
+function around(S: Sphere, from: Uint8Array, km: number): Uint8Array {
+  const out = new Uint8Array(S.n), left = new Uint8Array(S.n), queue: number[] = [];
+  for (let c = 0; c < S.n; c++) if (from[c]) { out[c] = 1; left[c] = Math.max(1, Math.round(km / S.spacingKm)); queue.push(c); }
+  for (const c of queue) if (left[c]) for (let q = S.off[c]; q < S.off[c + 1]; q++) { const m = S.nb[q]; if (!out[m]) { out[m] = 1; left[m] = left[c] - 1; queue.push(m); } }
+  return out;
+}
+
 export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'causeT' | 'crust' | 'biome' | 'ore'>, sea: number, seed: string, k: Climate, r: Rivers): Land {
   const { n, off, nb, pos } = S, biome = new Uint8Array(n), fertile = new Float32Array(n), ore = new Uint8Array(n);
   const noise = makeNoise(mulberry32(hashStr(seed + '/natur'))), steep = new Float32Array(n);
   /** Große Zellen glätten Hänge. Ohne diesen Ausgleich stünde auf groben Netzen doppelt so viel Moor. */
   const rough = 0.33 * Math.sqrt(S.spacingKm / 92);
+  const now = f.causeT.reduce((a, b) => Math.max(a, b), 0);
   const volcano = findVolcanoes(S, f, sea, noise), ash = new Uint8Array(n);
   for (let c = 0; c < n; c++) if (volcano[c]) { ash[c] = 1; for (let q = off[c]; q < off[c + 1]; q++) ash[nb[q]] = 1; }
   for (let c = 0; c < n; c++) {
@@ -81,15 +90,20 @@ export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'cause
     fertile[c] = clamp((SOIL[b] + (b === Biome.Eis ? 0 : 0.42 * river * smooth(6, 14, hot) + ASH * ash[c] * smooth(6, 14, hot) * smooth(250, 700, rain))) * (1 - 0.75 * smooth(4, 18, steep[c])) * (0.9 + 0.25 * patch), 0, 1);
   }
   // Bodenschätze: Jede Art bekommt ein eigenes Zufallsfeld, Vorkommen liegen auf dessen Gipfeln, wo die Entstehung passt
+  const K = f.cause, old = (c: number) => now - f.causeT[c] > 80, by = around(S, volcano, 150), belt = around(S, K.map((k, c) => +(k === Cause.Kollision && !!old(c))), 700);
   const kinds: [number, number, (c: number) => number][] = [
-    [Ore.Eisen, 1, (c) => (f.cause[c] === Cause.Kern ? 0.62 : f.cause[c] === Cause.Kollision ? 0.55 : 0.25)],
-    [Ore.Kupfer, 2, (c) => (f.cause[c] === Cause.Vulkanbogen ? 0.75 : f.cause[c] === Cause.Inselbogen ? 0.6 : f.cause[c] === Cause.Kollision ? 0.35 : 0.1)],
-    [Ore.Kohle, 3, (c) => (f.height[c] - sea < 700 && k.rain[c] > 350 && f.crust[c] ? 0.52 : 0)],
-    [Ore.Salz, 4, (c) => (r.lake[c] === 3 ? 0.95 : f.cause[c] === Cause.Riss ? 0.7 : f.height[c] - sea < 900 ? (k.zone[c] === Zone.Wueste || k.zone[c] === Zone.Steppe ? 0.62 : 0.3) : 0)],
-    [Ore.Silber, 5, (c) => (f.cause[c] === Cause.Vulkanbogen || f.cause[c] === Cause.Kollision ? 0.42 : 0.08)],
-    [Ore.Gold, 6, (c) => (f.cause[c] === Cause.Vulkanbogen ? 0.42 : f.cause[c] === Cause.Kern && f.height[c] - sea > 300 ? 0.3 : 0.08)],
-    [Ore.Edelsteine, 7, (c) => (f.cause[c] === Cause.Kollision ? 0.36 : f.cause[c] === Cause.Kern ? 0.2 : 0)],
-    [Ore.Sternerz, 8, (c) => (f.cause[c] === Cause.Hotspot ? 0.9 : f.height[c] - sea > 3500 ? 0.3 : 0)],
+    [Ore.Eisen, 1, (c) => (K[c] === Cause.Kern ? 0.62 : K[c] === Cause.Kollision ? 0.55 : 0.25)],
+    // Kupfer und Silber setzen sich aus heißem Wasser unter Vulkanen ab, wie in den Anden
+    [Ore.Kupfer, 2, (c) => (by[c] ? 0.78 : K[c] === Cause.Vulkanbogen || K[c] === Cause.Inselbogen ? 0.55 : K[c] === Cause.Kollision ? 0.35 : 0.1)],
+    // Kohle entstand in Sümpfen im Vorland alter Gebirge, wie im Ruhrgebiet und in Pennsylvania
+    [Ore.Kohle, 3, (c) => (f.height[c] - sea < 700 && k.rain[c] > 350 && f.crust[c] ? (belt[c] ? 0.62 : biome[c] === Biome.Sumpf ? 0.55 : 0.4) : 0)],
+    [Ore.Salz, 4, (c) => (r.lake[c] === 3 ? 0.95 : K[c] === Cause.Riss ? 0.7 : f.height[c] - sea < 900 ? (k.zone[c] === Zone.Wueste || k.zone[c] === Zone.Steppe ? 0.62 : 0.3) : 0)],
+    [Ore.Silber, 5, (c) => (by[c] ? 0.48 : K[c] === Cause.Vulkanbogen || K[c] === Cause.Kollision ? 0.38 : 0.08)],
+    // Gold liegt in alten Faltengebirgen frei, die das Wetter schon tief abgetragen hat, und an Vulkanen
+    [Ore.Gold, 6, (c) => (K[c] === Cause.Vulkanbogen ? 0.4 : K[c] === Cause.Kollision && old(c) ? 0.36 : K[c] === Cause.Kern && f.height[c] - sea > 300 ? 0.26 : 0.08)],
+    // Rubine und Smaragde wachsen beim Zusammenstoß von Kontinenten, Diamanten stecken in deren ältesten Kernen
+    [Ore.Edelsteine, 7, (c) => (K[c] === Cause.Kollision ? 0.38 : K[c] === Cause.Kern && !belt[c] ? 0.3 : 0)],
+    [Ore.Sternerz, 8, (c) => (K[c] === Cause.Hotspot ? 0.9 : f.height[c] - sea > 3500 ? 0.3 : 0)],
   ];
   for (const [kind, i, chance] of kinds) {
     const z = 23 * i, value = (c: number) => noise(pos[c * 3] * 16 + z, pos[c * 3 + 1] * 16 - z, pos[c * 3 + 2] * 16 + 2 * z);

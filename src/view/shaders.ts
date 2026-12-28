@@ -83,14 +83,16 @@ void main() {
   o = vec4((-vSide.x * normalize(vSide.zw) * 127.0 + 128.0) / 255.0, vSide.y, 1.0 - far);
   gl_FragDepth = far;
 }`;
-/** Seen als Entfernung zum Ufer: `side` = Platz im Quadrat und halbe Achsen in km. Im Bild steht 0,5 für das Ufer, darüber liegt Wasser. */
+/** Seen als Entfernung zum Ufer: `side` = Platz im Quadrat und halbe Achsen in km. Im Bild steht 0,5 für das Ufer, darüber liegt Wasser.
+ *  Salzpfannen kommen mit negativer erster Achse und stehen ebenso in Grün. */
 export const LAKE_REACH = 40;
 export const lakeFrag = `${HEAD}
 in vec4 vSide; out vec4 o;
 void main() {
   vec2 half_ = abs(vSide.zw), at = vSide.xy * (half_ + ${LAKE_REACH.toFixed(1)}); float far = length(at / half_);
   if (vSide.w < 0.0) { o = vec4(0.5 + (half_.y - length(vec2(max(abs(at.x) - half_.x + half_.y, 0.0), at.y))) / ${(2 * LAKE_REACH).toFixed(1)}, 0.0, 0.0, 1.0); return; }
-  o = vec4(0.5 + (1.0 - far) * length(at) / max(far, 0.02) / ${(2 * LAKE_REACH).toFixed(1)}, 0.0, 0.0, 1.0);
+  float bank = 0.5 + (1.0 - far) * length(at) / max(far, 0.02) / ${(2 * LAKE_REACH).toFixed(1)};
+  o = vSide.z < 0.0 ? vec4(0.0, bank, 0.0, 1.0) : vec4(bank, 0.0, 0.0, 1.0);
 }`;
 /** Schein einer Stadt bei Nacht: `side` = Platz im Quadrat und Stärke */
 export const lightFrag = `${HEAD}
@@ -355,18 +357,24 @@ void main() {
   float above = h - uSea, tall = max(above, 0.0);
   float perPx = max(length(vec2(hx - h, hy - h)) / 1.3, 1.0);
   // Seen im Hochland liegen über dem Meeresspiegel. Für alles Weitere gelten sie als flaches Wasser, rim ist der Weg zum Ufer in Bildpunkten.
-  float rim = -9.0;
+  float rim = -9.0, deep = 0.0, pan = -40.0;
   if (above > 0.0 && uRiverKm > 0.0 && uDetail > 0.0) {
     vec3 at = bend(d, wildness(d));
-    float far = (texture(uLake, at).r - 0.5) * ${(2 * LAKE_REACH).toFixed(1)};
+    vec2 basin = (texture(uLake, at).rg - 0.5) * ${(2 * LAKE_REACH).toFixed(1)}; float far = basin.x;
+    // Salzpfannen haben keinen festen Rand, sie laufen in Zungen aus
+    if (basin.y > -30.0) { vec3 q = TURN * d / uCell; pan = basin.y + 13.0 * noise(q * 2.0 + 3.0).x + 7.0 * noise(q * 6.0).y + 3.0 * noise(q * 17.0).z; }
     if (far > -20.0) {
       vec3 q = TURN * d / uCell;
       far += min(6.0 + 0.4 * max(far, 0.0), 16.0) * (1.3 * noise(q * 2.4 + 5.0).x + 0.8 * noise(q * 5.5).y + 0.35 * noise(q * 13.0).z);
       rim = far / (6371.0 * px) - 0.5;
-      if (rim > 0.0) { above = -rim * perPx; hx = hy = h; }
+      if (rim > 0.0) { above = -rim * perPx; hx = hy = h; deep = smoothstep(0.0, 26.0, far); }
     }
   }
+  // Wo zwei Teile eines Sees aneinanderstoßen, wächst der Weg zum Ufer kaum. Dort würde die Uferlinie sonst zum Klecks.
+  float bank = rim / clamp(length(vec2(dFdx(rim), dFdy(rim))), 0.2, 1.0);
   vec3 col = tint(rim > 0.0 ? -2300.0 : above, perPx);
+  // Auch Seen sind am Ufer heller und zur Mitte hin tiefer
+  if (rim > 0.0) col *= mix(vec3(1.07, 1.05, 1.03), vec3(0.84, 0.90, 0.95), deep);
   // Schräglicht von Nordwesten; aus der Ferne überhöht, damit Gebirge lesbar bleiben
   float boost = 22.0 * pow(uScale / 300.0, -0.55);
   vec2 slope = vec2(hx - h, hy - h) / (eps * 6371000.0) * boost * (above > 0.0 ? 1.0 : 0.4);
@@ -438,6 +446,13 @@ void main() {
           // In den wechselfeuchten Tropen bringt der Sommer den Regen
           float monsoon = smoothstep(17.0, 23.0, mean) * smoothstep(0.25, 0.55, air.b) * smoothstep(0.36, 0.50, light) * uSeason.z;
           lay = mix(lay, summer > 0.0 ? lay * vec3(0.72, 1.02, 0.66) : lay * vec3(1.12, 1.0, 0.86), monsoon * 0.75 * abs(summer));
+        }
+        if (pan > -8.0) {
+          // Salzpfanne: heller Saum, weiße Kruste mit Rissen, in der Mitte ein flacher Rest Lauge
+          float crust = smoothstep(-2.0, 3.0, pan), near_ = smoothstep(2500.0, 6000.0, gScale); vec4 g4 = noise(TURN * d * 1500.0 + 5.0);
+          vec3 salt = mix(vec3(0.95, 0.935, 0.90), vec3(0.70, 0.85, 0.84), 0.75 * smoothstep(10.0, 20.0, pan + 7.0 * g2.y)) * (1.0 + 0.05 * g2.x);
+          salt *= 1.0 - near_ * 0.16 * smoothstep(0.07, 0.0, min(abs(g4.x), abs(g4.y)));
+          lay = mix(lay * (1.0 + 0.10 * smoothstep(-8.0, -1.0, pan)), salt, crust * 0.92);
         }
         if (uFields > 0.0 && gScale > 1300.0 && above > 0.0) {
           // Felder rund um die Städte: Flure aus schmalen Schlägen, jede Flur anders gedreht, dazwischen Hecken
@@ -559,6 +574,8 @@ void main() {
       float wide = max(0.45 + 0.75 * big, (1.2 + 2.6 * big * big) / (6371.0 * px) * 0.5);
       float show = smoothstep(-0.25, 0.25, big - 0.9 + 0.75 * log2(max(uScale, 60.0) / 420.0));
       float a = (1.0 - smoothstep(wide - 0.6, wide + 0.6, dist)) * show * uDetail;
+      // In der Salzpfanne versickert der Fluss
+      a *= 1.0 - smoothstep(-3.0, 9.0, pan);
       col = mix(col, river, a * (uLayer > 0 && uLayer < 4 ? 1.0 - 0.45 * uLayerMix : 1.0) * (1.0 - 0.7 * snow));
     }
   }
@@ -566,8 +583,8 @@ void main() {
   // Vor allem auf der Seite des Wassers, sonst sprenkelt sie jede Flussaue
   // Aus der Ferne eine feinere Feder, sonst werden kleine Binnengewässer zu Klecksen
   float fine = uStyle == 1 || uStyle == 2 ? mix(0.5, 1.0, smoothstep(130.0, 420.0, uScale)) : 1.0;
-  float line = above > 0.0 ? 1.0 - smoothstep(0.2, 0.7, above / perPx) : 1.0 - smoothstep(0.8 * fine, 1.9 * fine, -above / perPx);
-  if (above > 0.0) line = max(line, smoothstep(-1.2, -0.2, rim)); else if (rim <= 0.0) line *= 1.0 - smoothstep(150.0, 500.0, -above);
+  float line = above > 0.0 ? 1.0 - smoothstep(0.2, 0.7, above / perPx) : 1.0 - smoothstep(0.8 * fine, 1.9 * fine, rim > 0.0 ? bank : -above / perPx);
+  if (above > 0.0) line = max(line, smoothstep(-1.2, -0.2, bank)); else if (rim <= 0.0) line *= 1.0 - smoothstep(150.0, 500.0, -above);
   // Am Rand eines steilen Grabens im flachen Wasser täuscht die Neigung Land vor. Ein Blick in diese Richtung zeigt, ob dort wirklich welches ist.
   if (above < 0.0 && rim <= 0.0 && line > 0.02 && uSwift < 0.5 && uScale > 800.0) {
     vec2 up = vec2(hx - h, hy - h); up /= max(length(up), 1e-6);
@@ -744,10 +761,16 @@ void main() {
  * Gezeichnete Berge und Bäume. Zu jeder Nummer gehört ein fester Ort der Kugel, gleichmäßig verteilt und von Nord nach Süd gezählt.
  * Deshalb verdeckt ein südliches Zeichen immer die nördlichen hinter ihm, wie auf alten Karten.
  */
+/** Plätze für Bäume und gezeichnete Zeichen: Reihen auf gleicher Breite, jede zweite um eine halbe Lücke versetzt */
+export const PLACE = `// Es braucht nur die Reihen und Spalten im Blick und nicht den ganzen Breitenkreis
+  int line = uFirst + gl_InstanceID / uAcross, place = gl_InstanceID % uAcross; float lat = 1.5707963 - (float(line) + 0.5) * uGlyphStep; if (lat < -1.5707963) return;
+  int places = max(1, int(6.2831853 * cos(lat) / uGlyphStep)); if (place >= places) return;
+  place += int(floor(uLon / 6.2831853 * float(places))) - min(uAcross, places) / 2; place = (place % places + places) % places;
+  uint u = uint(line) * 32768u + uint(place); float placeLon = (float(place) + 0.5 * float(line & 1)) / float(places) * 6.2831853;`;
 export const glyphVert = `${HEAD}
 in vec3 position;
 uniform samplerCube uHeight, uPlate, uRiver, uLake, uPaint; uniform sampler3D uNoise;
-uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintMix, uPaintKin, uRiverKm; uniform int uGlobe, uFirst, uCount; uniform vec2 uCenter, uSize;
+uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintMix, uPaintKin, uRiverKm; uniform int uGlobe, uFirst, uAcross; uniform vec2 uCenter, uSize;
 out vec2 vUv; flat out vec4 vOwn; flat out float vLeaf; out float vShow;
 const float PI = 3.14159265;
 ${GROUND}
@@ -755,12 +778,12 @@ ${GROUND}
 float lot(uint u, uint k) { u = (u ^ 61u) * k; u = (u ^ (u >> 15)) * 2246822519u; u = (u ^ (u >> 13)) * 3266489917u; u ^= u >> 16; return float(u >> 8) / 16777216.0; }
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vUv = vec2(0.0); vOwn = vec4(0.0); vShow = 0.0; vLeaf = 0.0;
-  int id = uFirst + gl_InstanceID; uint u = uint(id);
+  ${PLACE}
   gScale = uScale;
-  float r1 = float((u * 2654435769u) >> 8) / 16777216.0, r2 = lot(u, 1597334677u), r3 = lot(u, 3812015801u);
-  float y = 1.0 - 2.0 * (float(id) + 0.5) / float(uCount), lon = r1 * 2.0 * PI, lat = asin(y);
-  // Etwas verschoben, sonst sieht man die Spirale der Orte
-  lat += (r2 - 0.5) * uGlyphStep * 0.95; lon += (r3 - 0.5) * uGlyphStep * 0.95 / max(cos(lat), 0.2);
+  float r2 = lot(u, 1597334677u), r3 = lot(u, 3812015801u);
+  float lon = placeLon;
+  // Etwas verschoben, sonst sieht man die Reihen
+  lat += (r2 - 0.5) * uGlyphStep * 1.1; lon += (r3 - 0.5) * uGlyphStep * 1.1 / max(cos(lat), 0.2);
   if (abs(lat) > 1.5) return;
   vec3 d = vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon)); vec2 at;
   if (uGlobe == 1) {

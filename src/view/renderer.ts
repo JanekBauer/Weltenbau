@@ -269,6 +269,11 @@ export class WorldRenderer {
       lay(at, u, v, a, b);
       if (to >= 0 && R.pool[c] > big && R.pool[to] > big) { const w = 0.9 * Math.min(b, wide(to)[1]); lay(add(at, scale(way, 0.5)), u, v, (Math.hypot(...way) * RADIUS_KM) / 2 + w, -w); }
     }
+    // Salzpfannen, in denen die Flüsse der Trockengebiete enden. Je mehr Wasser ankommt, desto größer.
+    for (let c = 0; R && c < S.n; c++) if (R.lake[c] === 3 && !(R.pool[c] > 0)) {
+      const at = S.at(c), [e, n] = eastNorth(at), t = c * 2.4, u = add(scale(e, Math.cos(t)), scale(n, Math.sin(t))), v = add(scale(e, -Math.sin(t)), scale(n, Math.cos(t))), size = Math.min(0.42 * S.spacingKm, 15 + 9 * Math.sqrt(R.flow[c] / RIVER));
+      lay(at, u, v, 1.25 * size, 0.8 * size); for (let i = side.length - 24; i < side.length; i += 4) side[i + 2] = -side[i + 2];
+    }
     const mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined;
     // Überdecken sich zwei Seen, zählt das nähere Ufer
     gl.enable(gl.BLEND); gl.blendEquation(gl.MAX);
@@ -350,12 +355,14 @@ export class WorldRenderer {
     // Jede Stufe ist viermal so dicht wie die vorige, die Zeichen sind dadurch 15 bis 30 Bildpunkte groß
     const count = 3000 * 4 ** Math.max(0, Math.min(5, Math.floor(Math.log2(c.scale / 15 / Math.sqrt(3000 / (4 * Math.PI)))))), step = Math.sqrt((4 * Math.PI) / count);
     // Nur die Breiten, die zu sehen sind. Auf dem Globus reicht der Blick je nach Neigung bis über den Pol.
-    const reach = Math.max(c.cy, c.h - c.cy) / c.scale, span = c.mode === 'globus' ? Math.asin(Math.min(1, reach)) + 0.1 : reach, at = (lat: number) => Math.round(((1 - Math.sin(Math.max(-Math.PI / 2, Math.min(Math.PI / 2, lat)))) / 2) * count);
-    const first = at(c.lat + span + 3 * step), last = c.mode === 'globus' && c.lat - span < -1.4 ? count : at(c.lat - span - 3 * step);
-    Object.assign(u, { uGlyphStep: step, uFirst: first, uCount: count, uSize: [w, h] });
+    const reach = Math.max(c.cy, c.h - c.cy) / c.scale, span = c.mode === 'globus' ? Math.asin(Math.min(1, reach)) + 0.1 : reach;
+    const first = Math.max(0, Math.floor((Math.PI / 2 - c.lat - span) / step) - 3), rows = Math.min(Math.ceil(Math.PI / step), Math.ceil((Math.PI / 2 - c.lat + span) / step) + 3) - first;
+    // Auf der Karte dazu nur die Längen im Bild, auf dem Globus der ganze Kreis
+    const ring = Math.ceil((2 * Math.PI) / step), across = c.mode === 'globus' ? ring : Math.min(ring, Math.ceil((2 * Math.max(c.cx, c.w - c.cx)) / (c.scale * c.kx * step)) + 8);
+    Object.assign(u, { uGlyphStep: step, uFirst: first, uAcross: across, uSize: [w, h] });
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
     this.signs.prog.use(u);
-    kit.repeat(this.signs.card, Math.max(0, last - first));
+    kit.repeat(this.signs.card, Math.max(0, rows * across));
     gl.disable(gl.BLEND);
   }
 
@@ -399,10 +406,17 @@ export class WorldRenderer {
     if (!this.woods) { u.uWoods = kit.picture(woodSheet()); this.woods = { prog: new Program(gl, woodVert, woodFrag), card: kit.mesh(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3) }; }
     // Doppelt so viele Orte je Stufe, die Bäume stehen dadurch in der Bildmitte 11 bis 16 Bildpunkte auseinander, auf kleinen Geräten etwas weiter
     const count = 3000 * 2 ** Math.max(0, Math.min(11, Math.floor(2 * Math.log2(c.scale / (this.small ? 14 : 11) / Math.sqrt(3000 / (4 * Math.PI)))))), step = Math.sqrt((4 * Math.PI) / count);
-    const at = (lat: number) => Math.round(((1 - Math.sin(Math.max(-Math.PI / 2, Math.min(Math.PI / 2, lat)))) / 2) * count), first = at(c.lat + reach + step), last = at(c.lat - reach - step);
-    Object.assign(u, { uGlyphStep: step, uTall: step * Math.min(1, (c.scale - 1000) / 800), uReach: reach, uFirst: first, uCount: count });
+    // Fenster aus Reihen und Spalten um die Bildmitte. Zum Pol hin ist der Bogen auf dem Breitenkreis länger als der gerade Weg.
+    const top = Math.max(0, Math.floor((Math.PI / 2 - c.lat - reach) / step) - 1), rows = Math.min(Math.ceil(Math.PI / step), Math.ceil((Math.PI / 2 - c.lat + reach) / step) + 1) - top;
+    let half = reach;
+    for (let i = -32; i <= 32; i++) {
+      const lat = c.lat + (reach * i) / 32; if (Math.abs(lat) >= Math.PI / 2) continue;
+      half = Math.max(half, Math.cos(lat) * Math.acos(Math.max(-1, Math.min(1, (Math.cos(reach) - Math.sin(lat) * Math.sin(c.lat)) / (Math.cos(lat) * Math.cos(c.lat) + 1e-9)))));
+    }
+    const across = Math.ceil((2.06 * half) / step) + 4;
+    Object.assign(u, { uGlyphStep: step, uTall: step * Math.min(1, (c.scale - 1000) / 800), uReach: reach, uFirst: top, uAcross: across, uLon: c.lon });
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-    this.woods.prog.use(u); kit.repeat(this.woods.card, Math.max(0, last - first));
+    this.woods.prog.use(u); kit.repeat(this.woods.card, Math.max(0, rows * across));
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   }
 

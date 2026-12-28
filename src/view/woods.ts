@@ -1,6 +1,6 @@
 /** Bäume für das Relief: bunte Vorlagen, die der Shader als aufrechte Karten ins Gelände stellt */
 import { mulberry32 } from '../core/random';
-import { GROUND, HEAD, LAKE_REACH } from './shaders';
+import { GROUND, HEAD, LAKE_REACH, PLACE } from './shaders';
 
 /** Vorlagen je Reihe und Reihen des Bogens: Nadelbaum, Laubbaum, Urwaldriese, Schirmakazie */
 const COLS = 4, ROWS = 4, CELL = 96;
@@ -30,16 +30,16 @@ export function woodSheet(): HTMLCanvasElement {
 export const woodVert = `${HEAD}
 in vec3 position;
 uniform samplerCube uHeight, uPlate, uRiver, uLake, uLight; uniform float uFields; uniform sampler3D uNoise;
-uniform float uSea, uDetail, uCell, uLift, uFocal, uNear, uFar, uMesh, uGlyphStep, uRiverKm, uDist, uReach, uTall; uniform int uFirst, uCount;
+uniform float uSea, uDetail, uCell, uLift, uFocal, uNear, uFar, uMesh, uGlyphStep, uRiverKm, uDist, uReach, uTall; uniform int uFirst, uAcross; uniform float uLon;
 uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp, uSeason; uniform vec2 uView, uMid; uniform vec4 uFan;
 out vec2 vUv; out float vUp; flat out vec4 vMood; flat out float vAir, vBare;
 ${GROUND}
 float lot(uint u, uint k) { u = (u ^ 61u) * k; u = (u ^ (u >> 15)) * 2246822519u; u = (u ^ (u >> 13)) * 3266489917u; u ^= u >> 16; return float(u >> 8) / 16777216.0; }
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vUv = vec2(0.0); vMood = vec4(0.0); vAir = vBare = 0.0; vUp = 0.0;
-  int id = uFirst + gl_InstanceID; uint u = uint(id);
-  float r2 = lot(u, 1597334677u), r3 = lot(u, 3812015801u), lon = float((u * 2654435769u) >> 8) / 16777216.0 * 6.2831853, lat = asin(1.0 - 2.0 * (float(id) + 0.5) / float(uCount));
-  lat += (r2 - 0.5) * uGlyphStep; lon += (r3 - 0.5) * uGlyphStep / max(cos(lat), 0.2);
+  ${PLACE}
+  float r2 = lot(u, 1597334677u), r3 = lot(u, 3812015801u), lon = placeLon;
+  lat += (r2 - 0.5) * 1.3 * uGlyphStep; lon += (r3 - 0.5) * 1.3 * uGlyphStep / max(cos(lat), 0.2);
   vec3 d = vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon)), v = d - uEye; float far = length(v), z = dot(v, uLook);
   // Zu weit weg, hinter dem Auge oder neben dem Bild
   if (far > uReach || z < uNear || abs(dot(v, uRight)) * uFocal > (max(uMid.x, uView.x - uMid.x) + 40.0) * z) return;

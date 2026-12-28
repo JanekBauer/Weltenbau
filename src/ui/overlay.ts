@@ -57,7 +57,7 @@ export class Overlay {
   }
   forgetCenters() { this.centersOf = undefined; }
 
-  private vents: { at: Vec3; dice: number; live: boolean }[] = [];
+  private vents: { at: Vec3; dice: number; live: boolean; white?: boolean }[] = [];
   private ventsOf?: Float32Array | Uint8Array;
   private ventsAt = NaN;
   /** Vulkane der Welt. Welten ohne dieses Wissen bekommen sie auf Gipfeln, an denen vor kurzem welche entstanden, nie zwei dicht beieinander. */
@@ -66,7 +66,9 @@ export class Overlay {
     if (known) {
       if (this.ventsOf === known) return;
       this.ventsOf = known; this.vents = [];
-      known.forEach((v, c) => { if (v && h[c] > w.sea) this.vents.push({ at: S.at(c), dice: ((Math.imul(c + 1, 2654435769) >>> 8) & 0xffff) / 65536, live: v === 2 }); });
+      // Auf dem Gipfel, gut tausend Meter über dem Fuß, bleibt mancherorts auch im Sommer Schnee liegen
+      const air = this.s.nature!.climate, white = (c: number) => air.sea[c] + air.swing[c] - 0.006 * (h[c] - w.sea + 1300) < 4;
+      known.forEach((v, c) => { if (v && h[c] > w.sea) this.vents.push({ at: S.at(c), dice: ((Math.imul(c + 1, 2654435769) >>> 8) & 0xffff) / 65536, live: v === 2, white: white(c) }); });
       return;
     }
     if (this.ventsOf === h && this.ventsAt === w.t) return;
@@ -83,12 +85,16 @@ export class Overlay {
   }
   drawVents(way: 1 | 2 | { ink: string; paper: string }) {
     this.findVents();
-    const { g, cam } = this, pen = typeof way === 'object', size = pen ? Math.min(1.6, cam.scale / 1500) : cam.mode === 'relief' ? Math.min(1.5, Math.max(0.6, cam.scale / 2200)) : Math.min(0.9, cam.scale / 4500), seen: { x: number; y: number; dice: number; live: boolean }[] = [];
+    const { g, cam } = this, pen = typeof way === 'object', size = pen ? Math.min(1.6, cam.scale / 1500) : cam.mode === 'relief' ? Math.min(1.5, Math.max(0.6, cam.scale / 2200)) : Math.min(0.9, cam.scale / 4500), seen: { x: number; y: number; k: number; dice: number; live: boolean; white?: boolean }[] = [];
     for (const v of this.vents) {
       const p = cam.toScreen(v.at);
-      if (p && p[0] > -60 && p[1] > -20 && p[0] < cam.w + 60 && p[1] < cam.h + 90) seen.push({ x: p[0], y: p[1], dice: v.dice, live: v.live });
+      if (p && p[0] > -60 && p[1] > -20 && p[0] < cam.w + 60 && p[1] < cam.h + 90) {
+        // Im Relief werden sie zum Horizont hin kleiner
+        const q = cam.mode === 'relief' ? cam.toScreen(ahead(v.at, eastNorth(v.at)[0], 0.01)) : null, near = q ? Math.hypot(q[0] - p[0], q[1] - p[1]) / (0.01 * cam.scale) : 1;
+        seen.push({ ...v, x: p[0], y: p[1], k: size * (0.7 + 0.5 * v.dice) * Math.max(0.5, Math.min(1.15, near)) });
+      }
     }
-    for (const v of seen.sort((a, b) => a.y - b.y)) { g.save(); g.translate(v.x, v.y); g.scale(size * (0.85 + 0.35 * v.dice), size * (0.85 + 0.35 * v.dice)); if (pen) inkVolcano(g, way.ink, way.paper, v.live, v.dice); else volcano(g, v.live, way === 2, v.dice); g.restore(); }
+    for (const v of seen.sort((a, b) => a.y - b.y)) { g.save(); g.translate(v.x, v.y); g.scale(v.k, v.k); if (pen) inkVolcano(g, way.ink, way.paper, v.live, v.dice); else volcano(g, v.live, way === 2, v.dice, v.white); g.restore(); }
   }
 
   private screenDir(at: Vec3, v: Vec3): [number, number] | null {
