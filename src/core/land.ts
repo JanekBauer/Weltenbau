@@ -3,6 +3,7 @@ import { hashStr, makeNoise, mulberry32 } from './random';
 import { RIVER, type Rivers } from './rivers';
 import type { Sphere } from './sphere';
 import { clamp, smooth } from './vec';
+import { findVolcanoes } from './volcanoes';
 import { Cause, type Fields } from './world';
 
 /** Landschaften. Die Werte stehen in Weltdateien, wenn sie von Hand gemalt sind: nur hinten anfügen. 0 heißt „automatisch“. */
@@ -12,6 +13,9 @@ export const Biome = {
 export const BIOME_NAMES = ['Automatisch', 'Meer', 'Regenwald', 'Trockenwald', 'Savanne', 'Wüste', 'Steppe', 'Hartlaubwald', 'Laubwald', 'Mischwald', 'Nadelwald', 'Tundra', 'Eis', 'Hochgebirge', 'Sumpf', 'Grasland'];
 /** Wie gut sich dort Felder und Weiden anlegen lassen, 0 bis 1, ohne Rücksicht auf Hänge und Flüsse */
 const SOIL = [0, 0, 0.3, 0.5, 0.45, 0.02, 0.32, 0.6, 0.85, 0.65, 0.18, 0.04, 0, 0.05, 0.3, 0.8];
+
+/** So viel fruchtbarer macht Vulkanasche den Boden */
+const ASH = 0.22;
 
 /** Bodenschätze. Auch diese Werte stehen in Weltdateien. 0 = automatisch, 1 = von Hand entfernt. */
 export const Ore = { Auto: 0, Keins: 1, Eisen: 2, Kupfer: 3, Silber: 4, Gold: 5, Kohle: 6, Salz: 7, Edelsteine: 8, Sternerz: 9 } as const;
@@ -23,13 +27,17 @@ export interface Land {
   fertile: Float32Array;
   /** Vorkommen je Zelle, 0 = keines */
   ore: Uint8Array;
+  /** Werte von `Volcano`, 0 = keiner */
+  volcano: Uint8Array;
 }
 
-export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'crust' | 'biome' | 'ore'>, sea: number, seed: string, k: Climate, r: Rivers): Land {
+export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'causeT' | 'crust' | 'biome' | 'ore'>, sea: number, seed: string, k: Climate, r: Rivers): Land {
   const { n, off, nb, pos } = S, biome = new Uint8Array(n), fertile = new Float32Array(n), ore = new Uint8Array(n);
   const noise = makeNoise(mulberry32(hashStr(seed + '/natur'))), steep = new Float32Array(n);
   /** Große Zellen glätten Hänge. Ohne diesen Ausgleich stünde auf groben Netzen doppelt so viel Moor. */
   const rough = 0.33 * Math.sqrt(S.spacingKm / 92);
+  const volcano = findVolcanoes(S, f, sea, noise), ash = new Uint8Array(n);
+  for (let c = 0; c < n; c++) if (volcano[c]) { ash[c] = 1; for (let q = off[c]; q < off[c + 1]; q++) ash[nb[q]] = 1; }
   for (let c = 0; c < n; c++) {
     const h = f.height[c] - sea;
     if (h <= 0) { biome[c] = Biome.Meer; continue; }
@@ -68,8 +76,9 @@ export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'crust
     if (h < 1000 && hot > 8 && t > -9 && rain > 250 && soak > 1.8) b = Biome.Sumpf;
     if (f.biome[c] > Biome.Meer) b = f.biome[c];
     biome[c] = b;
+    // Verwitterte Asche gibt den besten Boden, deshalb leben auf Java und am Ätna so viele Menschen neben Vulkanen.
     // Flüsse machen auch Wüsten fruchtbar, steile Hänge und Kälte verhindern Felder
-    fertile[c] = clamp((SOIL[b] + (b === Biome.Eis ? 0 : 0.42 * river * smooth(6, 14, hot))) * (1 - 0.75 * smooth(4, 18, steep[c])) * (0.9 + 0.25 * patch), 0, 1);
+    fertile[c] = clamp((SOIL[b] + (b === Biome.Eis ? 0 : 0.42 * river * smooth(6, 14, hot) + ASH * ash[c] * smooth(6, 14, hot) * smooth(250, 700, rain))) * (1 - 0.75 * smooth(4, 18, steep[c])) * (0.9 + 0.25 * patch), 0, 1);
   }
   // Bodenschätze: Jede Art bekommt ein eigenes Zufallsfeld, Vorkommen liegen auf dessen Gipfeln, wo die Entstehung passt
   const kinds: [number, number, (c: number) => number][] = [
@@ -96,5 +105,5 @@ export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'crust
     }
   }
   for (let c = 0; c < n; c++) if (f.ore[c]) ore[c] = f.ore[c] === Ore.Keins || biome[c] <= Biome.Meer ? 0 : f.ore[c];
-  return { biome, fertile, ore };
+  return { biome, fertile, ore, volcano };
 }
