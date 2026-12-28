@@ -629,7 +629,7 @@ void main() {
     float f = min(260.0, 0.22 * gScale); vec4 w = noise(TURN * up * f) + 0.6 * noise(TURN * up * f * 2.7);
     vec3 tilted = normalize(up + w.yzw * 0.03), back = reflect(way, tilted); float graze = pow(1.0 - max(dot(-way, tilted), 0.0), 4.0);
     col = mix(col, sky(back, 0.0), wet * (0.05 + 0.5 * graze));
-    col += mix(vec3(1.0, 0.92, 0.75), vec3(1.0, 0.62, 0.35), uDusk.x) * pow(max(dot(back, uLight3), 0.0), 60.0) * wet * 0.5 * (1.0 - 0.75 * uDusk.y) * (1.0 - uBlank.a);
+    col += mix(vec3(1.0, 0.92, 0.75), vec3(1.0, 0.62, 0.35), uDusk.x) * pow(max(dot(back, uLight3), 0.0), 60.0) * wet * (uStyle == 3 ? 0.5 : 0.26) * (1.0 - 0.75 * uDusk.y) * (1.0 - uBlank.a);
   }
   if (uDusk.x > 0.0) col = mix(col, col * mix(vec3(0.50, 0.50, 0.72), vec3(1.22, 0.94, 0.66), smoothstep(0.35, 1.05, shade)), uDusk.x * (1.0 - 0.7 * wet));
   if (uDusk.y > 0.0) {
@@ -645,8 +645,10 @@ void main() {
   if (uSunMix > 0.0 && uGlobe == 1) {
     float high = dot(d, uSun), day = smoothstep(-0.12, 0.38, high);
     // Sonnenglanz auf offenem Wasser, von Wellen zerstreut
-    float glint = above < 0.0 ? pow(max(dot(normalize(d + noise(TURN * d * 130.0).yzw * 0.010), normalize(uSun + C)), 0.0), 150.0) * (1.0 - cloud) * (1.0 - snow) : 0.0;
-    vec3 lit = col * mix(vec3(0.10, 0.14, 0.22), vec3(1.10, 1.08, 1.04), day) + vec3(1.0, 0.90, 0.72) * glint * 0.55 * day;
+    // Sonnenglanz auf dem Meer: ein heller Kern in einem weiten, rauen Schein, wie auf Bildern aus der Umlaufbahn
+    float mirror = above < 0.0 ? max(dot(normalize(d + noise(TURN * d * 130.0).yzw * 0.004), normalize(uSun + C)), 0.0) : 0.0;
+    float glint = above < 0.0 ? (1.0 * pow(mirror, 420.0) + 0.42 * pow(mirror, 70.0) * (0.85 + 0.25 * noise(TURN * d * 90.0).x)) * (1.0 - cloud) * (1.0 - snow) : 0.0;
+    vec3 lit = col * mix(vec3(0.10, 0.14, 0.22), vec3(1.10, 1.08, 1.04), day) + mix(vec3(1.0, 0.62, 0.30), vec3(1.0, 0.92, 0.74), clamp(glint * 1.2, 0.0, 1.0)) * glint * 0.85 * day;
     // An der Grenze zur Nacht scheint die Sonne durch viel Luft und wird rötlich
     lit *= mix(vec3(1.0), vec3(1.22, 0.92, 0.74), smoothstep(-0.12, 0.05, high) * smoothstep(0.32, 0.08, high) * 0.7);
     if (day < 1.0) {
