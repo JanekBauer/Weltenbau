@@ -89,6 +89,8 @@ export interface Books {
   sworn?: boolean;
   /** Alter Kronschatz: Ihn darf niemand anrühren, nach der Rolle gehört er wieder dem Reich. */
   vault?: number;
+  /** Neuanfang bei leerer Kasse: Stand davor und danach. Wer im selben Jahr wieder geht, hinterlässt den alten Stand. */
+  fresh?: [number, number];
   /** Wonach die Baumeister von selbst bauen, Platz in AUTOS */
   auto?: number;
 }
@@ -104,7 +106,7 @@ export function readBooks(A: Age, P: Play) {
     purse: num(b.purse, 0), debt: num(b.debt, 0, 0), tax, toll: [toll[0], toll[1]], court: Math.round(num(b.court, 1, 0, 3)), clerks: Math.round(num(b.clerks, 1, 0, 3)), dues: Math.round(num(b.dues, 2, 0, 3)), mood: list(b.mood, base.mood, 100),
     queue: (Array.isArray(b.queue) ? b.queue : []).filter((q) => q && [q.c, q.k, q.y, q.n, q.p].every(Number.isFinite) && !!A.cities[q.c] && q.k >= 0).slice(0, 40), stock: list(b.stock, base.stock, 1e9), orders: whole(list(b.orders, base.orders, 2)), bans: (Array.isArray(b.bans) ? b.bans : []).filter((g) => Number.isInteger(g) && g >= 0 && g < 18),
     wards: map(b.wards), edicts: map(b.edicts, 6), bonds: map(b.bonds, 100), guard: num(b.guard, 0, 0), log: (Array.isArray(b.log) ? b.log : []).filter((l) => Array.isArray(l) && l.length === 4 && l.every(Number.isFinite)), rank: Math.round(num(b.rank, 0, 0, 4)), towns: (Array.isArray(b.towns) ? b.towns : []).filter((c) => !!A.cities[c]), built: num(b.built, 0, 0), passed: num(b.passed, 0, 0),
-    ...(bill && [bill.area, bill.to, bill.since, bill.step, bill.push].every(Number.isFinite) ? { bill } : {}), ...(Number.isInteger(b.post) && b.post! >= 0 && b.post! < 5 ? { post: b.post } : {}), ...(b.sworn ? { sworn: true } : {}), ...(Number.isFinite(b.vault) ? { vault: num(b.vault, 0, 0) } : {}), ...(num(b.auto, 0, 0, 3) ? { auto: Math.round(num(b.auto, 0, 0, 3)) } : {}),
+    ...(bill && [bill.area, bill.to, bill.since, bill.step, bill.push].every(Number.isFinite) ? { bill } : {}), ...(Number.isInteger(b.post) && b.post! >= 0 && b.post! < 5 ? { post: b.post } : {}), ...(b.sworn ? { sworn: true } : {}), ...(Number.isFinite(b.vault) ? { vault: num(b.vault, 0, 0) } : {}), ...(Array.isArray(b.fresh) && b.fresh.length === 2 && b.fresh.every(Number.isFinite) ? { fresh: b.fresh } : {}), ...(num(b.auto, 0, 0, 3) ? { auto: Math.round(num(b.auto, 0, 0, 3)) } : {}),
   };
 }
 export const booksOf = (P: Play): Books => (P.books ??= newBooks(P.tax));

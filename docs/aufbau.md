@@ -117,10 +117,10 @@ Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern d
 Zielwerte, gemessen an 24 Welten mit 8000 Zellen über je 1500 Jahre. `test/balance.test.ts` prüft die wichtigsten davon in zwei kleineren Läufen. Wer an Kriegen, Waren, Truppen oder Rassen dreht, misst nach.
 
 - Angreifer gewinnen 60 bis 70 % der Kriege, Verteidiger 20 bis 25 %. Ein Krieg dauert im Schnitt drei Jahre, je 100 Jahre gibt es etwa 27. Dafür sorgen drei Regeln in `politics.ts`: Im eigenen Land hilft die Landwehr (`defence`), gegen hoffnungslos Unterlegene zieht kaum jemand (`prize`), und wer mehr als `LOOMING` mal so stark ist wie das Opfer, bekommt es mit dessen Nachbarn zu tun (`counterweight`).
-- Keine Rasse hält im Jahr 1000 je Startvolk weniger als 0,6 oder mehr als 1,3 mal so viele Städte wie der Durchschnitt. Kampflust wirkt deshalb schwächer auf Heer und Kriegslust, Handwerk stärker auf das Wissen. Auch nach 1500 Jahren gilt die Spanne noch, und je Startvolk leben von allen Rassen ähnlich viele Leute. Orks haben viele kleine Städte, Elfen wenige große.
+- Keine Rasse hält im Jahr 1000 je Startvolk weniger als 0,6 oder mehr als 1,3 mal so viele Städte wie der Durchschnitt. Kampflust wirkt deshalb schwächer auf Heer und Kriegslust, Handwerk stärker auf das Wissen. Auch nach 1500 Jahren gilt die Spanne noch, und je Startvolk leben von allen Rassen ähnlich viele Leute. Orks haben viele kleine Städte, Elfen wenige große. Gemessen an 16 Welten mit 40000 Zellen: 0,92 bis 1,09 Städte je Startvolk.
 - Getreide kostet meist 0,4 bis 0,9. Über `DEAR` wird Brot knapp, über `HUNGER` hungern die Leute. Das trifft zu jeder Zeit wenige Städte.
 - Menschen und Städte folgen der Erde bei gleicher Technik: 200 bis 270 Mio. im Jahr 500, 800 bis 950 Mio. im Jahr 1000 (Zeit der Entdeckungen), 1,2 bis 1,4 Mrd. im Jahr 1500 (Zeit der Maschinen). 7 bis 14 % leben in Städten. Die größte Stadt ist im Jahr 1000 5- bis 8-mal so groß wie die hundertste, weil große Städte Leute aus ihren Nachbarn ziehen (`lure`).
-- Volle Kassen vergrößern das Heer, leere verkleinern es.
+- Volle Kassen vergrößern das Heer, leere verkleinern es. `treasury.ts` führt die Kassen aller Reiche, die niemand spielt: Feldzüge und ein großer Hof kosten, über drei Jahreseinnahmen Schulden gibt es keinen Kredit mehr, dann folgt der Staatsbankrott. Kontrolle: Die Kassen halten meist 0 bis 7 Jahreseinnahmen, 5 bis 8 % der Reiche haben Schulden, ein Reich geht im Mittel alle 200 Jahre bankrott.
 - Zu jeder Truppenart gibt es für denselben Sold eine bessere Mischung (`blend`).
 
 Der Herrscher-Modus wurde mit rund 250 simulierten Leben über je 100 Jahre gemessen. Vom Ritter oder Baron zum Grafen dauert es im Mittel 6 bis 12 Jahre, zum Herzog 13 bis 20. Wer dann das eigene Land vom Hof löst, trägt im Mittel nach 15 bis 40 Jahren eine Krone. Wer sich mit einer einzigen Stadt lossagt, bleibt klein oder verliert alles. Ein Umsturz gelingt im Mittel nach 13 bis 16 Jahren und kann den Kopf kosten. Der Wurf hängt an der Größe des Reichs und am eigenen Rang.
@@ -166,7 +166,7 @@ Alles hängt an `Play.books` (`Books` in `me.ts`) und fehlt damit ohne Rolle. `r
 - `fiefdeeds.ts` und `fiefcards.ts` enthalten die Taten und Karten dazu.
 - `manage.ts` ist der einzige Weg für die Oberfläche, etwas einzustellen (`manage` mit `set`), und liefert mit `counsel` die Hinweise unter „Worauf es ankommt“.
 - Einstellungen verändern keine Würfel: Wer nur die Steuern ändert, bekommt im selben Jahr dieselben Karten.
-- Reiche horten über Jahrhunderte. Wer einen Thron besteigt, findet deshalb vier Jahreseinnahmen vor, der Rest liegt im Kronschatz (`seal`) und kehrt am Ende der Rolle zurück. Fremde Schätze gehen über `plunder`.
+- Reiche horten über Jahrhunderte. Wer einen Thron besteigt, findet deshalb höchstens vier und mindestens zweieinhalb Jahreseinnahmen vor, der Rest liegt im Kronschatz (`seal`) und kehrt am Ende der Rolle zurück. Fremde Schätze gehen über `plunder`.
 - Das Fenster liegt in `ui/desk.ts` und den Dateien `desk…`. Es zeichnet sich nach jeder Änderung neu und findet das bediente Feld über `data-k` wieder, jedes Bedienelement braucht also ein eigenes `data-k`.
 
 Kontrolle mit simulierten Mitspielern steht unter „Balance“.

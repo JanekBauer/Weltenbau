@@ -114,7 +114,7 @@ export function spread(A: Age, G: Ground) {
       if (v < dist[m] && v < reach) { dist[m] = v; from[m] = c; A.home[m] = id; heap.push(v, m); }
     }
   }
-  const old = new Map(A.routes.map((r) => [`${r.a}-${r.b}`, r.flow])), best = new Map<string, [number, number, number, boolean]>();
+  const old = new Map(A.routes.map((r) => [`${r.a}-${r.b}`, r])), best = new Map<string, [number, number, number, boolean]>();
   const meet = (where: ArrayLike<number>, D: Float32Array, sea: boolean) => {
     for (let c = 0; c < n; c++) {
       const a = where[c];
@@ -149,8 +149,9 @@ export function spread(A: Age, G: Ground) {
   for (const [key, v] of landWays) { const s = best.get(key); if (!s || v[0] <= s[0]) best.set(key, v); }
   const walk = (c: number, back: Int32Array) => { const out = []; for (let x = c; x >= 0; x = back[x]) { out.push(x); if (!G.wet[x] && back === seaFrom) break; } return out; };
   A.routes = [...best].filter(([, [d]]) => d < 40).map(([key, [d, c, m, sea]]): Route => {
-    const [a, b] = key.split('-').map(Number), back = sea ? seaFrom : from;
-    return { a, b, cells: [...walk(c, back).reverse(), ...walk(m, back)], days: d, sea, flow: old.get(key) ?? GOODS.map(() => 0), worth: 0 };
+    const [a, b] = key.split('-').map(Number), back = sea ? seaFrom : from, was = old.get(key);
+    // Auch der Wert bleibt, sonst stünden Seuchen, Piraten und Karte bis zum nächsten Handelsjahr vor leeren Straßen
+    return { a, b, cells: [...walk(c, back).reverse(), ...walk(m, back)], days: d, sea, flow: was?.flow ?? GOODS.map(() => 0), worth: was?.worth ?? 0 };
   });
   paintOwners(A, G);
   harvest(A, G);
