@@ -31,6 +31,7 @@ export function roof(poly: P[], hip = 0.6): Facet[] {
 export function tall(b: Block): number {
   const size = Math.sqrt(Math.abs(areaOf(b.poly))), k = b.kind;
   if (k === W.Friedhof) return 0.02;
+  if (b.step) return 0.085 * b.step + (b.step > 3 ? 0.03 : 0);
   if (b.great) return k === W.Burg ? 0.34 : k === W.Tempel ? 0.26 : k === W.Park ? 0.09 : 0.17;
   const f = k === W.Armenviertel || k === W.Vorstadt || k === W.Feld ? 0.36 : k === W.Adelsviertel || k === W.Kaufleute ? 0.62 : 0.48;
   return Math.min(0.13, Math.max(0.014, size * f)) * (0.8 + 0.4 * lot(b.poly[0]));

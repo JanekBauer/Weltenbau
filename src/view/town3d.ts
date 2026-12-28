@@ -72,6 +72,7 @@ export function townMesh(p: Plan, needle: boolean): { at: Float32Array; look: Fl
   for (const b of p.blocks) {
     const h = tall(b), q = b.poly, c = middle(q), dice = lot(q[0]), k = b.kind, poor = k === W.Armenviertel || k === W.Vorstadt || k === W.Feld || k === W.Gerber, fine = k === W.Adelsviertel || k === W.Kaufleute || k === W.Tempel || k === W.Gelehrte;
     if (k === W.Friedhof) { o.block(q, 0, h, STONE, 4); continue; }
+    if (b.step) { o.block(q, 0, h, blend([rgb('#c9b78a'), rgb('#e6d9b2')], b.step / 4) as V, 1); continue; }
     if (b.great && k === W.Burg) { crown(o, q, h, STONE); if (q.length === 4) { const t = ring(q[0], 0.045, 8); o.walls(t, 0, h + 0.1, STONE, 2); o.cone(q[0], 0.058, h + 0.1, h + 0.24, SLATE); } continue; }
     if (b.great && q.length > 8 && k === W.Tempel) {
       // Ein Wunder: drei runde Stufen, oben eine Kuppel

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CANAL, W, WALL, canMove, cityPlan, inside, middle, toLine, urban, type P, type PlanInput } from '../src/core/history/cityplan';
+import { STYLES } from '../src/core/history/townstyle';
+import { CANAL, W, WALL, WARDS, canMove, cityPlan, inside, middle, toLine, urban, type P, type PlanInput } from '../src/core/history/cityplan';
 
 const base: PlanInput = { seed: 7, pop: 60000, sea: 0.4, river: 0.2, roads: [2.6, 4.2], walls: true, castle: true, wonder: 'Große Bibliothek', trees: 0.5, farms: true };
 const city = (o: Partial<PlanInput>, e = {}) => cityPlan({ ...base, ...o }, e);
@@ -22,6 +23,18 @@ describe('Stadtplan', () => {
     const a = city({ pop: 5000 }), b = city({ pop: 200000 }), at = new Map(b.wards.map((w) => [w.id, w]));
     expect(built(b).length).toBeGreaterThan(built(a).length * 2);
     for (const w of built(a)) { expect(at.get(w.id)!.at).toEqual(w.at); expect(urban(at.get(w.id)!.kind)).toBe(true); }
+  });
+  it('baut für jede Rasse anders, aber mit denselben Vierteln am selben Platz', () => {
+    const plain = city({ pop: 200000 }), kinds = (p: typeof plain) => p.wards.map((w) => [w.id, w.kind]);
+    expect(city({ pop: 200000, race: 0 })).toEqual(plain); expect(city({ pop: 200000, race: 17 })).toEqual(plain);
+    for (const race of [1, 2, 3, 4, 5]) {
+      const p = city({ pop: 200000, race }), names = built(p).map((w) => w.name).filter(Boolean);
+      expect(kinds(p)).toEqual(kinds(plain)); expect(new Set(names).size).toBe(names.length); expect(names.length).toBeGreaterThan(20);
+      expect(names).not.toEqual(built(plain).map((w) => w.name).filter(Boolean));
+      expect(p.blocks.length).toBeGreaterThan(plain.blocks.length * 0.35); expect(p.blocks.every((b) => b.poly.length > 2 && b.poly.flat().every(Number.isFinite))).toBe(true);
+      expect(p.blocks.some((b) => b.step === 4)).toBe(race === 5);
+    }
+    for (const [race, x] of Object.entries(STYLES)) for (const [k, l] of Object.entries(x.names)) { expect(WARDS as readonly string[]).toContain(k); expect(new Set(l).size, `${race} ${k}`).toBe(l!.length); }
   });
   it('stellt Burg und Tempel an Land und verbindet beide Ufer mit einer Brücke', () => {
     let both = 0;

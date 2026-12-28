@@ -37,7 +37,7 @@ export function planInput(s: Session, c: City): PlanInput {
   const down = N.rivers.to[c.cell], roads = A.routes.filter((r) => !r.sea && (r.a === c.id || r.b === c.id)).sort((a, b) => b.worth - a.worth).map((r) => { const line = r.a === c.id ? r.cells : [...r.cells].reverse(); return heading(at, S.at(line[Math.min(2, line.length - 1)])); });
   const biome = G.biome[c.cell];
   return {
-    seed: hashStr(`${s.world.seed}:stadt:${c.id}`), pop: Math.max(200, c.pop), sea, river: G.river[c.cell] && down >= 0 ? heading(at, S.at(down)) : undefined, roads,
+    seed: hashStr(`${s.world.seed}:stadt:${c.id}`), pop: Math.max(200, c.pop), race: A.cultures[c.culture].race, sea, river: G.river[c.cell] && down >= 0 ? heading(at, S.at(down)) : undefined, roads,
     walls: !!c.walls && c.walls <= A.year, castle: A.realms[c.realm]?.capital === c.id || (!!c.walls && c.pop > 25000), wonder: c.wonder,
     trees: TREES[biome] ?? 0.3, farms: G.fertile[c.cell] > 0.12,
   };
