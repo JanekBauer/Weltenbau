@@ -59,6 +59,7 @@ Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Urs
 4. Heiße Stellen im Mantel setzen Vulkane auf die darüberziehende Platte.
 5. Verwitterung trägt Gebirge ab, Küsten gleichen sich aus. Das Innere der Kontinente schwimmt auf, enge Buchten und abgeschnittene kleine Becken verlanden. Über heißem Mantel wölben sich weite Hochländer.
    Gestein wandert mit seiner Platte (`carryRock`). Das Mitteln zwischen den Zellen wird ausgeglichen, sonst wären alte Bergzüge nach 200 Mio. Jahren glatt: Mitten im Land ist der Höhenunterschied im Umkreis von 100 km wie auf der Erde rund 300 m.
+   Land geht bei Zusammenstößen verloren und wächst an ruhigen Küsten nach. Fehlt viel, schwimmen die verdickten Kontinente höher auf. So bleiben auch nach 1200 Mio. Jahren 28 bis 30 % Land, und alle 400 bis 800 Mio. Jahre entsteht ein neuer Urkontinent.
    Vor ruhigen Küsten häuft sich Schutt zu Schelf, Kontinentalhang und Fächer (`marginDepth`), an Gräben und jungen Rissen nicht. Vorbild ist die Höhenverteilung der Erde: 4 % der Oberfläche liegen zwischen 0 und −200 m, 13 % zwischen −200 und −3000 m, 10 % zwischen 500 und 2000 m.
 6. Abtauchender Boden zieht seine Platte schneller, Zusammenstöße bremsen. Lange aneinandergepresste Kontinente verwachsen, große Platten brechen.
 
@@ -76,7 +77,7 @@ Das Klima folgt ganz aus Gelände, Meeresspiegel und zwei Reglern (`World.climat
 4. Kalte Luft hält weniger Wasser. Steigt sie an einem Gebirge auf, regnet sie ab, dahinter liegt der Regenschatten.
 5. Aus Temperatur, Schwankung, Regenmenge und Regenzeit ergeben sich die Klimazonen, vereinfacht nach Köppen.
 
-Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen Sahara, Amazonas- und Kongoregenwald, Monsun in Indien und Taiga an den richtigen Stellen. Von 77 bekannten Orten treffen 53 die Klimazone genau und 17 eine verwandte, die Temperatur liegt im Schnitt 2,7 °C daneben.
+Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen Sahara, Amazonas- und Kongoregenwald, Monsun in Indien und Taiga an den richtigen Stellen. Von 77 bekannten Orten treffen 53 die Klimazone genau und 16 eine verwandte, die Temperatur liegt im Schnitt 2,8 °C daneben.
 
 ## Flüsse und Landschaften
 
@@ -228,11 +229,17 @@ An steilen Hängen verwischt `ground` das Rauschen entlang der Fallrichtung (`fi
 
 Flüsse stehen im Würfel als Richtung zur Flussmitte, nicht als Entfernung (`riverFrag`). So bleiben auch dünne Läufe beim Hineinzoomen ganz. Ihre Schlingen im Flachland sind nur gezeichnet.
 
+Seen über dem Meeresspiegel (`Rivers.pool`) stehen in einem eigenen Würfel als Entfernung zum Ufer (`lakeFrag`). Der Shader behandelt sie danach wie flaches Wasser, deshalb gilt jeder Kartenstil auch für sie.
+
 Im Relief wird zuerst die Karte des sichtbaren Ausschnitts von oben gezeichnet und dann auf ein angehobenes Gitter gelegt. Jede Ebene funktioniert deshalb dort ohne eigenen Code. `Camera.toDir` und `toScreen` rechnen dieselbe Ansicht für Klicks und Beschriftungen nach.
 
 In Bewegung zeichnet die Karte einfacher (`swift`: das Schräglicht entsteht aus Nachbarpunkten) und auf langsamen Geräten gröber (`view/pace.ts` misst den Bildabstand). 220 ms nach der letzten Bewegung kommt das genaue Bild. Ändert sich nichts, wird nicht gezeichnet: Wer den Inhalt der Karte ändert, muss `stamp` im Zeichner erhöhen.
 
 Im Stil „Aus dem All“ kommen Sonne, Nachtseite, Lufthülle und Sterne dazu (`sunMix`), alles gerechnet je Bildpunkt. Die Sonne steht fest links über dem Betrachter, damit beim Drehen die Tagseite vorn bleibt. Die Wolken malt `cloudFrag` einmal je Klima auf einen eigenen Würfel (`cloudCube`), danach kosten sie nur zwei Blicke in eine Textur. Sie folgen dem Regen, Tiefs wickeln sie auf. Zu sehen sind sie nur beim Ansehen von Landschaft oder Höhen, nie mit einem Werkzeug oder unter Reichen, und beim Hineinzoomen lösen sie sich auf.
+
+Nachts leuchten die Städte: `lights` malt sie als Lichtpunkte auf einen Würfel, neu nur, wenn sich das Jahr der Geschichte ändert.
+
+Jahreszeiten (`season`, `seasonMix`) sind nur gezeichnet. Aus Jahresmittel und Schwankung folgt je Bildpunkt die Temperatur des Monats, daraus Schnee, Meereis, Herbstlaub und das Grün der Savannen. Ohne gewählte Jahreszeit zeigt die Karte das ganze Jahr wie bisher.
 
 `view/styles.ts` nennt die Kartenstile. Die Nummer geht als `uStyle` an den Shader, der Land, Meer, Küste und Flüsse umfärbt. `ui/storymap.ts` nimmt daraus Tinte und Papier für Namen und Zeichen. Der Stil gehört zum Gerät (`setting('stil')`), nicht zur Weltdatei.
 
