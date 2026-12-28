@@ -34,6 +34,8 @@ export function armsSvg(o: Arms, size: number, label = ''): SVGSVGElement {
   g.append(el('path', { d: SHIELD, fill: o.a }));
   if (PARTS[o.split]) g.append(el('path', { d: PARTS[o.split], fill: o.b, 'fill-rule': 'evenodd' }));
   if (SIGNS[o.charge]) g.append(el('path', { d: SIGNS[o.charge], fill: o.c, 'fill-rule': 'evenodd', transform: `translate(${BOX.x} ${BOX.y}) scale(${BOX.k})`, stroke: edge(o), 'stroke-width': '3', 'paint-order': 'stroke' }));
+  // Leichte Wölbung, nur wo man sie auch sieht
+  if (size >= 44) g.append(el('path', { d: 'M50 0H100V120H50Z', fill: '#14303f', opacity: '.13' }), el('path', { d: 'M0 0H100V14C60 12 30 20 16 70L0 80Z', fill: '#fff', opacity: '.17' }));
   svg.append(clip, g, el('path', { d: SHIELD, fill: 'none', stroke: '#14303f', 'stroke-width': size < 30 ? '7' : '4' }));
   return svg;
 }
