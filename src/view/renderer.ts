@@ -399,10 +399,17 @@ export class WorldRenderer {
     if (!this.woods) { u.uWoods = kit.picture(woodSheet()); this.woods = { prog: new Program(gl, woodVert, woodFrag), card: kit.mesh(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3) }; }
     // Doppelt so viele Orte je Stufe, die Bäume stehen dadurch in der Bildmitte 11 bis 16 Bildpunkte auseinander, auf kleinen Geräten etwas weiter
     const count = 3000 * 2 ** Math.max(0, Math.min(11, Math.floor(2 * Math.log2(c.scale / (this.small ? 14 : 11) / Math.sqrt(3000 / (4 * Math.PI)))))), step = Math.sqrt((4 * Math.PI) / count);
-    const at = (lat: number) => Math.round(((1 - Math.sin(Math.max(-Math.PI / 2, Math.min(Math.PI / 2, lat)))) / 2) * count), first = at(c.lat + reach + step), last = at(c.lat - reach - step);
-    Object.assign(u, { uGlyphStep: step, uTall: step * Math.min(1, (c.scale - 1000) / 800), uReach: reach, uFirst: first, uCount: count });
+    // Fenster aus Reihen und Spalten um die Bildmitte. Zum Pol hin ist der Bogen auf dem Breitenkreis länger als der gerade Weg.
+    const top = Math.max(0, Math.floor((Math.PI / 2 - c.lat - reach) / step) - 1), rows = Math.min(Math.ceil(Math.PI / step), Math.ceil((Math.PI / 2 - c.lat + reach) / step) + 1) - top;
+    let half = reach;
+    for (let i = -32; i <= 32; i++) {
+      const lat = c.lat + (reach * i) / 32; if (Math.abs(lat) >= Math.PI / 2) continue;
+      half = Math.max(half, Math.cos(lat) * Math.acos(Math.max(-1, Math.min(1, (Math.cos(reach) - Math.sin(lat) * Math.sin(c.lat)) / (Math.cos(lat) * Math.cos(c.lat) + 1e-9)))));
+    }
+    const across = Math.ceil((2.06 * half) / step) + 4;
+    Object.assign(u, { uGlyphStep: step, uTall: step * Math.min(1, (c.scale - 1000) / 800), uReach: reach, uFirst: top, uAcross: across, uLon: c.lon });
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-    this.woods.prog.use(u); kit.repeat(this.woods.card, Math.max(0, last - first));
+    this.woods.prog.use(u); kit.repeat(this.woods.card, Math.max(0, rows * across));
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   }
 
