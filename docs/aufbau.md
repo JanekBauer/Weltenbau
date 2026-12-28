@@ -59,6 +59,7 @@ Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Urs
 4. Heiße Stellen im Mantel setzen Vulkane auf die darüberziehende Platte.
 5. Verwitterung trägt Gebirge ab, Küsten gleichen sich aus. Das Innere der Kontinente schwimmt auf, enge Buchten und abgeschnittene kleine Becken verlanden. Über heißem Mantel wölben sich weite Hochländer.
    Gestein wandert mit seiner Platte (`carryRock`). Das Mitteln zwischen den Zellen wird ausgeglichen, sonst wären alte Bergzüge nach 200 Mio. Jahren glatt: Mitten im Land ist der Höhenunterschied im Umkreis von 100 km wie auf der Erde rund 300 m.
+   Land geht bei Zusammenstößen verloren und wächst an ruhigen Küsten nach. Fehlt viel, schwimmen die verdickten Kontinente höher auf. So bleiben auch nach 1200 Mio. Jahren 28 bis 30 % Land, und alle 400 bis 800 Mio. Jahre entsteht ein neuer Urkontinent.
    Vor ruhigen Küsten häuft sich Schutt zu Schelf, Kontinentalhang und Fächer (`marginDepth`), an Gräben und jungen Rissen nicht. Vorbild ist die Höhenverteilung der Erde: 4 % der Oberfläche liegen zwischen 0 und −200 m, 13 % zwischen −200 und −3000 m, 10 % zwischen 500 und 2000 m.
 6. Abtauchender Boden zieht seine Platte schneller, Zusammenstöße bremsen. Lange aneinandergepresste Kontinente verwachsen, große Platten brechen.
 
