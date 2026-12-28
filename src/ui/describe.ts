@@ -23,6 +23,7 @@ export function terrain(w: World, c: number): string {
   if (h > 0) {
     if (k === Cause.Hotspot && !w.f.crust[c]) return 'Vulkaninsel';
     if (k === Cause.Inselbogen && !w.f.crust[c]) return 'Inselbogen';
+    if (k === Cause.Riss) return 'Grabenbruch';
     return h > 3000 ? 'Hochgebirge' : h > 1300 ? 'Gebirge' : h > 500 ? 'Bergland' : h > 200 ? 'Hügelland' : 'Tiefland';
   }
   if (k === Cause.Senke) return 'Binnenmeer';
@@ -52,6 +53,8 @@ export function why(w: World, c: number): string {
       return `Unter der Kruste liegt eine heiße Stelle im Erdmantel. Die Platte wandert darüber hinweg, und so entsteht eine Kette von Vulkanen. ${since}`;
     case Cause.Senke:
       return `Mitten im Kontinent ist die Kruste gedehnt worden und eingesunken. Im Becken sammelt sich Wasser, bis Flüsse es mit Schutt aufgefüllt haben. ${ago < 10 ? 'Das Becken ist gerade erst entstanden.' : `Es ist vor ${age(ago)}n entstanden.`}`;
+    case Cause.Riss:
+      return `Hier ${ago < 30 ? 'wird' : 'wurde'} der Kontinent auseinandergezogen, bis der Boden zwischen zwei Rändern einsank. Aus so einem Graben kann ein neues Meer werden, oder er schläft ein und verlandet. ${since}`;
     case Cause.Hand:
       return `Das hast du von Hand geformt, bei einem Weltalter von ${age(f.causeT[c])}n.`;
   }

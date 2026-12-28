@@ -48,6 +48,8 @@ Standard ist der Urkontinent: ein offener Bogen um eine große Bucht, wie Pangae
 
 Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Ursache `Senke`). Zielwert sind im Schnitt 20 bis 25 Binnenmeere.
 
+Grabenbrüche wie in Ostafrika (`tear`, Ursache `Riss`) laufen 900 bis 3800 km durch einen Kontinent. Der Boden sinkt 30 Mio. Jahre lang ein, die Ränder heben sich, daneben brechen einzelne Vulkane aus. In den schmalen, tiefen Stücken stehen Ketten langer Seen (`pools`). Fast immer ist einer davon aktiv.
+
  Die Vergleichswerte stammen aus echten Küstendaten (Natural Earth) auf demselben Netz: rund 29 % Land, davon etwa 17 % der Zellen an der Küste.
 
 ## Ein Zeitschritt
