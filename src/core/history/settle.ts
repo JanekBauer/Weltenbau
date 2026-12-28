@@ -3,6 +3,7 @@ import { Heap, isOre, km, type Ground } from './ground';
 import { gifts } from './lore';
 import { Biome } from '../land';
 import { cityName, type Place } from './peoples';
+import { yieldOf } from './seasons';
 import { GOODS, harvest } from './trade';
 import { NO_CITY, NO_FOLK, NO_REALM, alive, type Age, type City, type Route } from './types';
 import type { Teller } from './teller';
@@ -10,7 +11,7 @@ import type { Teller } from './teller';
 /** Menschen, die eine Zelle ernährt */
 export function room(A: Age, G: Ground, c: number, folk: number): number {
   const k = A.cultures[folk], like = A.races[k.race].likes[G.biome[c]], f = G.fertile[c];
-  return G.area * like * (f ** 1.15 * (6 + 8 * k.tech) * gifts(k).feed + (G.coast[c] ? 0.7 : 0) + (isOre(G.ore[c]) ? 0.5 : 0) + 0.12);
+  return G.area * like * yieldOf(A, G.biome[c]) * (f ** 1.15 * (6 + 8 * k.tech) * gifts(k).feed + (G.coast[c] ? 0.7 : 0) + (isOre(G.ore[c]) ? 0.5 : 0) + 0.12);
 }
 
 /** Landvolk wächst, bis der Boden voll ist, und zieht dann weiter. */

@@ -86,6 +86,7 @@ export class StoryMap {
   /** Völker, die noch keine Stadt haben */
   private camps = new Set<number>();
   private order: City[] = [];
+  private ruins: City[] = [];
   private ways: { pts: Vec3[]; sea: boolean; worth: number }[] = [];
   /** zuletzt gezeichnete Städte für das Antippen */
   private spots: [number, number, number, number][] = [];
@@ -115,6 +116,7 @@ export class StoryMap {
     for (const c of A.cities) if (alive(c) && !((towns.get(c.culture)?.pop ?? 0) > c.pop)) towns.set(c.culture, c);
     this.folks = labelsOf(A, S, A.cultures, (c) => (A.folk[c] === NO_FOLK || !dry(c) ? -1 : A.folk[c]), (id) => { const t = towns.get(id)?.cell; return t !== undefined && A.folk[t] === id ? t : A.folk.indexOf(id); });
     this.camps = new Set(A.cultures.filter((k) => !towns.has(k.id)).map((k) => k.id));
+    this.ruins = A.cities.filter((c) => !alive(c) && c.end && dry(c.cell) && !A.cities.some((x) => alive(x) && x.cell === c.cell));
     this.order = A.cities.filter((c) => alive(c) && dry(c.cell)).sort((a, b) => b.pop - a.pop);
     this.ways = A.routes.filter((r) => r.worth > 0.4).map((r) => {
       const p = r.cells.map((c) => S.at(c)), pts = p.map((x, i) => (i && i < p.length - 1 ? norm(add(scale(x, 0.5), scale(add(p[i - 1], p[i + 1]), 0.25))) : x));
@@ -206,6 +208,15 @@ export class StoryMap {
       this.signs.push({ to: { kind: 'nest', id: n.id }, box: [x - 3, y - 21, x + 16, y + 3] });
       wave(); g.strokeStyle = PAPER; g.lineWidth = 5; g.stroke(); wave(); g.fillStyle = INK; g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke();
       g.fillStyle = PAPER; g.beginPath(); g.arc(x + 5, y - 15, 2, 0, 7); g.fill();
+    }
+    // Ruinen: zwei abgebrochene Säulen
+    if (near < 14) for (const c of this.ruins) {
+      const p = cam.toScreen(S.at(c.cell));
+      if (!on(p)) continue;
+      const [x, y] = p, shape = () => { g.beginPath(); g.moveTo(x - 6, y + 4); g.lineTo(x + 6, y + 4); g.moveTo(x - 3.5, y + 4); g.lineTo(x - 3.5, y - 5); g.moveTo(x + 3.5, y + 4); g.lineTo(x + 3.5, y - 1); };
+      this.signs.push({ to: { kind: 'stadt', id: c.id }, box: [x - 7, y - 7, x + 7, y + 6] });
+      for (const [lw, col] of [[5, PAPER], [2, c.id === o.city ? RED : INK]] as const) { shape(); g.strokeStyle = col; g.lineWidth = lw; g.stroke(); }
+      if (near < 6) { g.font = 'italic 400 13px "Alegreya Sans", sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.lineWidth = 3.5; g.strokeStyle = `rgba(${HALO},.88)`; g.strokeText(c.name, x + 10, y); g.fillStyle = INK; g.fillText(c.name, x + 10, y); }
     }
     // Städte: je näher, desto mehr
     const sick = new Set(A.plagues.flatMap((p) => p.now)), boxes: [number, number, number, number][] = [], most = o.all ? this.order.length : Math.round(Math.min(this.order.length, (26 * (16 / near) ** 1.5 + 8) * (o.more ?? 1))), capital = new Set(A.realms.filter(alive).map((r) => r.capital));

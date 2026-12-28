@@ -102,6 +102,10 @@ Eine Geschichte (`Story`) gehört zu genau einem Weltalter. Läuft die Erde weit
 
 In Texten der Chronik stehen Verweise wie `{c:12}` statt Namen, damit Umbenennen überall wirkt. Alle Eingriffe von Hand stehen in `edit.ts`. Städte, Reiche und Völker werden nie aus ihren Listen gelöscht, ihre Nummern sind Adressen.
 
+`seasons.ts` bringt die großen Rückschläge. Milde und kalte Zeiten (`Age.weather`) lösen einander alle 60 bis 220 Jahre ab. Sie verändern Ernten je nach Landschaft (`yieldOf`), am stärksten im Norden, im Gebirge und in der Steppe, und damit über den Brotpreis auch Unruhe und Kriege. Seuchen laufen die Handelswege entlang. Etwa jede dritte tötet wie die Pest 40 bis 60 % der Menschen in einer Stadt und kommt danach mehrmals schwächer wieder (`Age.echoes`). Kontrolle in vier Welten: Vom höchsten Stand gehen im schlimmsten Fall 9 bis 14 % der Weltbevölkerung verloren, die Bevölkerungsziele unter „Balance“ gelten weiter.
+
+`ruins.ts` lässt Städte vergehen: Sieger brennen manche nieder (`razed`), anderen fehlt eines Tages die Grundlage (`City.fades`), und sie leeren sich über Jahrzehnte. Ruinen bleiben mit `gone`, `end` und `peak` in der Liste und stehen auf der Karte. Entsteht am selben Ort wieder eine Stadt eines verwandten Volks, heißt sie „Neu-…“.
+
 Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern den Stand über dieselben Größen wie die Simulation (Einwohner, Unruhe, Herrscher), damit die Folgen von selbst weiterlaufen. `travel.ts` sucht Reisewege auf denselben Reisetagen (`Ground.days`), aus denen auch Umland und Handelswege entstehen.
 
 ### Balance

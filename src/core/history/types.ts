@@ -16,6 +16,12 @@ export interface City {
   founded: number;
   /** Jahr, in dem sie verlassen oder zerstört wurde */
   gone?: number;
+  /** warum es sie nicht mehr gibt, als Satz */
+  end?: string;
+  /** meiste Einwohner, die sie je hatte */
+  peak?: number;
+  /** Seit diesem Jahr fehlt ihr die Grundlage: Hafen versandet, Mine leer. Sie schrumpft, bis sie verlassen wird. */
+  fades?: number;
   culture: number;
   faith: number;
   realm: number;
@@ -120,7 +126,10 @@ export interface Route { a: number; b: number; cells: number[]; days: number; se
 export interface Province { id: number; name: string; seat: number; since: number; gone?: number; fixed?: boolean }
 /** Piratennest */
 export interface Nest { id: number; name: string; cell: number; captain: string; since: number; gone?: number; ships: number; loot: number; /** Reich, das ihnen einen Kaperbrief gab */ boss?: number }
-export interface Plague { name: string; now: number[]; done: number[] }
+/** `kill`: Anteil der Toten, `wave`: die wievielte Rückkehr, `dead`: Tote bisher. Fehlt in älteren Dateien. */
+export interface Plague { name: string; now: number[]; done: number[]; kill?: number; wave?: number; dead?: number }
+/** Klima der Jahrhunderte: -1 kalt, 1 mild. `now` nähert sich `goal`, im Jahr `till` schlägt es um */
+export interface Weather { now: number; goal: number; till: number }
 
 /** Zustand der Völker in einem Jahr. */
 export interface Age {
@@ -138,6 +147,9 @@ export interface Age {
   wars: War[];
   routes: Route[];
   plagues: Plague[];
+  /** Seuchen, die wiederkommen */
+  echoes?: { name: string; year: number; kill: number; wave: number }[];
+  weather?: Weather;
   nests?: Nest[];
   found: number;
   /** Wer gerade lebt oder eben erst gestorben ist, die Häuser und die nächste freie Personennummer */

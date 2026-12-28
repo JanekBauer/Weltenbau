@@ -2,6 +2,7 @@ import { Biome, Ore } from '../land';
 import type { Ground } from './ground';
 import { gifts } from './lore';
 import { alive, NO_CITY, tieKey, type Age, type City } from './types';
+import { yieldOf } from './seasons';
 import { worksOut } from './works';
 
 /** `need` je 1.000 Menschen und Jahr, `heavy` erschwert den Transport, `luxury` kaufen vor allem reiche Städte */
@@ -36,10 +37,10 @@ export function harvest(A: Age, G: Ground) {
   for (const c of G.land) {
     const h = A.home[c];
     if (h === NO_CITY) continue;
-    const city = A.cities[h], p = A.pop[c] / 1000;
+    const city = A.cities[h], p = A.pop[c] / 1000, ripe = yieldOf(A, G.biome[c]);
     city.rural += A.pop[c];
-    for (const [good, much] of FIELDS[G.biome[c]] ?? []) city.made[good] += p * much * (good < 4 ? SPARE : 1);
-    city.made[0] += p * G.fertile[c] * 0.25 * SPARE;
+    for (const [good, much] of FIELDS[G.biome[c]] ?? []) city.made[good] += p * much * (good < 4 ? SPARE : 1) * (good === 0 || good === 13 ? ripe ** 2 : 1);
+    city.made[0] += p * G.fertile[c] * 0.25 * SPARE * ripe ** 2;
     if (G.coast[c]) city.made[1] += p * 0.3 * SPARE;
     const dug = FROM_ORE[G.ore[c]];
     if (dug !== undefined) city.made[dug] += DUG[dug] * (0.4 + A.cultures[city.culture].tech * 1.4) * gifts(A.cultures[city.culture]).mine;

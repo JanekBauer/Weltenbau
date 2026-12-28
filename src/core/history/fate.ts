@@ -4,6 +4,7 @@ import { km, type Ground } from './ground';
 import { checkRealm, citiesOf, cityOf, revolt } from './politics';
 import { crownKin, view } from './dynasty';
 import { KAMPF, KLUG, nameRef } from './persons';
+import { outbreak } from './seasons';
 import { addNest, shore } from './shadow';
 import { spread } from './settle';
 import { Teller } from './teller';
@@ -62,7 +63,7 @@ export function fate(A: Age, G: Ground, what: Fate, cell: number): Happening[] {
     let under = 0;
     const n = around(480, 0.5, 0.55, (c, near) => {
       c.wealth *= 1 - 0.6 * near; c.unrest += 0.3 * near;
-      if (km(G.S, c.cell, cell) < Math.max(70, G.S.spacingKm * 0.6)) { c.gone = A.year; A.dirty = true; under += c.pop; buried.push(c); }
+      if (km(G.S, c.cell, cell) < Math.max(70, G.S.spacingKm * 0.6)) { c.gone = A.year; c.end = `Im Jahr ${A.year} unter Asche begraben.`; A.dirty = true; under += c.pop; buried.push(c); }
     }) + under;
     T.tell('not', cell, 3, `${buried.length ? `Ein Vulkan bricht aus und begräbt {c:${buried[0].id}} unter Asche.` : `Ein Vulkan bricht aus${by}. Asche verdunkelt den Himmel.`}${dead(n)}`, [...new Set([...here, ...buried.map((c) => c.realm)])]);
   } else if (what === 'beben') {
@@ -80,9 +81,7 @@ export function fate(A: Age, G: Ground, what: Fate, cell: number): Happening[] {
     const n = addNest(A, T, shore(G, cell), 14);
     T.tell('pirat', n.cell, 3, `${n.captain} sammelt Gesetzlose um sich. Von „${n.name}“ aus lauern sie den Handelsschiffen auf.`, here);
   } else if (what === 'seuche') {
-    const c = city!, [art, name] = T.pick([['das', 'Rote Fieber'], ['der', 'Schwarze Husten'], ['der', 'Graue Tod'], ['die', 'Schwitzende Seuche'], ['das', 'Blasse Fieber']]);
-    A.plagues.push({ name, now: [c.id], done: [] });
-    T.tell('seuche', c.cell, 3, `In {c:${c.id}} bricht eine Seuche aus: ${art} ${name}. Sie folgt den Handelswegen.`, [c.realm]);
+    outbreak(A, T, city!.id, 0.3 + 0.2 * T.r());
   } else if (what === 'erfindung') {
     const c = city!, k = A.cultures[c.culture];
     k.tech = clamp(k.tech + 0.08, 0, 1.1);

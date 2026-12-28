@@ -184,7 +184,7 @@ describe('Lange Verwaltung', () => {
   it('hält Jahrzehnte wilder Entscheidungen aus', () => {
     [reign(), baron(), reign({ who: undefined, hero, seat: { kind: 'hof', realm: king.id } })].forEach((A, i) => {
       const r = mulberry32(i + 5), H = new Historian(A, G), most = Math.max(...A.cities.filter(alive).map((c) => c.pop));
-      for (let y = 0; y < 50 && !A.play!.over; y++) { answer(A); manage(A, G, (x) => fiddle(x, r)); sound(A); H.year(); bury(A); for (const [t] of A.play!.news) clean(A, t); }
+      for (let y = 0; y < 50 && !A.play!.over; y++) { answer(A); manage(A, G, (x) => fiddle(x, r)); sound(A, true); H.year(); bury(A); for (const [t] of A.play!.news) clean(A, t); }
       expect(Math.max(...A.cities.filter(alive).map((c) => c.pop))).toBeLessThan(most * 4); for (const c of A.cities) for (const v of Object.values(boonsOf(c))) expect(Number.isFinite(v)).toBe(true);
     });
   }, 60000);

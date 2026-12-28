@@ -23,7 +23,7 @@ export function searchList(s: Session): Hit[] {
   const A = s.age, out: Hit[] = s.world.notes.map((n) => ({ title: n.title, info: `Notiz, ${NOTE_KINDS[n.kind][0]}`, ref: { kind: 'notiz', id: n.id }, rank: 3e9, mark: dot(NOTE_KINDS[n.kind][1]) }));
   if (!A) return out;
   for (const r of A.realms) out.push({ title: r.name, info: alive(r) ? `${govName(r)}, ${short(r.pop)} Menschen` : `Reich bis zum Jahr ${r.gone}`, ref: { kind: 'reich', id: r.id }, rank: alive(r) ? 1e9 + r.pop : 2, mark: () => armsSvg(armsOf(A, r, s.world.seed), 20) });
-  for (const c of A.cities) out.push({ title: c.name, info: alive(c) ? `${stateOf(c)} in ${A.realms[c.realm]?.name ?? 'niemandes Land'}, ${short(c.pop)} Einwohner` : `Stadt, verlassen im Jahr ${c.gone}`, ref: { kind: 'stadt', id: c.id }, rank: alive(c) ? 10 + c.pop : 1, mark: dot(A.realms[c.realm]?.color ?? '#8b9ba2') });
+  for (const c of A.cities) out.push({ title: c.name, info: alive(c) ? `${stateOf(c)} in ${A.realms[c.realm]?.name ?? 'niemandes Land'}, ${short(c.pop)} Einwohner` : `${c.end ? 'Ruinen' : 'Stadt'}, verlassen im Jahr ${c.gone}`, ref: { kind: 'stadt', id: c.id }, rank: alive(c) ? 10 + c.pop : 1, mark: dot(A.realms[c.realm]?.color ?? '#8b9ba2') });
   const N = annals(s.story, A);
   for (const x of A.houses ?? []) if (!x.low || N.members(x.id).length) out.push({ title: `Haus ${x.name}`, info: x.gone !== undefined ? `Adelshaus bis zum Jahr ${x.gone}` : `Adelshaus der ${A.cultures[x.folk].name}`, ref: { kind: 'haus', id: x.id }, rank: x.gone === undefined ? 8 + x.fame : 1.5, mark: () => armsSvg(houseArms(A, x, s.world.seed), 20) });
   // Lebende und alle, die einen Thron oder einen Ruf hatten
