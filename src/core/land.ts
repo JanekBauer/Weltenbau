@@ -55,8 +55,9 @@ export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'crust
       default: b = Biome.Eis;
     }
     if (h > 2600 && hot > 0 && b !== Biome.Wueste) b = hot < 14 ? Biome.Fels : b;
-    // Viel Wasser in flachem, tiefem Land staut sich zu Sümpfen
-    if (h < 230 && steep[c] < 2.6 && r.flow[c] > 1100 && rain > 550 && hot > 8 && patch > -0.05) b = Biome.Sumpf;
+    // Wo mehr Regen fällt, als verdunstet, und das Land zu flach zum Ablaufen ist, entstehen Moore und Sumpfwälder, an großen Strömen Auen wie Sudd und Pantanal
+    const spare = clamp(rain / (300 + 50 * Math.max(0, t)), 0, 1.7), soak = spare + 1.1 * river - 0.33 * steep[c] - h / 1500 + 0.9 * patch;
+    if (h < 1000 && hot > 8 && t > -9 && rain > 250 && soak > 1.8) b = Biome.Sumpf;
     if (f.biome[c] > Biome.Meer) b = f.biome[c];
     biome[c] = b;
     // Flüsse machen auch Wüsten fruchtbar, steile Hänge und Kälte verhindern Felder

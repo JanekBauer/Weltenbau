@@ -52,14 +52,14 @@ describe('Völker spalten sich auf', () => {
     expect(rootOf(B, kid.id)).toBe(rootOf(B, k.id));
   });
   it('merkt, wenn ein Volk verschwindet und wiederkommt', () => {
-    const B = fresh(), k = B.cultures[0], T = new Teller(B), had = B.folk.indexOf(0);
-    B.folk.forEach((f, c) => { if (f === 0) { B.folk[c] = NO_FOLK; B.pop[c] = 0; } });
-    for (const c of B.cities) if (c.culture === 0) c.culture = 1;
+    const B = fresh(), id = B.folk.find((f) => f !== NO_FOLK)!, k = B.cultures[id], T = new Teller(B), had = B.folk.indexOf(id);
+    B.folk.forEach((f, c) => { if (f === id) { B.folk[c] = NO_FOLK; B.pop[c] = 0; } });
+    for (const c of B.cities) if (c.culture === id) c.culture = B.cultures.findIndex((x, i) => i !== id && x.gone === undefined);
     splitYear(B, G, T);
     expect(k.gone).toBe(B.year);
-    expect(T.log.some((e) => e.text.includes('{k:0}'))).toBe(true);
-    const at = had >= 0 ? had : G.land[0];
-    B.folk[at] = 0; B.pop[at] = 900;
+    expect(T.log.some((e) => e.text.includes(`{k:${id}}`))).toBe(true);
+    const at = had;
+    B.folk[at] = id; B.pop[at] = 900;
     splitYear(B, G, T);
     expect(k.gone).toBeUndefined();
   });

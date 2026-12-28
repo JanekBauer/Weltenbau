@@ -44,7 +44,7 @@ describe('Herrscherhäuser', () => {
       for (let i = 1; i < list.length; i++) {
         const end = list[i - 1].to ?? A.year, gap = list[i].from - end;
         expect(gap).toBeGreaterThanOrEqual(0);
-        if (gap > 1) expect(story.log.some((e) => e.year === end && e.realms.includes(r.id) && new RegExp(`\\{r:${r.id}\\} (geht (nach|in)|schließt sich)`).test(e.text))).toBe(true);
+        if (gap > 1) expect(story.log.some((e) => e.year === end && e.realms.includes(r.id) && new RegExp(`\\{r:${r.id}\\} (geht (nach|in)|schließt sich|nach .* Das Land gehört|bestanden|verschwindet)`).test(e.text))).toBe(true);
       }
       if (alive(r)) expect(list.at(-1)!.p.id).toBe(r.ruler.id);
     }
@@ -155,7 +155,8 @@ describe('Herrscherhäuser von Hand', () => {
     expect(rulerOf(B, r)).not.toBe(p);
     const log = endLife(B, G, p.id);
     expect(living(p)).toBe(false);
-    expect(living(rulerOf(B, r2))).toBe(true);
+    // Erbt ein anderer Herrscher, gehen die Reiche ineinander auf
+    if (alive(r2)) expect(living(rulerOf(B, r2))).toBe(true);
     expect(log[0].text).toContain('stirbt');
   });
   it('übernehmen geänderte Werte ins Amt und lassen sich umbenennen', () => {

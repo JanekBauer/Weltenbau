@@ -3,6 +3,7 @@ import { bury } from '../src/core/history/dynasty';
 import { epochAt, epochs, epochsOf } from '../src/core/history/epochs';
 import { buildGround } from '../src/core/history/ground';
 import { Historian, begin, defaultStart, recordTo } from '../src/core/history/history';
+import { phrase } from '../src/core/history/teller';
 import { STEP, type Happening, type Story } from '../src/core/history/types';
 import { buildNature } from '../src/core/nature';
 import { buildSphere } from '../src/core/sphere';
@@ -42,5 +43,11 @@ describe('Zeitalter', () => {
   });
   it('gibt dem Weltbuch seine Kapitel', () => {
     for (const until of [430, 900]) { const list = epochs(story, story.now, until), c = chapters(story, until, 6, list); expect(c.at(-1)!.to).toBe(until); expect(c.map((x) => x.epoch?.name)).toEqual(list.map((e) => e.name)); }
+  });
+  it('erzählt in wechselnden Wendungen, ohne zu würfeln', () => {
+    const A = story.now, dice = A.dice, seen = new Set(Array.from({ length: 60 }, (_, n) => phrase(A, n, ['a', 'b', 'c'])));
+    expect([...seen].sort()).toEqual(['a', 'b', 'c']); expect(phrase(A, 7, ['a', 'b', 'c'])).toBe(phrase(A, 7, ['a', 'b', 'c'])); expect(A.dice).toBe(dice);
+    for (const e of story.log) expect(plain(A, e.text)).not.toMatch(/undefined|NaN|  |[{}]/);
+    for (const w of A.wars) if (/jähriger/.test(w.name)) expect(w.end! - w.start).toBeGreaterThanOrEqual(7);
   });
 });
