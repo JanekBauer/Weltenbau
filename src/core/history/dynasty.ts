@@ -6,6 +6,7 @@ import { km, type Ground } from './ground';
 import { ask, inField, isMe, me, mine, played } from './me';
 import { absorb, addRealm, citiesOf, cityOf, grip, passOn, MERCHANT, realmColor, revolt, setGov, tie, warOf } from './politics';
 import { BAUMEISTER, CHARME, DICHTER, EHRGEIZ, ENTDECKER, ERSTGEBURT, FELDHERR, FROMM, GELEHRT, GENUEGSAM, GIERIG, GRAUSAM, GROSSZUEGIG, GUETIG, HEROES, KAMPF, KLUG, KRANK, LEIB, LIST, MISSTRAUISCH, MUTIG, SCHOEN, TEILUNG, TOETER, addHouse, addPerson, ageOf, by, calledOf, grown, grownAt, heirs, inherits, kin, kinWord, lifeOf, living, mateOf, nameRef, person, rulerOf, seatOf, slow, type House, type Person } from './persons';
+import { BUCH, WAFFE, forge } from './relics';
 import { paintOwners } from './settle';
 import { Teller } from './teller';
 import { alive, tieKey, type Age, type City, type Realm, type Tie } from './types';
@@ -503,7 +504,8 @@ export function heroYear(A: Age, T: Teller) {
     housesOf(A)[p.house].fame += 1;
     const work = T.pick(own);
     (p.did ??= []).push(WORKS[p.hero!].indexOf(work));
-    T.tell('held', c.cell, 1, `${nameRef(p)} ${work}. In {c:${c.id}} spricht man noch lange davon.`, [R.id]);
+    const book = / (schreibt|dichtet|sammelt) /.test(` ${work} `) && r() < 0.35 ? forge(A, T, BUCH, c, p) : undefined;
+    T.tell('held', c.cell, book ? 2 : 1, book ? `${nameRef(p)} ${work}. Das Buch {s:${book.id}} liegt in {c:${c.id}}, und Gelehrte reisen weit, um es zu lesen.` : `${nameRef(p)} ${work}. In {c:${c.id}} spricht man noch lange davon.`, [R.id]);
   }
   if (r() < 0.009 * Math.min(1, towns.length / 80)) {
     const c = T.pick(towns), R = A.realms[c.realm], [what, it] = T.pick(BEASTS), brave = peopleOf(A).filter((p) => living(p) && p.at === R.id && !seatOf(A, p) && grown(A, p) && ageOf(A, p) < lifeOf(A, p) * 0.6 && p.stats[KAMPF] > 0.6 && p.traits.includes(MUTIG))[0];
@@ -511,8 +513,9 @@ export function heroYear(A: Age, T: Teller) {
     if (r() < 0.3) { T.tell('held', c.cell, 2, `${what} verwüstet das Land um {c:${c.id}}. Niemand wagt sich in seine Nähe.`.replace('seine Nähe', what.startsWith('Eine') ? 'ihre Nähe' : 'seine Nähe'), [R.id]); return; }
     const p = brave ?? noble(A, T, c.culture, R.id), dies = r() < 0.25;
     p.hero ??= TOETER; p.stats[KAMPF] = Math.max(p.stats[KAMPF], 0.8 + 0.2 * r()); housesOf(A)[p.house].fame += 6;
+    const sword = r() < 0.6 ? forge(A, T, WAFFE, c, p) : undefined;
     if (dies) kill(A, p, `im Kampf gegen ${it} bei {c:${c.id}}`);
-    T.tell('held', c.cell, 2, `${what} verwüstet das Land um {c:${c.id}}, bis ${nameRef(p)} aus dem Haus {h:${p.house}} ${it} erschlägt${dies ? ' und dabei selbst den Tod findet' : ''}.`, [R.id]);
+    T.tell('held', c.cell, 2, `${what} verwüstet das Land um {c:${c.id}}, bis ${nameRef(p)} aus dem Haus {h:${p.house}} ${it} erschlägt${dies ? ' und dabei selbst den Tod findet' : ''}.${sword ? ` Die Waffe heißt seitdem {s:${sword.id}}.` : ''}`, [R.id]);
   }
 }
 
