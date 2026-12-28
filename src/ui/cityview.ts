@@ -6,13 +6,13 @@ import { Biome } from '../core/land';
 import { hashStr } from '../core/random';
 import { dot, type Vec3 } from '../core/vec';
 import { BIOME_COLORS } from '../view/shaders';
-import { townArt, type TownArt } from '../view/townart';
+import { SHADE, SUN, TILT, Town3d, ground, project, type TownCam } from '../view/town3d';
+import { ROOF, shadows, townArt, type TownArt } from '../view/townart';
 import { short } from './chart';
 import { h, icon, onBack } from './dom';
 import { Input, type WheelMode } from './input';
 
 const TREES: Partial<Record<number, number>> = { [Biome.Regenwald]: 1, [Biome.Trockenwald]: 0.7, [Biome.Laubwald]: 0.75, [Biome.Mischwald]: 0.8, [Biome.Nadelwald]: 0.85, [Biome.Hartlaub]: 0.4, [Biome.Savanne]: 0.25, [Biome.Sumpf]: 0.5, [Biome.Grasland]: 0.2, [Biome.Steppe]: 0.08, [Biome.Wueste]: 0.02, [Biome.Tundra]: 0.06, [Biome.Eis]: 0, [Biome.Fels]: 0.12 };
-const ROOF: Record<number, string> = { [W.Markt]: '#b5673f', [W.Tempel]: '#7b6aa8', [W.Burg]: '#6d7680', [W.Adelsviertel]: '#54719c', [W.Kaufleute]: '#c07a3e', [W.Handwerker]: '#b8704f', [W.Hafen]: '#8c7a5e', [W.Gerber]: '#9a7f45', [W.Kaserne]: '#7a4a45', [W.Wohnviertel]: '#c48663', [W.Armenviertel]: '#a08a76', [W.Park]: '#5b8f8a', [W.Friedhof]: '#8d938f', [W.Gelehrte]: '#4f8480', [W.Vorstadt]: '#bd8a62', [W.Feld]: '#b98a5a', [W.Wald]: '#b98a5a' };
 /** Womit gerade gearbeitet wird. Ohne Werkzeug wird geschoben und ausgewählt. */
 type Tool = '' | 'weg' | 'bauwerk' | 'abriss' | 'schrift';
 /** Ein Griff im Plan: der Punkt zum Ziehen und was sich dadurch ändert */
@@ -53,6 +53,12 @@ export class CityView {
   private id = -1;
   private plan?: Plan;
   private art?: TownArt;
+  /** Zeichner für 3D. Er entsteht beim ersten Mal und verschwindet mit der Ansicht. */
+  private solid?: Town3d;
+  private deep = false; private stale = true; private needle = false;
+  private turn = 0; private tilt = 0.7;
+  private flight = 0;
+  private deepBtn = h('button', { type: 'button', class: 'toggle', 'aria-pressed': 'false', title: 'Stadt in 3D ansehen', onclick: () => this.lift(!this.deep) }, '3D');
   private key = '';
   private ground = '#a8b56f';
   private x = 0; private y = 0; private zoom = 80;
@@ -74,12 +80,13 @@ export class CityView {
   constructor(private s: Session, private tell: (e: unknown) => void, private closed: () => void) {
     const close = h('button', { type: 'button', class: 'toggle', onclick: () => this.close() }, 'Zur Karte');
     this.el = h('div', { class: 'cityview', role: 'dialog', 'aria-label': 'Stadtplan', hidden: true }, this.canvas,
-      h('header', {}, close, h('div', {}, this.title, this.meta), h('div', { class: 'row' }, this.undoBtn, this.redoBtn)), this.side);
+      h('header', {}, close, h('div', {}, this.title, this.meta), h('div', { class: 'row' }, this.deepBtn, this.undoBtn, this.redoBtn)), this.side);
     const input = new Input(this.canvas, {
       strokeStart: (x, y) => this.begin(x, y),
       strokeMove: (x, y) => this.go(x, y),
       strokeEnd: (cancelled) => this.end(cancelled),
-      pan: (dx, dy) => { this.x -= dx / this.zoom; this.y -= dy / this.zoom; this.redraw(); },
+      pan: (dx, dy) => this.slide(dx, dy),
+      turn: (a, t) => { if (!this.deep) return false; this.fly(false); this.look(this.turn + a, this.tilt + t); return true; },
       zoom: (x, y, f) => this.zoomAt(x, y, f),
       twice: (x, y) => { if (this.tool) return false; this.zoomAt(x, y, 2); return true; },
       tap: (x, y) => this.tap(x, y), info: (x, y) => this.tap(x, y), hover: () => {},
@@ -89,11 +96,11 @@ export class CityView {
     this.el.addEventListener('keydown', (e) => {
       e.stopPropagation();
       const field = (e.target as HTMLElement).matches('input, select');
-      if (e.key === 'Escape') { if (field) (e.target as HTMLElement).blur(); else if (this.tool) this.use(''); else if (this.ward >= 0 || this.way >= 0 || this.thing >= 0) this.pick(-1); else this.close(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); if (field) (e.target as HTMLElement).blur(); else if (this.tool) this.use(''); else if (this.ward >= 0 || this.way >= 0 || this.thing >= 0) this.pick(-1); else this.close(); return; }
       if (field) return;
       if ((e.ctrlKey || e.metaKey) && 'zy'.includes(e.key.toLowerCase())) { e.preventDefault(); if (e.key.toLowerCase() === 'y' || e.shiftKey) this.s.redo(); else this.s.undo(); return; }
       const pan: Record<string, P> = { ArrowLeft: [-60, 0], ArrowRight: [60, 0], ArrowUp: [0, -60], ArrowDown: [0, 60] }, box = this.canvas.getBoundingClientRect();
-      if (pan[e.key]) { e.preventDefault(); this.x += pan[e.key][0] / this.zoom; this.y += pan[e.key][1] / this.zoom; this.redraw(); }
+      if (pan[e.key]) { e.preventDefault(); if (this.deep && e.shiftKey) this.look(this.turn + pan[e.key][0] / 400, this.tilt - pan[e.key][1] / 600); else this.slide(-pan[e.key][0], -pan[e.key][1]); }
       else if (e.key === '+' || e.key === '=' || e.key === '-') this.zoomAt(box.width / 2, box.height / 2, e.key === '-' ? 0.8 : 1.25);
     });
     new ResizeObserver(() => this.redraw()).observe(this.el);
@@ -108,12 +115,14 @@ export class CityView {
     this.id = id; this.ward = this.way = this.thing = -1; this.key = ''; this.use('');
     this.back = document.activeElement;
     this.el.hidden = false;
-    this.unwatch = onBack(() => { this.unwatch = undefined; this.close(); });
+    this.listen();
     this.refresh();
     this.fit();
     this.canvas.focus();
   }
-  close() { if (this.el.hidden) return; this.el.hidden = true; this.unwatch?.(); this.unwatch = undefined; (this.back as HTMLElement | null)?.focus?.(); this.closed(); }
+  /** Zurück am Handy schließt erst, was offen ist, und dann die Stadt. */
+  private listen() { this.unwatch = onBack(() => { this.unwatch = undefined; if (this.tool || this.ward >= 0 || this.way >= 0 || this.thing >= 0) { this.use(''); this.pick(-1); this.listen(); } else this.close(); }); }
+  close() { if (this.el.hidden) return; this.lift(false); this.solid?.close(); this.solid?.canvas.remove(); this.solid = undefined; this.el.hidden = true; this.unwatch?.(); this.unwatch = undefined; (this.back as HTMLElement | null)?.focus?.(); this.closed(); }
 
   /** Nach jeder Änderung an der Welt */
   refresh() {
@@ -124,7 +133,7 @@ export class CityView {
     const o = planInput(s, c), key = JSON.stringify([o, c.plan, c.name, this.free]);
     if (key === this.key) return;
     this.key = key;
-    this.plan = cityPlan(o, c.plan); this.art = townArt(this.plan);
+    this.plan = cityPlan(o, c.plan); this.art = townArt(this.plan); this.stale = true; this.needle = s.ground.biome[c.cell] === Biome.Nadelwald || s.ground.biome[c.cell] === Biome.Tundra;
     this.ground = BIOME_COLORS[s.ground.biome[c.cell]] ?? '#a8b56f';
     this.title.textContent = c.name;
     const r = s.age!.realms[c.realm];
@@ -139,8 +148,40 @@ export class CityView {
     this.x = side / 2 / this.zoom; this.y = (narrow ? H * 0.19 - 30 : -30) / this.zoom;
     this.redraw();
   }
-  private toScreen(p: P): P { return [this.el.clientWidth / 2 + (p[0] - this.x) * this.zoom, this.el.clientHeight / 2 + (p[1] - this.y) * this.zoom]; }
-  private toPlan(x: number, y: number): P { return [(x - this.el.clientWidth / 2) / this.zoom + this.x, (y - this.el.clientHeight / 2) / this.zoom + this.y]; }
+  private get cam(): TownCam { return { x: this.x, y: this.y, zoom: this.zoom, turn: this.turn, tilt: this.tilt }; }
+  /** Schiebt den Plan um Bildpunkte, in 3D so, dass die Bildmitte mitgeht. */
+  private slide(dx: number, dy: number) {
+    if (this.deep) { const w = this.el.clientWidth, H = this.el.clientHeight, a = ground(this.cam, w, H, w / 2 - dx, H / 2 - Math.max(-H / 8, Math.min(H / 8, dy))); this.x = a[0]; this.y = a[1]; }
+    else { this.x -= dx / this.zoom; this.y -= dy / this.zoom; }
+    const far = (this.plan?.reach ?? 8) + 2, d = Math.hypot(this.x, this.y);
+    if (this.deep && d > far) { this.x *= far / d; this.y *= far / d; }
+    this.redraw();
+  }
+  private look(turn: number, tilt: number) { this.turn = turn; this.tilt = Math.min(TILT[1], Math.max(TILT[0], tilt)); this.redraw(); }
+  /** Wechselt zwischen Plan und 3D. Mitte und Größe bleiben. */
+  private lift(on: boolean) {
+    if (on === this.deep) return;
+    if (on && !this.solid) {
+      const c = h('canvas', { 'aria-hidden': 'true' });
+      try { this.solid = new Town3d(c); } catch (e) { this.tell(e); return; }
+      this.el.prepend(c); this.stale = true;
+    }
+    this.fly(false);
+    this.deep = on;
+    if (on) { this.turn = -0.35; this.tilt = 0.7; }
+    if (this.solid) this.solid.canvas.hidden = !on;
+    this.deepBtn.setAttribute('aria-pressed', String(on));
+    this.panel(); this.redraw();
+  }
+  /** Rundflug: dreht langsam um die Bildmitte. */
+  private fly(on: boolean) {
+    if (on === !!this.flight) return;
+    cancelAnimationFrame(this.flight); this.flight = 0;
+    if (on) { let last = 0; const step = (t: number) => { if (last) this.look(this.turn + Math.min(0.1, (t - last) / 1000) * 0.16, this.tilt); last = t; this.flight = requestAnimationFrame(step); }; this.flight = requestAnimationFrame(step); }
+    this.panel();
+  }
+  private toScreen(p: P): P { if (this.deep) return project(this.cam, this.el.clientWidth, this.el.clientHeight, p) ?? [-1e4, -1e4]; return [this.el.clientWidth / 2 + (p[0] - this.x) * this.zoom, this.el.clientHeight / 2 + (p[1] - this.y) * this.zoom]; }
+  private toPlan(x: number, y: number): P { if (this.deep) return ground(this.cam, this.el.clientWidth, this.el.clientHeight, x, y); return [(x - this.el.clientWidth / 2) / this.zoom + this.x, (y - this.el.clientHeight / 2) / this.zoom + this.y]; }
   private zoomAt(x: number, y: number, f: number) {
     const p = this.toPlan(x, y);
     this.zoom = Math.min(1400, Math.max(24, this.zoom * f));
@@ -287,6 +328,11 @@ export class CityView {
       h('p', { class: 'hint' }, this.tool === 'weg' ? `Zieh über den Plan. Häuser im Weg verschwinden, über Wasser entsteht eine Brücke. ${shove}` : this.tool === 'bauwerk' ? 'Tippe auf die Stelle im Plan.' : this.tool === 'abriss' ? `Tippe auf ein Haus oder streich über mehrere. ${shove}` : 'Ohne Werkzeug tippst du auf ein Viertel, einen gemalten Weg oder ein gesetztes Bauwerk, um es zu ändern.'),
       e.gone?.length && (this.tool === 'abriss' || !this.tool) ? btn('Abgerissenes wieder aufbauen', () => this.change((x) => { delete x.gone; })) : null);
     if (w || way || thing) nodes.push(build); else nodes.unshift(build);
+    if (this.deep) {
+      const slope = h('input', { type: 'range', id: 'stadt-blick', min: TILT[0], max: TILT[1], step: 0.01, value: this.tilt, oninput: () => this.look(this.turn, +slope.value) });
+      nodes[w || way || thing ? 'push' : 'unshift'](h('section', {}, h('h2', {}, 'Blick'), h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', 'aria-label': 'Nach links drehen', onclick: () => this.look(this.turn + 0.4, this.tilt) }, '⟲'), h('button', { type: 'button', class: 'toggle', 'aria-label': 'Nach rechts drehen', onclick: () => this.look(this.turn - 0.4, this.tilt) }, '⟳'), h('button', { type: 'button', class: 'toggle', 'aria-pressed': String(!!this.flight), onclick: () => this.fly(!this.flight) }, 'Rundflug')),
+        h('div', { class: 'field' }, h('label', { for: 'stadt-blick' }, 'Von flach bis senkrecht'), slope), h('p', { class: 'hint' }, matchMedia('(pointer: coarse)').matches ? 'Mit zwei Fingern drehst und zoomst du.' : 'Mit gedrückter rechter Maustaste drehst und kippst du.')));
+    }
     const o = planInput(this.s, c), walls = e.walls ?? o.walls, castle = e.castle ?? o.castle, roads = e.roads !== false;
     nodes.push(h('section', {}, h('h2', {}, 'Ganze Stadt'),
       h('div', { class: 'buttons' }, btn('Mauer', () => this.change((x) => { x.walls = !walls; }), walls), btn('Burg', () => this.change((x) => { x.castle = !castle; }), castle), btn('Hauptstraßen', () => this.change((x) => { if (roads) x.roads = false; else delete x.roads; }), roads), btn('Neu würfeln', () => { this.ward = -1; this.change((x) => { x.seed = (x.seed ?? 0) + 1; delete x.wards; delete x.names; delete x.moved; delete x.corners; delete x.gone; }); }),
@@ -299,7 +345,7 @@ export class CityView {
       f.addEventListener('change', () => { const v = f.value.trim(); f.blur(); this.change((x) => { x.notes = notes.flatMap((m, k) => (k !== i ? [m] : v ? [{ ...m, text: v }] : [])); }); });
       return h('div', { class: 'row' }, f, h('button', { type: 'button', class: 'icon', 'aria-label': `${n.text} löschen`, disabled: off, onclick: () => this.change((x) => { x.notes = notes.filter((_, k) => k !== i); }) }, icon('zu')));
     }), tool('schrift', 'Beschriftung setzen'), this.tool === 'schrift' ? h('p', { class: 'hint' }, 'Tippe auf die Stelle im Plan.') : null));
-    nodes.push(h('section', {}, h('button', { type: 'button', class: 'toggle', onclick: () => void this.image() }, 'Plan als Bild sichern')));
+    nodes.push(h('section', {}, h('button', { type: 'button', class: 'toggle', onclick: () => void this.image() }, this.deep ? 'Ansicht als Bild sichern' : 'Plan als Bild sichern')));
     // Der gedrückte Knopf verschwindet beim Neuaufbau, die Tastatur soll trotzdem weiter wirken
     const held = this.side.contains(document.activeElement);
     this.side.replaceChildren(...nodes);
@@ -310,7 +356,10 @@ export class CityView {
     try {
       const name = this.city!.name, c = document.createElement('canvas'), size = 2400, R = this.plan!.reach + 0.4;
       c.width = c.height = size;
-      this.paint(c.getContext('2d')!, size, size, 0, 0, size / (2 * R), false);
+      if (this.deep) { // Querformat um das, was neben oder über dem Bedienfeld zu sehen ist
+        const s = this.solid!.canvas, w = this.el.clientWidth, narrow = w < 700, wide = narrow ? w : w - 320, mid = this.toPlan(wide / 2, this.el.clientHeight * (narrow ? 0.34 : 0.5));
+        c.height = s.height = 1600; s.width = size; this.solid!.draw({ ...this.cam, x: mid[0], y: mid[1] }, wide / 1.5); c.getContext('2d')!.drawImage(s, 0, 0); this.redraw(); }
+      else this.paint(c.getContext('2d')!, size, size, 0, 0, size / (2 * R), false);
       const g = c.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.font = `italic 700 96px "Alegreya", serif`; g.textAlign = 'left'; g.lineWidth = 18; g.strokeStyle = '#f7fafa'; g.lineJoin = 'round'; g.strokeText(name, 60, 130); g.fillStyle = INK; g.fillText(name, 60, 130);
       const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/png'));
       if (blob) await download(fileName(`${name} Stadtplan`, '.png'), blob);
@@ -321,11 +370,48 @@ export class CityView {
     if (this.el.hidden || !this.plan) return;
     const ratio = Math.min(2, devicePixelRatio || 1), w = this.el.clientWidth, H = this.el.clientHeight, g = this.canvas.getContext('2d')!;
     if (this.canvas.width !== Math.round(w * ratio) || this.canvas.height !== Math.round(H * ratio)) { this.canvas.width = Math.round(w * ratio); this.canvas.height = Math.round(H * ratio); }
-    this.paint(g, this.canvas.width, this.canvas.height, this.x, this.y, this.zoom * ratio, true, ratio);
+    if (this.deep) this.stand(g, ratio); else this.paint(g, this.canvas.width, this.canvas.height, this.x, this.y, this.zoom * ratio, true, ratio);
+  }
+  /** Zeichnet die Stadt in 3D und darüber Namen, Auswahl und Griffe. */
+  private stand(g: CanvasRenderingContext2D, ratio: number) {
+    const p = this.plan!, s = this.solid!, w = this.canvas.width, H = this.canvas.height;
+    if (this.stale) {
+      const c = document.createElement('canvas'), half = Math.min(9, p.reach + 4.5);
+      c.width = c.height = matchMedia('(pointer: coarse)').matches ? 2048 : 3072;
+      this.paint(c.getContext('2d')!, c.width, c.width, 0, 0, c.width / (2 * half), false, 0.5, true);
+      s.build(p, this.needle, c, half); this.stale = false; c.width = 0;
+    }
+    if (s.canvas.width !== w || s.canvas.height !== H) { s.canvas.width = w; s.canvas.height = H; }
+    s.draw(this.cam, this.el.clientHeight);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, H);
+    const cam = this.cam, cw = this.el.clientWidth, ch = this.el.clientHeight, at = (q: P, z = 0) => { const a = project(cam, cw, ch, q, z); return a && ([a[0] * ratio, a[1] * ratio] as P); };
+    const line = (q: P[], shut: boolean) => { g.beginPath(); let on = false; for (const a of q) { const b = at(a); if (!b) continue; if (on) g.lineTo(...b); else g.moveTo(...b); on = true; } if (shut) g.closePath(); };
+    const moved = (q: P[], first: number) => (this.drag && this.held >= first ? swap(q, this.held - first, this.drag) : q), chosen = p.wards.find((q) => q.id === this.ward), way = this.city?.plan?.ways?.[this.way];
+    g.lineJoin = g.lineCap = 'round'; g.lineWidth = 3 * ratio; g.strokeStyle = MARK;
+    for (const b of this.doomed) { line(b.poly, true); g.fillStyle = MARK; g.fill(); }
+    if (this.stroke) { line(this.stroke, false); g.stroke(); }
+    if (way) { line(wayLine(moved(way.pts, 0)), false); g.stroke(); }
+    if (chosen) { line(moved(chosen.poly, 1), true); g.fillStyle = 'rgba(163,25,91,.14)'; g.fill(); g.stroke(); }
+    // Namen: das Nächste zuerst, was sich überdeckt, fällt weg
+    const own = this.city?.plan?.names, used: number[][] = [], tags = [...(this.city?.plan?.notes ?? []).map((n) => ({ at: [n.x, n.y] as P, text: n.text, px: 19, z: 0.2, sans: false })), ...p.marks.map((m) => ({ at: m.at, text: m.text, px: 18, z: 0.5, sans: false })),
+      ...p.wards.filter((k) => k.name && (urban(k.kind) || own?.[k.id] || k.id === this.ward)).map((k) => ({ at: k.at, text: k.name, px: 15, z: k.kind === W.Burg || k.kind === W.Tempel ? 0.45 : 0.18, sans: true })).sort((a, b) => (at(b.at)?.[1] ?? 0) - (at(a.at)?.[1] ?? 0))];
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (this.zoom > 40) for (const t of tags) {
+      const a = at(t.at, t.z);
+      if (!a || a[1] < H * 0.12) continue;
+      g.font = t.sans ? `500 ${t.px * ratio}px "Alegreya Sans", sans-serif` : `italic 700 ${t.px * ratio}px "Alegreya", Georgia, serif`;
+      const wide = g.measureText(t.text).width / 2 + 5 * ratio, b = [a[0] - wide, a[1] - t.px * ratio * 0.8, a[0] + wide, a[1] + t.px * ratio * 0.8];
+      if (used.some((u) => b[2] > u[0] && b[0] < u[2] && b[3] > u[1] && b[1] < u[3])) continue;
+      used.push(b); g.lineWidth = 4 * ratio; g.strokeStyle = 'rgba(247,250,250,.88)'; g.strokeText(t.text, ...a); g.fillStyle = INK; g.fillText(t.text, ...a);
+    }
+    if (this.free) this.handles(g, (q) => at(q) ?? [-99, -99], ratio);
+  }
+  private handles(g: CanvasRenderingContext2D, at: (p: P) => P, ratio: number) {
+    this.grips.forEach((q, i) => { const [x, y] = at((i === this.held && this.drag) || q.at); g.beginPath(); g.arc(x, y, (q.main ? 9 : 6.5) * ratio, 0, 7); g.fillStyle = q.main ? MARK : '#f7fafa'; g.fill(); g.lineWidth = 3 * ratio; g.strokeStyle = q.main ? '#f7fafa' : MARK; g.stroke(); });
   }
 
-  /** `z`: Bildpunkte je Einheit. Alle Strichstärken stehen in Einheiten des Plans, damit der Plan in jeder Größe gleich aussieht. */
-  private paint(g: CanvasRenderingContext2D, w: number, H: number, cx: number, cy: number, z: number, live: boolean, ratio = 2) {
+  /** `z`: Bildpunkte je Einheit. Alle Strichstärken stehen in Einheiten des Plans, damit der Plan in jeder Größe gleich aussieht. Mit `bare` entsteht nur der Boden für die 3D-Ansicht. */
+  private paint(g: CanvasRenderingContext2D, w: number, H: number, cx: number, cy: number, z: number, live: boolean, ratio = 2, bare = false) {
     const p = this.plan!, art = this.art!, near = z > 60 * ratio, base = this.ground, path = (q: P[], shut = true) => { g.beginPath(); q.forEach((a, i) => (i ? g.lineTo(a[0], a[1]) : g.moveTo(a[0], a[1]))); if (shut) g.closePath(); };
     const all = (list: P[][]) => { g.beginPath(); for (const q of list) { q.forEach((a, i) => (i ? g.lineTo(a[0], a[1]) : g.moveTo(a[0], a[1]))); g.closePath(); } };
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = tint(base, '#f3eedd', 0.42); g.fillRect(0, 0, w, H);
@@ -346,6 +432,7 @@ export class CityView {
     for (const [edge, c] of [[0, '#b7a582'], [0.03, '#f4ecd9']] as const) { g.strokeStyle = c; for (const [kind, list] of [[0, [...p.roads, ...of(0)]], [1, of(1)]] as const) { g.lineWidth = WAYS[kind].wide - edge; for (const q of list) { path(q, false); g.stroke(); } } }
     for (const [lw, c] of [[0.15, '#6b6252'], [0.105, '#efe5cf']] as const) { g.lineCap = 'butt'; g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); for (const [a, b] of p.bridges) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke(); }
     g.strokeStyle = '#6e5a41'; g.lineWidth = 0.05; g.beginPath(); for (const [a, b] of p.piers) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke(); g.lineCap = 'round';
+    if (bare) { g.fillStyle = 'rgba(24,34,58,.36)'; g.fill(shadows(p, SUN, SHADE, true)); return; }
     const by = new Map<string, P[][]>();
     for (const b of p.blocks) { const c = (b.great ? '!' : '') + ROOF[b.kind]; (by.get(c) ?? by.set(c, []).get(c)!).push(b.poly); }
     if (near) { g.fillStyle = 'rgba(24,34,58,.3)'; g.fill(art.shadow); }
@@ -387,7 +474,7 @@ export class CityView {
     }
     for (const m of p.marks) text(m.at, m.text, 18, serif, INK);
     if (z > 52 * ratio) for (const k of [...p.wards].sort((a, b) => +!!this.city?.plan?.names?.[b.id] - +!!this.city?.plan?.names?.[a.id])) if (k.name && (urban(k.kind) || k.id === this.ward || this.city?.plan?.names?.[k.id])) text([k.at[0], k.at[1] - (k.id === this.ward ? 20 * ratio / z : 0)], k.name || WARDS[k.kind], 15, sans, k.id === this.ward ? MARK : INK, k.id === this.ward);
-    if (live && this.free) this.grips.forEach((q, i) => { const [x, y] = at((i === this.held && this.drag) || q.at); g.beginPath(); g.arc(x, y, (q.main ? 9 : 6.5) * ratio, 0, 7); g.fillStyle = q.main ? MARK : '#f7fafa'; g.fill(); g.lineWidth = 3 * ratio; g.strokeStyle = q.main ? '#f7fafa' : MARK; g.stroke(); });
+    if (live && this.free) this.handles(g, at, ratio);
     // Maßstab
     const m = [20, 50, 100, 200, 500, 1000, 2000, 5000].find((v) => (v / p.unit) * z > 70 * ratio) ?? 5000, l = (m / p.unit) * z, x0 = 16 * ratio, y0 = H - 18 * ratio;
     g.lineCap = 'butt'; for (const [lw, c] of [[7, '#f7fafa'], [3, INK]] as const) { g.strokeStyle = c; g.lineWidth = lw * ratio; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + l, y0); g.stroke(); }

@@ -9,6 +9,8 @@ export interface Actions {
   strokeEnd(cancelled: boolean): void;
   pan(dx: number, dy: number): void;
   zoom(x: number, y: number, factor: number): void;
+  /** Rechte Maustaste gezogen oder zwei Finger gedreht, im Bogenmaß. false heißt: Hier wird nicht gedreht, die rechte Taste schiebt. */
+  turn?(angle: number, tilt: number): boolean;
   /** Kurzes Tippen oder Klicken */
   tap(x: number, y: number, touch: boolean): void;
   /** Zweites Tippen kurz danach an derselben Stelle. false heißt: Es zählt als gewöhnlicher Tipp. */
@@ -37,10 +39,11 @@ export class Input {
   private maxFingers = 0;
   private moved = false;
   private mute = false;
+  private right = false;
   private lastTap = { t: -1e9, x: 0, y: 0 };
   private hold = 0;
   private space = false;
-  private pinch = { x: 0, y: 0, d: 1 };
+  private pinch = { x: 0, y: 0, d: 1, a: 0 };
   private lastWheel = { t: 0, pad: false };
 
   constructor(private el: HTMLElement, private act: Actions) {
@@ -86,6 +89,7 @@ export class Input {
       this.started = e.timeStamp;
       this.moved = false;
       this.maxFingers = 1;
+      this.right = e.pointerType === 'mouse' && e.button === 2;
       this.mute = !!this.act.busy?.();
       if (this.mute) { this.job = 'offen'; clearTimeout(this.hold); return; }
       if (e.pointerType === 'mouse' && e.button === 2) { this.job = 'schieben'; return; }
@@ -129,20 +133,23 @@ export class Input {
         this.moved = true;
         clearTimeout(this.hold);
         this.job = 'schieben';
-        this.act.pan(f.x - f.x0, f.y - f.y0);
+        this.slide(f.x - f.x0, f.y - f.y0);
         return;
       }
       this.moved = true;
     }
-    if (this.job === 'schieben' && this.moved) this.act.pan(dx, dy);
+    if (this.job === 'schieben' && this.moved) this.slide(dx, dy);
     else if (this.job === 'zwei') {
       const now = this.span(), old = this.pinch;
       this.pinch = now;
       if (!this.moved) return;
       this.act.pan(now.x - old.x, now.y - old.y);
       this.act.zoom(now.x, now.y, now.d / old.d);
+      this.act.turn?.(Math.atan2(Math.sin(old.a - now.a), Math.cos(old.a - now.a)), 0);
     }
   }
+
+  private slide(dx: number, dy: number) { if (!this.right || !this.act.turn?.(dx * 0.008, dy * 0.006)) this.act.pan(dx, dy); }
 
   private up(e: PointerEvent, cancelled: boolean) {
     const f = this.fingers.get(e.pointerId);
@@ -182,7 +189,7 @@ export class Input {
   }
   private span() {
     const [a, b] = [...this.fingers.values()];
-    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) };
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), a: Math.atan2(b.y - a.y, b.x - a.x) };
   }
 
   private onWheel(e: WheelEvent) {
