@@ -1,9 +1,10 @@
-/** Das Schlachtfeld von oben: Jeder Punkt steht für viele Kämpfer. Der Angreifer kommt von unten. */
+/** Das Schlachtfeld schräg von oben: Jede Figur steht für viele Kämpfer. Der Angreifer kommt von unten. */
 import { FLANKE, HALT, SCHUSS, STURM, VOR, type Fight } from '../core/history/battle';
 import { mulberry32 } from '../core/random';
+import { figure, scenery } from './tin';
 
-const DOTS = 150, INK = '#14303f', PAPER = '#f7fafa';
-interface Dot { s: 0 | 1; k: number; /** Platz in der Aufstellung, quer und nach hinten */ u: number; v: number; j: number; /** Abschnitt, in dem er fällt */ dies: number; wing: number }
+const DOTS = 130, INK = '#14303f';
+interface Dot { s: 0 | 1; k: number; /** Platz in der Aufstellung, quer und nach hinten */ u: number; v: number; j: number; /** Abschnitt, in dem er fällt */ dies: number; wing: number; /** trägt eine Fahne */ flag?: boolean }
 interface Spot { x: number; y: number }
 /** Reihe je Truppenart, 0 ist vorne */
 const ROW = [1, 0, 2.4, 1, 0.5, 3.6, 3];
@@ -14,6 +15,9 @@ export class Field {
   private land?: HTMLCanvasElement;
   private frame = 0;
   private counted = 0;
+  /** Fertig gemalte Figuren, damit die Bewegung flüssig bleibt */
+  private tin = new Map<string, HTMLCanvasElement>();
+  private unit = 0;
   constructor(readonly canvas: HTMLCanvasElement, private colors: [string, string], private seed: number) { this.g = canvas.getContext('2d')!; }
 
   /** Stellt beide Heere auf. */
@@ -32,6 +36,9 @@ export class Field {
       });
       // Die Reiter stehen auf beiden Flügeln, alle übrigen in Reihen über die Mitte verteilt
       for (const [key, list] of rows) list.forEach((d, i) => { if (key > 50) { d.u = d.wing * (0.74 + 0.05 * (i % 4)); d.v = 0.3 + Math.floor(i / 4) * 0.55; } else { const wide = Math.min(0.62, 0.05 + list.length * 0.022); d.u = list.length === 1 ? 0 : -wide + (2 * wide * i) / (list.length - 1); } });
+      // Drei Fahnen je Heer, bei den Leuten zu Fuß
+      const foot = this.dots.filter((d) => d.s === s && d.k !== 3 && d.k !== 5);
+      for (const u of [-0.3, 0, 0.3]) { const d = foot.filter((q) => !q.flag).sort((a, b) => Math.abs(a.u - u) + a.v * 0.02 - Math.abs(b.u - u) - b.v * 0.02)[0]; if (d) d.flag = true; }
     }
     this.count(F);
   }
@@ -74,69 +81,61 @@ export class Field {
       tick();
     });
   }
-  private paint(F: Fight, n: number, t: number) {
-    const { canvas: c, g } = this, box = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(200, Math.round(box.width * dpr)), h = Math.max(200, Math.round(box.height * dpr));
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.land = undefined; }
-    this.land ??= this.ground(F, w, h);
-    g.drawImage(this.land, 0, 0);
-    const ease = t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2, size = Math.max(2.4 * dpr, Math.min(w, h) * 0.0085), now = new Map<Dot, Spot>();
-    for (const d of this.dots) { const a = this.at(F, d, n - 1), b = this.at(F, d, n); now.set(d, { x: (a.x + (b.x - a.x) * ease) * w, y: (a.y + (b.y - a.y) * ease) * h }); }
-    // Gefallene bleiben liegen, wo sie standen
-    g.globalAlpha = 0.45; g.lineWidth = dpr * 1.3; g.lineCap = 'round';
-    for (const d of this.dots) if (d.dies < n || (d.dies === n && t > 0.45 + d.j * 0.5)) {
-      const p = this.at(F, d, d.dies), q = d.dies === n ? now.get(d)! : { x: p.x * w, y: p.y * h }, e = size * 0.7;
-      g.strokeStyle = this.colors[d.s]; g.beginPath(); g.moveTo(q.x - e, q.y - e); g.lineTo(q.x + e, q.y + e); g.moveTo(q.x + e, q.y - e); g.lineTo(q.x - e, q.y + e); g.stroke();
-    }
-    g.globalAlpha = 1;
-    const x = F.rounds[n];
-    if (x && t > 0.12 && t < 0.9) for (const d of this.dots) if ([2, 5, 6].includes(d.k) && d.dies >= n && (x.orders[d.s] === SCHUSS || d.j < 0.35)) {
-      const f = (t * 3 + d.j) % 1, p = now.get(d)!, to = (d.s ? 0.55 : F.told.walls ? 0.24 : 0.38) * h, y = p.y + (to - p.y) * f, bend = Math.sin(f * Math.PI) * h * 0.03;
-      g.fillStyle = d.k === 6 ? '#6a4ce2' : d.k === 5 ? INK : PAPER; g.strokeStyle = INK; g.lineWidth = dpr * 0.6; g.beginPath(); g.arc(p.x + bend, y, dpr * (d.k === 2 ? 1.1 : 2.4), 0, 7); g.fill(); if (d.k !== 5) g.stroke();
-    }
-    for (const d of this.dots) if (d.dies > n || (d.dies === n && t <= 0.45 + d.j * 0.5)) {
-      const p = now.get(d)!;
-      g.fillStyle = this.colors[d.s]; g.strokeStyle = INK; g.lineWidth = dpr * 1.1;
-      shape(g, d.k, p.x, p.y, size); g.fill(); g.stroke();
-    }
-  }
-  private ground(F: Fight, w: number, h: number): HTMLCanvasElement {
-    const c = document.createElement('canvas'), g = c.getContext('2d')!, r = mulberry32(this.seed + 9), f = F.told.field, u = Math.min(w, h);
-    c.width = w; c.height = h;
-    g.fillStyle = ['#c3cf8f', '#cfc7ae', '#a9c08a'][f]; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 60; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,255,.07)' : 'rgba(20,48,63,.045)'; g.beginPath(); g.ellipse(r() * w, r() * h, u * (0.03 + 0.1 * r()), u * (0.015 + 0.03 * r()), r() * 3, 0, 7); g.fill(); }
-    // Bäume oder Felsen am Rand, vereinzelt auch im Feld
-    const n = [14, 34, 62][f];
-    for (let i = 0; i < n; i++) {
-      const side = r() < 0.72, x = (side ? (r() < 0.5 ? r() * 0.1 : 1 - r() * 0.1) : r()) * w, y = (0.36 + r() * 0.6) * h, s = u * (0.012 + 0.012 * r());
-      if (f === 1) { g.fillStyle = '#8f8a7c'; g.beginPath(); g.moveTo(x - s * 1.6, y + s); g.lineTo(x - s * 0.4, y - s * 1.6); g.lineTo(x + s * 1.7, y + s); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.moveTo(x - s * 0.4, y - s * 1.6); g.lineTo(x - s * 1.6, y + s); g.lineTo(x - s * 0.5, y + s); g.fill(); }
-      else { g.fillStyle = 'rgba(20,48,63,.18)'; g.beginPath(); g.arc(x + s * 0.4, y + s * 0.5, s, 0, 7); g.fill(); g.fillStyle = r() < 0.5 ? '#5f8f4a' : '#4c7a44'; g.beginPath(); g.arc(x, y, s, 0, 7); g.fill(); }
-    }
-    if (F.told.walls) {
-      const y = 0.29 * h, tall = u * 0.028;
-      g.fillStyle = '#d9d2c0'; g.fillRect(0, 0, w, y);
-      for (let i = 0; i < 90; i++) { const x = r() * w, v = r() * 0.13 * h, s = u * (0.018 + 0.016 * r()); g.fillStyle = ['#b5673f', '#a8714c', '#c07a3e', '#8d6b56'][i % 4]; g.fillRect(x, v, s * 1.4, s); g.strokeStyle = 'rgba(20,48,63,.35)'; g.lineWidth = 1; g.strokeRect(x, v, s * 1.4, s); }
-      g.fillStyle = '#7c7a73'; g.fillRect(0, y, w, tall); g.fillStyle = '#a5a297'; g.fillRect(0, y, w, tall * 0.45);
-      g.fillStyle = '#7c7a73'; for (let x = 0; x < w; x += tall * 1.1) g.fillRect(x, y - tall * 0.35, tall * 0.6, tall * 0.4);
-      for (const p of [0.08, 0.36, 0.64, 0.92]) { g.fillStyle = '#8f8d84'; g.strokeStyle = INK; g.lineWidth = Math.max(1, u * 0.003); g.beginPath(); g.arc(p * w, y + tall / 2, tall * 1.05, 0, 7); g.fill(); g.stroke(); }
-      g.fillStyle = '#5c3a20'; g.fillRect(0.5 * w - tall, y - 1, tall * 2, tall + 2);
+  /** Bild einer Figur, die Füße stehen bei 24, 36 von 48 mal 44 Einheiten */
+  private piece(d: Dot, pose: 'steht' | 'liegt'): HTMLCanvasElement {
+    const key = `${d.s}${d.k}${d.flag ? 'f' : ''}${pose}`; let c = this.tin.get(key);
+    if (!c) {
+      c = document.createElement('canvas'); c.width = Math.ceil(48 * this.unit); c.height = Math.ceil(44 * this.unit);
+      const g = c.getContext('2d')!; g.scale(this.unit, this.unit); g.translate(24, 36);
+      figure(g, d.k, this.colors[d.s], { back: !d.s, flag: d.flag, down: pose === 'liegt' }); this.tin.set(key, c);
     }
     return c;
   }
-}
-/** Form je Truppenart, damit man sie auch ohne Farbe unterscheidet */
-function shape(g: CanvasRenderingContext2D, k: number, x: number, y: number, r: number) {
-  g.beginPath();
-  if (k === 1) { g.moveTo(x, y - r * 1.25); g.lineTo(x + r, y + r * 0.8); g.lineTo(x - r, y + r * 0.8); g.closePath(); }
-  else if (k === 2) { g.moveTo(x, y + r * 1.15); g.lineTo(x + r, y - r * 0.8); g.lineTo(x - r, y - r * 0.8); g.closePath(); }
-  else if (k === 3) { g.moveTo(x, y - r * 1.4); g.lineTo(x + r * 1.15, y); g.lineTo(x, y + r * 1.4); g.lineTo(x - r * 1.15, y); g.closePath(); }
-  else if (k === 4) g.rect(x - r, y - r, 2 * r, 2 * r);
-  else if (k === 5) g.rect(x - r * 1.7, y - r, 3.4 * r, 2 * r);
-  else if (k === 6) { for (let i = 0; i < 10; i++) { const a = (i / 5) * Math.PI - Math.PI / 2, q = i % 2 ? r * 0.65 : r * 1.55; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); }
-  else g.arc(x, y, r, 0, 7);
+  private paint(F: Fight, n: number, t: number) {
+    const { canvas: c, g } = this, box = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(200, Math.round(box.width * dpr)), h = Math.max(200, Math.round(box.height * dpr));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.land = undefined; }
+    const unit = Math.max(1.05 * dpr, Math.min(w * 0.7, h) * 0.0043);
+    if (unit !== this.unit) { this.unit = unit; this.tin.clear(); }
+    this.land ??= scenery(F.told.field, !!F.told.walls, w, h, unit, this.seed);
+    g.drawImage(this.land, 0, 0);
+    const ease = t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2, x = F.rounds[n], put = (d: Dot, p: Spot, pose: 'steht' | 'liegt') => g.drawImage(this.piece(d, pose), Math.round(p.x - 24 * unit), Math.round(p.y - 36 * unit));
+    const falls = (d: Dot) => d.dies < n || (d.dies === n && t > 0.45 + d.j * 0.5), up: { d: Dot; p: Spot; far: number }[] = [];
+    // Gefallene bleiben liegen, wo sie standen
+    g.globalAlpha = 0.72;
+    for (const d of this.dots) {
+      const a = this.at(F, d, n - 1), b = this.at(F, d, n), p = { x: (a.x + (b.x - a.x) * ease) * w, y: (a.y + (b.y - a.y) * ease) * h };
+      if (!falls(d)) up.push({ d, p, far: Math.hypot((b.x - a.x) * w, (b.y - a.y) * h) });
+      else if (d.dies === n) put(d, p, 'liegt');
+      else { const q = this.at(F, d, d.dies); put(d, { x: q.x * w, y: q.y * h }, 'liegt'); }
+    }
+    g.globalAlpha = 1;
+    const run = t < 1 ? 4 * t * (1 - t) : 0;
+    // Staub hinter allem, was weit läuft
+    if (run > 0.05) for (const { d, p, far } of up) if (far > h * 0.08 && (d.k === 3 || d.j < 0.3)) {
+      g.fillStyle = `rgba(236,224,196,${0.3 * run})`; g.beginPath(); g.ellipse(p.x + (d.j - 0.5) * 8 * unit, p.y + (d.s ? -1 : 2) * unit, (5 + 5 * d.j) * unit, (2 + 2 * d.j) * unit, 0, 0, 7); g.fill();
+    }
+    // Wer weiter unten steht, steht weiter vorne
+    up.sort((a, b) => a.p.y - b.p.y);
+    for (const { d, p, far } of up) put(d, { x: p.x, y: p.y - (far > unit * 4 && d.k !== 5 ? Math.abs(Math.sin(t * 22 + d.j * 9)) * run * 1.8 * unit : 0) }, 'steht');
+    if (!x || t >= 1) return;
+    // Pfeile, Steine und Zauber fliegen im Bogen
+    if (t > 0.12 && t < 0.9) for (const { d, p } of up) if ([2, 5, 6].includes(d.k) && (x.orders[d.s] === SCHUSS || d.j < 0.35)) {
+      const f = (t * 3 + d.j) % 1, to = (d.s ? 0.55 : F.told.walls ? 0.2 : 0.38) * h, from = p.y - 8 * unit, high = h * (d.k === 5 ? 0.16 : 0.1), spot = (q: number) => ({ x: p.x + (d.j - 0.5) * 16 * unit * q, y: from + (to - from) * q - Math.sin(q * Math.PI) * high }), q = spot(f), o = spot(Math.max(0, f - 0.035));
+      g.fillStyle = 'rgba(20,48,63,.2)'; g.beginPath(); g.ellipse(q.x, from + (to - from) * f + 8 * unit, 1.6 * unit, 0.8 * unit, 0, 0, 7); g.fill();
+      if (d.k === 2) { const l = Math.hypot(q.x - o.x, q.y - o.y) || 1, e = (6 * unit) / l; g.strokeStyle = INK; g.lineWidth = 0.9 * unit; g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(q.x - (q.x - o.x) * e, q.y - (q.y - o.y) * e); g.stroke(); }
+      else if (d.k === 5) { g.fillStyle = '#6d6a62'; g.strokeStyle = INK; g.lineWidth = 0.6 * unit; g.beginPath(); g.arc(q.x, q.y, 2.2 * unit, 0, 7); g.fill(); g.stroke(); }
+      else { const glow = g.createRadialGradient(q.x, q.y, 0, q.x, q.y, 6 * unit); glow.addColorStop(0, '#fff'); glow.addColorStop(0.3, 'rgba(150,120,255,.9)'); glow.addColorStop(1, 'rgba(106,76,226,0)'); g.fillStyle = glow; g.beginPath(); g.arc(q.x, q.y, 6 * unit, 0, 7); g.fill(); }
+    }
+    // Klingen blitzen, wo die Reihen aufeinandertreffen
+    if (t > 0.6 && x.orders.some((o) => o === VOR || o === STURM || o === FLANKE)) for (const { d, p } of up) if (d.v < 1.2 && d.k !== 2 && !(d.s && F.told.walls) && (d.j * 7 + t * 5) % 1 < 0.16) {
+      const e = (2 + 2 * d.j) * unit, X = p.x + 3 * unit, Y = p.y - 9 * unit;
+      g.strokeStyle = '#fffbe6'; g.lineWidth = 0.9 * unit; g.beginPath(); g.moveTo(X - e, Y); g.lineTo(X + e, Y); g.moveTo(X, Y - e); g.lineTo(X, Y + e); g.stroke();
+    }
+  }
 }
 /** Zeichen einer Truppenart für die Legende */
 export function sign(k: number): HTMLCanvasElement {
   const c = document.createElement('canvas'), g = c.getContext('2d')!;
-  c.width = c.height = 40; c.className = 'sign'; shape(g, k, 20, 20, 10); g.fillStyle = INK; g.fill();
+  c.width = c.height = 66; c.className = 'sign'; g.scale(2.6, 2.6); g.translate(k === 5 ? 12.5 : 12, 22); figure(g, k, '#7d93a0', {});
   return c;
 }
