@@ -643,3 +643,4 @@ p.legend { line-height: 1.25; }
 .phone .bands { pointer-events: none; } .phone .clock small { display: none; } .phone .clock.told { width: auto; line-height: inherit; }
 @media (max-width: 1100px) { .clock small { display: none; } .clock.told { width: auto; } }
 .phone .tooling:not(.single):not(:has(:nth-child(4))) { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); } .phone .tooling:not(.single):not(:has(:nth-child(4))) button { flex-direction: row; min-height: 44px; gap: 8px; font-size: 16px; }
+.way { display: flex; flex-wrap: wrap; gap: 0 5px; align-items: baseline; } .way b { margin-left: auto; font-weight: 500; } .place h2 .dot { margin-right: 8px; }
