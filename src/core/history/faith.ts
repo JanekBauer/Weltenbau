@@ -5,7 +5,7 @@ import { faithName, personName, schismName } from './peoples';
 import { played } from './me';
 import { freshColor } from './distinct';
 import { cityOf, setGov, startWar, tie, warOf } from './politics';
-import type { Teller } from './teller';
+import { phrase, type Teller } from './teller';
 import { alive, type Age, type City, type Faith, type Realm } from './types';
 
 /** Was ein Glaube seinen Anhängern vor allem gebietet. `Faith.rule` ist der Platz in dieser Liste: neue nur hinten anfügen. */
@@ -120,7 +120,7 @@ export function faithYear(A: Age, G: Ground, T: Teller, on: Runs) {
   }
   for (const x of A.realms) if (alive(x)) {
     const cap = cityOf(A, x);
-    if (cap.faith !== x.faith && r() < 0.05) { x.faith = cap.faith; T.tell('glaube', cap.cell, 2, `{r:${x.id}} nimmt den Glauben „{f:${x.faith}}“ an.`, [x.id]); }
+    if (cap.faith !== x.faith && r() < 0.05) { x.faith = cap.faith; T.tell('glaube', cap.cell, 2, phrase(A, x.id, [`{r:${x.id}} nimmt den Glauben „{f:${x.faith}}“ an.`, `Der Hof in {c:${cap.id}} bekennt sich zu „{f:${x.faith}}“. Bald folgt ganz {r:${x.id}}.`, `„{f:${x.faith}}“ wird Glaube des Hofs von {r:${x.id}}.`]), [x.id]); }
     for (const c of A.cities) if (alive(c) && c.realm === x.id && c.faith !== x.faith && A.faiths[c.faith].holy !== c.id && r() < 0.006) c.faith = x.faith;
   }
   if (A.faiths.length < MOST && r() < 0.0035 && A.faiths.filter((f) => f.gone === undefined).length < FRESH) {

@@ -13,7 +13,7 @@ import { AELTESTE, ERSTGEBURT, TEILUNG, WAHL, grown, living, nameRef, person, ru
 import { razed } from './ruins';
 import { addCity, paintOwners } from './settle';
 import { akin } from './split';
-import type { Teller } from './teller';
+import { phrase, type Teller } from './teller';
 import { DEAR, GOODS, HUNGER, warPairs } from './trade';
 import { treasuryYear } from './treasury';
 import { edge, fieldOf, pool, wealthy } from './troops';
@@ -62,6 +62,7 @@ function leaveLand(A: Age, id: number) {
     if (A.owner[c] === id) { const h = A.cities[A.home[c]]; A.owner[c] = h && h.realm !== id && alive(h) ? h.realm : NO_REALM; }
   }
 }
+const agesText = (n: number, start = false) => (n < 1 ? (start ? 'Kein ganzes Jahr' : 'weniger als einem Jahr') : n === 1 ? (start ? 'Ein Jahr' : 'einem Jahr') : `${n} ${start ? 'Jahre' : 'Jahren'}`);
 /** Ein Reich ohne Städte ist Geschichte. Verliert es nur die Hauptstadt, zieht der Hof um. */
 export function checkRealm(A: Age, T: Teller, id: number, by?: number) {
   const r = A.realms[id];
@@ -69,7 +70,7 @@ export function checkRealm(A: Age, T: Teller, id: number, by?: number) {
   const own = citiesOf(A, id), cap = cityOf(A, r);
   if (!own.length) {
     r.gone = A.year;
-    T.tell('reich', cap.cell, r.founded < A.year - 250 ? 3 : 2, `{r:${id}} geht nach ${A.year - r.founded} Jahren unter${by === undefined ? '' : `, {r:${by}} übernimmt den Rest`}.`, by === undefined ? [id] : [id, by]);
+    T.tell('reich', cap.cell, r.founded < A.year - 250 ? 3 : 2, by === undefined ? `{r:${id}} geht nach ${agesText(A.year - r.founded)} unter.` : phrase(A, id, [`{r:${id}} geht nach ${agesText(A.year - r.founded)} unter, {r:${by}} übernimmt den Rest.`, `Mit dem Fall der letzten Stadt endet {r:${id}} nach ${agesText(A.year - r.founded)}. Das Land gehört nun zu {r:${by}}.`, `${agesText(A.year - r.founded, true)} hat {r:${id}} bestanden, nun wehen überall die Fahnen von {r:${by}}.`, `{r:${id}} verschwindet von der Karte, ${agesText(A.year - r.founded)} nach der Gründung. Beamte aus {r:${by}} ziehen ein.`]), by === undefined ? [id] : [id, by]);
     leaveLand(A, id);
     scatter(A, T, r, by);
     for (const w of warOf(A, id)) for (const s of w.sides) if (s.length > 1 && s.includes(id)) s.splice(s.indexOf(id), 1);
@@ -77,7 +78,10 @@ export function checkRealm(A: Age, T: Teller, id: number, by?: number) {
   }
   if (cap.realm !== id || !alive(cap)) {
     r.capital = own.reduce((a, b) => (b.pop > a.pop ? b : a)).id;
-    T.tell('reich', cityOf(A, r).cell, 2, `{r:${id}} verlegt den Hof nach {c:${r.capital}}.`, [id]);
+    // Fiel die Hauptstadt eben erst, gehört die Flucht des Hofs in denselben Satz
+    const fell = T.log.at(-1), to = `{c:${r.capital}}`;
+    if (fell?.kind === 'schlacht' && fell.year === A.year && fell.text.includes(`{c:${cap.id}}`)) fell.text += ` ${phrase(A, id, [`Der Hof flieht nach ${to}.`, `Der Hof rettet sich nach ${to}.`, `Von ${to} aus geht der Kampf weiter.`, `Neue Hauptstadt wird ${to}.`, `Mit dem Schatz und den Akten zieht der Hof nach ${to}.`])}`;
+    else T.tell('reich', cityOf(A, r).cell, 2, `{r:${id}} verlegt den Hof nach ${to}.`, [id]);
   }
 }
 
@@ -188,22 +192,22 @@ const ORE_OF = [[4, 'Salz'], [5, 'Eisen'], [6, 'Kupfer'], [7, 'Silber'], [8, 'Go
 export function motives(A: Age, a: Realm, b: Realm, pairs: [City, City][], worth: number, t: Tie): { reason: Reason; why: string; goal?: number; w: number }[] {
   const out: { reason: Reason; why: string; goal?: number; w: number }[] = [], theirs = pairs.map(([x, y]) => (x.realm === b.id ? x : y)), mine = pairs.map(([x, y]) => (x.realm === a.id ? x : y));
   const hungry = mine.find((c) => c.price[0] > DEAR), full = theirs.reduce((p, c) => (c.made[0] > p.made[0] ? c : p));
-  if (hungry && full.made[0] > hungry.made[0]) out.push({ reason: 'land', goal: full.id, w: 1.2, why: `In {c:${hungry.id}} wird das Brot knapp, und um {c:${full.id}} liegt fruchtbares Land.` });
+  if (hungry && full.made[0] > hungry.made[0]) out.push({ reason: 'land', goal: full.id, w: 1.2, why: phrase(A, a.id, [`In {c:${hungry.id}} wird das Brot knapp, und um {c:${full.id}} liegt fruchtbares Land.`, `Die Speicher von {c:${hungry.id}} sind leer. Um {c:${full.id}} steht das Korn hoch.`, `Hunger treibt die Leute aus {c:${hungry.id}} über die Grenze, auf die Felder von {c:${full.id}}.`]) });
   const cap = cityOf(A, a);
   for (const [g, name] of ORE_OF) {
     const need = (cap.price[g] ?? 0) / GOODS[g].base, has = theirs.find((c) => c.made[g] > 5);
-    if (need > 2 && has) { out.push({ reason: 'schatz', goal: has.id, w: 0.9, why: `{r:${a.id}} fehlt es an ${name}, und bei {c:${has.id}} liegen reiche Vorkommen.` }); break; }
+    if (need > 2 && has) { out.push({ reason: 'schatz', goal: has.id, w: 0.9, why: phrase(A, a.id, [`{r:${a.id}} fehlt es an ${name}, und bei {c:${has.id}} liegen reiche Vorkommen.`, `Es geht um ${name}: Die Gruben bei {c:${has.id}} sind reich, die Lager von {r:${a.id}} leer.`, `Ohne ${name} stehen in {c:${cap.id}} die Werkstätten still. Bei {c:${has.id}} gibt es genug davon.`]) }); break; }
   }
   if (t.grudge?.[0] === a.id && A.cities[t.grudge[1]].realm === b.id) out.push({ reason: 'rache', goal: t.grudge[1], w: 1.7, why: `{r:${a.id}} will {c:${t.grudge[1]}} zurück, das im Jahr ${t.grudge[2]} verloren ging.` });
   const kin = theirs.find((c) => c.culture === a.culture && b.culture !== a.culture);
-  if (kin) out.push({ reason: 'volk', goal: kin.id, w: 1.4, why: `In {c:${kin.id}} leben {k:${a.culture}} unter fremder Herrschaft.` });
+  if (kin) out.push({ reason: 'volk', goal: kin.id, w: 1.4, why: phrase(A, a.id, [`In {c:${kin.id}} leben {k:${a.culture}} unter fremder Herrschaft.`, `Die {k:${a.culture}} in {c:${kin.id}} rufen um Hilfe.`, `Alle {k:${a.culture}} sollen unter einer Krone leben, auch die in {c:${kin.id}}.`]) });
   if (schism(A, a.faith, b.faith)) out.push({ reason: 'glaube', w: 1.2, why: `Der Glaube ist zerbrochen: {r:${a.id}} folgt „{f:${a.faith}}“, {r:${b.id}} hält zu „{f:${b.faith}}“, und jeder nennt den anderen einen Ketzer.` });
-  else if (a.faith !== b.faith && (a.gov === 5 || a.ruler.war > 0.7 || zealous(A, a))) out.push({ reason: 'glaube', w: 0.7, why: `{r:${a.id}} folgt dem Glauben „{f:${a.faith}}“ und will ihn {r:${b.id}} aufzwingen, das an „{f:${b.faith}}“ festhält.` });
+  else if (a.faith !== b.faith && (a.gov === 5 || a.ruler.war > 0.7 || zealous(A, a))) out.push({ reason: 'glaube', w: 0.7, why: phrase(A, a.id, [`{r:${a.id}} folgt dem Glauben „{f:${a.faith}}“ und will ihn {r:${b.id}} aufzwingen, das an „{f:${b.faith}}“ festhält.`, `Prediger von „{f:${a.faith}}“ rufen zum Kampf gegen „{f:${b.faith}}“.`, `In {r:${b.id}} werden Anhänger von „{f:${a.faith}}“ verfolgt. Das ist der Anlass.`]) });
   if (t.spy?.[0] === b.id && A.year - t.spy[1] < 12) out.push({ reason: 'spion', w: 0.8, why: `{r:${a.id}} hat Spione von {r:${b.id}} gefasst und will Vergeltung.` });
   if (t.claim === a.id) out.push({ reason: 'thron', goal: b.capital, w: 3.2, why: `${king(A, a)} von {r:${a.id}} erhebt Anspruch auf den Thron von {r:${b.id}}.` });
-  if (worth > 60 && t.mood < 0 && !t.pact) out.push({ reason: 'zoll', goal: theirs[0].id, w: 0.4, why: `{r:${b.id}} verlangt hohe Zölle auf der Handelsstraße nach {c:${theirs[0].id}}.` });
+  if (worth > 60 && t.mood < 0 && !t.pact) out.push({ reason: 'zoll', goal: theirs[0].id, w: 0.4, why: phrase(A, a.id, [`{r:${b.id}} verlangt hohe Zölle auf der Handelsstraße nach {c:${theirs[0].id}}.`, `Seit Jahren klagen Kaufleute über die Zöllner von {c:${theirs[0].id}}.`, `Wer {c:${theirs[0].id}} hält, bestimmt den Handel. Das will {r:${a.id}} nicht länger {r:${b.id}} überlassen.`]) });
   const race = A.races[A.cultures[a.culture].race], prey = theirs.reduce((p, c) => (c.wealth > p.wealth ? c : p));
-  if (race.war > 1.2 || (a.gold < 0 && race.war >= 1)) out.push({ reason: 'beute', goal: prey.id, w: race.war * 0.35, why: a.gold < 0 ? `Die Kassen von {r:${a.id}} sind leer, und {c:${prey.id}} ist reich.` : `Die Krieger von {r:${a.id}} wollen Beute, und {c:${prey.id}} ist reich.` });
+  if (race.war > 1.2 || (a.gold < 0 && race.war >= 1)) out.push({ reason: 'beute', goal: prey.id, w: race.war * 0.35, why: a.gold < 0 ? `Die Kassen von {r:${a.id}} sind leer, und {c:${prey.id}} ist reich.` : phrase(A, a.id, [`Die Krieger von {r:${a.id}} wollen Beute, und {c:${prey.id}} ist reich.`, `{r:${a.id}} braucht keinen Vorwand. Die Schatzkammern von {c:${prey.id}} genügen.`, `Man erzählt sich Wunderdinge vom Reichtum von {c:${prey.id}}.`]) });
   return out;
 }
 const king = (A: Age, r: Realm) => { const p = rulerOf(A, r); return p ? nameRef(p) : r.ruler.name; };
@@ -225,7 +229,7 @@ export function startWar(A: Age, T: Teller, a: number, b: number, reason: Reason
   const before = A.wars.filter((x) => x.sides.flat().includes(a) && x.sides.flat().includes(b)).length;
   w.name = reason === 'aufstand' ? `Aufstand gegen {r:${a}}` : reason === 'thron' ? `Erbfolgekrieg um {r:${b}}` : reason === 'glaube' ? `Glaubenskrieg gegen {r:${b}}` : reason === 'beute' ? `Raubzug gegen {r:${b}}` : before ? `${before + 1}. Krieg zwischen {r:${Math.min(a, b)}} und {r:${Math.max(a, b)}}` : goal === undefined ? `Krieg zwischen {r:${a}} und {r:${b}}` : `Krieg um {c:${goal}}`;
   A.wars.push(w);
-  T.tell('krieg', cityOf(A, A.realms[b]).cell, A.realms[a].cities + A.realms[b].cities > 60 ? 3 : 2, `{r:${a}} erklärt {r:${b}} den Krieg. ${why}`, [a, b]);
+  T.tell('krieg', cityOf(A, A.realms[b]).cell, A.realms[a].cities + A.realms[b].cities > 60 ? 3 : 2, `${phrase(A, w.id, [`{r:${a}} erklärt {r:${b}} den Krieg.`, `{r:${a}} greift {r:${b}} an.`, `Heere von {r:${a}} überschreiten die Grenze zu {r:${b}}.`, `Zwischen {r:${a}} und {r:${b}} bricht Krieg aus.`])} ${why}`, [a, b]);
   if (played(A, A.realms[b])) ask(A, { id: 'ueberfallen', realm: a, war: w.id });
   if (allies) for (const [key, x] of Object.entries(A.ties)) {
     if (x.pact !== 'bund') continue;
@@ -240,7 +244,7 @@ export function startWar(A: Age, T: Teller, a: number, b: number, reason: Reason
       if (foes.some((f) => tie(A, ally, f).pact === 'bund')) continue;
       w.sides[side].push(ally); tie(A, ally, foe).mood -= 40;
       for (const f of foes) tie(A, ally, f).pact = undefined;
-      T.tell('krieg', cityOf(A, A.realms[ally]).cell, 2, `{r:${ally}} hält zum Bündnis und tritt an der Seite von {r:${lead}} in den Krieg ein.`, [ally, lead, foe]);
+      T.tell('krieg', cityOf(A, A.realms[ally]).cell, A.realms[ally].cities > 6 ? 2 : 1, phrase(A, ally, [`{r:${ally}} hält zum Bündnis und tritt an der Seite von {r:${lead}} in den Krieg ein.`, `{r:${ally}} steht zu seinem Wort und schickt {r:${lead}} ein Heer.`, `Auch {r:${ally}} zieht ins Feld, als Verbündeter von {r:${lead}}.`]), [ally, lead, foe]);
     }
   }
   if (allies) counterweight(A, T, w);
@@ -261,10 +265,11 @@ function counterweight(A: Age, T: Teller, w: War) {
     if (w.sides[0].some((f) => tie(A, n.id, f).pact === 'bund')) continue;
     for (const f of w.sides[0]) tie(A, n.id, f).pact = undefined;
     w.sides[1].push(n.id); ta.mood -= 25; tb.mood += 25;
-    T.tell('krieg', cityOf(A, n).cell, 2, `{r:${n.id}} will nicht zusehen, wie {r:${a}} noch mächtiger wird, und stellt sich an die Seite von {r:${b}}.`, [n.id, a, b]);
+    T.tell('krieg', cityOf(A, n).cell, 2, phrase(A, n.id, [`{r:${n.id}} will nicht zusehen, wie {r:${a}} noch mächtiger wird, und stellt sich an die Seite von {r:${b}}.`, `Aus Furcht vor {r:${a}} hilft {r:${n.id}} dem Nachbarn {r:${b}}.`, `{r:${n.id}} rechnet damit, als Nächstes dran zu sein, und kämpft deshalb für {r:${b}}.`]), [n.id, a, b]);
   }
 }
 
+const LONG: Record<number, string> = { 7: 'Sieben', 8: 'Acht', 9: 'Neun', 10: 'Zehn', 11: 'Elf', 12: 'Zwölf', 13: 'Dreizehn', 14: 'Vierzehn', 15: 'Fünfzehn', 16: 'Sechzehn', 17: 'Siebzehn', 18: 'Achtzehn', 19: 'Neunzehn', 20: 'Zwanzig', 21: 'Einundzwanzig', 22: 'Zweiundzwanzig', 23: 'Dreiundzwanzig', 24: 'Vierundzwanzig', 25: 'Fünfundzwanzig', 30: 'Dreißig' };
 export function endWar(A: Age, T: Teller, w: War, white = false) {
   if (w.end !== undefined) return;
   w.end = A.year;
@@ -279,8 +284,10 @@ export function endWar(A: Age, T: Teller, w: War, white = false) {
   }
   const crowned = win && win === ra && w.reason === 'thron' && alive(lose) ? claimThrone(A, T, win, lose) : '';
   const years = Math.max(1, A.year - w.start);
-  w.result = !win ? 'Unentschieden, die Grenzen bleiben.' : !alive(lose) ? `{r:${win.id}} siegt, {r:${lose.id}} hört auf zu bestehen.` : `{r:${win.id}} siegt${taken.length ? ` und behält ${taken.length > 3 ? `${taken.length} Städte` : taken.map((c) => `{c:${c.id}}`).join(', ')}` : ' und erhält Tribut'}.${crowned ? ` ${crowned}` : ''}`;
-  T.tell('frieden', cityOf(A, win ?? rb).cell, w.dead > 2.5e6 ? 3 : 2, `Nach ${years === 1 ? 'einem Jahr' : `${years} Jahren`} endet der Krieg zwischen {r:${a}} und {r:${b}}. ${w.result}`, [a, b]);
+  // Lange Kriege heißen später nach ihrer Dauer
+  if (years >= 7 && LONG[years] && w.reason !== 'aufstand' && w.reason !== 'thron' && !/jährig|^Heilig/.test(w.name)) w.name = `${LONG[years]}jähriger Krieg ${w.goal !== undefined ? `um {c:${w.goal}}` : `zwischen {r:${a}} und {r:${b}}`}`;
+  w.result = !win ? phrase(A, w.id, ['Unentschieden, die Grenzen bleiben.', 'Niemand hat gewonnen, die Grenzen bleiben.', 'Beide Seiten sind erschöpft, und alles bleibt, wie es war.']) : !alive(lose) ? `{r:${win.id}} siegt, {r:${lose.id}} hört auf zu bestehen.` : `{r:${win.id}} siegt${taken.length ? ` und behält ${taken.length > 3 ? `${taken.length} Städte` : taken.map((c) => `{c:${c.id}}`).join(', ').replace(/, ([^,]*)$/, ' und $1')}` : ' und erhält Tribut'}.${crowned ? ` ${crowned}` : ''}`;
+  T.tell('frieden', cityOf(A, win ?? rb).cell, w.dead > 2.5e6 ? 3 : win && !alive(lose) ? 1 : 2, `Nach ${years === 1 ? 'einem Jahr' : `${years} Jahren`} endet der Krieg zwischen {r:${a}} und {r:${b}}. ${w.result}`, [a, b]);
 }
 
 /** Kriege, in denen ein Gegner untergegangen ist, sind vorbei. */
@@ -328,7 +335,7 @@ function fight(A: Age, G: Ground, T: Teller, w: War) {
     handOver(A, city, own.id);
     for (const c of G.land) if (A.home[c] === city.id) A.claim[c] = NO_REALM;
     if (razed(A, G, T, city, own, foe, w)) { checkRealm(A, T, foe.id, own.id); continue; }
-    T.tell('schlacht', city.cell, foe.capital !== city.id ? 1 : foe.cities > 8 ? 3 : 2, `{r:${own.id}} erobert {c:${city.id}}${foe.capital === city.id ? `, die Hauptstadt von {r:${foe.id}}` : ` von {r:${foe.id}}`}.`, [own.id, foe.id]);
+    T.tell('schlacht', city.cell, foe.capital !== city.id ? 1 : foe.cities > 8 ? 3 : 2, foe.capital === city.id ? phrase(A, city.id, [`{r:${own.id}} erobert {c:${city.id}}, die Hauptstadt von {r:${foe.id}}.`, `{c:${city.id}} fällt. Die Hauptstadt von {r:${foe.id}} ist in der Hand von {r:${own.id}}.`, `Ausgehungert öffnet {c:${city.id}}, die Hauptstadt von {r:${foe.id}}, dem Heer von {r:${own.id}} die Tore.`, `{r:${own.id}} stürmt {c:${city.id}}, die Hauptstadt von {r:${foe.id}}.`]) : `{r:${own.id}} erobert {c:${city.id}} von {r:${foe.id}}.`, [own.id, foe.id]);
     checkRealm(A, T, foe.id, own.id);
     if (w.end === undefined && city.id === w.goal && !push && T.r() < 0.3) { peace(); return; }
   }
@@ -388,7 +395,7 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     if (self && ((!t.pact && t.mood > 16 && e.worth > 3 && r() < 0.12) || (t.pact === 'handel' && t.mood > 32 && r() < 0.08))) offer(A, 'angebot', 6, { realm: self.id, n: t.pact ? 1 : 0 });
     else if (self && !(t.pact && t.mood < (t.pact === 'bund' ? 4 : -6))) { /* Alles andere entscheidet die gespielte Person */ }
     else if (!t.pact && t.mood > 16 && e.worth > 3 && r() < 0.06) { t.pact = 'handel'; t.since = A.year; T.tell('bund', cell, 1, `{r:${a.id}} und {r:${b.id}} schließen einen Handelsvertrag.`, [a.id, b.id]); }
-    else if (t.pact === 'handel' && t.mood > 32 && r() < 0.035) { t.pact = 'bund'; t.since = A.year; const pair = on('familien') && r() < 0.6 ? couple(A, a.id, b.id) : undefined; if (pair) wed(A, ...pair); T.tell('bund', cell, 2, `{r:${a.id}} und {r:${b.id}} verbünden sich${pair ? ` und besiegeln es mit der Hochzeit von ${nameRef(pair[0])} und ${nameRef(pair[1])}` : ''}.`, [a.id, b.id]); }
+    else if (t.pact === 'handel' && t.mood > 32 && r() < 0.035) { t.pact = 'bund'; t.since = A.year; const pair = on('familien') && r() < 0.6 ? couple(A, a.id, b.id) : undefined; if (pair) wed(A, ...pair); T.tell('bund', cell, 2, `${phrase(A, a.id, [`{r:${a.id}} und {r:${b.id}} verbünden sich`, `{r:${a.id}} und {r:${b.id}} schwören einander Beistand`, `Gesandte von {r:${a.id}} und {r:${b.id}} besiegeln ein Bündnis`])}${pair ? `. Dazu heiraten ${nameRef(pair[0])} und ${nameRef(pair[1])}` : ''}.`, [a.id, b.id]); }
     else if (t.pact && t.mood < (t.pact === 'bund' ? 4 : -6)) { t.pact = undefined; T.tell('bund', cell, big ? 2 : 1, `Der Vertrag zwischen {r:${a.id}} und {r:${b.id}} zerbricht.`, [a.id, b.id]); }
     // Kleine Nachbarn desselben Volks schließen sich friedlich an
     if (ka.id === kb.id && !warOf(A, a.id).length && !warOf(A, b.id).length && t.mood > 14) {
