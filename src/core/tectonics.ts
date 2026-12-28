@@ -371,6 +371,24 @@ function smoothPlates(S: Sphere, plate: Uint8Array, passes: number) {
 }
 
 const noiseCache = new Map<string, Noise3>();
+/** Breites Rauschen, das je Zelle immer gleich bleibt. Es jeden Schritt neu zu rechnen, kostete ein Zehntel der ganzen Drift. */
+interface Still { broad: Float64Array; level: Float64Array; root: Float64Array; shelf: Float64Array }
+const stills = new WeakMap<Noise3, WeakMap<Sphere, Still>>();
+function stillFor(S: Sphere, noise: Noise3): Still {
+  let of = stills.get(noise);
+  if (!of) stills.set(noise, (of = new WeakMap()));
+  let s = of.get(S);
+  if (!s) {
+    const { n, pos } = S, field = (f: (x: number, y: number, z: number) => number) => Float64Array.from({ length: n }, (_, c) => f(pos[c * 3], pos[c * 3 + 1], pos[c * 3 + 2]));
+    of.set(S, (s = {
+      broad: field((x, y, z) => noise(x * 1.9 + 40, y * 1.9, z * 1.9)),
+      level: field((x, y, z) => 850 * noise(x * 2.1 + 11, y * 2.1, z * 2.1) + 380 * noise(x * 7.5, y * 7.5 + 5, z * 7.5)),
+      root: field((x, y, z) => clamp(1.25 - 2.2 * Math.abs(noise(x * 6 + 3, y * 6, z * 6)), 0, 1)),
+      shelf: field((x, y, z) => smooth(-0.35, 0.5, noise(x * 3.1 + 21, y * 3.1, z * 3.1))),
+    }));
+  }
+  return s;
+}
 function noiseFor(seed: string): Noise3 {
   let n = noiseCache.get(seed);
   if (!n) {
@@ -391,8 +409,21 @@ function chains(noise: Noise3, x: number, y: number, z: number, km: number, gap:
 
 const pairKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
+/** Welche Platten (als Bit ihrer Nummer in `live`) liegen höchstens so viele Zellen entfernt? Mehr als 32 passen nicht hinein, die gelten überall als nah. */
+function platesNear(S: Sphere, plate: Uint8Array, live: Plate[], rings: number): Int32Array {
+  const { n, off, nb } = S, bit = new Int32Array(256);
+  live.forEach((p, i) => { if (i < 32) bit[p.id] = 1 << i; });
+  let near = new Int32Array(n), next = new Int32Array(n);
+  for (let c = 0; c < n; c++) near[c] = bit[plate[c]];
+  for (let r = 0; r < rings; r++) {
+    for (let c = 0; c < n; c++) { let v = near[c]; for (let q = off[c], end = off[c + 1]; q < end; q++) v |= near[nb[q]]; next[c] = v; }
+    [near, next] = [next, near];
+  }
+  return near;
+}
+
 /** Woher kommt das Gestein, das nach der Drehung der Platten an jeder Zelle liegt, und wo überlappen sie sich? */
-function carryRock(S: Sphere, F: Fields, live: Plate[], back: { id: number; m: Mat3 }[], nearRim: Int32Array, contCells: Int32Array, seaAge: Float64Array, dt: number) {
+function carryRock(S: Sphere, F: Fields, live: Plate[], back: { id: number; m: Mat3 }[], around: Int32Array, contCells: Int32Array, seaAge: Float64Array, dt: number) {
   const { n } = S, turn: (Mat3 | undefined)[] = [], spin: (Vec3 | undefined)[] = [];
   for (const b of back) turn[b.id] = b.m;
   for (const p of live) spin[p.id] = p.w;
@@ -406,14 +437,14 @@ function carryRock(S: Sphere, F: Fields, live: Plate[], back: { id: number; m: M
     return seaAge[p] !== seaAge[p2] ? seaAge[p] < seaAge[p2] : p < p2;
   };
   // Diese Schleife ist die teuerste der ganzen Drift. Sie rechnet deshalb mit einzelnen Zahlen statt mit Vektoren.
-  const { pos, off, nb } = S, { plate: FP, crust: FC, height: FH, age: FA } = F, alone = [{ id: 0, m: back[0].m }];
+  const { pos, off, nb } = S, { plate: FP, crust: FC, height: FH, age: FA } = F;
   for (let c = 0; c < n; c++) {
     const vx = pos[c * 3], vy = pos[c * 3 + 1], vz = pos[c * 3 + 2];
     candP.length = 0; candS.length = 0;
-    // Tief im Inneren einer Platte kommt nur sie selbst in Frage
-    const inner = nearRim[c] < 0;
-    if (inner) { alone[0].id = FP[c]; alone[0].m = turn[FP[c]]!; }
-    for (const { id, m } of inner ? alone : back) {
+    // Nur Platten aus der Nähe kommen in Frage, tief im Inneren nur die eigene
+    for (let i = 0, bits = around[c]; i < back.length; i++) {
+      if (i < 32 && !((bits >>> i) & 1)) continue;
+      const { id, m } = back[i];
       const s = S.locate(m[0] * vx + m[1] * vy + m[2] * vz, m[3] * vx + m[4] * vy + m[5] * vz, m[6] * vx + m[7] * vy + m[8] * vz);
       if (FP[s] === id) { candP.push(id); candS.push(s); }
     }
@@ -511,11 +542,9 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   // --- 1. Platten drehen: Woher kommt das Gestein, das jetzt an dieser Zelle liegt? ---
   let maxDisp = 0;
   const back = live.map((p) => { maxDisp = Math.max(maxDisp, len(p.w) * dt * RADIUS_KM); return { id: p.id, m: rotation(scale(p.w, -dt)) }; });
-  const rim: number[] = [];
-  for (let c = 0; c < n; c++) for (let q = off[c]; q < off[c + 1]; q++) if (F.plate[nb[q]] !== F.plate[c]) { rim.push(c); break; }
-  const nearRim = spread(S, rim, maxDisp + 3 * S.spacingKm, () => true).src;
+  const around = platesNear(S, F.plate, live, Math.ceil(maxDisp / (0.75 * S.spacingKm)) + 2);
 
-  const { G, under, clash, rel } = carryRock(S, F, live, back, nearRim, contCells, seaAge, dt);
+  const { G, under, clash, rel } = carryRock(S, F, live, back, around, contCells, seaAge, dt);
 
   // --- 2. Lücken: neuer Ozeanboden am Mittelozeanischen Rücken ---
   fillGaps(S, W, G, noise, dt);
@@ -611,7 +640,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     // Im Handbetrieb bleibt das Land, wie es ist. Nur junger Meeresboden sinkt mit dem Alter ab.
     for (let c = 0; c < n; c++) if (!G.crust[c] && G.cause[c] === Cause.Ruecken) G.height[c] += (oceanDepth(G.age[c]) - G.height[c]) * 0.3 * k;
   } else {
-    const H = G.height, old = H.slice(), front = new Uint8Array(n);
+    const H = G.height, old = H.slice(), front = new Uint8Array(n), still = stillFor(S, noise);
     for (const c of trenchSide) front[c] = 1;
     // Fehlt Kontinent, weil viel zusammengeschoben wurde, wächst er an ruhigen Küsten durch Ablagerungen nach. Zum Land gehören gut 10 % Schelf.
     let crust = 0, dry = 0;
@@ -634,11 +663,10 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
       if (was[c]) {
         if (same) H[c] += (sum / same - old[c]) * 0.05 * k;
         // Leichte Kruste schwimmt auf. Wie hoch, hängt von langsamen Strömungen im Mantel ab: Manche Senke bleibt ein Flachmeer.
-        const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2], broad = noise(x * 1.9 + 40, y * 1.9, z * 1.9);
-        // Über heißem Mantel wölben sich weite Hochländer auf, wie im Süden Afrikas oder in Brasilien
-        const high = 880 * smooth(0.08, 0.42, broad), level = 150 + thick + high + 850 * noise(x * 2.1 + 11, y * 2.1, z * 2.1) + 380 * noise(x * 7.5, y * 7.5 + 5, z * 7.5);
+                // Über heißem Mantel wölben sich weite Hochländer auf, wie im Süden Afrikas oder in Brasilien
+        const high = 880 * smooth(0.08, 0.42, still.broad[c]), level = 150 + thick + high + still.level[c];
         // Unter alten Gebirgen steckt dicke, leichte Kruste, die nachhebt, was der Regen abträgt. So blieben Ural und Appalachen über 300 Mio. Jahre stehen.
-        const root = G.cause[c] === Cause.Kollision ? 650 * (1 - smooth(250, 600, W.t - G.causeT[c])) * clamp(1.25 - 2.2 * Math.abs(noise(x * 6 + 3, y * 6, z * 6)), 0, 1) : 0;
+        const root = G.cause[c] === Cause.Kollision ? 650 * (1 - smooth(250, 600, W.t - G.causeT[c])) * still.root[c] : 0;
         const plain = clamp(level, -130, 600 + high) + root;
         // Eingesunkene Becken bleiben eine Weile unter Wasser, dann sind sie zugeschüttet
         const sunk = G.cause[c] === Cause.Senke;
@@ -656,10 +684,10 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
       } else {
         const island = G.cause[c] === Cause.Hotspot || G.cause[c] === Cause.Inselbogen, land = deg - same;
         // Auf altem Boden liegt viel Schlamm. Junge Risse haben noch kein Schelf, alte Küsten je nach Gegend ein schmales oder breites.
-        const age = G.age[c], x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2];
+        const age = G.age[c];
         let bed = oceanDepth(age) + 3.5 * Math.min(age, 140);
         if (margin.src[c] >= 0) {
-          const wide = 30 + 300 * smooth(10, 70, age) * smooth(-0.35, 0.5, noise(x * 3.1 + 21, y * 3.1, z * 3.1));
+          const wide = 30 + 300 * smooth(10, 70, age) * still.shelf[c];
           bed = Math.max(bed, marginDepth(margin.km[c] - S.spacingKm * 0.5, wide, bed));
         }
         // Zieht der Graben weiter, erlischt der Inselbogen dahinter. Er kühlt aus und sinkt, wie die Rücken östlich der Philippinen.
