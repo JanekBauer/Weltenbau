@@ -348,7 +348,8 @@ function tick(now: number) {
   if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature, still); fieldsDirty = false; storyDirty = true; }
   if (storyDirty && A && isStory(st.layer)) { paintStory(view, s, A, st.layer); storyDirty = false; }
   target.paint = A && isStory(st.layer) ? 1 : 0;
-  if ((target.sun || target.dark) && A !== litBy) { litBy = A; const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop)); view.lights(towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }))); }
+  view.fields = A && st.layer === 'landschaft' && !STYLES[view.style].drawn && STYLES[view.style].key !== 'nacht' ? 1 : 0;
+  if ((target.sun || target.dark || (view.fields && cam.scale > 1000)) && A !== litBy) { litBy = A; const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop)); view.lights(towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }))); }
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
   let moving = !!stroke;
   if (flight) { if (st.trip && st.page?.kind === 'reise' && cam.mode === 'relief' && flight.step(Math.min(gap, 60))) moving = true; else land(); }
