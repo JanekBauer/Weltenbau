@@ -3,11 +3,11 @@ import { RADIUS_KM, type Sphere } from '../core/sphere';
 import { zonalTemp } from '../core/climate';
 import { RIVER, deltas } from '../core/rivers';
 import type { Nature } from '../core/nature';
-import { R2D, add, cross, dot, eastNorth, norm, scale, smooth, sub, toLonLat, type Vec3 } from '../core/vec';
+import { R2D, add, cross, dot, eastNorth, fromLonLat, norm, scale, smooth, sub, toLonLat, type Vec3 } from '../core/vec';
 import type { World } from '../core/world';
 import type { Camera } from './camera';
 import { Kit, Program, type CubeTarget, type FlatTarget, type Mesh, type Texture, type Uniforms } from './gl';
-import { paintFrag, copyFrag, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
+import { STORMS, cloudFrag, paintFrag, copyFrag, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
 export const SPACE = '#153243';
@@ -28,7 +28,7 @@ export class WorldRenderer {
   private net?: Mesh;
   private quad: Mesh;
   private grid: Mesh;
-  private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'screen' | 'sky' | 'copy' | 'relief', Program>;
+  private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'screen' | 'sky' | 'copy' | 'relief' | 'cloud', Program>;
   /** Werte für alle Programme zusammen, gleiche Namen bedeuten überall dasselbe */
   private u: Uniforms;
   private heightCube: CubeTarget;
@@ -36,6 +36,7 @@ export class WorldRenderer {
   private landCube: CubeTarget;
   private riverCube: CubeTarget;
   private paintOn: CubeTarget;
+  private cloudCube: CubeTarget;
   private skin: FlatTarget;
   private stage?: FlatTarget;
   private data = new Float32Array(0);
@@ -49,6 +50,7 @@ export class WorldRenderer {
   private sea = 0;
   private platesFresh = false;
   private landFresh = false;
+  private cloudFresh = false;
   private skinAt = '';
   /** Zählt jede Änderung am Inhalt der Karte, `drawn` beschreibt das Bild, das gerade zu sehen ist */
   private stamp = 0;
@@ -65,6 +67,9 @@ export class WorldRenderer {
   layerMix = 0;
   /** Kartenstil, Platz in `STYLES` */
   style = 0;
+  /** Wolken von 0 bis 1, und Sonnenlicht mit Nachtseite auf dem Globus */
+  cloudMix = 0;
+  sunMix = 0;
   quality = 1;
   /** Während einer Bewegung: Das Schräglicht entsteht aus Nachbarpunkten, das kostet nur etwa ein Drittel. */
   swift = false;
@@ -74,11 +79,11 @@ export class WorldRenderer {
     const make = (vert: string, frag: string) => new Program(gl, vert, frag);
     this.prog = {
       screen: make(screenVert, screenFrag), height: make(cubeVert, heightFrag), land: make(cubeVert, landFrag), paint: make(cubeVert, paintFrag), plate: make(cubeVert, plateFrag),
-      river: make(riverVert, riverFrag), sky: make(screenVert, skyFrag), copy: make(screenVert, copyFrag), relief: make(reliefVert, reliefFrag),
+      river: make(riverVert, riverFrag), sky: make(screenVert, skyFrag), copy: make(screenVert, copyFrag), relief: make(reliefVert, reliefFrag), cloud: make(screenVert, cloudFrag),
     };
     this.heightCube = kit.cube(size, true, true);
     this.plateCube = kit.cube(size, false); this.paintOn = kit.cube(size, false);
-    this.landCube = kit.cube(size, true); this.riverCube = kit.cube(size, true, false, true);
+    this.landCube = kit.cube(size, true); this.riverCube = kit.cube(size, true, false, true); this.cloudCube = kit.cube(small ? 512 : 768, true);
     const wide = small ? 1280 : 2048;
     this.skin = kit.flat(wide, wide);
 
@@ -86,7 +91,9 @@ export class WorldRenderer {
     for (let i = 0; i < cells.length; i++) cells[i] = r() * 256;
     const pc = new Uint8Array(256 * 4);
     for (let i = 0; i < 256; i++) pc.set([...plateColor(i), 255], i * 4);
+    const storms = this.storms();
     this.u = {
+      uCloud: this.cloudCube, uCloudMix: 0, uSun: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
       uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uFlat: 0, uSwift: 0, uStyle: 0,
       uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintMix: 0, uPaintEdge: 1, uPaintKin: 0, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
@@ -99,6 +106,15 @@ export class WorldRenderer {
     for (let y = 0, i = 0; y <= net; y++) for (let x = 0; x <= net; x++, i += 3) { at[i] = (x / net) * 2 - 1; at[i + 1] = 1 - (y / net) * 2; }
     for (let y = 0, i = 0; y < net; y++) for (let x = 0; x < net; x++, i += 6) { const a = y * row + x, b = a + row; index.set([a, b, a + 1, b, b + 1, a + 1], i); }
     this.grid = kit.mesh(at, 3, undefined, index);
+  }
+
+  /** Tiefs ziehen in mittleren Breiten um die Welt, dazu ein paar kleine Wirbelstürme in den Tropen. Sie stehen immer an denselben Stellen und gehören nicht zur Welt. */
+  private storms(): { at: Vec3; size: number }[] {
+    const r = mulberry32(815);
+    return Array.from({ length: STORMS }, (_, i) => {
+      const hot = i % 4 === 3, lat = (hot ? 13 + 7 * r() : 42 + 20 * r()) / R2D * (i % 2 ? 1 : -1);
+      return { at: fromLonLat((i / STORMS + 0.05 * r()) * 2 * Math.PI, lat), size: hot ? 0.10 + 0.05 * r() : 0.2 + 0.2 * r() };
+    });
   }
 
   setSphere(S: Sphere) {
@@ -153,7 +169,7 @@ export class WorldRenderer {
     this.stamp++;
     this.u.uSea = this.sea = W.sea;
     this.paintCube(this.heightCube, this.prog.height);
-    this.platesFresh = this.landFresh = false;
+    this.platesFresh = this.landFresh = this.cloudFresh = false;
     if (N?.rivers !== this.rivers) this.drawRivers(N?.rivers, fans, (c) => f.height[c] <= W.sea);
   }
 
@@ -227,18 +243,22 @@ export class WorldRenderer {
     const { u, cam: c, canvas } = this, k = dpr;
     if (!this.net) return;
     const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k));
-    const looks = [this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.swift, this.style].join();
+    const looks = [this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.swift, this.style, this.cloudMix, this.sunMix].join();
     const all = [looks, w, h, c.mode, c.cx, c.cy, c.scale, c.lon, c.lat, c.kx, c.yaw, c.tilt, c.w, c.h, c.exaggeration].join();
     if (all === this.drawn && !always) return;
     this.drawn = all;
     if ((this.plateMix > 0 || (this.layer === 3 && this.layerMix > 0)) && !this.platesFresh) { this.paintCube(this.plateCube, this.prog.plate); this.platesFresh = true; }
     if (this.layer >= 4 && this.layerMix > 0 && !this.landFresh) { this.paintCube(this.landCube, this.prog.land); this.landFresh = true; }
+    if (this.cloudMix > 0 && !this.cloudFresh) { this.cloudCube.faces.forEach((f, face) => { u.uFace = face; this.pass(this.prog.cloud, f, this.cloudCube.size, this.cloudCube.size); }); this.cloudFresh = true; }
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     u.uDetail = this.detail; u.uPlateMix = this.plateMix; u.uSel = this.selected; u.uSwift = this.swift ? 1 : 0;
-    u.uStyle = this.style; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge;
+    u.uStyle = this.style; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge; u.uCloudMix = c.mode === 'relief' ? 0 : this.cloudMix; u.uSunMix = this.sunMix;
     if (c.mode === 'relief') { this.drawRelief(w, h, looks); return; }
     u.uFlat = 0; u.uCenter = [c.cx * k, (c.h - c.cy) * k];
     u.uScale = c.scale * k; u.uLon = c.lon; u.uLat = c.lat; u.uKx = c.kx;
+    // Die Sonne steht links über dem Betrachter, so bleibt beim Drehen immer die Tagseite vorn
+    const at = fromLonLat(c.lon, c.lat), [e, n] = eastNorth(at);
+    u.uSun = norm(add(add(scale(e, -0.56), scale(n, 0.42)), scale(at, 0.78)));
     u.uGlobe = c.mode === 'globus' ? 1 : 0;
     this.pass(this.prog.screen, null, w, h);
   }

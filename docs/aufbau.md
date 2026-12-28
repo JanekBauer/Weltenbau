@@ -84,7 +84,7 @@ Auch sie werden immer neu gerechnet. Gespeichert wird nur, was jemand von Hand g
 
 1. Vom Meer aus wird das Land in der Reihenfolge seiner Höhe geflutet. So findet jede Zelle einen Weg zum Wasser, auch aus Senken. Eingeschlossene Wasserflächen unter 0,4 % der Kugel sind Seen (`Rivers.lake`): Fließt mehr hinein, als verdunstet, laufen sie an ihrer niedrigsten Stelle über, sonst sind sie Endseen. Senken in Trockengebieten, die tiefer als 220 m sind, bleiben Salzpfannen, in denen Flüsse versiegen. Dort liegt auch Salz.
 2. Regen, der nicht verdunstet, sammelt sich entlang dieser Wege. Ab 220 m³/s gilt ein Lauf als Fluss.
-3. Viel Wasser und Gefälle graben Täler (`Rivers.carve`). Das Tal liegt über der gespeicherten Höhe und verschwindet, wenn der Fluss verschwindet. Große Ströme an flachen, offenen Küsten bilden ein Delta (`deltas`). Arme und vorgeschobene Küste zeichnet nur die Ansicht.
+3. Viel Wasser und Gefälle graben Täler (`Rivers.carve`). Das Tal liegt über der gespeicherten Höhe und verschwindet, wenn der Fluss verschwindet. Große Ströme an flachen, offenen Küsten bilden ein Delta (`deltas`). Arme und vorgeschobene Küste zeichnet nur die Ansicht. Seen oberhalb des Meeresspiegels stehen als Wasserfläche je Landzelle in `Rivers.pool`: in tiefen Senken und dort, wo in der Eiszeit Gletscher lagen. Bei 60.000 Zellen sind es je Welt rund 160 über 500 km² (Erde: rund 250).
 4. Aus Klima, Höhe, Hang und Wasser folgt die Landschaft, daraus die Fruchtbarkeit.
 5. Bodenschätze liegen dort, wo ihre Entstehung passt: Kupfer an Vulkanbögen, Eisen in alten Kernen, Salz in Trockengebieten.
 
@@ -229,6 +229,8 @@ Flüsse stehen im Würfel als Richtung zur Flussmitte, nicht als Entfernung (`ri
 Im Relief wird zuerst die Karte des sichtbaren Ausschnitts von oben gezeichnet und dann auf ein angehobenes Gitter gelegt. Jede Ebene funktioniert deshalb dort ohne eigenen Code. `Camera.toDir` und `toScreen` rechnen dieselbe Ansicht für Klicks und Beschriftungen nach.
 
 In Bewegung zeichnet die Karte einfacher (`swift`: das Schräglicht entsteht aus Nachbarpunkten) und auf langsamen Geräten gröber (`view/pace.ts` misst den Bildabstand). 220 ms nach der letzten Bewegung kommt das genaue Bild. Ändert sich nichts, wird nicht gezeichnet: Wer den Inhalt der Karte ändert, muss `stamp` im Zeichner erhöhen.
+
+Im Stil „Aus dem All“ kommen Sonne, Nachtseite, Lufthülle und Sterne dazu (`sunMix`), alles gerechnet je Bildpunkt. Die Sonne steht fest links über dem Betrachter, damit beim Drehen die Tagseite vorn bleibt. Die Wolken malt `cloudFrag` einmal je Klima auf einen eigenen Würfel (`cloudCube`), danach kosten sie nur zwei Blicke in eine Textur. Sie folgen dem Regen, Tiefs wickeln sie auf. Zu sehen sind sie nur beim Ansehen von Landschaft oder Höhen, nie mit einem Werkzeug oder unter Reichen, und beim Hineinzoomen lösen sie sich auf.
 
 `view/styles.ts` nennt die Kartenstile. Die Nummer geht als `uStyle` an den Shader, der Land, Meer, Küste und Flüsse umfärbt. `ui/storymap.ts` nimmt daraus Tinte und Papier für Namen und Zeichen. Der Stil gehört zum Gerät (`setting('stil')`), nicht zur Weltdatei.
 

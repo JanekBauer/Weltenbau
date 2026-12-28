@@ -13,6 +13,8 @@ export interface Rivers {
   order: Int32Array;
   /** 1 = See mit Abfluss, 2 = Endsee, dessen Wasser nur verdunstet, 3 = Salzpfanne an Land, in der Flüsse der Trockengebiete enden */
   lake: Uint8Array;
+  /** Seen, die oberhalb des Meeresspiegels in einer Landzelle liegen: Wasserfläche in km², 0 = keiner */
+  pool: Float32Array;
 }
 
 /** Abgeschlossene Wasserflächen unter diesem Anteil der Kugel sind Seen (0,4 % sind 2 Mio. km²), größere sind Meere */
@@ -74,6 +76,8 @@ function findLakes(S: Sphere, height: Float32Array, sea: number): Int32Array {
 export function buildRivers(S: Sphere, height: Float32Array, sea: number, k: Climate): Rivers {
   const { n, off, nb } = S, h = height.slice(), carve = new Float32Array(n), to = new Int32Array(n).fill(-1), flow = new Float32Array(n);
   const order = new Int32Array(n), area = S.spacingKm ** 2, runoff = new Float32Array(n), id = findLakes(S, height, sea), lake = new Uint8Array(n);
+  /** So tief lag die Senke, ehe Flüsse sie anzapften */
+  const deep = new Float32Array(n);
   /** Verdunstung über Wasser abzüglich Regen, m³ je Sekunde und Zelle */
   const thirst = new Float32Array(n);
   let count = 0, pans: number[] = [];
@@ -130,7 +134,9 @@ export function buildRivers(S: Sphere, height: Float32Array, sea: number, k: Cli
   };
   // Tiefe Senken in Trockengebieten laufen nie voll. Bekommt eine mehr Wasser, als dort verdunsten kann, ist sie keine.
   {
-    const level = route(), low = (c: number) => { for (let q = off[c]; q < off[c + 1]; q++) if (h[nb[q]] < h[c]) return false; return true; };
+    const level = route();
+    for (let c = 0; c < n; c++) if (height[c] > sea) deep[c] = level[c] - h[c];
+    const low = (c: number) => { for (let q = off[c]; q < off[c + 1]; q++) if (h[nb[q]] < h[c]) return false; return true; };
     for (let c = 0; c < n; c++) if (height[c] > sea + 20 && !id[c] && thirst[c] > 0 && level[c] - h[c] > 220 && k.rain[c] < 420 && low(c)) pans.push(c);
     route();
     pans = pans.filter((c) => flow[c] < 9 * thirst[c]);
@@ -152,7 +158,34 @@ export function buildRivers(S: Sphere, height: Float32Array, sea: number, k: Cli
     if (flow[c] >= RIVER && d >= 0 && height[d] > sea) h[d] = Math.max(sea + 12, h[d] - 700, Math.min(h[d], id[c] ? sea + 12 : h[c]));
   }
   for (let c = 0; c < n; c++) carve[c] = height[c] > sea ? h[c] - height[c] : 0;
-  return { to, flow, carve, order: order.slice(0, count).reverse(), lake };
+  return { to, flow, carve, order: order.slice(0, count).reverse(), lake, pool: pools(S, height, sea, k, { flow, lake, to }, deep, thirst) };
+}
+
+/**
+ * Seen im Hochland. Zwei Arten: Senken zwischen Bergen, die ein Fluss füllt, wie Viktoriasee und Titicacasee,
+ * und Becken, die Gletscher ausgeschürft haben, wie Bodensee, Ladogasee und die Seen Kanadas.
+ */
+function pools(S: Sphere, height: Float32Array, sea: number, k: Climate, r: Pick<Rivers, 'flow' | 'lake' | 'to'>, deep: Float32Array, thirst: Float32Array): Float32Array {
+  const { n, off, nb } = S, out = new Float32Array(n), area = S.spacingKm ** 2;
+  for (let c = 0; c < n; c++) {
+    if (height[c] <= sea || r.lake[c] || r.to[c] < 0 || height[r.to[c]] <= sea) continue;
+    let top = height[c], coast = false, bottom = true;
+    for (let q = off[c]; q < off[c + 1]; q++) { top = Math.max(top, height[nb[q]]); if (deep[nb[q]] > deep[c]) bottom = false; if (height[nb[q]] <= sea) coast = true; }
+    const t = k.sea[c] - LAPSE * (height[c] - sea), own = Math.round(height[c]), chance = wobble(c * 7 + own), size = wobble(c * 13 + own);
+    let km2 = 0;
+    // Je tiefer die Senke, desto größer der See. Er liegt an ihrem tiefsten Punkt.
+    if (bottom && deep[c] > 160) km2 = 14000 * Math.min(1, (deep[c] - 100) / 500) * size ** 2;
+    // In der Eiszeit reichten die Gletscher bis in Gegenden mit heute rund 7 °C, in Gebirgen weit ins Vorland
+    else if (!coast && k.rain[c] > 280 && k.sea[c] - k.swing[c] < 6) {
+      const plain = t < 5 && t > -13 ? 0.03 : 0, alps = top - sea > 2600 && height[c] - sea < 1500 ? 0.05 : 0;
+      if (chance < (Math.max(plain, alps) * area) / 8500) km2 = 250 * 80 ** (size ** 1.5) * (alps > plain ? 0.3 : 1);
+    }
+    if (!km2) continue;
+    // Größer als das, was die Zuflüsse gegen die Verdunstung halten, wird kein See
+    if (thirst[c] > 0) km2 = Math.min(km2, (area * r.flow[c]) / thirst[c]);
+    out[c] = km2 >= 100 ? Math.min(km2, area * 0.8) : 0;
+  }
+  return out;
 }
 
 /**
