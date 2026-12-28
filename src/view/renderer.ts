@@ -350,12 +350,14 @@ export class WorldRenderer {
     // Jede Stufe ist viermal so dicht wie die vorige, die Zeichen sind dadurch 15 bis 30 Bildpunkte groß
     const count = 3000 * 4 ** Math.max(0, Math.min(5, Math.floor(Math.log2(c.scale / 15 / Math.sqrt(3000 / (4 * Math.PI)))))), step = Math.sqrt((4 * Math.PI) / count);
     // Nur die Breiten, die zu sehen sind. Auf dem Globus reicht der Blick je nach Neigung bis über den Pol.
-    const reach = Math.max(c.cy, c.h - c.cy) / c.scale, span = c.mode === 'globus' ? Math.asin(Math.min(1, reach)) + 0.1 : reach, at = (lat: number) => Math.round(((1 - Math.sin(Math.max(-Math.PI / 2, Math.min(Math.PI / 2, lat)))) / 2) * count);
-    const first = at(c.lat + span + 3 * step), last = c.mode === 'globus' && c.lat - span < -1.4 ? count : at(c.lat - span - 3 * step);
-    Object.assign(u, { uGlyphStep: step, uFirst: first, uCount: count, uSize: [w, h] });
+    const reach = Math.max(c.cy, c.h - c.cy) / c.scale, span = c.mode === 'globus' ? Math.asin(Math.min(1, reach)) + 0.1 : reach;
+    const first = Math.max(0, Math.floor((Math.PI / 2 - c.lat - span) / step) - 3), rows = Math.min(Math.ceil(Math.PI / step), Math.ceil((Math.PI / 2 - c.lat + span) / step) + 3) - first;
+    // Auf der Karte dazu nur die Längen im Bild, auf dem Globus der ganze Kreis
+    const ring = Math.ceil((2 * Math.PI) / step), across = c.mode === 'globus' ? ring : Math.min(ring, Math.ceil((2 * Math.max(c.cx, c.w - c.cx)) / (c.scale * c.kx * step)) + 8);
+    Object.assign(u, { uGlyphStep: step, uFirst: first, uAcross: across, uSize: [w, h] });
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
     this.signs.prog.use(u);
-    kit.repeat(this.signs.card, Math.max(0, last - first));
+    kit.repeat(this.signs.card, Math.max(0, rows * across));
     gl.disable(gl.BLEND);
   }
 
