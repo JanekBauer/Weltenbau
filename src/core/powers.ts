@@ -17,7 +17,7 @@ export const POWERS: { id: Power; earth: boolean; name: string; hint: string }[]
   { id: 'glaube', earth: false, name: 'Glaube und Wissen breiten sich aus', hint: 'Neue Lehren und Erfindungen entstehen.' },
   { id: 'sprachen', earth: false, name: 'Völker spalten sich auf', hint: 'Wer lange getrennt lebt, bildet eine eigene Sprache. Kleine Völker gehen in ihren Nachbarn auf.' },
   { id: 'schatten', earth: false, name: 'Piraten und Spione', hint: 'Piraten lauern Handelsschiffen auf, Reiche schicken einander Spione.' },
-  { id: 'unglueck', earth: false, name: 'Seuchen, Dürren und Vulkane', hint: 'Sonst geschieht nur, was du mit dem Werkzeug Schicksal auslöst.' },
+  { id: 'unglueck', earth: false, name: 'Seuchen, Dürren, Vulkane und kalte Zeiten', hint: 'Sonst geschieht nur, was du mit dem Werkzeug Schicksal auslöst.' },
 ];
 const KNOWN = new Set<string>(POWERS.map((p) => p.id));
 /** Liste aus einer Datei: Unbekanntes fällt weg */

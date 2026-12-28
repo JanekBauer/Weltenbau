@@ -119,11 +119,13 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
     }
   }
   // Die Windgürtel liegen nie genau auf einem Breitengrad: Sie schlagen feste Wellen und rücken zu der Seite, auf der mehr Land liegt
-  const waves = makeNoise(mulberry32(hashStr('windgürtel'))), sway = new Float32Array(n);
+  const waves = makeNoise(mulberry32(hashStr('windgürtel'))), sway = new Float32Array(n), front = new Float32Array(n);
   for (let c = 0; c < n; c++) {
     const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2];
     let gn = 0;
     for (let q = off[c]; q < off[c + 1]; q++) gn += (land[nb[q]] - land[c]) * dn[q];
+    // Die Höhenwinde schlagen feste Bögen: Auf derselben Breite ist es mal milder, mal kälter, wie in Westeuropa und Labrador
+    front[c] = (4 * waves(x * 2.7 - 5, y * 2.7, z * 2.7 + 8) + 3 * waves(x * 7.5, y * 7.5 - 9, z * 7.5)) * smooth(26, 42, Math.abs(lat[c]));
     sway[c] = 5 * waves(x * 2.3 + 9, y * 2.3, z * 2.3) + 2.6 * waves(x * 6, y * 6 + 5, z * 6) + 8 * waves(x * 9, y * 9 + 5, z * 9) * (1 - smooth(9, 20, Math.abs(lat[c]))) + 3 * clamp(gn * 14 * (92 / dx), -1, 1) * (1 - smooth(10, 25, Math.abs(lat[c])));
   }
   const current = currents(S, isLand, lat, de, dn);
@@ -191,7 +193,7 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
     for (let c = 0; c < n; c++) {
       const a = Math.abs(lat[c]), o = ocean[c];
       // Seeluft macht Winter mild, trockenes Land wird in den Subtropen besonders heiß
-      const mean = zonalTemp(a) + params.warm * (0.8 + 0.5 * smooth(30, 80, a)) + (isLand[c] ? 9 * (o - 0.42) * smooth(36, 56, a) + 9 * (1 - o) * smooth(9, 20, a) * (1 - smooth(28, 40, a)) : 0) + drift[c]
+      const mean = zonalTemp(a) + front[c] + params.warm * (0.8 + 0.5 * smooth(30, 80, a)) + (isLand[c] ? 9 * (o - 0.42) * smooth(36, 56, a) + 9 * (1 - o) * smooth(9, 20, a) * (1 - smooth(28, 40, a)) : 0) + drift[c]
         // Hochebenen heizen sich in trockener Luft stärker auf als freie Luft in derselben Höhe
         + 3.2 * Math.min(1.6, h[c] / 1000) * (1 - o) * smooth(18, 28, a) * (1 - smooth(42, 50, a));
       const swing = (o * 0.1 + (1 - o) * 0.4) * Math.min(a, 62) * (1 - 0.25 * smooth(68, 88, a));

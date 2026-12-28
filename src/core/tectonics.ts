@@ -261,6 +261,8 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
     if (up > 250) f.cause[c] = Cause.Kollision;
   }
 
+  // Eine Vorlage bringt ihren eigenen Anteil Land mit. Danach richtet sich, wie viel später nachwächst.
+  const share = (h: Float32Array) => h.reduce((s, x) => s + +(x > 0), 0) / h.length;
   // Bewegung: beim Urkontinent nach außen, sonst zufällig
   const centers = plateCenters(S, f.plate), used = new Set<string>(), plates: Plate[] = [];
   for (let p = 0; p < count; p++) {
@@ -273,7 +275,7 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
   }
   // Auf den leeren Ozean malt man erst Land. Bis man die Platten selbst lenkt, stehen sie still.
   if (params.layout === 'leer') for (const p of plates) p.w = [0, 0, 0];
-  const world: World = { name, seed, cells: S.n, t: 0, sea: 0, climate: { ...EARTHLIKE }, params: { ...params }, plates, events: [], contact: {}, charts: [], notes: [], f };
+  const world: World = { name, seed, cells: S.n, t: 0, sea: 0, climate: { ...EARTHLIKE }, params: { ...params, ...(drawn ? { land: share(f.height) } : {}) }, plates, events: [], contact: {}, charts: [], notes: [], f };
   if (!drawn) sinkBasins(S, world, rand, 200);
   return world;
 }
@@ -580,10 +582,12 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   } else {
     const H = G.height, old = H.slice(), front = new Uint8Array(n);
     for (const c of trenchSide) front[c] = 1;
-    // Fehlt Kontinent, weil viel zusammengeschoben wurde, wächst er an ruhigen Küsten durch Ablagerungen nach.
-    let crust = 0;
-    for (let c = 0; c < n; c++) crust += G.crust[c];
-    const lack = clamp(1 - crust / Math.max(1, W.params.land * n), 0, 0.4), was = G.crust.slice(), basin = smallBasins(S, was);
+    // Fehlt Kontinent, weil viel zusammengeschoben wurde, wächst er an ruhigen Küsten durch Ablagerungen nach. Zum Land gehören gut 10 % Schelf.
+    let crust = 0, dry = 0;
+    for (let c = 0; c < n; c++) { crust += G.crust[c]; if (H[c] > 0) dry++; }
+    // Schrumpft das Land durch Zusammenstöße, ist die Kruste dicker geworden und schwimmt höher auf
+    const want = W.params.land, thick = want ? 250 * clamp((0.9 * want - dry / n) / (0.25 * want), 0, 1) : 0;
+    const lack = clamp(1 - crust / Math.max(1, 1.12 * want * n), 0, 0.4), was = G.crust.slice(), basin = smallBasins(S, was);
     const quiet: number[] = [];
     for (let c = 0; c < n; c++) if (was[c] && !front[c]) for (let q = off[c]; q < off[c + 1]; q++) if (!was[nb[q]]) { quiet.push(c); break; }
     const margin = spread(S, quiet, 1300, (m) => !was[m] && G.cause[m] !== Cause.Graben);
@@ -601,7 +605,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
         // Leichte Kruste schwimmt auf. Wie hoch, hängt von langsamen Strömungen im Mantel ab: Manche Senke bleibt ein Flachmeer.
         const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2], broad = noise(x * 1.9 + 40, y * 1.9, z * 1.9);
         // Über heißem Mantel wölben sich weite Hochländer auf, wie im Süden Afrikas oder in Brasilien
-        const high = 1050 * smooth(0.08, 0.42, broad), level = 150 + high + 850 * noise(x * 2.1 + 11, y * 2.1, z * 2.1) + 600 * noise(x * 7.5, y * 7.5 + 5, z * 7.5);
+        const high = 1050 * smooth(0.08, 0.42, broad), level = 150 + thick + high + 850 * noise(x * 2.1 + 11, y * 2.1, z * 2.1) + 600 * noise(x * 7.5, y * 7.5 + 5, z * 7.5);
         const plain = clamp(level, -130, 600 + high);
         // Eingesunkene Becken bleiben eine Weile unter Wasser, dann sind sie zugeschüttet
         const sunk = G.cause[c] === Cause.Senke;
@@ -630,7 +634,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
         H[c] += (bed - H[c]) * (dead ? 0.16 : island ? 0.05 : 0.3) * k;
         if (G.cause[c] === Cause.Inselbogen && H[c] > 350) { G.crust[c] = 1; G.age[c] = 0; }
         // Buchten, enge Spalten und abgeschnittene Becken füllen sich mit dem Schutt der Kontinente ringsum
-        else if (land >= 2 && rand() < k * (basin[c] ? 0.4 : active ? 0 : land >= 4 ? 0.12 : land === 3 ? lack * 0.6 : 0)) { G.crust[c] = 1; G.age[c] = 0; H[c] = -140; G.cause[c] = Cause.Kern; G.causeBy[c] = NO_PLATE; }
+        else if (land >= 2 && rand() < k * (basin[c] ? 0.4 : active ? 0 : land >= 4 ? 0.12 : land === 3 ? lack * 2 : land === 2 ? lack * 0.5 : 0)) { G.crust[c] = 1; G.age[c] = 0; H[c] = -140; G.cause[c] = Cause.Kern; G.causeBy[c] = NO_PLATE; }
         else if (G.cause[c] === Cause.Graben && W.t - G.causeT[c] > 15) { G.cause[c] = Cause.Ruecken; G.causeBy[c] = NO_PLATE; }
       }
     }

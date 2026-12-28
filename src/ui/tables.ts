@@ -73,6 +73,7 @@ function storyTopics(): Topic[] {
     topic('wissen', 'Bevölkerung', 'Wissen der Völker', false, (s, A) => fromSeries(s, 'Wissen der Völker', 'Punkte', A.cultures.map((k) => [k.name, k.color, `wissen.${k.id}`]), false)),
     single('zahl', 'Ereignisse', 'Zahl der Reiche und Kriege', 'Reiche und laufende Kriege', [['Reiche', '#257de0', 'reiche'], ['Kriege', '#ec4647', 'kriege']]),
     single('orte', 'Ereignisse', 'Zahl der Städte', 'Zahl der Städte', [['Städte', '#257de0', 'staedte']]),
+    single('witterung', 'Ereignisse', 'Klima der Jahrhunderte', 'Ernten in kühlen Ländern, 100 ist üblich', [['Ernte', '#f2a600', 'witterung']]),
     single('tote', 'Ereignisse', 'Kriegstote', 'Kriegstote seit Beginn', [['Tote', '#ec4647', 'tote']]),
   ];
 }

@@ -59,6 +59,7 @@ Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Urs
 4. Heiße Stellen im Mantel setzen Vulkane auf die darüberziehende Platte.
 5. Verwitterung trägt Gebirge ab, Küsten gleichen sich aus. Das Innere der Kontinente schwimmt auf, enge Buchten und abgeschnittene kleine Becken verlanden. Über heißem Mantel wölben sich weite Hochländer.
    Gestein wandert mit seiner Platte (`carryRock`). Das Mitteln zwischen den Zellen wird ausgeglichen, sonst wären alte Bergzüge nach 200 Mio. Jahren glatt: Mitten im Land ist der Höhenunterschied im Umkreis von 100 km wie auf der Erde rund 300 m.
+   Land geht bei Zusammenstößen verloren und wächst an ruhigen Küsten nach. Fehlt viel, schwimmen die verdickten Kontinente höher auf. So bleiben auch nach 1200 Mio. Jahren 28 bis 30 % Land, und alle 400 bis 800 Mio. Jahre entsteht ein neuer Urkontinent.
    Vor ruhigen Küsten häuft sich Schutt zu Schelf, Kontinentalhang und Fächer (`marginDepth`), an Gräben und jungen Rissen nicht. Vorbild ist die Höhenverteilung der Erde: 4 % der Oberfläche liegen zwischen 0 und −200 m, 13 % zwischen −200 und −3000 m, 10 % zwischen 500 und 2000 m.
 6. Abtauchender Boden zieht seine Platte schneller, Zusammenstöße bremsen. Lange aneinandergepresste Kontinente verwachsen, große Platten brechen.
 
@@ -76,7 +77,7 @@ Das Klima folgt ganz aus Gelände, Meeresspiegel und zwei Reglern (`World.climat
 4. Kalte Luft hält weniger Wasser. Steigt sie an einem Gebirge auf, regnet sie ab, dahinter liegt der Regenschatten.
 5. Aus Temperatur, Schwankung, Regenmenge und Regenzeit ergeben sich die Klimazonen, vereinfacht nach Köppen.
 
-Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen Sahara, Amazonas- und Kongoregenwald, Monsun in Indien und Taiga an den richtigen Stellen. Von 77 bekannten Orten treffen 53 die Klimazone genau und 17 eine verwandte, die Temperatur liegt im Schnitt 2,7 °C daneben.
+Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen Sahara, Amazonas- und Kongoregenwald, Monsun in Indien und Taiga an den richtigen Stellen. Von 77 bekannten Orten treffen 53 die Klimazone genau und 16 eine verwandte, die Temperatur liegt im Schnitt 2,8 °C daneben.
 
 ## Flüsse und Landschaften
 
@@ -100,6 +101,10 @@ Eine Geschichte (`Story`) gehört zu genau einem Weltalter. Läuft die Erde weit
 4. `history.ts`: Technik, Glauben und Seuchen, dazu die Reihen für die Diagramme alle fünf Jahre.
 
 In Texten der Chronik stehen Verweise wie `{c:12}` statt Namen, damit Umbenennen überall wirkt. Alle Eingriffe von Hand stehen in `edit.ts`. Städte, Reiche und Völker werden nie aus ihren Listen gelöscht, ihre Nummern sind Adressen.
+
+`seasons.ts` bringt die großen Rückschläge. Milde und kalte Zeiten (`Age.weather`) lösen einander alle 60 bis 220 Jahre ab. Sie verändern Ernten je nach Landschaft (`yieldOf`), am stärksten im Norden, im Gebirge und in der Steppe, und damit über den Brotpreis auch Unruhe und Kriege. Seuchen laufen die Handelswege entlang. Etwa jede dritte tötet wie die Pest 40 bis 60 % der Menschen in einer Stadt und kommt danach mehrmals schwächer wieder (`Age.echoes`). Kontrolle in vier Welten: Vom höchsten Stand gehen im schlimmsten Fall 9 bis 14 % der Weltbevölkerung verloren, die Bevölkerungsziele unter „Balance“ gelten weiter.
+
+`ruins.ts` lässt Städte vergehen: Sieger brennen manche nieder (`razed`), anderen fehlt eines Tages die Grundlage (`City.fades`), und sie leeren sich über Jahrzehnte. Ruinen bleiben mit `gone`, `end` und `peak` in der Liste und stehen auf der Karte. Entsteht am selben Ort wieder eine Stadt eines verwandten Volks, heißt sie „Neu-…“.
 
 Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern den Stand über dieselben Größen wie die Simulation (Einwohner, Unruhe, Herrscher), damit die Folgen von selbst weiterlaufen. `travel.ts` sucht Reisewege auf denselben Reisetagen (`Ground.days`), aus denen auch Umland und Handelswege entstehen.
 

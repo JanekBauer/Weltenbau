@@ -133,6 +133,16 @@ describe('Plattentektonik', () => {
     const mid = rel.sort((a, b) => a - b)[rel.length >> 1];
     expect(mid).toBeGreaterThan(190); expect(mid).toBeLessThan(480);
   }, 60000);
+  it('behält auf Dauer so viel Land wie die Erde', () => {
+    const land: number[] = [];
+    for (const seed of ['lang1', 'lang2']) {
+      const w = run(seed, 160, params('pangaea'));
+      land.push(w.f.height.reduce((s, h) => s + +(h > 0), 0) / S.n);
+    }
+    // Vor dem Ausgleich waren es nach 800 Mio. Jahren nur noch rund 23 %
+    expect((land[0] + land[1]) / 2).toBeGreaterThan(0.27);
+    for (const x of land) expect(x).toBeLessThan(0.36);
+  }, 60000);
   it('hohe Berge haben eine Ursache', () => {
     const w = run('warum', 40);
     let high = 0, explained = 0;
