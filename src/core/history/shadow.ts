@@ -7,7 +7,7 @@ import { personName } from './peoples';
 import { addRealm, citiesOf, cityOf, tie } from './politics';
 import { foundProvince } from './provinces';
 import { addCity } from './settle';
-import { Teller } from './teller';
+import { phrase, Teller } from './teller';
 import { atWar } from './trade';
 import { NO_FOLK, NO_REALM, alive, type Age, type Happening, type Nest, type Realm, type Route } from './types';
 
@@ -82,7 +82,7 @@ function pirates(A: Age, G: Ground, T: Teller) {
     if (n.ships > 9 && towns.size && r() < 0.035) {
       const c = A.cities[T.pick([...towns])], x = A.realms[c.realm], prey = c.wealth * 0.35;
       c.wealth -= prey; c.pop *= 0.96; c.unrest += 0.12; n.loot += prey;
-      T.tell('pirat', c.cell, c.pop > 60000 ? 2 : 1, `Piraten von „${n.name}“ plündern den Hafen von {c:${c.id}}.`, [x.id]);
+      T.tell('pirat', c.cell, c.pop > 60000 ? 2 : 1, phrase(A, c.id, [`Piraten von „${n.name}“ plündern den Hafen von {c:${c.id}}.`, `In {c:${c.id}} brennen die Speicher am Kai. Die Schiffe kamen von „${n.name}“.`, `Im Morgennebel überfallen Piraten von „${n.name}“ {c:${c.id}} und verschwinden mit voller Ladung.`]), [x.id]);
     }
     // Der am meisten Geschädigte schickt seine Flotte
     const [who, loss] = [...hurt].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], x = A.realms[who];

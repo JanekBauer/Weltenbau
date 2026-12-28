@@ -1,6 +1,9 @@
 import { mulberry32 } from '../random';
 import type { Age, Happening, Kind } from './types';
 
+/** Wählt eine von mehreren Wendungen, ohne zu würfeln: gleiche Welt, gleicher Text. `n` unterscheidet Ereignisse desselben Jahres. */
+export const phrase = (A: Age, n: number, list: readonly string[]): string => list[Math.floor(mulberry32(Math.imul(A.year + 1, 7919) ^ Math.imul(n + 1, 104729))() * list.length)];
+
 /** Würfel und Feder: liefert wiederholbaren Zufall und schreibt das Logbuch. */
 export class Teller {
   log: Happening[] = [];

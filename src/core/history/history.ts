@@ -19,7 +19,7 @@ import { provinceYear } from './provinces';
 import { mishapYear, plagueYear, weatherYear } from './seasons';
 import { shadowYear } from './shadow';
 import { splitYear } from './split';
-import { Teller } from './teller';
+import { phrase, Teller } from './teller';
 import { GOODS, needOf, tradeYear } from './trade';
 import { TROOPS, forget, troopsOf, troopsYear } from './troops';
 import { NO_CITY, NO_FOLK, NO_REALM, STEP, STRATA, alive, type Age, type Happening, type Series } from './types';
@@ -99,7 +99,7 @@ function foundCities(A: Age, G: Ground, T: Teller, habitable: number): boolean {
     if (realm === NO_REALM) {
       const r = addRealm(A, T, c);
       c.realm = r.id; c.under = [[A.year, r.id]];
-      T.tell('reich', cell, 2, `Die {k:${folk}} gründen {c:${c.id}}. Daraus wächst {r:${r.id}}.`, [r.id]);
+      T.tell('reich', cell, 2, phrase(A, c.id, [`Die {k:${folk}} gründen {c:${c.id}}. Daraus wächst {r:${r.id}}.`, `${c.port ? 'An der Küste' : G.river[cell] ? 'Am Fluss' : 'Mitten im freien Land'} bauen {k:${folk}} die Stadt {c:${c.id}}. Sie nennen ihr Reich {r:${r.id}}.`, `Mehrere Sippen der {k:${folk}} schließen sich zusammen: {c:${c.id}} wird Hauptstadt von {r:${r.id}}.`, `{r:${r.id}} entsteht. Erste Stadt der {k:${folk}} dort ist {c:${c.id}}.`]), [r.id]);
     } else { c.realm = realm; c.under = [[A.year, realm]]; T.tell('stadt', cell, 1, `{r:${realm}} gründet {c:${c.id}}${c.port ? ' an der Küste' : G.river[cell] ? ' am Fluss' : ''}.`, [realm]); }
   }
   return sites.length > 0;
