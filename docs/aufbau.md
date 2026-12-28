@@ -106,6 +106,8 @@ In Texten der Chronik stehen Verweise wie `{c:12}` statt Namen, damit Umbenennen
 
 `ruins.ts` lässt Städte vergehen: Sieger brennen manche nieder (`razed`), anderen fehlt eines Tages die Grundlage (`City.fades`), und sie leeren sich über Jahrzehnte. Ruinen bleiben mit `gone`, `end` und `peak` in der Liste und stehen auf der Karte. Entsteht am selben Ort wieder eine Stadt eines verwandten Volks, heißt sie „Neu-…“.
 
+`distinct.ts` sorgt dafür, dass man nichts verwechselt: Neue Reiche, Völker und Glauben bekommen die Farbe, die sich am deutlichsten von allen lebenden unterscheidet, Nachbarn zählen mehr. Namen, die einem lebenden Reich oder einer nahen Stadt zu ähnlich sind, werden neu gewürfelt. Kontrolle in vier Welten: 0,8 % der Reichspaare haben eine verwechselbare Farbe (vorher 4 %), 0,5 % einen verwechselbaren Namen (vorher 3 %).
+
 Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern den Stand über dieselben Größen wie die Simulation (Einwohner, Unruhe, Herrscher), damit die Folgen von selbst weiterlaufen. `travel.ts` sucht Reisewege auf denselben Reisetagen (`Ground.days`), aus denen auch Umland und Handelswege entstehen.
 
 ### Balance

@@ -2,6 +2,7 @@ import { clamp } from '../vec';
 import { Heap, isOre, km, type Ground } from './ground';
 import { gifts } from './lore';
 import { Biome } from '../land';
+import { freshName } from './distinct';
 import { cityName, type Place } from './peoples';
 import { yieldOf } from './seasons';
 import { GOODS, harvest } from './trade';
@@ -64,8 +65,7 @@ const placeOf = (G: Ground, c: number): Place => ({ coast: !!G.coast[c], river: 
 export function addCity(A: Age, G: Ground, T: Teller, cell: number, culture: number, realm: number, name?: string): City {
   const k = A.cultures[culture], taken = new Set(A.cities.map((c) => c.name));
   const at = placeOf(G, cell);
-  let n = name ?? cityName(T.r, k.speech, at);
-  for (let i = 0; !name && i < 8 && taken.has(n); i++) n = cityName(T.r, k.speech, at);
+  const n = name ?? freshName(() => cityName(T.r, k.speech, at), A.cities.filter((c) => alive(c) && km(G.S, c.cell, cell) < 1600).map((c) => c.name), taken);
   const c: City = {
     id: A.cities.length, name: n, cell, founded: A.year, culture, faith: k.faith, realm, pop: 400 + 0.02 * A.pop[cell], wealth: 100, unrest: 0, port: !!G.coast[cell],
     under: [[A.year, realm]], made: GOODS.map(() => 0), has: GOODS.map(() => 0), price: GOODS.map((g) => g.base), rural: 0,
