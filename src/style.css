@@ -259,7 +259,7 @@ input[type=color] { width: 52px; height: 40px; padding: 2px; border: 1.5px solid
 .chron { margin: 0; }
 .chron li { display: grid; grid-template-columns: 46px 1fr; gap: 8px; padding: 5px 0; line-height: 1.3; }
 .chron li:not(:has(.when)) { display: block; }
-.chron .when { display: block; padding: 0; width: auto; }
+.chron .when { display: block; padding: 0; width: auto; align-self: start; }
 .chron .ref, .chron .link { display: inline; width: auto; padding: 0; border-radius: 0; }
 .chron .ref:hover { background: none; }
 .chron .w3 p { font-weight: 700; }
@@ -627,3 +627,9 @@ p.legend { line-height: 1.25; }
 .towns .between { margin: 10px 0 6px; } .towns select { min-height: 42px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; font: inherit; }
 .towns .realmrow { margin: 0; width: 100%; }
 .phone .swatches button { min-height: 42px; }
+.epochs { margin: 0 -8px; } .epochs details { border-radius: 4px; padding: 0 8px; } .epochs details[open] { padding-bottom: 14px; }
+.epochs summary { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; list-style: none; cursor: pointer; line-height: 1.2; } .epochs summary::-webkit-details-marker { display: none; }
+.epochs summary i { flex: none; width: 11px; height: 11px; border-radius: 2px; background: var(--soft); } .epochs summary small { margin-left: auto; white-space: nowrap; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.epochs .now summary span { font-weight: 700; } .epochs summary:hover { background: var(--wash); }
+.epochs i.aufbruch { background: #6f9a4a; } .epochs i.sterben { background: #3b3b46; } .epochs i.vormacht { background: #7a5bb0; } .epochs i.krieg { background: #a8174f; } .epochs i.aufruhr { background: #d0702a; } .epochs i.kaelte { background: #7fb3cf; } .epochs i.frieden { background: #2f8f86; } .epochs i.bluete { background: #d9ab2b; }
+.phone .epochs summary { min-height: 46px; }

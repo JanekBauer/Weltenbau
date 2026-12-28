@@ -259,6 +259,8 @@ Den Stadtplan zeichnet `ui/cityview.ts` auf eine 2D-Fläche. Dächer, Schatten u
 
 `ui/poster.ts` malt die Karte als großes Bild in Kacheln von 2048 Bildpunkten. Jede Kachel ist dieselbe Kamera mit verschobener Mitte, `Camera.wide` hält dabei die Streckung des ganzen Bildes fest. Mit Spielraster gehen Breite und Höhe in ganzen Feldern auf.
 
+`core/history/epochs.ts` teilt die Geschichte im Nachhinein in benannte Zeitalter (Besiedlung, Sterben, Vormacht eines Reichs, Kriege, Aufruhr, Kälte, Friede, Blüte). Je Abschnitt von zehn Jahren bekommt jede Deutung Punkte aus Zahlenreihen und Chronik, gemessen an dem, was 250 Jahre davor und danach üblich war. Gewählt wird die beste Folge, jeder Wechsel kostet (`COST`). Nichts davon steht in der Datei oder wirkt auf die Simulation. Gemessen: 8 bis 10 Zeitalter in 1500 Jahren, 15 bis 60 ms. Weltübersicht, Tooltip der Jahreszahl und die Kapitel im Weltbuch nutzen sie.
+
 `ui/atlas.ts` zeichnet flache Weltkarten abseits des Bildschirms, mit denselben Zeichnern wie die Hauptansicht. Weltbuch (`ui/book.ts`) und Zeitraffer (`ui/timelapse.ts`) benutzen ihn und müssen ihn mit `dispose` wieder freigeben, denn Browser erlauben nur wenige WebGL-Zeichner zugleich. Das Buch trägt sein eigenes Stilblatt (`book.css`), weil es auch als einzelne Datei lesbar sein muss.
 
 ## Diagramme
