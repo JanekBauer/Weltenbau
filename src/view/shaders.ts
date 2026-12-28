@@ -18,7 +18,7 @@ export const RAIN_TINTS: [number, string][] = [
 export const ZONE_COLORS = ['#7fb0cb', '#1d6b43', '#a9b14a', '#e6c07b', '#d2c287', '#b98a3c', '#6fb35a', '#4a9465', '#8aa87c', '#477c78', '#a9b5a4', '#eef4f6'];
 
 /** Natürliche Farben der Landschaften in der Reihenfolge von `Biome` */
-export const BIOME_COLORS = ['#7fb0cb', '#7fb0cb', '#2f6f43', '#6f9448', '#b0ac58', '#e3cb97', '#c4b777', '#8f9a53', '#5f9a4c', '#4e8656', '#3f6f56', '#a3a88a', '#eef4f6', '#9a8c7e', '#7d7a4e', '#96b95f'];
+export const BIOME_COLORS = ['#7fb0cb', '#7fb0cb', '#2f6f43', '#6f9448', '#b0ac58', '#e3cb97', '#c4b777', '#8f9a53', '#5f9a4c', '#4e8656', '#3f6f56', '#a3a88a', '#eef4f6', '#9a8c7e', '#747b4e', '#96b95f'];
 /** Fruchtbarkeit von karg bis reich */
 export const SOIL_TINTS = ['#d9c7a0', '#d5cf8d', '#b3c774', '#7fae5c', '#4b8f4c'];
 
@@ -352,6 +352,16 @@ void main() {
     }
 #endif
   }
+  float cliff = 0.0;
+  if (above > 500.0 && gScale > 900.0 && uDetail > 0.0) {
+    // Fels aus der Nähe: Bänder in den Wänden, Schutt und Kanten. Nur gezeichnet, an der Höhe ändert sich nichts.
+    cliff = smoothstep(900.0, 2600.0, gScale) * smoothstep(500.0, 1500.0, above) * smoothstep(0.16, 0.42, length(vec2(hx - h, hy - h)) / (eps * 6371000.0) * 12.0);
+    if (cliff > 0.0) {
+      vec4 a = noise(TURN * d * 780.0), b = noise(TURN * d * 2300.0 + a.yzw * 0.6);
+      float bed = abs(fract(h / 260.0 + 0.7 * a.x) - 0.5) * 2.0;
+      shade *= 1.0 + cliff * (0.20 * (bed - 0.5) + 0.20 * b.x + 0.12 * (1.0 - 2.4 * abs(a.y)));
+    }
+  }
   col *= clamp(0.35 + 0.65 * shade, 0.40, 1.28);
   vec3 wd = warp(d);
   vec4 air = texture(uHeight, wd);
@@ -393,7 +403,7 @@ void main() {
           lay = mix(lay, summer > 0.0 ? lay * vec3(0.72, 1.02, 0.66) : lay * vec3(1.12, 1.0, 0.86), monsoon * 0.75 * abs(summer));
         }
         // Moor: olivbrauner Grund voller Tümpel. Aus der Ferne nur fleckig, beim Hineinzoomen erst große, dann kleine Wasserlöcher.
-        float moor = 1.0 - smoothstep(0.035, 0.11, distance(ld.rgb, vec3(0.490, 0.478, 0.306)));
+        float moor = 1.0 - smoothstep(0.035, 0.11, distance(ld.rgb, vec3(0.455, 0.482, 0.306)));
         if (moor > 0.0) {
           float warm = smoothstep(17.0, 23.0, mean), big = smoothstep(500.0, 1100.0, gScale), small = smoothstep(1800.0, 3600.0, gScale);
           vec4 g3 = noise(TURN * d * 900.0 + 3.0);

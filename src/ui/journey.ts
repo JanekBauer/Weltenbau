@@ -5,7 +5,7 @@ import { rich, type Ref } from './storytext';
 
 export interface Trip extends Wish { from: number; to: number }
 const LEVEL = ['Ruhige Reise', 'Reise mit Vorsicht', 'Gefährliche Reise'];
-export interface TripActions { open(r: Ref): void; close(): void; change(t: Trip): void; again(): void; back(): (() => void) | undefined }
+export interface TripActions { open(r: Ref): void; close(): void; change(t: Trip): void; again(): void; /** Rundflug über dem Weg beginnen oder anhalten */ fly(): void; flying(): boolean; back(): (() => void) | undefined }
 
 export class JourneyPage {
   readonly el = h('div', { class: 'story journey' });
@@ -43,6 +43,7 @@ export class JourneyPage {
         ...(j ? [h('p', { class: `level l${j.level}` }, LEVEL[j.level]), h('dl', { class: 'facts' }, ...([['Dauer', j.days < 1 ? 'weniger als ein Tag' : `${nf.format(Math.ceil(j.days))} ${Math.ceil(j.days) === 1 ? 'Tag' : 'Tage'}`], ['Strecke', `${nf.format(Math.round(j.km / 5) * 5)} km`], ...(j.seaKm > 5 ? [['Davon zur See', `${nf.format(Math.round(j.seaKm / 5) * 5)} km`]] : []), ...(j.days > 365 ? [['Ankunft im Jahr', String(A.year + Math.floor(j.days / 365))]] : [])] as string[][]).flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]))]
           : [h('p', {}, t.ship ? 'Dorthin führt kein Weg.' : 'Dorthin führt kein Landweg. Erlaube Schiffe, um das Meer zu überqueren.')]),
         h('div', { class: 'field' }, h('label', { for: 'rs-art' }, 'Fortbewegung'), ride), h('label', { class: 'check' }, ship, 'Schiffe erlauben'),
+        ...(j && j.pts.length > 1 ? [h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'primary', onclick: () => this.act.fly() }, this.act.flying() ? 'Flug anhalten' : 'Weg abfliegen'))] : []),
         h('div', { class: 'buttons' }, btn('Umkehren', () => change({ from: t.to, to: t.from })), btn('Neue Reise', () => this.act.again()))),
       ...(j ? [h('section', {}, h('h2', {}, 'Gefahren'), j.dangers.length ? h('ul', { class: 'dangers' }, ...j.dangers.map((d) => h('li', { class: `w${d.weight}` }, d.war === undefined ? h('span', {}, ...rich(A, d.text, this.act.open)) : h('button', { type: 'button', class: 'ref', onclick: () => this.act.open({ kind: 'krieg', id: d.war! }) }, ...rich(A, d.text, this.act.open).map((x) => (typeof x === 'string' ? x : x.textContent!)))))) : h('p', {}, 'Auf diesem Weg droht nichts Besonderes.')),
         h('section', {}, h('h2', {}, 'Stationen'), h('ol', { class: 'events chron' }, ...j.stops.map((x) => h('li', { class: x.what === 'stadt' ? 'w1' : 'w2' }, h('span', { class: 'when' }, day(x.day)), h('p', {}, said[x.what][0], town(x)))))),
