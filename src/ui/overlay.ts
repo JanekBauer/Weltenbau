@@ -1,8 +1,10 @@
 import type { Session } from '../app/session';
 import { plateHearts } from '../core/plates';
 import { velocityAt } from '../core/tectonics';
+import { Cause } from '../core/world';
 import { dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
 import { drawPin } from './notes';
+import { volcano } from '../view/model';
 import { Camera, ahead, heading } from '../view/camera';
 
 const INK = '#14303f', PAPER = '#f7fafa', MAGENTA = '#a3195b';
@@ -22,6 +24,8 @@ export interface OverlayState {
   wind?: boolean;
   /** Bodenschätze zeigen */
   ores?: boolean;
+  /** Rauch über tätigen Vulkanen, 2 heißt bei Nacht */
+  vents?: 0 | 1 | 2;
   /** gewählte Notiz */
   note?: number;
   brush: { x: number; y: number; km: number; value: string } | null;
@@ -43,6 +47,40 @@ export class Overlay {
     return this.centers.get(plate)?.c ?? null;
   }
   forgetCenters() { this.centersOf = undefined; }
+
+  private vents: { at: Vec3; dice: number; live: boolean }[] = [];
+  private ventsOf?: Float32Array | Uint8Array;
+  private ventsAt = NaN;
+  /** Vulkane der Welt. Welten ohne dieses Wissen bekommen sie auf Gipfeln, an denen vor kurzem welche entstanden, nie zwei dicht beieinander. */
+  private findVents() {
+    const { world: w, sphere: S } = this.s, { height: h, cause, causeT } = w.f, known = (this.s.nature?.land as { volcano?: Uint8Array } | undefined)?.volcano;
+    if (known) {
+      if (this.ventsOf === known) return;
+      this.ventsOf = known; this.vents = [];
+      known.forEach((v, c) => { if (v && h[c] > w.sea) this.vents.push({ at: S.at(c), dice: ((Math.imul(c + 1, 2654435769) >>> 8) & 0xffff) / 65536, live: v === 2 }); });
+      return;
+    }
+    if (this.ventsOf === h && this.ventsAt === w.t) return;
+    this.ventsOf = h; this.ventsAt = w.t; this.vents = [];
+    const gap = Math.cos((2.6 * S.spacingKm) / 6371);
+    for (let c = 0; c < S.n; c++) {
+      if (h[c] - w.sea < 700 || w.t - causeT[c] > 15 || (cause[c] !== Cause.Vulkanbogen && cause[c] !== Cause.Hotspot && cause[c] !== Cause.Inselbogen)) continue;
+      const dice = ((Math.imul(c + 1, 2654435769) >>> 8) & 0xffff) / 65536;
+      if (dice > 0.5) continue;
+      let top = true; for (let k = S.off[c]; k < S.off[c + 1]; k++) if (h[S.nb[k]] > h[c]) { top = false; break; }
+      const at = S.at(c);
+      if (top && this.vents.every((v) => dot(v.at, at) < gap)) this.vents.push({ at, dice: dice * 2, live: dice < 0.38 });
+    }
+  }
+  private drawVents(night: boolean) {
+    this.findVents();
+    const { g, cam } = this, size = cam.mode === 'relief' ? Math.min(1.5, Math.max(0.6, cam.scale / 2200)) : Math.min(0.9, cam.scale / 4500), seen: { x: number; y: number; dice: number; live: boolean }[] = [];
+    for (const v of this.vents) {
+      const p = cam.toScreen(v.at);
+      if (p && p[0] > -60 && p[1] > -20 && p[0] < cam.w + 60 && p[1] < cam.h + 90) seen.push({ x: p[0], y: p[1], dice: v.dice, live: v.live });
+    }
+    for (const v of seen.sort((a, b) => a.y - b.y)) { g.save(); g.translate(v.x, v.y); g.scale(size * (0.85 + 0.35 * v.dice), size * (0.85 + 0.35 * v.dice)); volcano(g, v.live, night, v.dice); g.restore(); }
+  }
 
   private screenDir(at: Vec3, v: Vec3): [number, number] | null {
     const a = this.cam.toScreen(at), b = this.cam.toScreen(ahead(at, v, 0.01));
@@ -81,6 +119,7 @@ export class Overlay {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     g.setTransform(k, 0, 0, k, 0, 0);
     g.clearRect(0, 0, cam.w, cam.h);
+    if (st.vents) this.drawVents(st.vents === 2);
     if (st.wind) this.drawWind();
     if (st.ores) this.drawOres();
     if (st.plates) this.drawPlates(st);

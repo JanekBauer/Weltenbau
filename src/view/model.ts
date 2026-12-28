@@ -61,3 +61,26 @@ export function drawShip(g: G, pennant: string, dark = false) {
   part('M-8 -4H9L6 1H-6Z', dark ? '#4a3a38' : '#8a5f3c'); part('M0 -4V-20', 'none'); part('M0 -18Q8 -13 7 -6H0Z', sail); part('M-1 -16Q-6 -11 -6 -6H-1Z', sail); part('M0 -20L-5 -18.6L0 -17.4Z', pennant);
   if (dark) { g.fillStyle = '#ffc862'; g.beginPath(); g.arc(-6.6, -5.4, 1.1, 0, 7); g.fill(); }
 }
+
+/** Vulkan mit Krater. Der Fuß liegt etwas unter null, die Mitte bei null. Tätige rauchen, und nachts glüht ihr Krater. */
+export function volcano(g: G, live: boolean, night: boolean, dice: number) {
+  const [light, mid, dark, deep] = night ? ['#565c70', '#3e4358', '#2b3044', '#1b1e2d'] : ['#a08b7c', '#7f6a5e', '#5b4a45', '#3a2d2b'];
+  // Hang mit weichem Fuß, damit er in den Berg übergeht
+  const slope = g.createLinearGradient(-19, 0, 19, 0); slope.addColorStop(0, light); slope.addColorStop(0.42, mid); slope.addColorStop(0.62, dark); slope.addColorStop(1, dark);
+  g.save(); g.beginPath(); g.moveTo(-20, 6); g.quadraticCurveTo(-9, 1, -5, -15); g.quadraticCurveTo(0, -12.6, 5, -15); g.quadraticCurveTo(9, 1, 20, 6); g.quadraticCurveTo(0, 11, -20, 6); g.closePath(); g.fillStyle = slope; g.fill(); g.clip();
+  g.lineWidth = 0.7; g.lineCap = 'round';
+  for (let i = 0; i < 9; i++) { const t = (i + 0.5) / 9 - 0.5; g.strokeStyle = t < 0 ? `rgba(40,30,30,${0.18 + 0.1 * (i % 2)})` : `rgba(255,240,225,${night ? 0.05 : 0.10 + 0.06 * (i % 2)})`; g.beginPath(); g.moveTo(t * 9, -12); g.quadraticCurveTo(t * 13, -4, t * 38, 8); g.stroke(); }
+  g.restore();
+  g.beginPath(); g.ellipse(0, -15, 5, 1.9, 0, 0, 7); g.fillStyle = deep; g.fill(); g.lineWidth = 0.8; g.strokeStyle = light; g.stroke();
+  if (!live) return;
+  if (night) { const glow = g.createRadialGradient(0, -15, 0, 0, -15, 24); glow.addColorStop(0, 'rgba(255,150,60,.75)'); glow.addColorStop(0.3, 'rgba(240,80,30,.35)'); glow.addColorStop(1, 'rgba(220,60,20,0)'); g.fillStyle = glow; g.fillRect(-24, -39, 48, 48); }
+  g.beginPath(); g.ellipse(0, -14.8, 3.4, 1.1, 0, 0, 7); g.fillStyle = night ? '#ffc05a' : '#f0732e'; g.fill();
+  g.strokeStyle = night ? '#ff8a3a' : '#e0622a'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(1.5, -13.6); g.quadraticCurveTo(2.4, -9, 4.6 + 2 * dice, -5); g.stroke();
+  // Rauch: Ballen, die nach oben größer und blasser werden und mit dem Wind abdriften
+  for (let i = 0; i < 15; i++) {
+    const t = i / 14, x = 24 * t ** 1.7 + 2.6 * Math.sin(i * 1.9 + dice * 20) * (0.25 + t), y = -17 - 40 * t ** 0.85, r = 2.6 + 9.5 * t, tone = night ? 62 + 30 * t : 112 + 96 * t, warm = Math.max(0, 1 - 4 * t) * (night ? 1 : 0.4);
+    const c = (l: number, o: number) => `rgba(${Math.round(Math.min(255, l + 130 * warm))},${Math.round(l + 25 * warm)},${Math.round(l + (night ? 16 : 5))},${o})`, o = 0.85 * (1 - t) ** 0.6, puff = g.createRadialGradient(x - r * 0.35, y - r * 0.35, 0, x, y, r);
+    puff.addColorStop(0, c(tone + 30, o)); puff.addColorStop(0.65, c(tone, o * 0.8)); puff.addColorStop(1, c(tone, 0));
+    g.fillStyle = puff; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+}
