@@ -2,8 +2,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { buildGround, type Ground } from '../src/core/history/ground';
 import { Historian, begin, defaultStart } from '../src/core/history/history';
 import { newTownName, wane } from '../src/core/history/ruins';
+import { findSites } from '../src/core/history/settle';
 import { Teller } from '../src/core/history/teller';
-import { NO_CITY, alive, type Age } from '../src/core/history/types';
+import { NO_CITY, NO_REALM, alive, type Age } from '../src/core/history/types';
 import { buildNature } from '../src/core/nature';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
@@ -38,5 +39,11 @@ describe('Ruinen', () => {
     cap.fades = 1; wane(A, G, T, cap, true); expect(alive(cap)).toBe(true); expect(cap.fades).toBeUndefined();
     const c = A.cities.find(alive)!; c.gone = A.year;
     expect(newTownName(A, G, c.cell, c.culture)).toBe(`Neu-${c.name}`);
+  });
+  it('hält die letzten Plätze für herrenloses Land frei', () => {
+    const A = structuredClone(base), n = A.cities.filter(alive).length;
+    // Fast voll: Nur draußen wird noch gegründet. Ganz voll: nirgends
+    for (const c of findSites(A, G, Math.ceil(n * 1.1), 1e6)) expect(A.owner[c]).toBe(NO_REALM);
+    expect(findSites(A, G, n, 1e6)).toEqual([]); expect(findSites(A, G, n * 3, 1e6).some((c) => A.owner[c] !== NO_REALM)).toBe(true);
   });
 });

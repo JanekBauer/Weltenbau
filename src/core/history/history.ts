@@ -25,7 +25,7 @@ import { TROOPS, forget, troopsOf, troopsYear } from './troops';
 import { NO_CITY, NO_FOLK, NO_REALM, STEP, STRATA, alive, type Age, type Happening, type Series } from './types';
 
 export interface Start { races: Race[]; /** Zahl der Völker, die sich von selbst verteilen. 0: Sie werden von Hand angesiedelt. */ cultures: number; /** höchste Zahl der Städte */ cities: number; /** Bis zu diesem Jahr läuft die Vorgeschichte, dann steht die Zeit */ origin?: number; /** Platz in `MAGIC` */ magic?: number }
-export const defaultStart = (cells: number): Start => ({ races: RACES.map((r) => ({ ...r, likes: [...r.likes], tongues: [...r.tongues] })), cultures: 16, cities: cells > 50000 ? 300 : 220, magic: 1 });
+export const defaultStart = (cells: number): Start => ({ races: RACES.map((r) => ({ ...r, likes: [...r.likes], tongues: [...r.tongues] })), cultures: 16, cities: cells > 50000 ? 340 : 260, magic: 1 });
 export type Site = Pick<Nature, 'land' | 'rivers'>;
 
 /** Setzt die ersten Stämme an die besten Plätze, weit voneinander entfernt. */
