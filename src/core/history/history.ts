@@ -14,13 +14,12 @@ import { addCity, findSites, growYear, room, sailYear, spread } from './settle';
 import { ctx } from './me';
 import { fresh, playYear } from './play';
 import { provinceYear } from './provinces';
+import { mishapYear, plagueYear, weatherYear } from './seasons';
 import { shadowYear } from './shadow';
 import { splitYear } from './split';
 import { Teller } from './teller';
 import { GOODS, needOf, tradeYear } from './trade';
-import { lawful } from './acts';
 import { TROOPS, forget, troopsOf, troopsYear } from './troops';
-import { boonsOf } from './works';
 import { NO_CITY, NO_FOLK, NO_REALM, STEP, STRATA, alive, type Age, type Happening, type Series } from './types';
 
 export interface Start { races: Race[]; /** Zahl der Völker, die sich von selbst verteilen. 0: Sie werden von Hand angesiedelt. */ cultures: number; /** höchste Zahl der Städte */ cities: number; /** Bis zu diesem Jahr läuft die Vorgeschichte, dann steht die Zeit */ origin?: number; /** Platz in `MAGIC` */ magic?: number }
@@ -82,36 +81,6 @@ function cityYear(A: Age, T: Teller, on: Runs) {
   }
 }
 
-function troubleYear(A: Age, G: Ground, T: Teller) {
-  const { r } = T, towns = A.cities.filter(alive);
-  if (towns.length > 25 && !A.plagues.length && r() < 0.006) {
-    const start = T.pick([...towns].sort((a, b) => b.pop - a.pop).slice(0, 12)), name = T.pick(['Rote Fieber', 'Schwarze Husten', 'Graue Tod', 'Schwitzende Seuche', 'Blasse Fieber']);
-    A.plagues.push({ name, now: [start.id], done: [] });
-    T.tell('seuche', start.cell, 3, `In {c:${start.id}} bricht eine Seuche aus: ${name.startsWith('Schw') && name.endsWith('Seuche') ? 'die' : name.endsWith('Fieber') ? 'das' : 'der'} ${name}. Sie folgt den Handelswegen.`, [start.realm]);
-  }
-  for (const p of A.plagues) {
-    const next = new Set<number>(), hit = new Set(p.now), done = new Set([...p.done, ...p.now]);
-    for (const id of p.now) { const c = A.cities[id]; c.pop *= 1 - (0.38 - 0.24 * r()) * gifts(A.cultures[c.culture]).plague * (1 - Math.min(0.8, boonsOf(c).health + lawful(A, A.realms[c.realm]).health)); c.unrest += 0.12; }
-    for (const c of G.land) if (hit.has(A.home[c])) A.pop[c] *= 0.86;
-    for (const w of A.routes) if (w.worth > 0.4) for (const [a, b] of [[w.a, w.b], [w.b, w.a]]) if (hit.has(a) && !done.has(b) && r() < 0.62) next.add(b);
-    p.done = [...done]; p.now = [...next];
-    if (!p.now.length || p.done.length > towns.length * 0.7) { if (p.done.length > 5) T.tell('seuche', A.cities[p.done[0]].cell, 2, `Die Seuche erlischt, ${p.done.length} Städte waren betroffen.`); p.now = []; }
-  }
-  A.plagues = A.plagues.filter((p) => p.now.length);
-  if (r() < 0.03 && towns.length) {
-    const c = T.pick(towns), dry = [4, 5, 6, 7].includes(G.biome[c.cell]) || r() < 0.3;
-    if (dry) {
-      let hurt = 0;
-      for (const m of G.land) if (A.pop[m] && km(G.S, m, c.cell) < 750) { hurt += A.pop[m] * 0.1; A.pop[m] *= 0.9; }
-      if (hurt > 40000) T.tell('not', c.cell, 2, `Eine Dürre trifft das Land um {c:${c.id}}. Etwa ${hurt > 2e6 ? `${Math.round(hurt / 1e6)} Millionen` : `${Math.round(hurt / 1000)} Tausend`} Menschen verhungern oder ziehen fort.`, [c.realm]);
-    }
-  }
-  for (const c of towns) if (r() < 0.0006) {
-    const hot = [c.cell, ...G.S.nb.slice(G.S.off[c.cell], G.S.off[c.cell + 1])].some((m) => G.volcano[m]);
-    if (hot) { c.pop *= 0.45; c.wealth *= 0.4; T.tell('not', c.cell, c.pop > 9000 ? 3 : 2, `Der Vulkan bei {c:${c.id}} bricht aus und begräbt Teile der Stadt.`, [c.realm]); }
-  }
-}
-
 function foundCities(A: Age, G: Ground, T: Teller, habitable: number): boolean {
   const sites = findSites(A, G, A.found, habitable);
   for (const cell of sites) {
@@ -161,6 +130,7 @@ export class Historian {
     T.log = this.lost;
     this.lost = [];
     fresh(A);
+    if (on('unglueck')) weatherYear(A, T);
     if (on('leute')) { growYear(A, G, T); sailYear(A, G, T); }
     if (A.year % 5 === 0 || A.dirty) {
       if ((on('staedte') && foundCities(A, G, T, this.habitable)) || A.dirty || A.year % 10 === 0) spread(A, G);
@@ -171,7 +141,7 @@ export class Historian {
       provinceYear(A, G, T, on);
       if (on('glaube')) faithYear(A, G, T, on);
       if (on('schatten')) shadowYear(A, G, T);
-      if (on('unglueck')) troubleYear(A, G, T);
+      if (on('unglueck')) { plagueYear(A, G, T); mishapYear(A, G, T); }
     }
     if (on('glaube')) loreYear(A, T);
     if (on('sprachen') && A.year % 10 === 0) splitYear(A, G, T);
@@ -212,6 +182,7 @@ export function record(A: Age, put: (key: string, value: number) => void) {
   for (const m of [realmRace, realmMade]) for (const [k, v] of m) put(k, v);
   GOODS.forEach((_, g) => { put(`ware.${g}`, made[g]); put(`handel.${g}`, sold[g]); put(`preis.${g}`, used[g] ? price[g] / used[g] : 0); });
   put('stadtvolk', urban); put('landvolk', Math.max(0, all - urban)); put('staedte', towns.length); put('reiche', A.realms.filter(alive).length); put('kriege', A.wars.filter((w) => w.end === undefined).length); put('tote', A.wars.reduce((a, w) => a + w.dead, 0)); put('vermoegen', wealth);
+  if (A.weather) put('witterung', 100 + 100 * A.weather.now * 0.2);
 }
 export function recordTo(series: Series, A: Age) {
   const at = Math.floor(A.year / STEP);

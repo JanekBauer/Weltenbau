@@ -3,6 +3,7 @@ import type { Session } from '../app/session';
 import { conquer, crown, decree, giveCity, removeCity, settleWar } from '../core/history/edit';
 import { runs } from '../core/powers';
 import { ageName } from '../core/history/history';
+import { weatherName } from '../core/history/seasons';
 import { grip, citiesOf, reasonName, warOf } from '../core/history/politics';
 import { GOODS } from '../core/history/trade';
 import { crewText, pirateSection, smokeOut, spyDialog } from './shadow';
@@ -196,7 +197,7 @@ export class StoryPanel {
     const pick = h('select', { 'aria-label': 'Chronik filtern', onchange: () => { this.filter = pick.value; this.more = 40; pick.blur(); this.update(null); } }, ...FILTERS.map(([k, n]) => h('option', { value: k }, n)));
     pick.value = this.filter;
     return [
-      h('section', { class: 'place' }, this.head(h('h2', {}, `Jahr ${A.year}`)), eraText(this.s, A.year) ? h('p', { class: 'hint' }, eraText(this.s, A.year)) : '', ...this.branches(), this.facts([['Zeitalter', ageName(Math.max(0, ...A.cultures.map((k) => k.tech)))], ['Bevölkerung', people(all || A.pop.reduce((a, b) => a + b, 0))], ['Städte', nf.format(A.cities.filter(alive).length)], ['Reiche', nf.format(R.length)]]),
+      h('section', { class: 'place' }, this.head(h('h2', {}, `Jahr ${A.year}`)), eraText(this.s, A.year) ? h('p', { class: 'hint' }, eraText(this.s, A.year)) : '', ...this.branches(), this.facts([['Zeitalter', ageName(Math.max(0, ...A.cultures.map((k) => k.tech)))], ['Klima', A.weather && weatherName(A.weather.now)], ['Bevölkerung', people(all || A.pop.reduce((a, b) => a + b, 0))], ['Städte', nf.format(A.cities.filter(alive).length)], ['Reiche', nf.format(R.length)]]),
         h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', onclick: () => this.act.charts() }, 'Diagramme'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.search?.() }, 'Suchen'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.whatIf?.() }, 'Was wäre wenn'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.book?.() }, 'Weltbuch'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.lapse?.() }, 'Zeitraffer'), h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => loreDialog(this.s) }, 'Wissen'), h('button', { type: 'button', class: 'toggle', onclick: () => this.act.peoples() }, 'Völker'))),
       this.playing(A),
       this.origin(A),
