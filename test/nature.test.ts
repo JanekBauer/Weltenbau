@@ -90,6 +90,14 @@ describe('Landschaft', () => {
     }
     expect(wet / all).toBeGreaterThan(0.004); expect(wet / all).toBeLessThan(0.08); expect(dry).toBeLessThan(wet * 0.35);
   });
+  it('lässt Berge bis zur Baumgrenze grün, und die liegt in den Tropen höher als in kühlen Breiten', () => {
+    // Überall dasselbe Gebirge: eine Halbkugel Land, deren Höhe mit der Länge von 500 auf 5500 m steigt
+    const height = Float32Array.from({ length: S.n }, (_, c) => (S.pos[c * 3] > 0 ? 3000 + 2500 * Math.sin(Math.atan2(S.pos[c * 3 + 2], S.pos[c * 3])) : -3000));
+    const none = () => new Uint8Array(S.n), M = buildNature(S, { ...W, params: W.climate, sea: 0, f: { ...W.f, height, biome: none(), ore: none(), cause: none() } });
+    const lowest = (a: number, b: number) => { let m = Infinity; for (let c = 0; c < S.n; c++) { const lat = (Math.asin(Math.abs(S.pos[c * 3 + 1])) * 180) / Math.PI; if (M.land.biome[c] === Biome.Fels && lat >= a && lat < b) m = Math.min(m, height[c]); } return m; };
+    expect(lowest(0, 15)).toBeGreaterThan(3000); expect(lowest(0, 15)).toBeLessThan(5000);
+    expect(lowest(40, 50)).toBeLessThan(lowest(0, 15) - 800);
+  });
   it('wiederholt sich bei gleichem Startwert', () => expect(build()).toEqual(N));
   it('übernimmt Gemaltes und lässt es wieder los', () => {
     let c = 0;
