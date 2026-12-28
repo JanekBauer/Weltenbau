@@ -2,6 +2,7 @@
 import type { Session } from '../app/session';
 import { download, fileName } from '../app/storage';
 import { annals } from '../core/history/annals';
+import { epochs } from '../core/history/epochs';
 import { RULES } from '../core/history/faith';
 import { armsOf } from '../core/history/arms';
 import { ageName } from '../core/history/history';
@@ -51,7 +52,7 @@ function housePart(s: Session, A: Age, id: number): HTMLElement {
 
 /** Baut den Inhalt. `map` liefert eine Karte als Bildadresse, `tick` lässt dem Browser zwischendurch Luft. */
 export async function writeBook(s: Session, map: (A: Age | undefined) => string, tick: (text: string) => Promise<boolean>): Promise<HTMLElement | null> {
-  const S = s.story!, A = s.age!, w = s.world, until = A.year, log = S.log.filter((e) => e.year <= until), frames = [...S.frames.filter((f) => f.year < until), A], parts = chapters(S, until);
+  const S = s.story!, A = s.age!, w = s.world, until = A.year, log = S.log.filter((e) => e.year <= until), frames = [...S.frames.filter((f) => f.year < until), A], eras = epochs(S, A, until), parts = chapters(S, until, 6, eras);
   const picture = (a: Age | undefined, text: string) => h('figure', {}, h('img', { src: map(a), alt: text }), h('figcaption', {}, text));
   const living = A.realms.filter(alive).sort((a, b) => b.pop - a.pop), towns = A.cities.filter(alive).sort((a, b) => b.pop - a.pop), wars = [...A.wars].sort((a, b) => b.dead - a.dead).slice(0, 12).sort((a, b) => a.start - b.start);
   const everyone = sum(S, 'landvolk', until) + sum(S, 'stadtvolk', until) || A.pop.reduce((a, b) => a + b, 0);
@@ -84,7 +85,7 @@ export async function writeBook(s: Session, map: (A: Age | undefined) => string,
     if (!(await tick(`Kapitel ${i + 1} von ${parts.length} wird geschrieben.`))) return null;
     const now = c.age.realms.filter(alive), lead = [...now].sort((a, b) => b.pop - a.pop)[0], was = c.age.cultures.reduce((a, k) => Math.max(a, k.tech), 0), fights = A.wars.filter((x) => x.start >= c.from && x.start < c.to).length, born = A.realms.filter((r) => r.founded >= c.from && r.founded < c.to).length, gone = A.realms.filter((r) => r.gone !== undefined && r.gone >= c.from && r.gone < c.to).length;
     const count = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`), deeds = [born && count(born, 'ein neues Reich', 'neue Reiche'), fights && count(fights, 'ein Krieg', 'Kriege'), gone && count(gone, 'ein untergegangenes Reich', 'untergegangene Reiche')].filter((x): x is string => !!x);
-    add(`Jahr ${c.from} bis ${c.to}`, p(`${deeds.length ? `Diese Zeit bringt ${names(deeds)}. ` : 'Es ist eine ruhige Zeit. '}Am Ende leben ${people(sum(S, 'landvolk', c.age.year) + sum(S, 'stadtvolk', c.age.year))} auf der Welt, die fortschrittlichsten Völker ${epoch(was)}.${lead ? ` Das größte Reich ist ${plain(A, `{r:${lead.id}}`)} mit ${people(lead.pop)}.` : ''}`), picture(c.age, `Die Reiche im Jahr ${c.age.year}`), events(s, A, c.events));
+    add(c.epoch ? `${plain(A, c.epoch.name)}, Jahr ${c.from} bis ${c.to}` : `Jahr ${c.from} bis ${c.to}`, c.epoch ? p(plain(A, c.epoch.text)) : '', p(`${deeds.length ? `Diese Zeit bringt ${names(deeds)}. ` : 'Es ist eine ruhige Zeit. '}Am Ende leben ${people(sum(S, 'landvolk', c.age.year) + sum(S, 'stadtvolk', c.age.year))} auf der Welt, die fortschrittlichsten Völker ${epoch(was)}.${lead ? ` Das größte Reich ist ${plain(A, `{r:${lead.id}}`)} mit ${people(lead.pop)}.` : ''}`), picture(c.age, `Die Reiche im Jahr ${c.age.year}`), events(s, A, c.events));
   }
   if (!(await tick('Reiche, Kriege und Städte werden eingetragen.'))) return null;
   if (living.length) add(`Die Reiche im Jahr ${until}`, ...living.slice(0, 14).map((r) => realmPart(s, A, r, frames, log)), living.length > 14 ? p(`Daneben bestehen ${names(living.slice(14).map((r) => r.name))}.`) : '');

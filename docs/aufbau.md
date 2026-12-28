@@ -48,6 +48,8 @@ Standard ist der Urkontinent: ein offener Bogen um eine große Bucht, wie Pangae
 
 Im Inneren sinken Becken ein und halten 60 bis 140 Mio. Jahre (`sinkBasins`, Ursache `Senke`). Zielwert sind im Schnitt 20 bis 25 Binnenmeere.
 
+Über 1500 bis 3000 m trägt das Wetter gut doppelt so schnell ab wie im Hügelland. So liegen wie auf der Erde nur 1 bis 1,5 % der Kugel über 3000 m.
+
 Grabenbrüche wie in Ostafrika (`tear`, Ursache `Riss`) laufen 900 bis 3800 km durch einen Kontinent. Der Boden sinkt 30 Mio. Jahre lang ein, die Ränder heben sich, daneben brechen einzelne Vulkane aus. In den schmalen, tiefen Stücken stehen Ketten langer Seen (`pools`). Fast immer ist einer davon aktiv.
 
  Die Vergleichswerte stammen aus echten Küstendaten (Natural Earth) auf demselben Netz: rund 29 % Land, davon etwa 17 % der Zellen an der Küste.
@@ -260,6 +262,8 @@ Den Stadtplan zeichnet `ui/cityview.ts` auf eine 2D-Fläche. Dächer, Schatten u
 `core/export.ts` rechnet Höhenkarte, GeoJSON und Tabellen. Umrisse entstehen auf einem Gitter aus 1440 mal 720 Punkten. Jede Grenze zwischen zwei Knoten wird nur einmal vereinfacht, darum passen Nachbarn ohne Lücke zusammen. Die Höhenkarte merkt sich in einem Textfeld, welche Höhen Schwarz und Weiß bedeuten, und lässt sich so genau wieder einlesen.
 
 `ui/poster.ts` malt die Karte als großes Bild in Kacheln von 2048 Bildpunkten. Jede Kachel ist dieselbe Kamera mit verschobener Mitte, `Camera.wide` hält dabei die Streckung des ganzen Bildes fest. Mit Spielraster gehen Breite und Höhe in ganzen Feldern auf.
+
+`core/history/epochs.ts` teilt die Geschichte im Nachhinein in benannte Zeitalter (Besiedlung, Sterben, Vormacht eines Reichs, Kriege, Aufruhr, Kälte, Friede, Blüte). Je Abschnitt von zehn Jahren bekommt jede Deutung Punkte aus Zahlenreihen und Chronik, gemessen an dem, was 250 Jahre davor und danach üblich war. Gewählt wird die beste Folge, jeder Wechsel kostet (`COST`). Nichts davon steht in der Datei oder wirkt auf die Simulation. Gemessen: 8 bis 10 Zeitalter in 1500 Jahren, 15 bis 60 ms. Weltübersicht, Tooltip der Jahreszahl und die Kapitel im Weltbuch nutzen sie.
 
 `ui/atlas.ts` zeichnet flache Weltkarten abseits des Bildschirms, mit denselben Zeichnern wie die Hauptansicht. Weltbuch (`ui/book.ts`) und Zeitraffer (`ui/timelapse.ts`) benutzen ihn und müssen ihn mit `dispose` wieder freigeben, denn Browser erlauben nur wenige WebGL-Zeichner zugleich. Das Buch trägt sein eigenes Stilblatt (`book.css`), weil es auch als einzelne Datei lesbar sein muss.
 

@@ -611,7 +611,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
         const sunk = G.cause[c] === Cause.Senke;
         if (sunk && W.t - G.causeT[c] > 60 + ((G.causeT[c] * 7.3) % 80)) G.cause[c] = Cause.Kern;
         if (sunk) H[c] += (-120 - H[c]) * 0.35 * k;
-        else if (H[c] > plain) H[c] -= (H[c] - plain) * 0.034 * k;
+        else if (H[c] > plain) H[c] -= (H[c] - plain) * 0.034 * (1 + 1.2 * smooth(1500, 3000, H[c])) * k; // Steile Hochgebirge trägt das Wetter viel schneller ab als Hügel
         if (H[c] < -160) H[c] += (-160 - H[c]) * 0.3 * k;
         if (seaSide) {
           if (!active && H[c] > -90 && H[c] < 1500) H[c] += (-90 - H[c]) * 0.14 * k;

@@ -5,6 +5,7 @@ import { Historian, begin, defaultStart } from '../src/core/history/history';
 import { knows } from '../src/core/history/lore';
 import { motives, tie } from '../src/core/history/politics';
 import { MISSIONS, addNest, dismiss, noMission, sendSpy, shadowYear } from '../src/core/history/shadow';
+import { spread } from '../src/core/history/settle';
 import { Teller } from '../src/core/history/teller';
 import { alive, type Age } from '../src/core/history/types';
 import { buildNature } from '../src/core/nature';
@@ -39,6 +40,11 @@ describe('Piraten', () => {
     };
     expect(prey(false)[0]).toBeGreaterThan(0); expect(prey(false)[1]).toBeGreaterThan(0);
     expect(prey(true)[0]).toBe(0);
+  });
+  it('finden auch dann Beute, wenn die Handelswege im selben Jahr neu gelegt wurden', () => {
+    const B = fresh(), sum = () => B.routes.reduce((s, r) => s + r.worth, 0), was = sum();
+    spread(B, G);
+    expect(was).toBeGreaterThan(0); expect(sum()).toBeGreaterThan(was * 0.8);
   });
   it('lassen sich herbeirufen und ausräuchern', () => {
     const B = fresh(), c = B.cities.find((x) => alive(x) && x.port)!;
