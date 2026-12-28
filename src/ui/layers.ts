@@ -1,4 +1,5 @@
 import { BIOME_NAMES, ORE_NAMES } from '../core/land';
+import { GOODS } from '../core/history/trade';
 import { rulerOf } from '../core/history/persons';
 import { alive, type Age } from '../core/history/types';
 import { h } from './dom';
@@ -44,7 +45,7 @@ export function legend(l: Layer, A?: Age, act?: LegendActions): HTMLElement | nu
       h('span', {}, ...SOIL_TINTS.map((c) => h('i', { style: `background:${c}` }))),
       ...ORE_NAMES.slice(2).map((n, i) => h('span', {}, h('em', { style: `background:${ORE_MARKS[i + 2][1]};color:${ORE_MARKS[i + 2][2]}` }, ORE_MARKS[i + 2][0]), n))));
     case 'reiche': return A ? swatches('Alle Reiche, das größte zuerst', A.realms.filter(alive).sort((a, b) => b.pop - a.pop).map((r) => [r.color, r.name, open('reich', r.id)])) : null;
-    case 'handel': return h('p', { class: 'legend' }, 'Je dicker der Weg, desto mehr wird dort gehandelt. Gestrichelt sind Wege über See.');
+    case 'handel': return h('figure', { class: 'legend' }, h('p', {}, 'Je dicker der Weg, desto mehr wird dort gehandelt. Gestrichelt sind Wege über See.'), h('figcaption', {}, 'Waren und ihre Wege'), rows(GOODS.map((g, i) => [g.color, g.name, open('ware', i)])));
     case 'provinzen': return A?.provinces ? null : h('p', { class: 'legend' }, 'Provinzen entstehen, sobald die Geschichte weiterläuft.');
     case 'voelker': return A ? h('figure', { class: 'legend' }, h('figcaption', {}, 'Völker, geordnet nach ihrer Rasse'), ...A.races.flatMap((r) => { const list = A.cultures.filter((k) => k.race === r.id && k.gone === undefined); return list.length ? [h('h3', {}, r.name), rows(list.map((k) => [k.color, k.name, open('volk', k.id)]))] : []; }), h('p', { class: 'hint' }, FOLK_OR_RACE)) : null;
     case 'haeuser': {
@@ -54,7 +55,7 @@ export function legend(l: Layer, A?: Age, act?: LegendActions): HTMLElement | nu
       return A ? swatches(`Herrscherhäuser${list.length > 14 ? `, die 14 größten von ${list.length}` : ''}`, list.slice(0, 14).map(([id]) => [A.houses![id].color, A.houses![id].name, open('haus', id)])) : null;
     }
     case 'rassen': return A ? h('figure', { class: 'legend' }, h('figcaption', {}, 'Rassen auf dem Land'), rows(A.races.filter((r) => A.cultures.some((k) => k.race === r.id && k.gone === undefined)).map((r) => [r.color, r.name])), h('p', { class: 'hint' }, FOLK_OR_RACE)) : null;
-    case 'glaube': return A ? swatches('Glauben', A.faiths.filter((f) => f.gone === undefined).map((f) => [f.color, f.name, act && f.holy !== undefined ? () => act.look(A.cities[f.holy!].cell) : undefined])) : null;
+    case 'glaube': return A ? swatches('Glauben', A.faiths.filter((f) => f.gone === undefined).map((f) => [f.color, f.name, open('glaube', f.id)])) : null;
     case 'menschen': return scale('Menschen je km² auf dem Land', DENSITY, (v) => String(v).replace('.', ','));
     case 'preise': return swatches('Brotpreis im Vergleich zum üblichen Preis', [['#3f8f6b', 'sehr billig'], ['#9fc08a', 'billig'], ['#ece2b0', 'üblich'], ['#dd9a57', 'teuer'], ['#b23f3a', 'Hungerpreis']]);
     default: return null;

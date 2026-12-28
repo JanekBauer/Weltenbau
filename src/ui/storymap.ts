@@ -94,7 +94,7 @@ export class StoryMap {
   private camps = new Set<number>();
   private order: City[] = [];
   private ruins: City[] = [];
-  private ways: { pts: Vec3[]; sea: boolean; worth: number }[] = [];
+  private ways: { pts: Vec3[]; sea: boolean; worth: number; flow: number[] }[] = [];
   /** zuletzt gezeichnete Städte für das Antippen */
   private spots: [number, number, number, number][] = [];
   /** gezeichnete Namen und Schlachten, auch sie lassen sich antippen */
@@ -134,7 +134,7 @@ export class StoryMap {
     this.order = A.cities.filter((c) => alive(c) && dry(c.cell)).sort((a, b) => b.pop - a.pop);
     this.ways = A.routes.filter((r) => r.worth > 0.4).map((r) => {
       const p = r.cells.map((c) => S.at(c)), pts = p.map((x, i) => (i && i < p.length - 1 ? norm(add(scale(x, 0.5), scale(add(p[i - 1], p[i + 1]), 0.25))) : x));
-      return { pts, sea: r.sea, worth: r.worth };
+      return { pts, sea: r.sea, worth: r.worth, flow: r.flow };
     });
   }
   /** Stadt unter dem Bildpunkt */
@@ -193,7 +193,27 @@ export class StoryMap {
     g.restore();
   }
 
-  draw(o: { layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; /** Reisender während eines Flugs */ rider?: { at: Vec3; sea: boolean; left: boolean } | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
+  /** Wohin eine Ware fließt: je mehr, desto dicker, mit Pfeil in der Mitte */
+  private goodWays(good: number, near: number) {
+    const { g, cam } = this, list = this.ways.map((w) => ({ w, v: w.flow[good] ?? 0 })).filter((x) => x.v), top = Math.max(1e-6, ...list.map((x) => Math.abs(x.v))), tone = GOODS[good].color;
+    for (const { w, v } of list) {
+      const share = Math.abs(v) / top;
+      if (share < (near > 13 ? 0.02 : 0.004)) continue;
+      const P = (v > 0 ? w.pts : [...w.pts].reverse()).map((q) => cam.toScreen(q)), wide = 1.2 + 6 * Math.sqrt(share);
+      g.beginPath();
+      let last: [number, number] | null = null, len = 0;
+      for (const p of P) { if (p && last && Math.hypot(p[0] - last[0], p[1] - last[1]) < cam.w * 0.5) { g.lineTo(p[0], p[1]); len += Math.hypot(p[0] - last[0], p[1] - last[1]); } else if (p) g.moveTo(p[0], p[1]); last = p; }
+      if (!len) continue;
+      g.setLineDash([]); g.strokeStyle = `rgba(${HALO},.8)`; g.lineWidth = wide + 2.4; g.stroke();
+      g.setLineDash(w.sea ? [6, 5] : []); g.strokeStyle = tone; g.lineWidth = wide; g.stroke(); g.setLineDash([]);
+      const i = Math.floor(P.length / 2), a = P[i - 1], b = P[i];
+      if (len < 26 || !a || !b || share < 0.05) continue;
+      const r = 5 + wide * 0.9, t = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      g.save(); g.translate(b[0], b[1]); g.rotate(t); g.beginPath(); g.moveTo(r, 0); g.lineTo(-r * 0.7, -r * 0.8); g.lineTo(-r * 0.7, r * 0.8); g.closePath(); g.lineWidth = 3; g.strokeStyle = `rgba(${HALO},.9)`; g.stroke(); g.fillStyle = tone; g.fill(); g.restore();
+    }
+  }
+
+  draw(o: { layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; /** Reisender während eines Flugs */ rider?: { at: Vec3; sea: boolean; left: boolean } | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** Nur die Wege dieser Ware, in ihrer Farbe und mit Richtung */ good?: number; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
     const { g, cam } = this, A = this.s.age, S = this.s.sphere;
     this.spots = []; this.signs = [];
     ({ ink: INK, paper: PAPER, mark: RED, halo: HALO } = STYLES[this.style]);
@@ -203,8 +223,9 @@ export class StoryMap {
     g.lineCap = g.lineJoin = 'round';
     // Wege: das Netz erst aus der Nähe, in der Handelsebene immer und nach Wert gewichtet
     const trade = o.layer === 'handel', top = Math.max(1, ...this.ways.map((w) => w.worth));
+    if ((o.good ?? -1) >= 0) this.goodWays(o.good!, near);
     // Zwischen Provinzgrenzen wären Wege aus der Ferne nur ein zweites Netz von Linien
-    if (trade || near < (o.layer === 'provinzen' ? 4 : 13)) for (const w of this.ways) {
+    else if (trade || near < (o.layer === 'provinzen' ? 4 : 13)) for (const w of this.ways) {
       if (!trade && near > 7 && w.worth < 300) continue;
       let on_ = false;
       g.beginPath();
