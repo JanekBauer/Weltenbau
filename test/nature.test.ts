@@ -112,6 +112,22 @@ describe('Landschaft', () => {
     const sum = (L: typeof N.land) => at.reduce((a, c) => a + L.fertile[c], 0);
     expect(sum(N.land)).toBeGreaterThan(sum(old.land) * 1.1);
   });
+  it('hat Fischgründe über dem Schelf und vor kalten Küsten, der offene Ozean ist fast leer', () => {
+    const mean = (ok: (c: number, deep: number) => boolean) => { let s = 0, k = 0; for (let c = 0; c < S.n; c++) if (!land(c) && ok(c, W.sea - W.f.height[c])) { s += N.fish[c]; k++; } return s / k; };
+    expect(mean((_, d) => d < 200)).toBeGreaterThan(5 * mean((_, d) => d > 3000));
+    const shore = (c: number) => [...S.nb.subarray(S.off[c], S.off[c + 1])].some(land);
+    expect(mean((c) => shore(c) && N.climate.current[c] < -4)).toBeGreaterThan(mean((c) => shore(c) && N.climate.current[c] > 0));
+    for (let c = 0; c < S.n; c++) if (land(c) && !N.rivers.lake[c]) expect(N.fish[c]).toBe(0);
+  });
+  it('legt Bodenschätze dorthin, wo sie entstehen: Kupfer an Vulkane, Kohle ins Flachland, Edelsteine nicht an junge Küsten', () => {
+    // Eine Welt hat nur wenige Funde je Sorte, deshalb zählen mehrere Startwerte des Zufallsfelds zusammen
+    const near = new Uint8Array(S.n); N.land.volcano.forEach((v, c) => { if (v) { near[c] = 1; for (let q = S.off[c]; q < S.off[c + 1]; q++) near[S.nb[q]] = 1; } });
+    const share = (l: number[]) => l.filter((c) => near[c]).length / Math.max(1, l.length), all = [...near.keys()].filter(land), found: Record<number, number[]> = {};
+    for (let i = 0; i < 12; i++) buildNature(S, { cells: S.n, seed: `erz${i}`, f: W.f, sea: W.sea, params: W.climate }).land.ore.forEach((o, c) => { if (o) (found[o] ??= []).push(c); });
+    expect(share(found[Ore.Kupfer])).toBeGreaterThan(2.5 * share(all));
+    for (const c of found[Ore.Kohle]) expect(W.f.height[c] - W.sea).toBeLessThan(700);
+    for (const c of found[Ore.Edelsteine]) expect([Cause.Kollision, Cause.Kern]).toContain(W.f.cause[c]);
+  });
   it('wiederholt sich bei gleichem Startwert', () => expect(build()).toEqual(N));
   it('übernimmt Gemaltes und lässt es wieder los', () => {
     let c = 0;

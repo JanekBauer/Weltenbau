@@ -1,5 +1,6 @@
 import { velocityAt } from '../core/tectonics';
 import { LAPSE, Zone, type Climate } from '../core/climate';
+import { RICH } from '../core/fish';
 import { BIOME_NAMES, Biome, ORE_NAMES } from '../core/land';
 import type { Nature } from '../core/nature';
 import { RIVER, downstream } from '../core/rivers';
@@ -102,7 +103,7 @@ export function climateWhy(w: World, k: Climate, lat: number, c: number): string
 /** Was hier wächst, fließt und im Boden liegt. */
 export function natureText(w: World, N: Nature, c: number, name: (d: number) => string): string {
   const L = N.land, R = N.rivers, out: string[] = [];
-  if (L.biome[c] <= Biome.Meer) return '';
+  if (L.biome[c] <= Biome.Meer) return N.fish[c] < RICH ? '' : N.climate.current[c] < -2 ? 'Reiche Fischgründe: Kaltes Wasser steigt aus der Tiefe auf und bringt Nährstoffe ans Licht.' : 'Reiche Fischgründe: Flaches, gut durchmischtes Wasser ernährt große Schwärme.';
   const f = L.fertile[c];
   out.push(`${w.f.biome[c] ? 'Von dir gemalt' : 'Hier wächst'}: ${BIOME_NAMES[L.biome[c]]}. Der Boden ist ${f > 0.7 ? 'sehr fruchtbar' : f > 0.45 ? 'fruchtbar' : f > 0.2 ? 'mäßig fruchtbar' : 'karg'}.`);
   if (R.flow[c] >= RIVER) {
@@ -110,11 +111,11 @@ export function natureText(w: World, N: Nature, c: number, name: (d: number) => 
     out.push(`Ein ${q > 12000 ? 'gewaltiger Strom' : q > 2500 ? 'großer Fluss' : 'Fluss'} führt hier ${nf.format(+q.toPrecision(2))} m³ Wasser je Sekunde${through ? ', durchquert einen See' : ''} und ${R.lake[end] === 3 ? (end === c ? 'endet hier: In der trockenen Luft verdunstet alles' : `endet nach ${nf.format(km)} km in einer Salzpfanne, wo alles verdunstet`) : `mündet nach ${nf.format(km)} km ${R.lake[end] === 2 ? 'in einen See ohne Abfluss' : name(end)}`}.`);
   }
   if (R.lake[c] === 3 && R.flow[c] < RIVER) out.push('In dieser Senke sammelt sich nach seltenem Regen Wasser und verdunstet wieder. Zurück bleibt Salz.');
-  if (L.volcano[c]) out.push(L.volcano[c] === Volcano.Aktiv ? 'Hier steht ein aktiver Vulkan. Seine Asche macht den Boden ringsum fruchtbar, aber er kann jederzeit ausbrechen.' : 'Hier steht ein erloschener Vulkan. Seine verwitterte Asche macht den Boden ringsum fruchtbar.');
+  if (L.volcano[c]) out.push(`Hier steht ein ${L.volcano[c] === Volcano.Aktiv ? 'aktiver Vulkan, der jederzeit ausbrechen kann' : 'erloschener Vulkan'}.${f > 0.2 ? ' Seine verwitterte Asche macht den Boden ringsum fruchtbar.' : ''}`);
   if (L.ore[c]) out.push(`Im Boden ${w.f.ore[c] ? 'hast du' : 'liegt'} ${ORE_NAMES[L.ore[c]]}${w.f.ore[c] ? ' versteckt' : ''}. ${ORE_WHY[L.ore[c]]}`);
   return out.join(' ');
 }
-const ORE_WHY = ['', '', 'Eisen lagert vor allem in sehr alten Kontinenten.', 'Kupfer steigt mit heißem Wasser unter Vulkanketten auf.', 'Silber setzt sich in Rissen von Gebirgen ab.', 'Gold findet sich bei alten und jungen Vulkanen.', 'Kohle ist aus früheren Sumpfwäldern entstanden.', 'Salz bleibt zurück, wo Meerwasser verdunstet ist.', 'Edelsteine wachsen unter hohem Druck tief in Gebirgen.', 'Sternerz kommt aus heißen Stellen tief im Erdmantel.'];
+const ORE_WHY = ['', '', 'Eisen lagert vor allem in sehr alten Kontinenten.', 'Kupfer steigt mit heißem Wasser unter Vulkanketten auf.', 'Silber setzt sich bei Vulkanen und in Rissen von Gebirgen ab.', 'Gold findet sich bei Vulkanen und in alten Gebirgen, die das Wetter tief abgetragen hat.', 'Kohle ist aus Sumpfwäldern entstanden, die vor langer Zeit am Fuß von Gebirgen wuchsen.', 'Salz bleibt zurück, wo Meerwasser verdunstet ist.', 'Edelsteine wachsen unter hohem Druck, tief in Gebirgen und unter den ältesten Kernen der Kontinente.', 'Sternerz kommt aus heißen Stellen tief im Erdmantel.'];
 
 export function motion(w: World, plate: number, d: Vec3): { deg: number; speed: number } {
   const p = w.plates.find((q) => q.id === plate);

@@ -118,12 +118,13 @@ export class Panel {
     if (!st.place) return;
     const { world: w, sphere: S } = this.s, c = S.locate(...st.place), m = Math.round((w.f.height[c] - w.sea) / 10) * 10, id = w.f.plate[c];
     const k = this.s.nature?.climate, land = k && k.zone[c] > 0;
+    const nature = this.s.nature ? natureText(w, this.s.nature, c, (d) => (this.inland(d) ? 'in ein Binnenmeer' : 'ins Meer')) : '';
     this.place.replaceChildren(
       h('header', {}, h('h2', {}, terrain(w, c)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: this.act.closePlace }, icon('zu'))),
       h('p', { class: 'meta' }, `${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}`),
       ...this.dwellers(st, c),
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
-      ...(land ? [h('h3', {}, 'Natur'), h('p', {}, natureText(w, this.s.nature!, c, (d) => (this.inland(d) ? 'in ein Binnenmeer' : 'ins Meer')))] : []),
+      ...(nature ? [h('h3', {}, land ? 'Natur' : 'Fischfang'), h('p', {}, nature)] : []),
       ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), h('p', {}, climateWhy(w, k, toLonLat(st.place)[1] * R2D, c))] : []),
       h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.addNote(st.place!) }, 'Notiz hier setzen'),
       h('button', { type: 'button', class: 'link', onclick: () => this.act.showPlate(id) }, `Platte ${plateName(w, id)} ansehen`));
