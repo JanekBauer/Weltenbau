@@ -221,8 +221,9 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
   }
   for (let c = 0; c < n; c++) {
     const [a, b] = lat[c] >= 0 ? [rains[0][c], rains[1][c]] : [rains[1][c], rains[0][c]], raw = (a + b) / 2;
-    // Heiße, trockene Luft lässt schwache Schauer verdunsten, bevor sie den Boden erreichen
-    const dry = 60 + 420 * smooth(10, 24, out.sea[c] - LAPSE * h[c]), r = (raw * raw * (1 + dry / 1500)) / (raw + dry + 1e-3);
+    // Heiße, trockene Luft lässt schwache Schauer verdunsten, bevor sie den Boden erreichen.
+    // Die steile Kurve trennt Wüste und Regenwald so deutlich wie auf der Erde (Wüste etwa ein Fünftel des Landes)
+    const dry = 60 + 900 * smooth(12, 24, out.sea[c] - LAPSE * h[c]), r = (raw ** 4.3 * (1 + dry / 6500)) / (raw ** 3.3 + dry ** 3.3 + 1e-3);
     out.rain[c] = r; out.summer[c] = raw > 0 ? a / (a + b) : 0.5;
     out.uplift[c] = raw > 0 ? Math.min(1, out.uplift[c] / (a + b)) : 0;
     out.zone[c] = zoneOf(!!isLand[c], out.sea[c] - LAPSE * h[c], out.swing[c], r, out.summer[c]);
