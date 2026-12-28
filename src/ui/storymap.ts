@@ -66,6 +66,11 @@ export function storyColors(A: Age, layer: Exclude<StoryLayer, 'provinzen'>, are
 }
 
 /** Färbt die Karte eines Zeichners nach der gewählten Ebene. */
+/** Wo Städte liegen und wie groß sie sind, für ihre Lichter bei Nacht und die Felder ringsum */
+export function townLights(s: Session, A?: Age) {
+  const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop));
+  return towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }));
+}
 export function paintStory(view: WorldRenderer, s: Session, A: Age, layer: StoryLayer) {
   const { f: { height }, sea } = s.world, dry = (c: number) => height[c] > sea;
   if (layer === 'provinzen') { const { colors, kin } = countyColors(A, s.sphere, dry); view.paint(colors, kin); } else view.paint(storyColors(A, layer, 510.07e6 / s.world.cells, dry));
