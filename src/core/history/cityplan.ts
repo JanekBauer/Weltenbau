@@ -172,8 +172,9 @@ export function cityPlan(o: PlanInput, edit: PlanEdit = {}): Plan {
   const seaAt = (p: P) => { if (!sd) return -9; const t = -p[0] * sd[1] + p[1] * sd[0]; return p[0] * sd[0] + p[1] * sd[1] - shore - wave(t) - 0.035 * t * t * Math.sin(w2); };
   const sea: P[] | undefined = sd && [...Array.from({ length: 161 }, (_, i): P => { const t = -16 + i * 0.2, d = shore + wave(t) + 0.035 * t * t * Math.sin(w2); return [sd[0] * d - sd[1] * t, sd[1] * d + sd[0] * t]; }), [sd[0] * 40 - sd[1] * 16, sd[1] * 40 + sd[0] * 16], [sd[0] * 40 + sd[1] * 16, sd[1] * 40 - sd[0] * 16]];
   const stream = o.river === undefined ? 0 : 0.24 + 0.12 * r(), rd = o.river === undefined ? undefined : dir(o.river), off = (r() < 0.5 ? -1 : 1) * (0.75 + 0.3 * r());
-  const river: P[] | undefined = rd && Array.from({ length: 121 }, (_, i): P => { const t = -12 + i * 0.2, d = off + 0.35 * Math.sin(t * 0.8 + w2) + 0.12 * Math.sin(t * 2.1 + w1) + 0.4 * Math.sin(t * 0.31 + w1); return [rd[0] * t - rd[1] * d, rd[1] * t + rd[0] * d]; });
-  const riverAt = (p: P) => (river ? toLine(p, river) : 99);
+  const course = (t: number) => off + 0.35 * Math.sin(t * 0.8 + w2) + 0.12 * Math.sin(t * 2.1 + w1) + 0.4 * Math.sin(t * 0.31 + w1);
+  const river: P[] | undefined = rd && Array.from({ length: 121 }, (_, i): P => { const t = -12 + i * 0.2, d = course(t); return [rd[0] * t - rd[1] * d, rd[1] * t + rd[0] * d]; });
+  const riverAt = (p: P) => (river ? toLine(p, river) : 99), bank = (p: P) => !!rd && p[1] * rd[0] - p[0] * rd[1] > course(p[0] * rd[0] + p[1] * rd[1]);
   const dry = (q: P[], gap = 0.03) => q.every((p, i) => { const m = mix(p, q[(i + 1) % q.length], 0.5); return seaAt(p) < -gap && seaAt(m) < -gap && riverAt(p) > stream / 2 + gap && riverAt(m) > stream / 2 + gap; });
 
   // Viertel: Spirale von Punkten, zweimal geglättet
@@ -193,9 +194,11 @@ export function cityPlan(o: PlanInput, edit: PlanEdit = {}): Plan {
   const order = pts.map((_, i) => i).filter((i) => !wet[i] && poly[i].length > 2).sort((a, b) => Math.hypot(...pts[a]) - Math.hypot(...pts[b])), core = order.slice(0, Math.min(want, order.length - 20));
   const own = (i: number) => edit.wards?.[i], set = new Set<number>(), free = () => core.filter((i) => !set.has(i)), put = (i: number | undefined, k: number) => { if (i !== undefined && !set.has(i)) { set.add(i); kind[i] = k; } };
   const chance = pts.map(() => r()), mine = (k: number) => core.find((i) => kind[i] === k);
+  // Tempel und Burg stehen auf festem Grund, nicht im Fluss
+  const firm = (l: number[]) => { const f = river ? l.filter((i) => !hits(poly[i], river, stream / 2)) : l; return f.length ? f : l; };
   put(core[0], W.Markt);
-  put(core[1], W.Tempel);
-  if (edit.castle ?? o.castle) put([...core.slice(2, 14)].sort((a, b) => seaAt(pts[a]) - Math.min(1, riverAt(pts[a])) * 0.3 - (seaAt(pts[b]) - Math.min(1, riverAt(pts[b])) * 0.3) || a - b)[0], W.Burg);
+  put(firm(core.slice(1, 5))[0], W.Tempel);
+  if (edit.castle ?? o.castle) put([...firm(core.slice(1, 14).filter((i) => !set.has(i)))].sort((a, b) => seaAt(pts[a]) - Math.min(1, riverAt(pts[a])) * 0.3 - (seaAt(pts[b]) - Math.min(1, riverAt(pts[b])) * 0.3) || a - b)[0], W.Burg);
   if (sd) for (const i of core) if (poly[i].some((p) => seaAt(p) > -0.05)) put(i, W.Hafen);
   const keep = mine(W.Burg);
   if (keep !== undefined) { const by = near[keep].filter((i) => core.includes(i) && !set.has(i)); by.slice(0, Math.max(1, Math.round(want / 11))).forEach((i) => put(i, W.Adelsviertel)); if (want > 17) put(near[keep].filter((i) => core.includes(i) && !set.has(i))[0], W.Kaserne); }
@@ -210,7 +213,7 @@ export function cityPlan(o: PlanInput, edit: PlanEdit = {}): Plan {
   let city = new Set(order.filter((i) => urban(kind[i])));
 
   // Straßen über die Ecken der Viertel
-  const links = new Map<number, Map<number, number>>(), join = (a: number, b: number, i: number, j: number) => { const w = dist(corners[a], corners[b]) * (city.has(i) || city.has(j) ? 1 : 1.25) + (seaAt(corners[a]) > -0.06 || seaAt(corners[b]) > -0.06 ? 50 : 0); for (const [x, y] of [[a, b], [b, a]]) { if (!links.has(x)) links.set(x, new Map()); links.get(x)!.set(y, w); } };
+  const links = new Map<number, Map<number, number>>(), join = (a: number, b: number, i: number, j: number) => { const w = dist(corners[a], corners[b]) * (city.has(i) || city.has(j) ? 1 : 1.25) + (seaAt(corners[a]) > -0.06 || seaAt(corners[b]) > -0.06 ? 50 : 0) + (riverAt(corners[a]) < stream / 2 + 0.04 || riverAt(corners[b]) < stream / 2 + 0.04 ? 2 : 0); for (const [x, y] of [[a, b], [b, a]]) { if (!links.has(x)) links.set(x, new Map()); links.get(x)!.set(y, w); } };
   for (const i of order) for (const j of near[i]) if (j > i || wet[j]) { const s = beside[i].filter((c) => beside[j].includes(c)); if (s.length === 2) join(s[0], s[1], i, j); }
   const walk = (from: number, to: number): number[] => {
     const best = new Map([[from, 0]]), back = new Map<number, number>(), open = new Set([from]);
@@ -233,7 +236,7 @@ export function cityPlan(o: PlanInput, edit: PlanEdit = {}): Plan {
   }
   const chains: number[][] = [], left = new Map(rimEdges.map((e) => [e[0], e])), heads = new Set(rimEdges.map((e) => e[1]));
   while (left.size) { const first = [...left.keys()].find((k) => !heads.has(k)) ?? left.keys().next().value!, chain = [first]; let e = left.get(first); while (e) { left.delete(e[0]); chain.push(e[1]); e = left.get(e[1]); } chains.push(chain); }
-  const main = chains.reduce((a, b) => (b.length > a.length ? b : a), [] as number[]), heart = cells[core[0]].reduce((a, b) => (dist(corners[a], [0, 0]) < dist(corners[b], [0, 0]) ? a : b)), angle = (c: number) => Math.atan2(-corners[c][1], corners[c][0]);
+  const main = chains.reduce((a, b) => (b.length > a.length ? b : a), [] as number[]), square = cells[core[0]].filter((c) => riverAt(corners[c]) > stream / 2 + 0.06), heart = (square.length ? square : cells[core[0]]).reduce((a, b) => (dist(corners[a], [0, 0]) < dist(corners[b], [0, 0]) ? a : b)), angle = (c: number) => Math.atan2(-corners[c][1], corners[c][0]);
   const gates: [number, number, number][] = [], paths: number[][] = [], seen = new Set<number>(), bend = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   const ways = [...o.roads];
   for (let k = 0; ways.length < 3 && k < 12; k++) { const a = w1 + k * 2.1; if (ways.every((b) => bend(a, b) > 0.9) && (o.sea === undefined || bend(a, o.sea) > 1.4)) ways.push(a); }
@@ -244,6 +247,12 @@ export function cityPlan(o: PlanInput, edit: PlanEdit = {}): Plan {
     const inn = walk(heart, c), out = far === undefined ? [] : walk(c, far);
     if (inn.length < 2) continue;
     seen.add(c); gates.push([...corners[c], Math.atan2(corners[c][1], corners[c][0])]); paths.push([...inn, ...out.slice(1)]);
+  }
+  // Liegt die Stadt an beiden Ufern, führt nahe am Markt eine Brücke hinüber
+  if (river) {
+    const over = [...new Set([...city].flatMap((i) => cells[i]))].filter((c) => bank(corners[c]) !== bank(corners[heart]) && riverAt(corners[c]) > stream / 2 + 0.1 && seaAt(corners[c]) < -0.1), close = (c: number) => dist(corners[c], corners[heart]);
+    const crossed = paths.some((p) => p.some((c, i) => i > 0 && close(c) < 2.2 && bank(corners[c]) !== bank(corners[p[i - 1]])));
+    if (over.length > 5 && !crossed) { const p = walk(heart, over.reduce((a, b) => (close(b) < close(a) ? b : a))); if (p.length > 1) paths.push(p); }
   }
   const roads = paths.map((p) => { const line = smooth(p.map((c) => corners[c])), [x, y] = line[line.length - 1]; return Math.hypot(x, y) > 5 ? [...line, [x * 1.5 + 0.8, y * 1.5 - 0.5] as P, [x * 2.4, y * 2.4] as P] : line; }), street = new Set(paths.flatMap((p) => p.slice(1).map((c, i) => [Math.min(c, p[i]), Math.max(c, p[i])].join())));
   // Vor den Toren wächst die Vorstadt, dahinter Friedhof, Felder und Wald
