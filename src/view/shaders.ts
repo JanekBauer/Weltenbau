@@ -403,10 +403,14 @@ void main() {
   if (uStyle > 0) {
     float dark = clamp(1.0 - shade, 0.0, 1.0), lum = dot(col, vec3(0.3, 0.55, 0.15));
     // Wellenlinien vor der Küste, wie auf Kupferstichen: Wasser, das gerade noch so nah am Land liegt. In Bewegung zu teuer.
-    float rings = 0.0;
+    float rings = 0.0, flat_ = 1.0;
+#ifndef RELIEF
+    // Die flache Karte zieht hohe Breiten in die Länge, dort ist ein Bildpunkt nach Osten weniger weit
+    if (uGlobe == 0) flat_ = max(length(d.xz), 0.05) / uKx;
+#endif
     if (uStyle < 3 && above < 0.0 && uSwift < 0.5) for (int k = 0; k < 2; k++) {
       float far = k == 0 ? 6.0 : 12.0, hit = 0.0, wider = 0.0;
-      for (int i = 0; i < 8; i++) { float a = (float(i) + 0.5 * float(k)) * 0.785398; vec3 way = (cos(a) * e + sin(a) * n) * px; hit = max(hit, smoothstep(-40.0, 0.0, texture(uHeight, warp(d + way * far)).r * 1000.0 - uSea)); wider = max(wider, smoothstep(-40.0, 0.0, texture(uHeight, warp(d + way * (far + 1.7))).r * 1000.0 - uSea)); }
+      for (int i = 0; i < 8; i++) { float a = (float(i) + 0.5 * float(k)) * 0.785398; vec3 way = (cos(a) * e * flat_ + sin(a) * n) * px; hit = max(hit, smoothstep(-40.0, 0.0, texture(uHeight, warp(d + way * far)).r * 1000.0 - uSea)); wider = max(wider, smoothstep(-40.0, 0.0, texture(uHeight, warp(d + way * (far + 1.7))).r * 1000.0 - uSea)); }
       rings += clamp(wider - hit, 0.0, 1.0) * (k == 0 ? 1.0 : 0.55);
     }
     if (uStyle == 1) {
@@ -415,7 +419,7 @@ void main() {
       vec3 land = paper * clamp(0.60 + 0.42 * shade, 0.42, 1.06);
       land = mix(land, land * vec3(0.80, 0.66, 0.50), smoothstep(700.0, 3000.0, above) * 0.75);
       land = mix(land, paper * clamp(0.82 + 0.20 * shade, 0.76, 1.04), 0.72 * uGlyphs);
-      vec3 sea = paper * vec3(0.90, 0.93, 0.90) * (1.0 - 0.10 * smoothstep(0.0, 4000.0, -above));
+      vec3 sea = paper * vec3(0.90, 0.97, 1.00) * (1.0 - 0.10 * smoothstep(0.0, 4000.0, -above));
       vec3 wash = above > 0.0 ? paper * mix(vec3(lum), col, 0.8) * 1.35 : sea;
       col = thematic ? mix(above > 0.0 ? land : sea, paper * col * 1.12, 0.72) : above > 0.0 ? mix(land, wash, 0.34) : sea;
       col = mix(col, vec3(0.34, 0.24, 0.15), rings * 0.42);
@@ -472,7 +476,9 @@ void main() {
   }
   // Küstenlinie
   // Vor allem auf der Seite des Wassers, sonst sprenkelt sie jede Flussaue
-  float line = above > 0.0 ? 1.0 - smoothstep(0.2, 0.7, above / perPx) : 1.0 - smoothstep(0.8, 1.9, -above / perPx);
+  // Aus der Ferne eine feinere Feder, sonst werden kleine Binnengewässer zu Klecksen
+  float fine = uStyle == 1 || uStyle == 2 ? mix(0.5, 1.0, smoothstep(130.0, 420.0, uScale)) : 1.0;
+  float line = above > 0.0 ? 1.0 - smoothstep(0.2, 0.7, above / perPx) : 1.0 - smoothstep(0.8 * fine, 1.9 * fine, -above / perPx);
   if (above > 0.0) line = max(line, smoothstep(-1.2, -0.2, rim)); else if (rim <= 0.0) line *= 1.0 - smoothstep(150.0, 500.0, -above);
   col = mix(col, shoreInk, line * shore);
   if (uPaintMix > 0.0 && above > 0.0) {
@@ -628,7 +634,16 @@ void main() {
   if (at.x < -step_ * 2.0 || at.y < -step_ * 2.0 || at.x > uSize.x + step_ * 2.0 || at.y > uSize.y + step_ * 2.0) return;
   vec3 e = normalize(vec3(d.z, 0.0, -d.x) + vec3(1e-6, 0.0, 0.0)), n = cross(d, e), w = warp(d);
   float h = texture(uHeight, w).r, above = h - uSea * 0.001;
-  if (above < 0.01) return;
+  if (above < 0.01) {
+    // Auf hoher See: Wellen und ab und zu ein Schiff oder ein Ungeheuer. Vor Küsten und im Eis bleibt das Meer leer.
+    uint v = u * 2246822519u; v = (v ^ (v >> 15)) * 3266489917u; v ^= v >> 13; float r4 = float(v >> 8) / 16777216.0; bool big = r4 < 0.0045;
+    if (above > -0.25 || abs(lat) > 1.05 || (!big && r4 > 0.055)) return;
+    for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; if (texture(uHeight, normalize(w + (cos(a) * e + sin(a) * n) * uGlyphStep * (big ? 3.2 : 1.6))).r * 1000.0 > uSea - 60.0) return; }
+    vec2 cell = vec2(floor(r2 * 8.0), big ? 7.0 : 6.0); float px = step_ * (big ? 3.1 : 1.15); vShow = smoothstep(0.0, 0.2, uDetail) * (big ? 0.85 : 0.5);
+    vLeaf = -1.0; vUv = (cell + vec2(position.x * 0.5 + 0.5, 0.5 - position.y * 0.5)) / vec2(${GLYPH_COLS}.0, ${GLYPH_ROWS}.0);
+    gl_Position = vec4((at + position.xy * 0.5 * px) / uSize * 2.0 - 1.0, 0.0, 1.0);
+    return;
+  }
   float hi = h, lo = h; for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472, q = texture(uHeight, w + (cos(a) * e + sin(a) * n) * uCell * 1.1).r; hi = max(hi, q); lo = min(lo, max(q, uSea * 0.001)); }
   float rough = hi - lo; int kind = int(texture(uPlate, w).b * 255.0 + 0.5);
   float size = 1.0, row, col = floor(r2 * 8.0);
@@ -661,7 +676,7 @@ in vec2 vUv; flat in vec4 vOwn; flat in float vLeaf; in float vShow; uniform sam
 void main() {
   vec4 g = texture(uSheet, vUv); if (g.a < 0.02) discard;
   vec3 paper = uStyle == 1 ? vec3(0.925, 0.85, 0.68) : vec3(0.975, 0.972, 0.96), ink = uStyle == 1 ? vec3(0.25, 0.16, 0.09) : vec3(0.09);
-  if (uStyle == 1) paper *= mix(vec3(1.0), vec3(0.80, 0.90, 0.68), vLeaf);
+  if (uStyle == 1) paper *= mix(vec3(1.0), vec3(0.80, 0.90, 0.68), max(vLeaf, 0.0));
   paper = mix(paper, paper * mix(vec3(1.0), vOwn.rgb, 0.62), vOwn.a);
   vec3 col = mix(paper, uStyle == 1 ? paper * vec3(0.80, 0.72, 0.62) : paper * 0.80, clamp(g.g / max(g.a, 0.05) * 1.7, 0.0, 1.0));
   o = vec4(mix(col, ink, clamp(g.r / max(g.a, 0.05) * 1.15, 0.0, 1.0) * 0.92), g.a * vShow);

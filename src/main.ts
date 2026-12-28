@@ -117,7 +117,7 @@ const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const nameRow = h('label', { class: 'worldname' }, h('span', {}, 'Name der Welt'));
 const look = h('select', { id: 'kartenstil', onchange: () => { setStyle(+look.value); setting('stil', STYLES[+look.value].key); } }, ...STYLES.map((x, i) => h('option', { value: i }, x.name)));
-const drawnOn = h('input', { type: 'checkbox', checked: setting('zeichen') !== 'aus', onchange: () => { setting('zeichen', drawnOn.checked ? 'an' : 'aus'); view.glyphs = drawnOn.checked; redraw(); } }), drawn = h('div', { class: 'skies', hidden: true }, h('label', { class: 'check' }, drawnOn, h('span', {}, 'Berge und Wälder zeichnen')));
+const drawnOn = h('input', { type: 'checkbox', checked: setting('zeichen') !== 'aus', onchange: () => { setting('zeichen', drawnOn.checked ? 'an' : 'aus'); view.glyphs = drawnOn.checked; redraw(); } }), drawn = h('div', { class: 'skies', hidden: true }, h('label', { class: 'check' }, drawnOn, h('span', {}, 'Berge, Wälder und Schiffe zeichnen')));
 const cloudy = h('input', { type: 'checkbox', checked: setting('wolken') !== 'aus', onchange: () => { setting('wolken', cloudy.checked ? 'an' : 'aus'); redraw(); } }), hours = choice<'0' | '1' | '2'>('Sonne über dem Globus', [['0', 'Tag'], ['1', 'Abend'], ['2', 'Nacht']], '0', (v) => { view.hour = +v; redraw(); });
 const skies = h('div', { class: 'skies', hidden: true }, h('label', { class: 'check' }, cloudy, h('span', {}, 'Wolken zeigen')), hours.el);
 /** Untermenü. Es ist immer höchstens eines offen. */
