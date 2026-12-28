@@ -62,10 +62,14 @@ export const ageName = (tech: number) => (tech < 0.18 ? 'Bronzezeit' : tech < 0.
 
 /** Städte wachsen mit Umland und Handel und schrumpfen bei Hunger. */
 function cityYear(A: Age, T: Teller, on: Runs) {
+  // Wer schon größer ist als die Städte, mit denen er handelt, zieht deren Leute an. So entstehen wenige Metropolen und viele Kleinstädte.
+  const near = new Float64Array(A.cities.length), links = new Uint16Array(A.cities.length);
+  for (const w of A.routes) { near[w.a] += A.cities[w.b].pop; near[w.b] += A.cities[w.a].pop; links[w.a]++; links[w.b]++; }
   for (const c of A.cities) {
     if (!alive(c)) continue;
     const k = A.cultures[c.culture], food = [0, 1, 2].reduce((s, g) => s + Math.max(0, c.has[g]) * [1, 0.8, 1.2][g], 0) / (c.pop / 1000 + 0.01), cap = A.realms[c.realm].capital === c.id, plus = aid(A, c);
-    const goal = (c.rural * (0.028 + 0.075 * k.tech) + Math.sqrt(Math.max(0, c.wealth)) * 55) * gifts(k).city * (cap ? 1.5 : 1) * clamp(0.35 + (food + (plus?.food ?? 0)) * 0.65, 0.3, 1.25) * (1 + (plus?.room ?? 0)) + 200;
+    const lure = links[c.id] ? clamp((c.pop / (near[c.id] / links[c.id] + 1)) ** 0.6, 0.25, 1.6) : 0.7;
+    const goal = (c.rural * (0.024 + 0.05 * k.tech) * lure + Math.sqrt(Math.max(0, c.wealth)) * 55) * gifts(k).city * (cap ? 1.5 : 1) * clamp(0.35 + (food + (plus?.food ?? 0)) * 0.65, 0.3, 1.25) * (1 + (plus?.room ?? 0)) + 200;
     if (on('leute')) c.pop += (goal - c.pop) * (goal > c.pop ? 0.028 : 0.05);
     // Wohlstand aus Gebäuden und Gesetzen: Das Geld bleibt länger in der Stadt, am Ende sammelt sich genau dieser Anteil mehr an
     if (on('wirtschaft')) c.wealth = c.wealth * (1 - 0.05 / (1 + (plus?.wealth ?? 0))) + c.pop * 0.012;
