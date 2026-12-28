@@ -9,6 +9,7 @@ import { courtYear, ensure } from './dynasty';
 import { aid, barriers, hoards, storeYear } from './estate';
 import { gifts, loreYear } from './lore';
 import { RACES, folkName, newSpeech, faithName, type Race } from './peoples';
+import { newTownName, wane } from './ruins';
 import { addRealm, checkRealm, cityOf, politicsYear, realmColor, realmYear } from './politics';
 import { addCity, findSites, growYear, room, sailYear, spread } from './settle';
 import { ctx } from './me';
@@ -62,7 +63,7 @@ export function begin(G: Ground, w: Pick<World, 'seed'>, o: Start): { now: Age; 
 export const ageName = (tech: number) => (tech < 0.18 ? 'Bronzezeit' : tech < 0.35 ? 'Eisenzeit' : tech < 0.6 ? 'Mittelalter' : tech < 0.85 ? 'Zeit der Entdeckungen' : 'Zeit der Maschinen');
 
 /** Städte wachsen mit Umland und Handel und schrumpfen bei Hunger. */
-function cityYear(A: Age, T: Teller, on: Runs) {
+function cityYear(A: Age, G: Ground, T: Teller, on: Runs) {
   // Wer schon größer ist als die Städte, mit denen er handelt, zieht deren Leute an. So entstehen wenige Metropolen und viele Kleinstädte.
   const near = new Float64Array(A.cities.length), links = new Uint16Array(A.cities.length);
   for (const w of A.routes) { near[w.a] += A.cities[w.b].pop; near[w.b] += A.cities[w.a].pop; links[w.a]++; links[w.b]++; }
@@ -70,11 +71,13 @@ function cityYear(A: Age, T: Teller, on: Runs) {
     if (!alive(c)) continue;
     const k = A.cultures[c.culture], food = [0, 1, 2].reduce((s, g) => s + Math.max(0, c.has[g]) * [1, 0.8, 1.2][g], 0) / (c.pop / 1000 + 0.01), cap = A.realms[c.realm].capital === c.id, plus = aid(A, c);
     const lure = links[c.id] ? clamp((c.pop / (near[c.id] / links[c.id] + 1)) ** 0.6, 0.25, 1.6) : 0.7;
-    const goal = (c.rural * (0.024 + 0.05 * k.tech) * lure + Math.sqrt(Math.max(0, c.wealth)) * 55) * gifts(k).city * (cap ? 1.5 : 1) * clamp(0.35 + (food + (plus?.food ?? 0)) * 0.65, 0.3, 1.25) * (1 + (plus?.room ?? 0)) + 200;
+    const goal = (c.rural * (0.024 + 0.05 * k.tech) * lure + Math.sqrt(Math.max(0, c.wealth)) * 55) * gifts(k).city * (cap ? 1.5 : 1) * clamp(0.35 + (food + (plus?.food ?? 0)) * 0.65, 0.3, 1.25) * (1 + (plus?.room ?? 0)) * (c.fades ? 0.02 : 1) + 200;
     if (on('leute')) c.pop += (goal - c.pop) * (goal > c.pop ? 0.028 : 0.05);
     // Wohlstand aus Gebäuden und Gesetzen: Das Geld bleibt länger in der Stadt, am Ende sammelt sich genau dieser Anteil mehr an
     if (on('wirtschaft')) c.wealth = c.wealth * (1 - 0.05 / (1 + (plus?.wealth ?? 0))) + c.pop * 0.012;
-    if (on('staedte') && c.pop < 160 && c.rural < 2000 && A.year - c.founded > 40) { c.gone = A.year; T.tell('not', c.cell, 1, `{c:${c.id}} wird verlassen.`, [c.realm]); }
+    c.peak = Math.max(c.peak ?? 0, Math.round(c.pop));
+    if (on('staedte')) wane(A, G, T, c, cap);
+    if (!alive(c)) continue;
     // Die Stadt gleicht sich langsam ihrem Reich an
     const r = A.realms[c.realm];
     if (on('glaube') && c.culture !== r.culture && T.r() < (A.cultures[r.culture].race === k.race ? 0.006 : 0.0012) * (A.year - c.under.at(-1)![0] > 40 ? 1 : 0)) c.culture = r.culture;
@@ -91,7 +94,7 @@ function foundCities(A: Age, G: Ground, T: Teller, habitable: number): boolean {
       for (const c of A.cities) if (alive(c) && c.culture === folk) { const d = km(G.S, c.cell, cell); if (d < near) { near = d; realm = c.realm; } }
       if (realm !== NO_REALM && T.r() < 0.3) realm = NO_REALM;
     }
-    const c = addCity(A, G, T, cell, folk, 0);
+    const c = addCity(A, G, T, cell, folk, 0, newTownName(A, G, cell, folk));
     if (realm === NO_REALM) {
       const r = addRealm(A, T, c);
       c.realm = r.id; c.under = [[A.year, r.id]];
@@ -137,7 +140,9 @@ export class Historian {
       A.dirty = false;
     }
     if (A.cities.length) {
-      tradeYear(A, barriers(A), hoards(A) ? () => { const x = ctx(A, G, T); if (x) storeYear(x); } : undefined); cityYear(A, T, on); realmYear(A, G, T, on); troopsYear(A, on); courtYear(A, G, T, on); politicsYear(A, G, T, on);
+      tradeYear(A, barriers(A), hoards(A) ? () => { const x = ctx(A, G, T); if (x) storeYear(x); } : undefined); cityYear(A, G, T, on); realmYear(A, G, T, on); troopsYear(A, on); courtYear(A, G, T, on); politicsYear(A, G, T, on);
+      // Zerstörte und verlassene Städte haben ab sofort kein Umland und keine Wege mehr
+      if (A.dirty) { spread(A, G); A.dirty = false; }
       provinceYear(A, G, T, on);
       if (on('glaube')) faithYear(A, G, T, on);
       if (on('schatten')) shadowYear(A, G, T);

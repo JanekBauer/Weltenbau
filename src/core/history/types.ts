@@ -16,6 +16,12 @@ export interface City {
   founded: number;
   /** Jahr, in dem sie verlassen oder zerstört wurde */
   gone?: number;
+  /** warum es sie nicht mehr gibt, als Satz */
+  end?: string;
+  /** meiste Einwohner, die sie je hatte */
+  peak?: number;
+  /** Seit diesem Jahr fehlt ihr die Grundlage: Hafen versandet, Mine leer. Sie schrumpft, bis sie verlassen wird. */
+  fades?: number;
   culture: number;
   faith: number;
   realm: number;

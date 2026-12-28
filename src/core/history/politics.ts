@@ -9,6 +9,7 @@ import { bookYear, musterOf, stir } from './estate';
 import { ask, campaign, ctx, isMe, me, offer, played } from './me';
 import { landName } from './peoples';
 import { AELTESTE, ERSTGEBURT, TEILUNG, WAHL, grown, living, nameRef, person, rulerOf, seatOf, type Person } from './persons';
+import { razed } from './ruins';
 import { addCity, paintOwners } from './settle';
 import { akin } from './split';
 import type { Teller } from './teller';
@@ -327,6 +328,7 @@ function fight(A: Age, G: Ground, T: Teller, w: War) {
     own.strata[5] = Math.min(0.4, own.strata[5] + 0.01 * (A.races[A.cultures[own.culture].race].war - 0.5)); own.strata[4] = 1 - own.strata.reduce((x, y, i) => (i === 4 ? x : x + y), 0);
     handOver(A, city, own.id);
     for (const c of G.land) if (A.home[c] === city.id) A.claim[c] = NO_REALM;
+    if (razed(A, G, T, city, own, foe, w)) { checkRealm(A, T, foe.id, own.id); continue; }
     T.tell('schlacht', city.cell, foe.capital !== city.id ? 1 : foe.cities > 8 ? 3 : 2, `{r:${own.id}} erobert {c:${city.id}}${foe.capital === city.id ? `, die Hauptstadt von {r:${foe.id}}` : ` von {r:${foe.id}}`}.`, [own.id, foe.id]);
     checkRealm(A, T, foe.id, own.id);
     if (w.end === undefined && city.id === w.goal && !push && T.r() < 0.3) { peace(); return; }

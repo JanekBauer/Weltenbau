@@ -63,7 +63,7 @@ export function fate(A: Age, G: Ground, what: Fate, cell: number): Happening[] {
     let under = 0;
     const n = around(480, 0.5, 0.55, (c, near) => {
       c.wealth *= 1 - 0.6 * near; c.unrest += 0.3 * near;
-      if (km(G.S, c.cell, cell) < Math.max(70, G.S.spacingKm * 0.6)) { c.gone = A.year; A.dirty = true; under += c.pop; buried.push(c); }
+      if (km(G.S, c.cell, cell) < Math.max(70, G.S.spacingKm * 0.6)) { c.gone = A.year; c.end = `Im Jahr ${A.year} unter Asche begraben.`; A.dirty = true; under += c.pop; buried.push(c); }
     }) + under;
     T.tell('not', cell, 3, `${buried.length ? `Ein Vulkan bricht aus und begräbt {c:${buried[0].id}} unter Asche.` : `Ein Vulkan bricht aus${by}. Asche verdunkelt den Himmel.`}${dead(n)}`, [...new Set([...here, ...buried.map((c) => c.realm)])]);
   } else if (what === 'beben') {
