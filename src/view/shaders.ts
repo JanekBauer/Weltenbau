@@ -81,6 +81,10 @@ void main() {
   o = vec4((-vSide.x * normalize(vSide.zw) * 127.0 + 128.0) / 255.0, vSide.y, 1.0 - far);
   gl_FragDepth = far;
 }`;
+/** Schein einer Stadt bei Nacht: `side` = Platz im Quadrat und Stärke */
+export const lightFrag = `${HEAD}
+in vec4 vSide; out vec4 o;
+void main() { float r = length(vSide.xy); o = vec4(vSide.z * (exp(-r * r * 9.0) + 0.22 * max(0.0, 1.0 - r)), 0.0, 0.0, 1.0); }`;
 /** Plattennummer und Klimazone der nächsten Zelle */
 export const plateFrag = `${HEAD}
 in vec4 vH; flat in vec3 vPlate; in vec3 vBary; out vec4 o;
@@ -214,7 +218,7 @@ uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaint
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
-uniform vec3 uSpace, uSun; uniform float uFlat, uSunMix, uCloudMix; uniform int uStyle; uniform samplerCube uCloud;
+uniform vec3 uSpace, uSun, uSeason; uniform float uFlat, uSunMix, uCloudMix; uniform int uStyle; uniform samplerCube uCloud, uLight;
 out vec4 o;
 const float PI = 3.14159265;
 
@@ -296,16 +300,32 @@ void main() {
   // Schnee bleibt liegen, wo selbst der Sommer kaum über null kommt; Meer friert erst bei strenger Kälte zu
   float mean = air.g * 10.0 - 0.006 * max(above, 0.0), warmest = mean + air.a * 10.0;
   float rough = noise(TURN * d * 38.0).x * 1.6;
+  // Jahreszeit: uSeason = Stand der Sonne (1 = Sommer im Norden), Erwärmung (1 = Frühling im Norden), Stärke
+  float half_ = clamp(d.y * 6.0, -1.0, 1.0), summer = half_ * uSeason.x, spring = half_ * uSeason.y, now = mean + air.a * 10.0 * summer * uSeason.z;
   float snow = above > 0.0 ? 1.0 - smoothstep(-2.0, 1.5, warmest + rough) : (1.0 - smoothstep(-13.5, -12.0, mean + rough)) * 0.88;
+  if (uSeason.z > 0.0) snow = mix(snow, above > 0.0 ? (1.0 - smoothstep(-3.5, 1.0, now + rough)) * smoothstep(0.02, 0.09, air.b) : (1.0 - smoothstep(-13.5, -12.0, mean + 4.5 * summer + rough)) * 0.88, uSeason.z);
   if (uLayerMix > 0.0 && uLayer > 0) {
     float relief = clamp(0.55 + 0.45 * shade, 0.6, 1.12);
-    vec3 lay = uLayer == 1 ? tempTint(mean) : uLayer == 2 ? rainTint(air.b * 1000.0) : uLayer >= 4 ? vec3(0.0) : uZone[int(texture(uPlate, wd).g * 255.0 + 0.5)];
+    vec3 lay = uLayer == 1 ? tempTint(now) : uLayer == 2 ? rainTint(air.b * 1000.0) : uLayer >= 4 ? vec3(0.0) : uZone[int(texture(uPlate, wd).g * 255.0 + 0.5)];
     if (uLayer >= 4) {
       vec4 ld = texture(uLand, wd);
       if (uLayer == 4) {
         // Fleckig wie im Luftbild; steile und hohe Hänge zeigen Fels
         vec4 g = noise(TURN * d * 70.0), g2 = noise(TURN * d * 260.0);
         lay = ld.rgb * (1.0 + 0.10 * g.x + 0.08 * g2.x) + vec3(0.03, 0.02, -0.02) * g.y;
+        if (uSeason.z > 0.0) {
+          // Laub und Gras verfärben sich, Nadelwald (dunkel) bleibt grün
+          float light = dot(ld.rgb, vec3(0.3, 0.55, 0.15)), leafy = smoothstep(0.38, 0.47, light) * smoothstep(0.0, 0.10, ld.g - ld.b) * uSeason.z;
+          float bare = smoothstep(10.0, 3.0, now), turn = exp(-pow((now - 8.5) / 4.0, 2.0)) * max(0.0, -spring), fresh = exp(-pow((now - 11.0) / 4.0, 2.0)) * max(0.0, spring);
+          // Zwischen verschneiten Nadelbäumen bleibt es dunkel
+          snow *= 1.0 - 0.34 * uSeason.z * smoothstep(0.45, 0.38, light) * (1.0 + 0.5 * g.x);
+          lay = mix(lay, vec3(0.56, 0.49, 0.36) * (0.62 + 0.8 * light), 0.62 * bare * leafy);
+          lay = mix(lay, mix(vec3(0.74, 0.50, 0.20), vec3(0.66, 0.34, 0.18), 0.5 + 0.5 * g2.x), 0.62 * turn * leafy * step(0.0, ld.g - ld.r));
+          lay = mix(lay, lay * vec3(0.94, 1.16, 0.80), fresh * leafy);
+          // In den wechselfeuchten Tropen bringt der Sommer den Regen
+          float monsoon = smoothstep(17.0, 23.0, mean) * smoothstep(0.25, 0.55, air.b) * smoothstep(0.36, 0.50, light) * uSeason.z;
+          lay = mix(lay, summer > 0.0 ? lay * vec3(0.72, 1.02, 0.66) : lay * vec3(1.12, 1.0, 0.86), monsoon * 0.75 * abs(summer));
+        }
         lay = mix(lay, vec3(0.60, 0.54, 0.48), smoothstep(1700.0, 3600.0, above + g.x * 500.0) * 0.8);
       } else {
         float s = ld.a * 4.0; int i = int(min(s, 3.0));
@@ -458,9 +478,13 @@ void main() {
     float high = dot(d, uSun), day = smoothstep(-0.12, 0.38, high);
     // Sonnenglanz auf offenem Wasser, von Wellen zerstreut
     float glint = above < 0.0 ? pow(max(dot(normalize(d + noise(TURN * d * 130.0).yzw * 0.010), normalize(uSun + C)), 0.0), 150.0) * (1.0 - cloud) * (1.0 - snow) : 0.0;
-    vec3 lit = col * mix(vec3(0.035, 0.05, 0.09), vec3(1.10, 1.08, 1.04), day) + vec3(1.0, 0.90, 0.72) * glint * 0.55 * day;
+    vec3 lit = col * mix(vec3(0.10, 0.14, 0.22), vec3(1.10, 1.08, 1.04), day) + vec3(1.0, 0.90, 0.72) * glint * 0.55 * day;
     // An der Grenze zur Nacht scheint die Sonne durch viel Luft und wird rötlich
     lit *= mix(vec3(1.0), vec3(1.22, 0.92, 0.74), smoothstep(-0.12, 0.05, high) * smoothstep(0.32, 0.08, high) * 0.7);
+    if (day < 1.0) {
+      // Fackeln und Fenster: aus der Nähe zerfällt der Schein in Straßen und Viertel
+      float lamp = texture(uLight, wd).r; if (lamp > 0.0) lit += vec3(1.0, 0.66, 0.30) * lamp * (0.75 + 0.9 * noise(TURN * d * 520.0).x + 0.6 * noise(TURN * d * 1500.0).y * smoothstep(500.0, 1500.0, uScale)) * (1.0 - day) * (1.0 - 0.8 * cloud) * 1.5;
+    }
     float haze = 1.0 - exp(-0.075 / (z + 0.10));
     lit = mix(lit, vec3(0.34, 0.58, 0.93) * (0.03 + 0.97 * smoothstep(-0.18, 0.4, high)), haze);
     col = mix(col * (0.62 + 0.38 * pow(z, 0.45)), lit, uSunMix);

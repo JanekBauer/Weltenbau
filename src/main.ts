@@ -117,7 +117,8 @@ const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const nameRow = h('label', { class: 'worldname' }, h('span', {}, 'Name der Welt'));
 const look = h('select', { id: 'kartenstil', onchange: () => { setStyle(+look.value); setting('stil', STYLES[+look.value].key); } }, ...STYLES.map((x, i) => h('option', { value: i }, x.name)));
-const cloudy = h('input', { type: 'checkbox', checked: setting('wolken') !== 'aus', onchange: () => { setting('wolken', cloudy.checked ? 'an' : 'aus'); redraw(); } }), skies = h('label', { class: 'check', hidden: true }, cloudy, h('span', {}, 'Wolken zeigen'));
+const cloudy = h('input', { type: 'checkbox', checked: setting('wolken') !== 'aus', onchange: () => { setting('wolken', cloudy.checked ? 'an' : 'aus'); redraw(); } }), hours = choice<'0' | '1' | '2'>('Sonne über dem Globus', [['0', 'Tag'], ['1', 'Abend'], ['2', 'Nacht']], '0', (v) => { view.hour = +v; redraw(); });
+const skies = h('div', { class: 'skies', hidden: true }, h('label', { class: 'check' }, cloudy, h('span', {}, 'Wolken zeigen')), hours.el);
 /** Untermenü. Es ist immer höchstens eines offen. */
 const group = (title: string, ...kids: Node[]) => h('details', { name: 'menue', class: 'group' }, h('summary', {}, title), ...kids);
 const menu = h('div', { class: 'menu', id: 'menu', hidden: true }, nameRow,
@@ -262,6 +263,13 @@ const ticker = new Ticker((cell) => fly(s.sphere.at(cell), Math.max(cam.scale, 5
 const nameBox = h('div', { class: 'name' }, menuBtn);
 const top = h('header', { class: 'top' }, nameBox, h('div', { class: 'modes', role: 'group', 'aria-label': 'Ansicht' }, ...modes), h('div', { class: 'right' }, undo, redo, iconButton('suche', 'Suchen (F)', openSearch), panelBtn));
 const bottom = h('div', { class: 'bottom' }, swivel, dock);
+/** Zwölf Abschnitte des Jahres auf der Nordhalbkugel, im Süden ist es umgekehrt */
+const SEASONS = ['Tiefer Winter', 'Spätwinter', 'Vorfrühling', 'Frühling', 'Spätfrühling', 'Frühsommer', 'Hochsommer', 'Spätsommer', 'Frühherbst', 'Herbst', 'Spätherbst', 'Frühwinter'];
+const season = slider('Jahreszeit im Norden', { min: 0, max: 12, value: 0, text: (v) => (v ? SEASONS[v - 1] : 'Ganzes Jahr'), input: (v) => { runYear(false); if (v) view.season = (v - 1) / 12; redraw(); } });
+let yearRuns = false;
+const yearRun = h('button', { type: 'button', class: 'toggle', 'aria-pressed': 'false', onclick: () => runYear(!yearRuns) }, 'Jahr ablaufen lassen');
+function runYear(on: boolean) { if (on === yearRuns) return; yearRuns = on; yearRun.setAttribute('aria-pressed', String(on)); yearRun.textContent = on ? 'Jahr anhalten' : 'Jahr ablaufen lassen'; if (on && !season.value) { view.season = 0; season.set(1); } redraw(); }
+drawer.extra.natur = drawer.extra.land = [season.el, yearRun];
 drawer.extra.platten = [panel.plate.form];
 drawer.extra.klima = [panel.warm.el, panel.wet.el];
 drawer.extra.gelaende = [panel.sea.el];
@@ -275,7 +283,9 @@ let viewDirty = true, fieldsDirty = false, storyDirty = false, frame = 0, lastFr
 /** Bis wann die Karte als bewegt gilt, und ob das vorige Bild neu gezeichnet wurde */
 let movingUntil = 0, drew = false, lastAt = '';
 const flow = new Pace();
-const target = { paint: 0, plates: 0, detail: 1, layer: 0, sun: 0, cloud: 0 };
+/** Stand der Geschichte, dessen Städte nachts leuchten */
+let litBy: Session['age'];
+const target = { paint: 0, plates: 0, detail: 1, layer: 0, sun: 0, cloud: 0, season: 0 };
 /** Eine frisch entstandene Welt dreht am Ende ihre Landseite nach vorn, außer man hat sie schon selbst gedreht. */
 let turnToLand = false, glide: { lon: number; lat: number; scale: number } | null = null;
 /** Fährt sanft zu einem Ort. */
@@ -297,6 +307,7 @@ function tick(now: number) {
   if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature, still); fieldsDirty = false; storyDirty = true; }
   if (storyDirty && A && isStory(st.layer)) { paintStory(view, s, A, st.layer); storyDirty = false; }
   target.paint = A && isStory(st.layer) ? 1 : 0;
+  if (target.sun && A !== litBy) { litBy = A; const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop)); view.lights(towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }))); }
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
   let moving = !!stroke;
   if (glide) {
@@ -312,11 +323,17 @@ function tick(now: number) {
   target.layer = layer ? 1 : 0;
   // Sonne, Nacht und Wolken gibt es nur beim bloßen Ansehen der Landschaft, sonst verdecken sie, worum es geht
   const space = STYLES[view.style].key === 'satellit' && st.tool === 'ansehen' && (st.layer === 'landschaft' || st.layer === 'gelaende');
+  target.season = season.value && s.nature && still && (st.layer === 'landschaft' || st.layer === 'temperatur') ? 1 : 0;
   target.sun = space ? 1 : 0; target.cloud = space && cloudy.checked && still && s.nature ? 1 : 0;
-  for (const [key, goal] of [['paintMix', target.paint], ['layerMix', target.layer], ['plateMix', target.plates], ['detail', target.detail], ['sunMix', target.sun], ['cloudMix', target.cloud]] as const) {
+  for (const [key, goal] of [['paintMix', target.paint], ['layerMix', target.layer], ['plateMix', target.plates], ['detail', target.detail], ['sunMix', target.sun], ['cloudMix', target.cloud], ['seasonMix', target.season]] as const) {
     const d = goal - view[key];
     if (Math.abs(d) <= step || (key === 'detail' && goal === 0)) view[key] = goal;
     else { view[key] += Math.sign(d) * step; moving = true; }
+  }
+  if (yearRuns) {
+    // Ein Jahr dauert zwölf Sekunden. Verschwindet der Regler, steht es still.
+    if (!target.season || !yearRun.isConnected || drawer.el.hidden) runYear(false);
+    else { view.season = (view.season + Math.min(gap, 100) / 12000) % 1; season.set(1 + Math.round(view.season * 12) % 12); moving = true; }
   }
   view.selected = st.tool === 'platten' ? st.selected : -1;
   viewDirty = false;
