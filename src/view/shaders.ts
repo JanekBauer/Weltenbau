@@ -89,11 +89,54 @@ void main() {
   o = vec4(mod(p, 256.0) / 255.0, floor(p / 256.0) / 255.0, 0.0, 1.0);
 }`;
 
+/** Weiches Rauschen aus dem Würfel der Zufallswerte, je Wert von -1 bis 1 */
+const NOISE = `vec4 noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return texture(uNoise, (i + f + 0.5) / 64.0) * 2.0 - 1.0; }
+// Dreht jede Stufe des Rauschens, sonst wird dessen Würfelraster als Karomuster sichtbar
+const mat3 TURN = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);`;
+
+/** So viele Tiefdruckwirbel ziehen über die Welt */
+export const STORMS = 11;
+/**
+ * Wolken eines Tages, einmal je Klima auf den Würfel gemalt: rot = dichte Wolken, grün = dünne Schleier, blau = Wölbung der Oberseite.
+ * Wo es viel regnet, stehen viele. Um jedes Tief dreht sich die Luft, das wickelt sie zu Spiralen auf.
+ */
+export const cloudFrag = `${HEAD}
+uniform samplerCube uHeight; uniform sampler3D uNoise; uniform int uFace; uniform vec2 uFaceSize; uniform vec3 uStorm[${STORMS}]; uniform float uStormSize[${STORMS}];
+out vec4 o;
+${NOISE}
+float billow(vec3 q, float f, int n) { float s = 0.0, a = 0.5; for (int i = 0; i < n; i++) { vec4 v = noise(q * f + float(i) * 4.3); s += a * v.x; q = TURN * (q + v.yzw * 0.16 / f); a *= 0.56; f *= 2.03; } return s; }
+void main() {
+  vec2 k = gl_FragCoord.xy / uFaceSize * 2.0 - 1.0;
+  vec3 d = normalize(uFace == 0 ? vec3(1.0, -k.y, -k.x) : uFace == 1 ? vec3(-1.0, -k.y, k.x) : uFace == 2 ? vec3(k.x, 1.0, k.y) : uFace == 3 ? vec3(k.x, -1.0, -k.y) : uFace == 4 ? vec3(k.x, -k.y, 1.0) : vec3(-k.x, -k.y, -1.0));
+  vec3 q = d; float band = 0.0, slot = 0.0;
+  for (int i = 0; i < ${STORMS}; i++) {
+    float size = uStormSize[i], a = acos(clamp(dot(d, uStorm[i]), -1.0, 1.0)) / size;
+    if (a >= 1.0) continue;
+    // Auf der Nordhalbkugel gegen den Uhrzeigersinn, im Süden umgekehrt
+    vec3 c = uStorm[i], e = normalize(vec3(c.z, 0.0, -c.x)), n = cross(c, e);
+    float side = c.y > 0.0 ? 1.0 : -1.0, fade = (1.0 - a) * (1.0 - a), turn = side * 3.4 * fade, phi = atan(dot(d, n), dot(d, e)), s = sin(turn), t = cos(turn);
+    q = q * t + cross(c, q) * s + c * dot(c, q) * (1.0 - t);
+    float arm = cos(phi - side * 2.1 * log(a + 0.10) + float(i) + 1.3 * noise(TURN * d * 7.0).x) + 0.7 * noise(TURN * q * 13.0).y;
+    band += smoothstep(-0.1, 0.9, arm) * smoothstep(1.0, 0.55, a) * smoothstep(0.0, 0.12, a); slot += smoothstep(0.2, -0.8, arm) * smoothstep(1.0, 0.5, a);
+  }
+  // Weit gemittelt, damit sich keine Küste in den Wolken abzeichnet
+  vec3 e = normalize(vec3(d.z, 0.0, -d.x) + vec3(1e-6, 0.0, 0.0)), n = cross(d, e), w = d + noise(TURN * d * 6.0).yzw * 0.07;
+  vec4 air = texture(uHeight, w) * 0.28; for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472; air += texture(uHeight, w + (cos(a) * e + sin(a) * n) * 0.10) * 0.12; }
+  float warm = air.g * 10.0, wet = air.b / (0.5 + 0.06 * max(warm, 0.0)), lat = abs(asin(d.y)) * 57.3;
+  float cover = 0.20 + 0.34 * smoothstep(0.1, 1.3, wet) + 0.20 * smoothstep(34.0, 52.0, lat) * smoothstep(86.0, 66.0, lat) + 0.30 * min(band, 1.0) - 0.20 * min(slot, 1.0);
+  // Große Wetterlagen: mal ein weites Hoch, mal eine geschlossene Decke
+  cover += 0.34 * noise(TURN * q * 3.1 + 9.0).x;
+  // In mittleren Breiten zieht der Wind die Wolken in die Länge
+  vec3 far = mix(q, q * vec3(0.72, 1.35, 0.72), smoothstep(20.0, 45.0, lat));
+  float body = 0.5 + 0.86 * billow(TURN * far, 7.0, 7), fluff = noise(TURN * q * 85.0).x;
+  float edge = 1.0 - clamp(cover, 0.02, 0.92), thick = smoothstep(edge, edge + 0.42, body + 0.05 * fluff);
+  float veil = smoothstep(0.42, 1.05, 0.5 + 0.8 * billow(TURN * (far + 3.0) * vec3(0.8, 1.9, 0.8), 4.0, 5) + 0.35 * cover - 0.1);
+  o = vec4(thick, veil, clamp(body * 0.75 + 0.16 * fluff, 0.0, 1.0), 1.0);
+}`;
+
 /** Geländehöhe eines Orts samt gezeichneter Feinheiten, gemeinsam für Bildpunkte und Relief */
 const GROUND = `uniform float uSwift;
-vec4 noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return texture(uNoise, (i + f + 0.5) / 64.0) * 2.0 - 1.0; }
-// Dreht jede Stufe des Rauschens, sonst wird dessen Würfelraster als Karomuster sichtbar
-const mat3 TURN = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
+${NOISE}
 // Mal glatte Strandküste, mal zerklüftete Fjorde, wie auf der Erde je nach Gegend verschieden
 float wildness(vec3 d) { return 0.45 + 1.1 * smoothstep(-0.25, 0.45, noise(TURN * d * 2.3 + 3.0).x); }
 // Verbiegt die geraden Kanten der Zellen. Flüsse folgen nur dieser groben Stufe, die feine zerrisse sie.
@@ -171,7 +214,7 @@ uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaint
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
-uniform vec3 uSpace; uniform float uFlat; uniform int uStyle;
+uniform vec3 uSpace, uSun; uniform float uFlat, uSunMix, uCloudMix; uniform int uStyle; uniform samplerCube uCloud;
 out vec4 o;
 const float PI = 3.14159265;
 
@@ -197,15 +240,29 @@ vec3 rainTint(float r) {
   for (int i = 1; i < ${RAIN_TINTS.length}; i++) { float w = max(fwidth(r), 2.0); c = mix(c, uRain[i], max(smoothstep(-w, w, r - uRainStep[i]), 0.55 * clamp((r - uRainStep[i - 1]) / (uRainStep[i] - uRainStep[i - 1]), 0.0, 1.0))); }
   return c;
 }
+// Sterne liegen fest am Himmel und ziehen vorbei, wenn man die Kugel dreht
+vec3 stars(vec3 way, float px) {
+  vec3 q = way * 46.0, id = floor(q); vec4 r = texelFetch(uNoise, ivec3(id) & 63, 0);
+  if (r.a < 0.86) return vec3(0.0);
+  vec3 off = q - (id + 0.25 + 0.5 * r.rgb); off -= way * dot(off, way);
+  float bright = pow((r.a - 0.86) / 0.14, 3.0);
+  return mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.88, 0.72), r.r) * (0.22 + 0.78 * bright) * smoothstep(1.0 + 0.9 * bright, 0.2, length(off) / (46.0 * px));
+}
 void main() {
   vec2 p = (gl_FragCoord.xy - uCenter) / uScale;
   vec3 C = vec3(cos(uLat) * sin(uLon), sin(uLat), cos(uLat) * cos(uLon)), E = vec3(cos(uLon), 0.0, -sin(uLon)), N = cross(C, E), d;
-  float edge = 1.0, px = 1.0 / uScale, glow = 0.0, z = 1.0;
+  float edge = 1.0, px = 1.0 / uScale, glow = 0.0, z = 1.0; vec3 space = uSpace, halo = vec3(0.36, 0.52, 0.58);
   if (uGlobe == 1) {
     float r = length(p);
     edge = clamp((1.0 - r) * uScale + 0.5, 0.0, 1.0);
     glow = exp(-max(0.0, r - 1.0) * 26.0) * 0.5;
-    if (edge <= 0.0) { o = vec4(uSpace + vec3(0.36, 0.52, 0.58) * glow, 1.0); return; }
+    if (uSunMix > 0.0) {
+      // Luft leuchtet nur über der Tagseite, innen weißlich, nach außen blau
+      vec3 rim = normalize(p.x * E + p.y * N); float lit = smoothstep(-0.35, 0.45, dot(rim, uSun)), up = max(0.0, r - 1.0);
+      space = mix(uSpace, vec3(0.012, 0.022, 0.045) + stars(normalize(p.x * 0.45 * E + p.y * 0.45 * N - C), px * 0.45) * (1.0 - lit * exp(-up * 14.0)), uSunMix);
+      halo = mix(halo * glow, (vec3(0.22, 0.46, 0.92) * exp(-up * 24.0) * 0.55 + vec3(0.55, 0.75, 0.95) * exp(-up * 95.0) * 0.55) * (0.04 + 0.96 * lit), uSunMix); glow = 1.0;
+    }
+    if (edge <= 0.0) { o = vec4(space + halo * glow, 1.0); return; }
     z = sqrt(max(0.0, 1.0 - min(1.0, r * r)));
     d = normalize(p.x * E + p.y * N + z * C);
     px /= max(z, 0.12);
@@ -295,6 +352,8 @@ void main() {
       if (!thematic) {
         vec3 deep = mix(vec3(0.09, 0.27, 0.38), vec3(0.02, 0.085, 0.18), smoothstep(0.0, 3600.0, -above));
         vec3 real = mix(vec3(lum), col, 1.12) * vec3(0.80, 0.84, 0.74); real *= real * 0.35 + 0.72;
+        // Schnee bleibt weiß, nur sein Schatten ist bläulich
+        real = mix(real, mix(vec3(0.72, 0.80, 0.92), vec3(0.95, 0.97, 0.99), clamp(shade, 0.0, 1.0)), snow);
         col = above > 0.0 ? real * clamp(0.45 + 0.60 * shade, 0.35, 1.2) : snow > 0.3 ? col : mix(deep, vec3(0.16, 0.42, 0.46), exp(above / 60.0) * 0.6);
       }
       river = vec3(0.07, 0.20, 0.30); shoreInk = vec3(0.10, 0.24, 0.28); shore = 0.25;
@@ -382,8 +441,31 @@ void main() {
     col = mix(col, pc, strong * uPlateMix);
     col = mix(col, vec3(0.64, 0.10, 0.36), min(1.0, border) * uPlateMix);
   }
+  float cloud = 0.0;
+  if (uCloudMix > 0.0) {
+    // Der Schatten fällt von der Sonne weg, deshalb steht die Wolke, die ihn wirft, ein Stück näher an ihr
+    vec3 toSun = uSun - d * dot(uSun, d); float near = uCloudMix * (1.0 - smoothstep(1100.0, 3200.0, uScale));
+    vec3 fine = d + noise(TURN * d * 190.0).yzw * 0.0016;
+    vec3 here = texture(uCloud, fine).rgb, over = texture(uCloud, fine + toSun * 0.011).rgb;
+    float puff = uSwift > 0.5 ? 0.0 : noise(TURN * d * 420.0).x * 0.10 * (1.0 - here.r);
+    cloud = clamp(here.r + puff * here.r + 0.30 * here.g * (1.0 - here.r), 0.0, 1.0) * near;
+    col *= 1.0 - 0.42 * over.r * near;
+    vec3 top = vec3(0.95, 0.965, 0.98) * clamp(0.93 + 0.35 * (here.r - over.r) + 0.75 * (here.b - over.b), 0.66, 1.07);
+    col = mix(col, top, cloud * 0.95);
+  }
   if (uFlat > 0.5) { o = vec4(col, 1.0); return; }
-  if (uGlobe == 1) { col *= 0.62 + 0.38 * pow(z, 0.45); col = mix(uSpace + vec3(0.36, 0.52, 0.58) * 0.5, col, edge); }
+  if (uSunMix > 0.0 && uGlobe == 1) {
+    float high = dot(d, uSun), day = smoothstep(-0.12, 0.38, high);
+    // Sonnenglanz auf offenem Wasser, von Wellen zerstreut
+    float glint = above < 0.0 ? pow(max(dot(normalize(d + noise(TURN * d * 130.0).yzw * 0.010), normalize(uSun + C)), 0.0), 150.0) * (1.0 - cloud) * (1.0 - snow) : 0.0;
+    vec3 lit = col * mix(vec3(0.035, 0.05, 0.09), vec3(1.10, 1.08, 1.04), day) + vec3(1.0, 0.90, 0.72) * glint * 0.55 * day;
+    // An der Grenze zur Nacht scheint die Sonne durch viel Luft und wird rötlich
+    lit *= mix(vec3(1.0), vec3(1.22, 0.92, 0.74), smoothstep(-0.12, 0.05, high) * smoothstep(0.32, 0.08, high) * 0.7);
+    float haze = 1.0 - exp(-0.075 / (z + 0.10));
+    lit = mix(lit, vec3(0.34, 0.58, 0.93) * (0.03 + 0.97 * smoothstep(-0.18, 0.4, high)), haze);
+    col = mix(col * (0.62 + 0.38 * pow(z, 0.45)), lit, uSunMix);
+    col = mix(space + halo * mix(0.5, 1.0, uSunMix), col, edge);
+  } else if (uGlobe == 1) { col *= 0.62 + 0.38 * pow(z, 0.45); col = mix(uSpace + vec3(0.36, 0.52, 0.58) * 0.5, col, edge); }
   else col = mix(uSpace, col, edge);
   o = vec4(col, 1.0);
 }`;
