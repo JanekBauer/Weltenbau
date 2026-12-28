@@ -63,14 +63,20 @@ export function zoneOf(land: boolean, mean: number, swing: number, rain: number,
 function currents(S: Sphere, land: Float32Array, lat: Float32Array, de: Float32Array, dn: Float32Array): Float32Array {
   const { n, off, nb } = S, out = new Float32Array(n), fade = Math.exp(-S.spacingKm / 1900);
   /** 1 an einer Küste in dieser Himmelsrichtung, mit dem Abstand abnehmend */
+  const seas: number[] = [], share = new Float32Array(nb.length);
+  for (let c = 0; c < n; c++) if (!land[c]) seas.push(c);
   const shore = (toward: (c: number, q: number) => number) => {
     const v = land.slice();
-    for (let i = 0; i < 8; i++) for (let j = 0; j < n; j++) {
-      const c = i % 2 ? n - 1 - j : j;
-      if (land[c]) continue;
-      let s = 0, w = 0;
-      for (let q = off[c]; q < off[c + 1]; q++) { const g = Math.max(0, toward(c, q)) ** 3; s += g * v[nb[q]]; w += g; }
-      v[c] = w ? (s / w) * fade : 0;
+    for (const c of seas) {
+      let w = 0;
+      for (let q = off[c]; q < off[c + 1]; q++) { const g = Math.max(0, toward(c, q)); w += share[q] = g * g * g; }
+      for (let q = off[c]; q < off[c + 1]; q++) share[q] = w ? (share[q] / w) * fade : 0;
+    }
+    for (let i = 0; i < 8; i++) for (let j = 0; j < seas.length; j++) {
+      const c = seas[i % 2 ? seas.length - 1 - j : j];
+      let s = 0;
+      for (let q = off[c], end = off[c + 1]; q < end; q++) s += share[q] * v[nb[q]];
+      v[c] = s;
     }
     return v;
   };
@@ -202,11 +208,19 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
       cap[c] = capacity(temp[c] - LAPSE * h[c]);
     }
     const water = cap.slice(), lost = new Float32Array(n), rain = new Float32Array(n), slope = new Float32Array(n), wet = 1 - Math.exp(-dx / 900);
+    // Was sich je Zelle nicht ändert, steht vor der Schleife fest: der Anteil, der ausregnet, und wie stark ein Hang den Wind auspresst
+    const falls = new Float32Array(n), press = new Float32Array(n);
+    for (let c = 0; c < n; c++) {
+      let up = 0;
+      if (isLand[c]) for (let q = off[c]; q < off[c + 1]; q++) up += weight[q] * Math.max(0, h[c] - h[nb[q]]);
+      falls[c] = 1 - Math.exp((-dx * rise[c]) / 1500);
+      press[c] = Math.min(0.3, up / CLIMB) * smooth(28, 42, Math.abs(lat[c]));
+    }
     carry(rounds, (c) => {
-      let w = 0, l = 0, up = 0;
-      for (let q = off[c]; q < off[c + 1]; q++) { const m = nb[q]; w += weight[q] * water[m]; l += weight[q] * lost[m]; up += weight[q] * Math.max(0, h[c] - h[m]); }
+      let w = 0, l = 0;
+      for (let q = off[c]; q < off[c + 1]; q++) { const m = nb[q]; w += weight[q] * water[m]; l += weight[q] * lost[m]; }
       if (!isLand[c]) { w += Math.max(0, 0.8 * cap[c] - w) * wet; l *= 1 - wet; }
-      const hang = Math.max(0, w - 0.8 * cap[c]) * 0.55, squeeze = isLand[c] ? w * Math.min(0.3, up / CLIMB) * smooth(28, 42, Math.abs(lat[c])) : 0, fall = (w - hang - squeeze) * (1 - Math.exp((-dx * rise[c]) / 1500));
+      const hang = Math.max(0, w - 0.8 * cap[c]) * 0.55, squeeze = w * press[c], fall = (w - hang - squeeze) * falls[c];
       rain[c] = 0.3 * hang + fall + squeeze; slope[c] = 0.3 * hang + squeeze;
       // Ein großer Teil des Regens verdunstet über Land wieder und zieht weiter
       water[c] = w - squeeze * 0.85 - hang * 0.85 - fall * (isLand[c] ? 0.22 : 0.6);
