@@ -90,7 +90,7 @@ Auch sie werden immer neu gerechnet. Gespeichert wird nur, was jemand von Hand g
 1. Vom Meer aus wird das Land in der Reihenfolge seiner Höhe geflutet. So findet jede Zelle einen Weg zum Wasser, auch aus Senken. Eingeschlossene Wasserflächen unter 0,4 % der Kugel sind Seen (`Rivers.lake`): Fließt mehr hinein, als verdunstet, laufen sie an ihrer niedrigsten Stelle über, sonst sind sie Endseen. Senken in Trockengebieten, die tiefer als 220 m sind, bleiben Salzpfannen, in denen Flüsse versiegen. Dort liegt auch Salz.
 2. Regen, der nicht verdunstet, sammelt sich entlang dieser Wege. Ab 220 m³/s gilt ein Lauf als Fluss.
 3. Viel Wasser und Gefälle graben Täler (`Rivers.carve`). Das Tal liegt über der gespeicherten Höhe und verschwindet, wenn der Fluss verschwindet. Große Ströme an flachen, offenen Küsten bilden ein Delta (`deltas`). Arme und vorgeschobene Küste zeichnet nur die Ansicht. Seen oberhalb des Meeresspiegels stehen als Wasserfläche je Landzelle in `Rivers.pool`: in tiefen Senken und dort, wo in der Eiszeit Gletscher lagen. Bei 60.000 Zellen sind es je Welt rund 160 über 500 km² (Erde: rund 250).
-4. Aus Klima, Höhe, Hang und Wasser folgt die Landschaft, daraus die Fruchtbarkeit.
+4. Aus Klima, Höhe, Hang und Wasser folgt die Landschaft, daraus die Fruchtbarkeit. Sümpfe und Moore entstehen, wo mehr Regen fällt, als verdunstet, und das Land zu flach zum Ablaufen ist. Mit dem Relief der Erde liegen sie in Westsibirien, an der Hudson Bay, in Florida und Amazonien.
 5. Bodenschätze liegen dort, wo ihre Entstehung passt: Kupfer an Vulkanbögen, Eisen in alten Kernen, Salz in Trockengebieten.
 
 Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazonas liegt, mit 89.000 m³/s (echt: rund 200.000). In erzeugten Welten fließen 1,1 bis 1,8 Mio. m³/s ins Meer (Erde: rund 1,2 Mio.), 9 bis 14 % des Landes entwässern nicht ins Meer (Erde: rund 18 %).
@@ -249,6 +249,8 @@ Nachts leuchten die Städte: `lights` malt sie als Lichtpunkte auf einen Würfel
 Jahreszeiten (`season`, `seasonMix`) sind nur gezeichnet. Aus Jahresmittel und Schwankung folgt je Bildpunkt die Temperatur des Monats, daraus Schnee, Meereis, Herbstlaub und das Grün der Savannen. Ohne gewählte Jahreszeit zeigt die Karte das ganze Jahr wie bisher.
 
 Auf Pergament und in Tusche stehen gezeichnete Berge, Hügel und Bäume (`glyphs.ts` malt die Vorlagen). Jede Nummer gehört zu einem festen Ort auf der Kugel, gleichmäßig verteilt und von Nord nach Süd gezählt, damit Südliches Nördliches verdeckt. `glyphVert` wählt das Zeichen erst auf der Grafikkarte nach Höhe, Rauheit und Landschaft. Beim Hineinzoomen wachsen die Zeichen, bis eine viermal so dichte Verteilung übernimmt. Auf hoher See stehen Wellen, selten ein Schiff oder ein Ungeheuer.
+
+Im Relief stehen in der Ansicht Landschaft ab `scale` 1100 farbige Bäume (`woods.ts`), nach demselben Muster aus festen Orten. Es sind aufrechte Karten mit Tiefenprüfung, die Ränder glättet die Mehrfachabtastung. Der Fuß wird mit derselben Feinheit berechnet, die das Gitter dort hat, sonst schwebt er. Das Häkchen `zeichen` schaltet beides ab.
 
 Den Stadtplan zeichnet `ui/cityview.ts` auf eine 2D-Fläche. Dächer, Schatten und Baumkronen rechnet `view/townart.ts` einmal je Plan aus und legt sie als fertige Pfade ab. Beim Schieben und Zoomen werden sie nur noch gefüllt, je Helligkeit ein Pfad für alle Häuser zusammen.
 
