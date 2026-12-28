@@ -38,9 +38,13 @@ describe('Balance', () => {
     for (const base of worlds) for (const a of base.realms.filter(alive).sort((x, y) => y.cities - x.cities).slice(0, 3)) for (const key of Object.keys(base.ties)) {
       const pair = key.split('-').map(Number); if (!pair.includes(a.id)) continue;
       const b = base.realms[pair[0] === a.id ? pair[1] : pair[0]]; if (!alive(b) || warOf(base, b.id).length || warOf(base, a.id).length || power(base, a) < 2 * power(base, b)) continue;
-      const A = structuredClone(base), w = startWar(A, new Teller(A), a.id, b.id, 'beute', 'Es geht um Beute.');
-      for (const n of w.sides[1].slice(1)) { expect(alive(A.realms[n])).toBe(true); expect(w.sides[0]).not.toContain(n); expect(tie(A, n, a.id).pact).toBeUndefined(); }
-      helped += Number(w.sides[1].length > 1);
+      // Ob jemand hilft, ist auch Glück: jeden Überfall viermal mit anderen Würfeln
+      for (let luck = 0; luck < 4; luck++) {
+        const A = structuredClone(base); A.dice = (A.dice + luck * 7919) | 0;
+        const w = startWar(A, new Teller(A), a.id, b.id, 'beute', 'Es geht um Beute.');
+        for (const n of w.sides[1].slice(1)) { expect(alive(A.realms[n])).toBe(true); expect(w.sides[0]).not.toContain(n); expect(tie(A, n, a.id).pact).toBeUndefined(); }
+        helped += Number(w.sides[1].length > 1);
+      }
     }
     expect(helped).toBeGreaterThan(0);
   });

@@ -80,6 +80,16 @@ describe('Landschaft', () => {
     for (let c = 0; c < S.n; c++) if (land(c)) { if (N.rivers.flow[c] > 5 * RIVER) { a += N.land.fertile[c]; an++; } else { b += N.land.fertile[c]; bn++; } }
     expect(a / an).toBeGreaterThan(b / bn);
   });
+  it('hat Moore und Sümpfe in nassem Flachland, aber nicht überall', () => {
+    let wet = 0, all = 0, dry = 0;
+    for (let c = 0; c < S.n; c++) {
+      if (!land(c)) continue;
+      all++; if (N.land.biome[c] !== Biome.Sumpf) continue;
+      wet++; if (N.climate.rain[c] < 400) dry++;
+      expect(W.f.height[c] - W.sea).toBeLessThan(1000);
+    }
+    expect(wet / all).toBeGreaterThan(0.004); expect(wet / all).toBeLessThan(0.08); expect(dry).toBeLessThan(wet * 0.35);
+  });
   it('wiederholt sich bei gleichem Startwert', () => expect(build()).toEqual(N));
   it('übernimmt Gemaltes und lässt es wieder los', () => {
     let c = 0;

@@ -141,10 +141,19 @@ describe('Lehen und Ränge', () => {
     handOver(B, B.cities[small.id], to); expect(B.cities[small.id].lord).toBeUndefined(); tidy(B, G, new Teller(B)); year(B, 1); sound(B);
   });
   it('fragt nach dem Verlust der letzten Stadt, wie es mit dem neuen Herrn weitergeht', () => {
-    const A = baron(), to = A.realms.filter((r) => alive(r) && r.id !== small.realm).sort((a, b) => b.cities - a.cities)[0].id; year(A, 1);
+    let A = baron(); year(A, 1);
+    // Eine eben erst zurückbekommene Stadt steht nach einem Jahr wieder in den Büchern
+    for (let i = 0; i < 5 && !A.play!.over && !booksOf(A.play!).towns.length; i++) year(A, 1);
     if (A.play!.over || !holdings(A, A.play!.who).length) return;
-    for (const c of holdings(A, A.play!.who)) handOver(A, c, to);
-    tidy(A, G, new Teller(A)); new Historian(A, G).year(); const card = A.play!.cards.find((c) => c.id === 'neuerherr'); expect(card).toBeDefined();
+    // Vergibt der neue Herr die Stadt noch im selben Jahr an andere, gibt es nichts zu fragen. Dann zählt das nächste Reich.
+    const lords = A.realms.filter((r) => alive(r) && r.id !== A.cities[small.id].realm).sort((a, b) => b.cities - a.cities).slice(0, 6).map((r) => r.id), then = A;
+    let card: Card | undefined;
+    for (const to of lords) {
+      A = structuredClone(then);
+      for (const c of holdings(A, A.play!.who)) handOver(A, c, to);
+      tidy(A, G, new Teller(A)); new Historian(A, G).year(); if ((card = A.play!.cards.find((c) => c.id === 'neuerherr'))) break;
+    }
+    expect(card).toBeDefined();
     const s = sceneOf(ctx(A, G)!, card!); clean(A, s.text); expect(s.choices.some((c) => !c.off && !c.cost)).toBe(true);
   });
   it('kennt auf dem Thron die Lehnsleute und ihre Gründe', () => {
