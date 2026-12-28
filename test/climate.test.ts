@@ -40,6 +40,10 @@ describe('Klima', () => {
     expect(mean(k.sea, coast(-1))).toBeLessThan(mean(k.sea, coast(1)) - 1);
     expect(mean(k.rain, coast(-1))).toBeLessThan(mean(k.rain, coast(1)) / 2);
   });
+  it('lässt am Äquator breite Ostküsten trockener als das Innere, damit der Regenwald kein gerader Streifen ist', () => {
+    const at = (from: number, to: number) => mean(k.rain, (c) => { const [lon, lat] = toLonLat(S.at(c)).map((x) => x * R2D); return H[c] > 0 && Math.abs(lat) < 6 && lon > from && lon < to; });
+    expect(at(48, 60)).toBeLessThan(at(-30, 30) * 0.85);
+  });
   it('folgt den Reglern', () => {
     const hot = buildClimate(S, H, 0, { warm: 6, wet: 1 }), wet = buildClimate(S, H, 0, { warm: 0, wet: 1.5 }), dry = (c: number) => H[c] > 0;
     expect(mean(hot.sea, dry) - mean(k.sea, dry)).toBeGreaterThan(4);
