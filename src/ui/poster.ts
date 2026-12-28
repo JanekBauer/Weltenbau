@@ -1,6 +1,6 @@
 /** Die Welt oder ein Ausschnitt als großes Bild, wahlweise mit Spielraster für Rollenspielrunden. */
 import type { Session } from '../app/session';
-import { download, fileName } from '../app/storage';
+import { download, fileName, setting } from '../app/storage';
 import type { Age } from '../core/history/types';
 import { RADIUS_KM } from '../core/sphere';
 import { Camera } from '../view/camera';
@@ -33,7 +33,7 @@ class Painter {
     out.width = W; out.height = H;
     Object.assign(cam, { lon: p.lon, lat: p.lat, scale: p.scale / p.zoom, wide: p.w / p.zoom });
     const story = isStory(o.layer) && !!A;
-    view.style = o.style;
+    view.style = o.style; view.glyphs = setting('zeichen') !== 'aus';
     view.layer = layerNumber(o.layer); view.layerMix = s.nature ? 1 : 0; view.paintMix = story ? 1 : 0;
     if (story) paintStory(view, s, A, o.layer as never);
     const across = Math.ceil(W / TILE), down = Math.ceil(H / TILE), size = part < 1 ? [W, H] : [TILE, TILE];

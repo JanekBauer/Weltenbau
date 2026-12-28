@@ -241,6 +241,8 @@ Nachts leuchten die Städte: `lights` malt sie als Lichtpunkte auf einen Würfel
 
 Jahreszeiten (`season`, `seasonMix`) sind nur gezeichnet. Aus Jahresmittel und Schwankung folgt je Bildpunkt die Temperatur des Monats, daraus Schnee, Meereis, Herbstlaub und das Grün der Savannen. Ohne gewählte Jahreszeit zeigt die Karte das ganze Jahr wie bisher.
 
+Auf Pergament und in Tusche stehen gezeichnete Berge, Hügel und Bäume (`glyphs.ts` malt die Vorlagen). Jede Nummer gehört zu einem festen Ort auf der Kugel, gleichmäßig verteilt und von Nord nach Süd gezählt, damit Südliches Nördliches verdeckt. `glyphVert` wählt das Zeichen erst auf der Grafikkarte nach Höhe, Rauheit und Landschaft. Beim Hineinzoomen wachsen die Zeichen, bis eine viermal so dichte Verteilung übernimmt.
+
 `view/styles.ts` nennt die Kartenstile. Die Nummer geht als `uStyle` an den Shader, der Land, Meer, Küste und Flüsse umfärbt. `ui/storymap.ts` nimmt daraus Tinte und Papier für Namen und Zeichen. Der Stil gehört zum Gerät (`setting('stil')`), nicht zur Weltdatei.
 
 `core/template.ts` liest ein eigenes Bild als Vorlage: Farben (Land oder Meer) oder Graustufen (Höhen in Metern). `createWorld` bekommt daraus je Zelle Landanteil und Höhe (`trace`), die Küste läuft dort, wo eine Zelle halb Land ist. Platten und Meeresboden würfelt sie wie sonst dazu, `params.layout` ist dann `vorlage`. Das Bild selbst steht nicht in der Weltdatei.

@@ -6,8 +6,10 @@ import type { Nature } from '../core/nature';
 import { R2D, add, cross, dot, eastNorth, fromLonLat, norm, scale, sub, type Vec3 } from '../core/vec';
 import type { World } from '../core/world';
 import type { Camera } from './camera';
+import { STYLES } from './styles';
+import { glyphSheet } from './glyphs';
 import { Kit, Program, type CubeTarget, type FlatTarget, type Mesh, type Texture, type Uniforms } from './gl';
-import { STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, paintFrag, copyFrag, depthFrag, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
+import { STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
 export const SPACE = '#153243';
@@ -33,6 +35,7 @@ export class WorldRenderer {
   private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'screen' | 'sky' | 'copy' | 'cloud' | 'light' | 'lake', Program>;
   /** Das Relief braucht eine eigene Fassung der ganzen Karte. Übersetzt wird sie erst, wenn jemand es ansieht. */
   private lifted?: { depth: Program; skin: Program };
+  private signs?: { prog: Program; card: Mesh };
   /** Werte für alle Programme zusammen, gleiche Namen bedeuten überall dasselbe */
   private u: Uniforms;
   private heightCube: CubeTarget;
@@ -77,6 +80,8 @@ export class WorldRenderer {
   /** Zeit im Jahr von 0 bis 1 (0 = tiefster Winter im Norden) und wie stark die Karte sie zeigt */
   season = 0;
   seasonMix = 0;
+  /** Gezeichnete Berge und Bäume, nur in den Stilen auf Papier */
+  glyphs = false;
   /** Platz in `SUNS` */
   hour = 0;
   quality = 1;
@@ -100,7 +105,7 @@ export class WorldRenderer {
     for (let i = 0; i < 256; i++) pc.set([...plateColor(i), 255], i * 4);
     const storms = this.storms();
     this.u = {
-      uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uShade: 0, uLight3: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
+      uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uShade: 0, uGlyphs: 0, uLight3: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
       uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uSwift: 0, uStyle: 0,
       uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintMix: 0, uPaintEdge: 1, uPaintKin: 0, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
@@ -293,17 +298,19 @@ export class WorldRenderer {
     const { u, cam: c, canvas } = this, k = dpr;
     if (!this.net) return;
     const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k));
-    const looks = [this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.swift, this.style, this.cloudMix, this.sunMix, this.hour, this.seasonMix && [this.season, this.seasonMix]].join();
+    const looks = [this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.swift, this.style, this.cloudMix, this.sunMix, this.hour, this.glyphs, this.seasonMix && [this.season, this.seasonMix]].join();
     const all = [looks, w, h, c.mode, c.cx, c.cy, c.scale, c.lon, c.lat, c.kx, c.yaw, c.tilt, c.w, c.h, c.exaggeration].join();
     if (all === this.drawn && !always) return;
     this.drawn = all;
-    if ((this.plateMix > 0 || (this.layer === 3 && this.layerMix > 0)) && !this.platesFresh) { this.paintCube(this.plateCube, this.prog.plate); this.platesFresh = true; }
+    const signs = this.glyphs && c.mode !== 'relief' && STYLES[this.style].drawn && this.plateMix <= 0 && (this.layer === 0 || this.layer === 4 || this.layerMix <= 0);
+    if ((signs || this.plateMix > 0 || (this.layer === 3 && this.layerMix > 0)) && !this.platesFresh) { this.paintCube(this.plateCube, this.prog.plate); this.platesFresh = true; }
     if (this.layer >= 4 && this.layerMix > 0 && !this.landFresh) { this.paintCube(this.landCube, this.prog.land); this.landFresh = true; }
     if (this.cloudMix > 0 && !this.cloudFresh) { this.cloudCube.faces.forEach((f, face) => { u.uFace = face; this.pass(this.prog.cloud, f, this.cloudCube.size, this.cloudCube.size); }); this.cloudFresh = true; }
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     u.uDetail = this.detail; u.uPlateMix = this.plateMix; u.uSel = this.selected; u.uSwift = this.swift ? 1 : 0;
     u.uStyle = this.style; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge; u.uCloudMix = c.mode === 'relief' ? 0 : this.cloudMix; u.uSunMix = this.sunMix;
     u.uSeason = [-Math.cos(2 * Math.PI * this.season), Math.sin(2 * Math.PI * this.season), this.seasonMix];
+    u.uGlyphs = signs ? 1 : 0;
     if (c.mode === 'relief') { this.drawRelief(w, h, k); return; }
     u.uCenter = [c.cx * k, (c.h - c.cy) * k];
     u.uScale = c.scale * k; u.uLon = c.lon; u.uLat = c.lat; u.uKx = c.kx;
@@ -312,6 +319,7 @@ export class WorldRenderer {
     u.uSun = norm(add(add(scale(e, SUNS[this.hour][0]), scale(n, SUNS[this.hour][1])), scale(at, SUNS[this.hour][2])));
     u.uGlobe = c.mode === 'globus' ? 1 : 0;
     this.pass(this.prog.screen, null, w, h);
+    if (signs) this.drawGlyphs(w, h);
   }
 
   private pass(prog: Program, frame: WebGLFramebuffer | null, w: number, h: number) {
@@ -319,6 +327,21 @@ export class WorldRenderer {
     prog.use(this.u);
     this.kit.draw(this.quad);
   }
+  private drawGlyphs(w: number, h: number) {
+    const { u, kit, cam: c } = this, { gl } = kit;
+    if (!this.signs) { u.uSheet = kit.picture(glyphSheet()); this.signs = { prog: new Program(gl, glyphVert, glyphFrag), card: kit.mesh(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3) }; }
+    // Jede Stufe ist viermal so dicht wie die vorige, die Zeichen sind dadurch 15 bis 30 Bildpunkte groß
+    const count = 3000 * 4 ** Math.max(0, Math.min(5, Math.floor(Math.log2(c.scale / 15 / Math.sqrt(3000 / (4 * Math.PI)))))), step = Math.sqrt((4 * Math.PI) / count);
+    // Nur die Breiten, die zu sehen sind. Auf dem Globus reicht der Blick je nach Neigung bis über den Pol.
+    const reach = Math.max(c.cy, c.h - c.cy) / c.scale, span = c.mode === 'globus' ? Math.asin(Math.min(1, reach)) + 0.1 : reach, at = (lat: number) => Math.round(((1 - Math.sin(Math.max(-Math.PI / 2, Math.min(Math.PI / 2, lat)))) / 2) * count);
+    const first = at(c.lat + span + 3 * step), last = c.mode === 'globus' && c.lat - span < -1.4 ? count : at(c.lat - span - 3 * step);
+    Object.assign(u, { uGlyphStep: step, uFirst: first, uCount: count, uSize: [w, h] });
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
+    this.signs.prog.use(u);
+    kit.repeat(this.signs.card, Math.max(0, last - first));
+    gl.disable(gl.BLEND);
+  }
+
   /** Lässt das Relief übersetzen, ohne darauf zu warten. Früh genug aufgerufen, öffnet es sich ohne Pause. */
   warm() { const { gl } = this.kit; return (this.lifted ??= { depth: new Program(gl, reliefVert, depthFrag), skin: new Program(gl, reliefVert, reliefFrag) }); }
   /** Himmel, dann das angehobene Gitter: zuerst nur seine Tiefe, dann die Karte darauf */
