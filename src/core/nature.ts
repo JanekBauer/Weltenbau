@@ -1,5 +1,5 @@
 import { buildClimate, type Climate } from './climate';
-import { fishery } from './fish';
+import { coralReefs, fishery } from './fish';
 import { buildLand, type Land } from './land';
 import { buildRivers, type Rivers } from './rivers';
 import type { Sphere } from './sphere';
@@ -12,6 +12,8 @@ export interface Nature {
   land: Land;
   /** Fischreichtum je Meereszelle, siehe `fishery` */
   fish: Float32Array;
+  /** Korallenriffe und Atolle je Meereszelle, siehe `Reef` */
+  reef: Uint8Array;
 }
 export interface NatureInput {
   cells: number;
@@ -23,5 +25,6 @@ export interface NatureInput {
 
 export function buildNature(S: Sphere, i: NatureInput): Nature {
   const climate = buildClimate(S, i.f.height, i.sea, i.params), rivers = buildRivers(S, i.f.height, i.sea, climate);
-  return { climate, rivers, land: buildLand(S, i.f, i.sea, i.seed, climate, rivers), fish: fishery(S, i.f.height, i.sea, climate, rivers) };
+  const reef = coralReefs(S, i.f.height, i.f.cause, i.sea, climate, rivers);
+  return { climate, rivers, land: buildLand(S, i.f, i.sea, i.seed, climate, rivers), fish: fishery(S, i.f.height, i.sea, climate, rivers, reef), reef };
 }

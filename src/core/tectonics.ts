@@ -21,6 +21,8 @@ export const STEP_MYR = 5;
 const FAULT_KM = 550;
 /** Bruchzonen liegen so tief, als wäre ihr Boden um so viele Millionen Jahre älter */
 const FAULT_AGE = 26;
+/** So lange dehnt sich die Kruste nach einem Bruch höchstens, bevor sie reißt und Ozeanboden entsteht */
+const STRETCH_MYR = 24;
 /** 1 cm pro Jahr = 10 km je Million Jahre, als Winkel auf der Kugel */
 export const CM_YR = 10 / RADIUS_KM;
 const MAX_PLATES = 250;
@@ -487,27 +489,34 @@ function carryRock(S: Sphere, F: Fields, live: Plate[], back: { id: number; m: M
  * Neuer Meeresboden entsteht nicht an einer glatten Linie. Der Rücken ist in Abschnitte zerlegt, die an Querstörungen gegeneinander
  * versetzt sind. Jeder Abschnitt baut mal der einen, mal der anderen Platte mehr Boden an und wandert dadurch zur Seite.
  * Die Störungen laufen auf Kreisen um den Drehpol der beiden Platten und bleiben als lange Narben im Boden stehen (Bruchzonen).
+ *
+ * Reißt ein Kontinent, wird seine Kruste zuerst nur gedehnt. Der Graben öffnet sich stückweise zum Meer: Erst ist er ein Tal mit Seen
+ * wie in Ostafrika, dann laufen einzelne Becken voll wie das Rote Meer, und erst danach trennt ein Ozean die beiden Hälften.
  */
 function fillGaps(S: Sphere, W: World, G: Fields, noise: Noise3, dt: number) {
   const { n, pos, off, nb } = S, spin = new Map(W.plates.map((p) => [p.id, p.w]));
   // Von allen Rändern zugleich hineinwachsen und je Zelle die beiden nächsten Platten samt Abstand merken
-  const p1 = new Uint8Array(n).fill(NO_PLATE), p2 = new Uint8Array(n).fill(NO_PLATE), d1 = new Uint16Array(n), d2 = new Uint16Array(n), open: number[] = [], cells: number[] = [], by: number[] = [], far: number[] = [];
+  const p1 = new Uint8Array(n).fill(NO_PLATE), p2 = new Uint8Array(n).fill(NO_PLATE), d1 = new Uint16Array(n), d2 = new Uint16Array(n), open: number[] = [], cells: number[] = [], by: number[] = [], far: number[] = [], firm = new Uint8Array(n), solid: number[] = [];
+  const torn = new Map(W.events.filter((e) => e.kind === 'bruch' && W.t - e.t < 40).map((e) => [pairKey(e.a, e.b), e.t]));
   for (let c = 0; c < n; c++) {
     if (G.plate[c] === NO_PLATE) { open.push(c); continue; }
-    for (let q = off[c]; q < off[c + 1]; q++) if (G.plate[nb[q]] === NO_PLATE) { cells.push(c); by.push(G.plate[c]); far.push(0); break; }
+    for (let q = off[c]; q < off[c + 1]; q++) if (G.plate[nb[q]] === NO_PLATE) { cells.push(c); by.push(G.plate[c]); far.push(0); solid.push(G.crust[c]); break; }
   }
   for (let x = 0; x < cells.length; x++) for (let q = off[cells[x]]; q < off[cells[x] + 1]; q++) {
     const m = nb[q], p = by[x], d = far[x] + 1;
     if (G.plate[m] !== NO_PLATE || p1[m] === p || p2[m] !== NO_PLATE) continue;
     if (p1[m] === NO_PLATE) { p1[m] = p; d1[m] = d; } else { p2[m] = p; d2[m] = d; }
-    cells.push(m); by.push(p); far.push(d);
+    firm[m] += solid[x];
+    cells.push(m); by.push(p); far.push(d); solid.push(solid[x]);
   }
   const width = Math.max(FAULT_KM, 5 * S.spacingKm), era = Math.floor(W.t / 30);
   for (const c of open) {
     const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2];
-    let to = p1[c], scar = 0;
+    let to = p1[c], scar = 0, land = false;
     if (p2[c] !== NO_PLATE) {
       const a = Math.min(p1[c], p2[c]), b = Math.max(p1[c], p2[c]), da = p1[c] === a ? d1[c] : d2[c], turn = sub(spin.get(a)!, spin.get(b)!);
+      const since = torn.get(pairKey(a, b));
+      land = firm[c] === 2 && since !== undefined && W.t + dt - since <= STRETCH_MYR * clamp(0.5 + 0.9 * noise(x * 3.7 + 13, y * 3.7, z * 3.7), 0.12, 1);
       if (len(turn) > 0) {
         const at = (Math.acos(clamp(dot(norm(turn), [x, y, z]), -1, 1)) * RADIUS_KM) / width, u = at + 0.6 * noise(at * 0.7, a * 3.7, b * 5.3), part = Math.floor(u);
         const lean = 0.45 * (2 * mulberry32(hashStr(`ruecken${W.seed}:${a}-${b}:${part}:${era}`))() - 1);
@@ -515,7 +524,13 @@ function fillGaps(S: Sphere, W: World, G: Fields, noise: Noise3, dt: number) {
         if (Math.min(u - part, part + 1 - u) * width < 0.8 * S.spacingKm) scar = FAULT_AGE;
       }
     }
-    G.plate[c] = to; G.age[c] = scar;
+    G.plate[c] = to;
+    if (land) {
+      G.crust[c] = 1; G.age[c] = 0; G.height[c] = 120 + 900 * noise(x * 17, y * 17 + 3, z * 17);
+      G.cause[c] = Cause.Riss; G.causeT[c] = W.t + dt; G.causeBy[c] = to === p1[c] ? p2[c] : p1[c];
+      continue;
+    }
+    G.age[c] = scar;
     G.height[c] = oceanDepth(scar) + 250 * noise(x * 20, y * 20, z * 20);
     G.cause[c] = Cause.Ruecken; G.causeT[c] = W.t + dt;
   }

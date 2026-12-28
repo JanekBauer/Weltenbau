@@ -119,6 +119,15 @@ describe('Landschaft', () => {
     expect(mean((c) => shore(c) && N.climate.current[c] < -4)).toBeGreaterThan(mean((c) => shore(c) && N.climate.current[c] > 0));
     for (let c = 0; c < S.n; c++) if (land(c) && !N.rivers.lake[c]) expect(N.fish[c]).toBe(0);
   });
+  it('hat Korallenriffe nur in warmem Wasser und nicht vor den Mündungen großer Flüsse', () => {
+    const { climate: k, reef } = N, at = [...reef.keys()].filter((c) => reef[c]);
+    expect(at.length).toBeGreaterThan(20);
+    for (const c of at) { expect(land(c)).toBe(false); expect(N.rivers.lake[c]).toBe(0); expect(k.sea[c] - k.swing[c]).toBeGreaterThan(18); }
+    for (let c = 0; c < S.n; c++) if (land(c) && N.rivers.flow[c] > 4 * RIVER && !land(N.rivers.to[c] < 0 ? c : N.rivers.to[c])) expect(reef[N.rivers.to[c]]).toBe(0);
+    // In einer kälteren Welt schrumpfen sie
+    const cold = buildNature(S, { cells: S.n, seed: W.seed, f: W.f, sea: W.sea, params: { ...W.climate, warm: -6 } });
+    expect(cold.reef.filter((x) => x).length).toBeLessThan(at.length * 0.8);
+  });
   it('legt Bodenschätze dorthin, wo sie entstehen: Kupfer an Vulkane, Kohle ins Flachland, Edelsteine nicht an junge Küsten', () => {
     // Eine Welt hat nur wenige Funde je Sorte, deshalb zählen mehrere Startwerte des Zufallsfelds zusammen
     const near = new Uint8Array(S.n); N.land.volcano.forEach((v, c) => { if (v) { near[c] = 1; for (let q = S.off[c]; q < S.off[c + 1]; q++) near[S.nb[q]] = 1; } });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep, landShare, oceanDepth, plateCenters, velocityAt, withVelocity } from '../src/core/tectonics';
 import { len, norm, sub, type Vec3 } from '../src/core/vec';
-import { Cause, type Layout, type Params } from '../src/core/world';
+import { Cause, NO_PLATE, type Layout, type Params } from '../src/core/world';
 
 const S = buildSphere(12000);
 const params = (layout: Layout = 'erde'): Params => ({ layout, land: 0.35, plates: 12, mountains: 1, prehistory: 0 });
@@ -208,6 +208,20 @@ describe('Plattentektonik', () => {
     expect(faults / fresh).toBeGreaterThan(0.08); expect(faults / fresh).toBeLessThan(0.5);
     // Die Furchen liegen im Schnitt gut tausend Meter unter dem Kamm
     expect(crest / (fresh - faults) - deep / faults).toBeGreaterThan(700);
+  });
+  it('öffnet einen zerbrechenden Kontinent stückweise: erst Graben, dann Ozean', () => {
+    let land = 0, wet = 0, ocean = 0;
+    for (const seed of ['bruch1', 'bruch2', 'bruch3', 'bruch4']) {
+      const w = createWorld(S, 'x', seed, { ...params('pangaea'), land: 0.32, plates: 14 });
+      for (let i = 0; i < 24; i++) {
+        driftStep(S, w);
+        const fresh = w.events.some((e) => e.kind === 'bruch' && w.t - e.t <= 15), { cause, causeT, causeBy, height, crust } = w.f;
+        if (fresh) for (let c = 0; c < S.n; c++) if (causeT[c] === w.t) {
+          if (cause[c] === Cause.Riss && causeBy[c] !== NO_PLATE) { expect(crust[c]).toBe(1); if (height[c] > 0) land++; else wet++; } else if (cause[c] === Cause.Ruecken) ocean++;
+        }
+      }
+    }
+    expect(land).toBeGreaterThan(20); expect(wet).toBeGreaterThan(5); expect(ocean).toBeGreaterThan(land);
   });
   it('gibt auch einem Binnenmeer im Urkontinent eine Platte', () => {
     const S = buildSphere(5000);
