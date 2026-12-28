@@ -641,6 +641,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   }
   W.f = G;
   if (on('wetter')) sinkBasins(S, W, rand, 4);
+  if (on('wetter') && on('platten')) tear(S, W, noise, k);
 
   // --- 7. Kräfte: bremsende Kollision, Verschmelzen, Zug der abtauchenden Platten ---
   const contact: Record<string, number> = {};
@@ -728,6 +729,55 @@ function sinkBasins(S: Sphere, W: World, rand: Rand, tries: number) {
     }
     for (const x of list) { H[x] = -60 - 80 * rand(); f.cause[x] = Cause.Senke; f.causeT[x] = W.t; f.causeBy[x] = NO_PLATE; }
     missing--;
+  }
+}
+
+/** So lange zerrt es an einem Grabenbruch, danach schüttet der Schutt ihn zu */
+const TEAR_MYR = 30;
+/**
+ * Grabenbrüche wie in Ostafrika und am Baikalsee: Ein Kontinent wird gedehnt, reißt aber (noch) nicht durch. Der Boden sinkt ein,
+ * die Ränder heben sich, daneben brechen Vulkane aus. In den tiefsten Stücken stehen lange, schmale Seen.
+ */
+function tear(S: Sphere, W: World, noise: Noise3, k: number) {
+  const { n, off, nb } = S, f = W.f, H = f.height, rand = mulberry32(hashStr(`graben${W.seed}:${W.t}`));
+  const inner = (c: number) => { if (!f.crust[c] || H[c] < 60) return false; for (let q = off[c]; q < off[c + 1]; q++) if (H[nb[q]] <= 0) return false; return true; };
+  let old = Infinity;
+  for (let c = 0; c < n; c++) if (f.cause[c] === Cause.Riss) old = Math.min(old, W.t - f.causeT[c]);
+  // Ein neuer Graben entsteht, wenn der letzte zur Ruhe kommt
+  if (old >= TEAR_MYR * 0.7 && rand() < 0.35 * k) {
+    let best: number[] = [];
+    for (let go = 0; go < 24; go++) {
+      let c = Math.floor(rand() * n);
+      if (!inner(c) || H[c] > 1800) continue;
+      // Der Riss läuft in eine Richtung und schlängelt sich dabei
+      const path = [c], far = (1600 + 2200 * rand()) / S.spacingKm, at = S.at(c), way = randomDir(rand);
+      let d = norm(sub(way, scale(at, dot(way, at))));
+      while (path.length < far) {
+        const v = S.at(c), bend = 0.5 * noise(v[0] * 6 + 31, v[1] * 6, v[2] * 6), side = cross(v, d), to = norm(add(d, scale(side, bend)));
+        let next = -1, top = 0.35;
+        for (let q = off[c]; q < off[c + 1]; q++) { const m = nb[q], x = dot(norm(sub(S.at(m), v)), to); if (x > top && inner(m) && H[m] < 2600) { top = x; next = m; } }
+        if (next < 0) break;
+        d = norm(sub(d, scale(S.at(next), dot(d, S.at(next))))); c = next; path.push(c);
+      }
+      if (path.length > best.length) best = path;
+    }
+    if (best.length * S.spacingKm > 900) for (const c of best) { f.cause[c] = Cause.Riss; f.causeT[c] = W.t; f.causeBy[c] = NO_PLATE; }
+  }
+  for (let c = 0; c < n; c++) {
+    if (f.cause[c] !== Cause.Riss) continue;
+    const ago = W.t - f.causeT[c];
+    if (ago >= TEAR_MYR * 2) { f.cause[c] = Cause.Kern; continue; }
+    if (ago >= TEAR_MYR) continue;
+    // Der Graben besteht aus einzelnen Becken mit Schwellen dazwischen
+    const v = S.at(c), floor = 620 + 900 * noise(v[0] * 17, v[1] * 17 + 3, v[2] * 17);
+    if (H[c] > floor) H[c] += (Math.max(180, floor) - H[c]) * 0.45 * k;
+    for (let q = off[c]; q < off[c + 1]; q++) {
+      const m = nb[q];
+      if (f.cause[m] === Cause.Riss || !inner(m)) continue;
+      const u = S.at(m), rim = 1900 + 1300 * noise(u[0] * 11 + 5, u[1] * 11, u[2] * 11);
+      if (H[m] < rim) H[m] += (rim - H[m]) * 0.3 * k;
+      if (ago > 5 && rand() < 0.012 * k) { H[m] = Math.max(H[m], 3200 + 2200 * rand()); f.cause[m] = Cause.Hotspot; f.causeT[m] = W.t; f.causeBy[m] = NO_PLATE; }
+    }
   }
 }
 

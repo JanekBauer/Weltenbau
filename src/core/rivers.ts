@@ -169,12 +169,14 @@ function pools(S: Sphere, height: Float32Array, sea: number, k: Climate, r: Pick
   const { n, off, nb } = S, out = new Float32Array(n), area = S.spacingKm ** 2;
   for (let c = 0; c < n; c++) {
     if (height[c] <= sea || r.lake[c] || r.to[c] < 0 || height[r.to[c]] <= sea) continue;
-    let top = height[c], coast = false, bottom = true;
-    for (let q = off[c]; q < off[c + 1]; q++) { top = Math.max(top, height[nb[q]]); if (deep[nb[q]] > deep[c]) bottom = false; if (height[nb[q]] <= sea) coast = true; }
+    let top = height[c], coast = false, bottom = true, wide = 0;
+    for (let q = off[c]; q < off[c + 1]; q++) { top = Math.max(top, height[nb[q]]); if (deep[nb[q]] > deep[c]) bottom = false; if (deep[nb[q]] > 120) wide++; if (height[nb[q]] <= sea) coast = true; }
     const t = k.sea[c] - LAPSE * (height[c] - sea), own = Math.round(height[c]), chance = wobble(c * 7 + own), size = wobble(c * 13 + own);
     let km2 = 0;
     // Je tiefer die Senke, desto größer der See. Er liegt an ihrem tiefsten Punkt.
     if (bottom && deep[c] > 160) km2 = 14000 * Math.min(1, (deep[c] - 100) / 500) * size ** 2;
+    // Tiefe Gräben laufen auf ganzer Länge voll, wie Tanganjikasee und Malawisee. Schwellen trennen sie in einzelne Seen.
+    else if (deep[c] > 260 && wide < 3 && wobble(c * 5 + 3) > 0.3) km2 = area * 0.55 * Math.min(1, deep[c] / 600);
     // In der Eiszeit reichten die Gletscher bis in Gegenden mit heute rund 7 °C, in Gebirgen weit ins Vorland
     else if (!coast && k.rain[c] > 280 && k.sea[c] - k.swing[c] < 6) {
       const plain = t < 5 && t > -13 ? 0.03 : 0, alps = top - sea > 2600 && height[c] - sea < 1500 ? 0.05 : 0;
