@@ -212,6 +212,8 @@ Die Verteilung `'leer'` beginnt als Ozean mit stehenden Platten. Land entsteht d
 
 ## Stadtpläne
 
+Wie eine Rasse baut, steht in `townstyle.ts`: Größe der Grundstücke, Gassen, Lücken, Grün, runde Hütten, Stufentempel und die Namen der Viertel. Lage und Art der Viertel sind für alle gleich, damit Änderungen von Hand in alten Dateien am richtigen Ort bleiben. Menschen und eigene Rassen bauen wie bisher.
+
 `cityplan.ts` erzeugt den Plan jedes Mal neu aus dem, was die Welt über die Stadt weiß (`planInput` in `ui/cityview.ts`): Einwohner, Richtung von Küste, Fluss und Straßen, Mauer, Hauptstadt, Wunderwerk. Gespeichert werden nur Änderungen von Hand (`City.plan`). Die Punkte der Viertel hängen allein am Startwert, eine größere Stadt nimmt von innen nach außen mehr davon ein. Deshalb wächst derselbe Plan über die Jahrhunderte. Burg und Tempel meiden den Fluss, und liegt die Stadt an beiden Ufern, führt nahe am Markt eine Brücke hinüber. Die Nummern in `WARDS`, `WAYS` und `THINGS` stehen in Weltdateien.
 
 Verschobene Ecken (`PlanEdit.corners`) heißen nach den drei Vierteln, die sich dort treffen, und gelten deshalb auch, wenn die Stadt wächst. Eine Ecke, die ein Viertel verknoten würde, wird übergangen (`canMove`). Eingebeulte Viertel zerlegt `convex` vor dem Bebauen, denn `cut`, `inset` und `split` brauchen Vielecke ohne Beulen. Gemalte Wege, gesetzte Bauwerke und Abgerissenes kommen erst nach dem Würfeln dazu. Ohne Änderungen von Hand muss jeder Plan genau gleich bleiben.

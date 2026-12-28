@@ -2,6 +2,7 @@
  *  Die Viertel liegen fest, sobald der Startwert feststeht. Wächst die Stadt, kommen außen neue dazu. */
 import Delaunator from 'delaunator';
 import { mulberry32, type Rand } from '../random';
+import { styleOf } from './townstyle';
 import type { PlanEdit } from './types';
 
 export type P = [number, number];
@@ -18,6 +19,7 @@ export const THINGS = [{ name: 'Haus', half: 0.065 }, { name: 'Großes Haus', ha
 
 export interface PlanInput {
   seed: number; pop: number;
+  /** Nummer der Rasse, siehe townstyle.ts */ race?: number;
   /** Himmelsrichtung im Bogenmaß, 0 ist Osten, π/2 Norden */
   sea?: number; river?: number;
   roads: number[];
@@ -26,7 +28,7 @@ export interface PlanInput {
   trees: number; /** Felder lohnen sich */ farms: boolean;
 }
 export interface Ward { id: number; poly: P[]; at: P; kind: number; name: string; /** Schlüssel je Ecke von `poly`, siehe PlanEdit.corners */ keys: string[] }
-export interface Block { poly: P[]; kind: number; /** hervorgehobenes Bauwerk */ great?: boolean }
+export interface Block { poly: P[]; kind: number; /** hervorgehobenes Bauwerk */ great?: boolean; /** Stufe eines Stufentempels, von unten */ step?: number }
 export interface Plan {
   /** Meter je Einheit */ unit: number;
   /** Abstand vom Markt bis zum Stadtrand */ reach: number;
@@ -265,9 +267,9 @@ export function cityPlan(o: PlanInput, edit: PlanEdit = {}): Plan {
   city = new Set([...city].filter((i) => urban(kind[i])));
 
   const plan: Plan = { unit, reach: edge + 0.7, wards: [], blocks: [], trees: [], furrows: [], sea, river, stream, roads, walls: [], towers: [], gates, bridges: [], piers: [], keep: [], marks: [], ways: [], wells: [] };
-  const taken = new Set<string>();
+  const taken = new Set<string>(), style = styleOf(o.race);
   /** Der Name hängt nur am Viertel selbst, damit er beim Wachsen der Stadt gleich bleibt. */
-  const title = (i: number, k: number) => { const list = NAMES[k] ?? []; for (let t = 0; t < list.length; t++) { const n = list[(k === W.Markt || k === W.Tempel || k === W.Burg || k === W.Friedhof ? t : Math.floor(chance[i] * list.length) + t) % list.length]; if (!taken.has(n)) { taken.add(n); return n; } } return ''; };
+  const title = (i: number, k: number) => { const list = style.names[WARDS[k]] ?? NAMES[k] ?? []; for (let t = 0; t < list.length; t++) { const n = list[(k === W.Markt || k === W.Tempel || k === W.Burg || k === W.Friedhof ? t : Math.floor(chance[i] * list.length) + t) % list.length]; if (!taken.has(n)) { taken.add(n); return n; } } return ''; };
   for (const i of order) {
     const k = kind[i], pr = mulberry32(seed ^ Math.imul(i + 1, 2654435761)), q = poly[i];
     plan.wards.push({ id: i, poly: q, at: pts[i], kind: k, name: edit.names?.[i] ?? title(i, k), keys: cells[i].map((c) => keys[c]) });
@@ -275,13 +277,20 @@ export function cityPlan(o: PlanInput, edit: PlanEdit = {}): Plan {
     const lots = parts.map((cell) => inset(cell.map((c) => corners[c]), (e) => { const a = cell[e], b = cell[(e + 1) % cell.length]; return street.has([Math.min(a, b), Math.max(a, b)].join()) ? 0.075 : 0.035; })).filter((x) => x.length), lot = lots[0];
     if (!lot) continue;
     const add = (b: P[], great?: boolean) => { if (b.length > 2 && dry(b)) plan.blocks.push({ poly: b, kind: k, ...(great ? { great } : {}) }); };
-    const houses = (small: number, chaos: number, lane: number, empty: number, gap: number) => { const list: P[][] = []; for (const area of lots) split(area, small, pr, chaos, lane, list); for (const b of list) if (pr() >= empty) add(inset(b, gap * (0.5 + pr()))); };
     const tree = (p: P, s = 0.05) => { if (seaAt(p) < -0.05 && riverAt(p) > stream / 2 + 0.05) plan.trees.push([p[0], p[1], s * (0.7 + 0.6 * pr())]); };
+    const plainWard = k === W.Wohnviertel || k === W.Armenviertel || k === W.Handwerker;
+    const houses = (small: number, chaos: number, lane: number, empty: number, gap: number) => { const list: P[][] = []; for (const area of lots) split(area, small * style.lot, pr, Math.min(0.95, chaos * style.chaos), lane * style.lane, list); for (const b of list) {
+      const m = middle(b);
+      if (pr() < empty + style.gaps) { if (pr() < style.green) tree(m, 0.045); continue; }
+      // Runde Hütten stehen frei auf ihrem Grundstück
+      if (plainWard && style.huts && pr() < style.huts) add(ring(m, 0.45 * Math.sqrt(Math.abs(areaOf(b))), 9, pr()));
+      else add(inset(b, gap * (0.5 + pr())));
+    } };
     const scatter = (m: number, area = q) => { const c = middle(area); for (let t = 0; t < m; t++) { const a = area[Math.floor(pr() * area.length)], b = area[Math.floor(pr() * area.length)]; tree(mix(mix(a, b, pr()), c, pr() * 0.8)); } };
     const c = middle(lot), turn = Math.atan2(lot[1][1] - lot[0][1], lot[1][0] - lot[0][0]);
     switch (k) {
       case W.Markt: { const hall = inset(lot, 0.13), rest: P[][] = []; split(lot, 0.03, pr, 0.3, 0.03, rest); for (const b of rest) if (!inside(middle(b), hall)) add(inset(b, 0.012)); add(box([c[0] - 0.1, c[1]], 0.07, 0.12, turn), true); for (let t = 0; t < 14; t++) { const p: P = [c[0] + 0.05 + pr() * 0.22, c[1] + (pr() - 0.5) * 0.36]; add(box(p, 0.014, 0.02, turn)); } break; }
-      case W.Tempel: { const a = pr() * 3; add(box(c, 0.1, 0.27, a), true); add(box([c[0] + 0.07 * Math.sin(a), c[1] - 0.07 * Math.cos(a)], 0.21, 0.07, a), true); const rest: P[][] = []; split(lot, 0.025, pr, 0.4, 0.03, rest); for (const b of rest) if (dist(middle(b), c) > 0.4) add(inset(b, 0.012)); for (const p of ring(c, 0.34, 9)) tree(p, 0.035); break; }
+      case W.Tempel: { const a = pr() * 3; if (style.steps) [0.27, 0.2, 0.13, 0.06].forEach((h, i) => { const n = plan.blocks.length; add(box(c, h, h, a), true); if (plan.blocks.length > n) plan.blocks[n].step = i + 1; }); else { add(box(c, 0.1, 0.27, a), true); add(box([c[0] + 0.07 * Math.sin(a), c[1] - 0.07 * Math.cos(a)], 0.21, 0.07, a), true); } const rest: P[][] = []; split(lot, 0.025, pr, 0.4, 0.03, rest); for (const b of rest) if (dist(middle(b), c) > 0.4) add(inset(b, 0.012)); for (const p of ring(c, 0.34, 9)) tree(p, 0.035); break; }
       case W.Burg: { const wall = inset(parts[0].map((x) => corners[x]), 0.12), yard = inset(wall, 0.09); if (wall.length) plan.keep.push(wall); add(box(c, 0.13, 0.13, turn), true); const rest: P[][] = []; split(yard, 0.035, pr, 0.4, 0.05, rest); for (const b of rest) if (dist(middle(b), c) > 0.27) add(inset(b, 0.018)); break; }
       case W.Adelsviertel: { const list: P[][] = []; for (const area of lots) split(area, 0.075, pr, 0.4, 0.045, list); for (const b of list) { const m = middle(b), s = 0.28 * Math.sqrt(Math.abs(areaOf(b))); add(box(m, s * 0.8, s * 1.25, turn + Math.floor(pr() * 2) * 1.5708)); for (let t = 0; t < 3; t++) tree(mix(b[Math.floor(pr() * b.length)], m, 0.2), 0.03); } break; }
       case W.Kaufleute: houses(0.024, 0.35, 0.035, 0.04, 0.006); break;
