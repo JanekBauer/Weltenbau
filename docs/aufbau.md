@@ -30,6 +30,8 @@
 
 ## Bedienung
 
+Unter der Zeitleiste zeigen farbige Streifen die Zeitalter (`bands` in `main.ts`), die Farben sind dieselben wie in der Weltübersicht. Während die Geschichte läuft, ruhen sie.
+
 Lange Seiten bekommen unter der Überschrift Sprungmarken (`StoryPanel.fill`), lange Listen zeigen erst fünf Zeilen und den Rest zum Aufklappen (`long`). Reine Texte ohne Oberfläche stehen in `storytext.ts`, damit Tests sie prüfen können.
 
 Die linke Leiste besteht aus Bereichen, alle in `ui/areas.ts`. Ein Bereich nennt seine Ansichten der Karte und seine Werkzeuge, `ui/drawer.ts` zeichnet daraus das schmale Feld neben der Leiste.

@@ -179,7 +179,7 @@ const play = h('button', { type: 'button', class: 'play', onclick: () => playOrS
 /** Im Herrscher-Modus: die eigene Figur, und weiter bis zur nächsten Entscheidung */
 const hero = h('button', { type: 'button', class: 'myself', hidden: true, onclick: () => { if (waiting(s.age) && s.busy === 'nein') stage.open(); else if (st.page?.kind === 'spiel' && st.panel && phone.matches) closeSheet(); else openPage({ kind: 'spiel', id: 0 }); } });
 const skip = h('button', { type: 'button', class: 'skip', hidden: true, 'aria-label': 'Weiter, bis etwas geschieht', title: 'Weiter, bis etwas geschieht', onclick: () => skipYears() }, icon('spulen'));
-const clock = h('output', { class: 'clock' }), ticks = h('div', { class: 'ticks', 'aria-hidden': 'true' });
+const clock = h('output', { class: 'clock' }), ticks = h('div', { class: 'ticks', 'aria-hidden': 'true' }), bands = h('div', { class: 'bands', 'aria-hidden': 'true' });
 const time = h('input', { type: 'range', min: 0, max: 1, step: 5, value: 0, 'aria-label': 'Zeitleiste' });
 time.addEventListener('input', () => { if (st.era === 'voelker') s.seekYear(+time.value); else s.seek(+time.value); });
 time.addEventListener('change', () => refresh());
@@ -197,7 +197,7 @@ function byHand(on: boolean) {
   if (on && !phone.matches && !st.page) { st.over = true; settle(); }
   say(on ? 'Ab jetzt rückt die Zeit nur auf Knopfdruck weiter. In der Seitenleiste stellst du ein, was dabei von selbst geschehen darf.' : 'Ab jetzt läuft wieder alles von selbst.', 8000);
 }
-const dock = h('div', { class: 'dock', role: 'group', 'aria-label': 'Zeit' }, eras, hero, pace, play, skip, clock, h('div', { class: 'track' }, ticks, time));
+const dock = h('div', { class: 'dock', role: 'group', 'aria-label': 'Zeit' }, eras, hero, pace, play, skip, clock, h('div', { class: 'track' }, ticks, time, bands));
 
 /** Aufgeschlagene Seiten für den Weg zurück */
 const trail: { page: Ref; top: number }[] = [];
@@ -437,7 +437,11 @@ function refresh() {
   const from = stands[0] ?? 0, to = Math.max(people ? Math.max(here, stands.at(-1) ?? 0) : s.end, from + 5);
   time.min = String(from); time.max = String(to); time.step = people ? '1' : '5'; time.value = String(here);
   time.disabled = !free || stands.length < 2;
-  const chapter = people && A && free ? epochAt(epochsOf(s.story!), A.year) : undefined;
+  const spans = people && A && free ? epochsOf(s.story!) : [], chapter = A && epochAt(spans, A.year);
+  if (chapter) clock.append(h('small', {}, plain(A, chapter.name)));
+  clock.classList.toggle('told', people && !!A);
+  // Farbige Streifen unter der Zeitleiste zeigen die Zeitalter, ein Klick springt an den Anfang
+  bands.replaceChildren(...(A && spans.length > 1 ? spans.filter((e) => e.to > from && e.from < to).map((e) => h('i', { class: `${e.kind}${e === chapter ? ' now' : ''}`, title: `${plain(A, e.name)}, Jahr ${e.from} bis ${e.to}`, style: `left:${((Math.max(from, e.from) - from) / (to - from)) * 100}%;width:${((Math.min(to, e.to) - Math.max(from, e.from)) / (to - from)) * 100}%`, onclick: () => { if (s.busy === 'nein') s.seekYear(Math.max(from, e.from)); } })) : []));
   clock.title = people && A ? [chapter && plain(A, chapter.name), eraText(s, A.year)].filter(Boolean).join(', ') : '';
   time.setAttribute('aria-valuetext', people ? `Jahr ${here}` : age(w.t));
   time.style.setProperty('--at', `${((here - from) / (to - from)) * 100}%`);
