@@ -6,7 +6,7 @@ import type { Built } from './works';
 
 export const NO_CITY = 65535, NO_REALM = 65535, NO_FOLK = 255, NO_PROV = 65535;
 
-export interface Culture { id: number; race: number; name: string; color: string; speech: Speech; faith: number; /** Können von 0 (Steinzeit) bis etwa 1 (Buchdruck) */ tech: number; /** Erfindungen, Platz in `ARTS` und das Jahr dazu */ arts?: Record<number, number>; /** Volk, von dem es sich abgespalten hat */ from?: number; /** Jahr, in dem es entstanden ist, sonst seit Beginn */ since?: number; /** Jahr, in dem der Letzte seine Sprache sprach */ gone?: number }
+export interface Culture { id: number; race: number; name: string; color: string; speech: Speech; faith: number; /** Können von 0 (Steinzeit) bis etwa 1 (Buchdruck) */ tech: number; /** Erfindungen, Platz in `ARTS` und das Jahr dazu */ arts?: Record<number, number>; /** Stadtbewohner auf dem Höhepunkt, verblasst langsam */ high?: number; /** Volk, von dem es sich abgespalten hat */ from?: number; /** Jahr, in dem es entstanden ist, sonst seit Beginn */ since?: number; /** Jahr, in dem der Letzte seine Sprache sprach */ gone?: number }
 export interface Faith { id: number; name: string; color: string; since: number; /** Glaube, von dem er sich abgespalten hat */ from?: number; /** heilige Stadt */ holy?: number; /** wichtigstes Gebot, Platz in `RULES` */ rule?: number; /** Jahr, in dem der letzte Tempel verfiel */ gone?: number }
 
 export interface City {
