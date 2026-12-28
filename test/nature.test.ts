@@ -54,6 +54,16 @@ describe('Flüsse', () => {
       expect(size > 0 && size <= 1).toBe(true);
     }
   });
+  it('füllen Seen im Hochland, etwa so viele wie auf der Erde', () => {
+    const { pool, flow, to } = N.rivers, big = Array.from(pool).filter((a) => a >= 500).length;
+    // Auf der Erde gibt es rund 250 Seen über 500 km²
+    expect(big).toBeGreaterThan(15); expect(big).toBeLessThan(400);
+    for (let c = 0; c < S.n; c++) if (pool[c]) {
+      expect(land(c) && to[c] >= 0).toBe(true);
+      expect(pool[c]).toBeLessThanOrEqual(S.spacingKm ** 2 * 0.8);
+      expect(flow[c]).toBeGreaterThan(0);
+    }
+  });
   it('graben, ohne Land unter den Meeresspiegel zu drücken', () => {
     for (let c = 0; c < S.n; c++) if (land(c)) expect(W.f.height[c] + N.rivers.carve[c]).toBeGreaterThan(W.sea);
   });
