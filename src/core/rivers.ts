@@ -131,7 +131,7 @@ export function buildRivers(S: Sphere, height: Float32Array, sea: number, k: Cli
   // Tiefe Senken in Trockengebieten laufen nie voll. Bekommt eine mehr Wasser, als dort verdunsten kann, ist sie keine.
   {
     const level = route(), low = (c: number) => { for (let q = off[c]; q < off[c + 1]; q++) if (h[nb[q]] < h[c]) return false; return true; };
-    for (let c = 0; c < n; c++) if (height[c] > sea + 20 && !id[c] && thirst[c] > 0 && level[c] - h[c] > 90 && k.rain[c] < 420 && low(c)) pans.push(c);
+    for (let c = 0; c < n; c++) if (height[c] > sea + 20 && !id[c] && thirst[c] > 0 && level[c] - h[c] > 220 && k.rain[c] < 420 && low(c)) pans.push(c);
     route();
     pans = pans.filter((c) => flow[c] < 9 * thirst[c]);
   }
