@@ -143,6 +143,23 @@ describe('Plattentektonik', () => {
     expect((land[0] + land[1]) / 2).toBeGreaterThan(0.27);
     for (const x of land) expect(x).toBeLessThan(0.36);
   }, 60000);
+  it('Grabenbrüche liegen tief zwischen hohen Rändern im Inneren der Kontinente', () => {
+    let seen = 0;
+    for (const seed of ['graben1', 'graben2', 'graben3']) {
+      const w = createWorld(S, 'Test', seed, params('pangaea'));
+      for (let i = 0; i < 24; i++) driftStep(S, w);
+      const h = w.f.height, floor: number[] = [], rim: number[] = [];
+      for (let c = 0; c < S.n; c++) {
+        if (w.f.cause[c] !== Cause.Riss || w.t - w.f.causeT[c] < 10 || w.t - w.f.causeT[c] > 25) continue;
+        floor.push(h[c]);
+        for (let q = S.off[c]; q < S.off[c + 1]; q++) if (w.f.cause[S.nb[q]] !== Cause.Riss && h[S.nb[q]] > 0) rim.push(h[S.nb[q]]);
+      }
+      if (floor.length < 4) continue;
+      const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
+      seen++; expect(mean(rim)).toBeGreaterThan(mean(floor) + 500);
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
   it('hohe Berge haben eine Ursache', () => {
     const w = run('warum', 40);
     let high = 0, explained = 0;
