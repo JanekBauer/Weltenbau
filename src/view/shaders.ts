@@ -287,12 +287,13 @@ vec3 stars(vec3 way, float px) {
 // Abstand zum nächsten Fluss in Bandbreiten aus den vier Texeln ringsum, dazu wie sehr sich die vier widersprechen
 vec2 nearRiver(vec3 p) {
   vec3 a = abs(p); float n = float(textureSize(uRiver, 0).x), best = 9.0, most = 0.0; int m = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
-  vec3 q = p / a[m]; int u = (m + 1) % 3, v = (m + 2) % 3;
-  vec2 at = (vec2(q[u], q[v]) * 0.5 + 0.5) * n - 0.5, low = floor(at);
+  // So gedreht, dass die Seite des Würfels immer die dritte Achse ist
+  vec3 q = m == 0 ? p.yzx : m == 1 ? p.zxy : p; q /= abs(q.z);
+  vec2 at = (q.xy * 0.5 + 0.5) * n - 0.5, low = floor(at);
   vec3 e = normalize(vec3(p.z, 0.0, -p.x)), no = cross(p, e);
   for (int i = 0; i < 4; i++) {
     vec2 c = (low + vec2(i & 1, i >> 1) + 0.5) / n * 2.0 - 1.0;
-    vec3 t = q; t[u] = c.x; t[v] = c.y; t = normalize(t);
+    vec3 t = normalize(vec3(c, q.z)); t = m == 0 ? t.zxy : m == 1 ? t.yzx : t;
     vec4 r = textureLod(uRiver, t, 0.0); if (r.a < 0.02) continue;
     vec2 to = (r.rg * 255.0 - 128.0) / 127.0; float len = length(to); if (len < 0.02) continue;
     vec3 gap = (p - t) * 6371.0 / uRiverKm; float far = abs(dot(vec2(dot(gap, e), dot(gap, no)) - to, to / len)); best = min(best, far); most = max(most, far);
@@ -318,6 +319,16 @@ void main() {
       vec3 rim = normalize(p.x * E + p.y * N); float lit = smoothstep(-0.35, 0.45, dot(rim, uSun)), up = max(0.0, r - 1.0);
       space = mix(uSpace, vec3(0.012, 0.022, 0.045) + stars(normalize(p.x * 0.45 * E + p.y * 0.45 * N - C), px * 0.45) * (1.0 - lit * exp(-up * 14.0)), uSunMix);
       halo = mix(halo * glow, (vec3(0.22, 0.46, 0.92) * exp(-up * 24.0) * 0.55 + vec3(0.55, 0.75, 0.95) * exp(-up * 95.0) * 0.55) * (0.04 + 0.96 * lit), uSunMix); glow = 1.0;
+    }
+    if (uStyle == 1 || uStyle == 2) {
+      // Auf Papier liegt die Kugel mit weichem Schatten in einem gezeichneten Gradring
+      halo = -space * (uStyle == 1 ? vec3(0.42, 0.50, 0.62) : vec3(0.34));
+      if (r > 1.0) {
+        vec3 ink = uStyle == 1 ? vec3(0.30, 0.19, 0.10) : vec3(0.18); float turn = atan(p.x, p.y) * 57.29578, part = r * uScale / 57.29578, five = abs(fract(turn / 5.0 + 0.5) - 0.5) * 5.0 * part, ten = abs(fract(turn / 30.0 + 0.5) - 0.5) * 30.0 * part;
+        float ring = max(1.0 - smoothstep(0.4, 1.2, abs(r - 1.050) * uScale), 1.0 - smoothstep(0.8, 1.7, abs(r - 1.085) * uScale));
+        ring = max(ring, (1.0 - smoothstep(0.3, 1.0, five)) * step(1.050, r) * step(r, 1.068)); ring = max(ring, (1.0 - smoothstep(0.6, 1.4, ten)) * step(1.050, r) * step(r, 1.085));
+        space = mix(space, ink, ring * 0.62);
+      }
     }
     if (edge <= 0.0) { o = vec4(space + halo * glow, 1.0); return; }
     z = sqrt(max(0.0, 1.0 - min(1.0, r * r)));
@@ -667,7 +678,7 @@ void main() {
     lit = mix(lit, vec3(0.34, 0.58, 0.93) * (0.03 + 0.97 * smoothstep(-0.18, 0.4, high)), haze);
     col = mix(col * (0.62 + 0.38 * pow(z, 0.45)), lit, uSunMix);
     col = mix(space + halo * mix(0.5, 1.0, uSunMix), col, edge);
-  } else if (uGlobe == 1) { col *= 0.62 + 0.38 * pow(z, 0.45); col = mix(uSpace + vec3(0.36, 0.52, 0.58) * 0.5, col, edge); }
+  } else if (uGlobe == 1) { col *= 0.62 + 0.38 * pow(z, 0.45); col = mix(space + halo * 0.5, col, edge); }
   else col = mix(uSpace, col, edge);
   o = vec4(col, 1.0);
 }`;
@@ -756,6 +767,8 @@ void main() {
     vec3 C = vec3(cos(uLat) * sin(uLon), sin(uLat), cos(uLat) * cos(uLon)), E = vec3(cos(uLon), 0.0, -sin(uLon));
     if (dot(d, C) < 0.25) return;
     at = vec2(dot(d, E), dot(d, cross(C, E)));
+    // Kein Zeichen darf über den Rand der Kugel ragen
+    if (length(at) + uGlyphStep * 0.75 > 1.0) return;
   } else { float x = lon - uLon; at = vec2((x - 2.0 * PI * floor(x / (2.0 * PI) + 0.5)) * uKx, lat - uLat); }
   at = at * uScale + uCenter;
   float step_ = uGlyphStep * uScale;

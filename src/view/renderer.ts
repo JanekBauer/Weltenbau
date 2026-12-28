@@ -14,6 +14,9 @@ import { STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, paintFrag, copyFrag
 
 const DATA_W = 512;
 export const SPACE = '#153243';
+const DEEP = [0x15 / 255, 0x32 / 255, 0x43 / 255];
+/** Grund um Karte und Globus: auf Papier heller */
+const SPACES: Record<number, number[]> = { 1: [0.82, 0.73, 0.55], 2: [0.90, 0.90, 0.88] };
 /** Hintergrund des Reliefs bei gezeichneten Karten und Nachtkarte: Farbe und Anteil statt Himmel */
 const BLANK: Record<number, number[]> = { 1: [0.90, 0.82, 0.65, 1], 2: [0.95, 0.95, 0.93, 1], 4: [0.05, 0.10, 0.15, 1] };
 /** Stand der Sonne nach rechts, oben und zum Betrachter hin: Tag, Abend, Nacht */
@@ -322,7 +325,7 @@ export class WorldRenderer {
     if (this.cloudMix > 0 && !this.cloudFresh) { this.cloudCube.faces.forEach((f, face) => { u.uFace = face; this.pass(this.prog.cloud, f, this.cloudCube.size, this.cloudCube.size); }); this.cloudFresh = true; }
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     u.uDetail = this.detail; u.uPlateMix = this.plateMix; u.uSel = this.selected; u.uSwift = this.swift ? 1 : 0;
-    u.uStyle = this.style; u.uFields = this.fields; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge; u.uCloudMix = c.mode === 'relief' ? 0 : this.cloudMix; u.uSunMix = this.sunMix;
+    u.uStyle = this.style; u.uSpace = SPACES[this.style] ?? DEEP; u.uFields = this.fields; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge; u.uCloudMix = c.mode === 'relief' ? 0 : this.cloudMix; u.uSunMix = this.sunMix;
     u.uSeason = [-Math.cos(2 * Math.PI * this.season), Math.sin(2 * Math.PI * this.season), this.seasonMix];
     u.uGlyphs = signs ? 1 : 0;
     if (c.mode === 'relief') { this.drawRelief(w, h, k, woods); return; }
