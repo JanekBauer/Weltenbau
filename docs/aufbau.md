@@ -226,6 +226,8 @@ Im Relief wird zuerst die Karte des sichtbaren Ausschnitts von oben gezeichnet u
 
 In Bewegung zeichnet die Karte einfacher (`swift`: das Schräglicht entsteht aus Nachbarpunkten) und auf langsamen Geräten gröber (`view/pace.ts` misst den Bildabstand). 220 ms nach der letzten Bewegung kommt das genaue Bild. Ändert sich nichts, wird nicht gezeichnet: Wer den Inhalt der Karte ändert, muss `stamp` im Zeichner erhöhen.
 
+Im Stil „Aus dem All“ kommen Sonne, Nachtseite, Lufthülle und Sterne dazu (`sunMix`), alles gerechnet je Bildpunkt. Die Sonne steht fest links über dem Betrachter, damit beim Drehen die Tagseite vorn bleibt. Die Wolken malt `cloudFrag` einmal je Klima auf einen eigenen Würfel (`cloudCube`), danach kosten sie nur zwei Blicke in eine Textur. Sie folgen dem Regen, Tiefs wickeln sie auf. Zu sehen sind sie nur beim Ansehen von Landschaft oder Höhen, nie mit einem Werkzeug oder unter Reichen, und beim Hineinzoomen lösen sie sich auf.
+
 `view/styles.ts` nennt die Kartenstile. Die Nummer geht als `uStyle` an den Shader, der Land, Meer, Küste und Flüsse umfärbt. `ui/storymap.ts` nimmt daraus Tinte und Papier für Namen und Zeichen. Der Stil gehört zum Gerät (`setting('stil')`), nicht zur Weltdatei.
 
 `core/template.ts` liest ein eigenes Bild als Vorlage: Farben (Land oder Meer) oder Graustufen (Höhen in Metern). `createWorld` bekommt daraus je Zelle Landanteil und Höhe (`trace`), die Küste läuft dort, wo eine Zelle halb Land ist. Platten und Meeresboden würfelt sie wie sonst dazu, `params.layout` ist dann `vorlage`. Das Bild selbst steht nicht in der Weltdatei.

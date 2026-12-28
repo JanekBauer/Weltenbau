@@ -117,6 +117,7 @@ const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const nameRow = h('label', { class: 'worldname' }, h('span', {}, 'Name der Welt'));
 const look = h('select', { id: 'kartenstil', onchange: () => { setStyle(+look.value); setting('stil', STYLES[+look.value].key); } }, ...STYLES.map((x, i) => h('option', { value: i }, x.name)));
+const cloudy = h('input', { type: 'checkbox', checked: setting('wolken') !== 'aus', onchange: () => { setting('wolken', cloudy.checked ? 'an' : 'aus'); redraw(); } }), skies = h('label', { class: 'check', hidden: true }, cloudy, h('span', {}, 'Wolken zeigen'));
 /** Untermenü. Es ist immer höchstens eines offen. */
 const group = (title: string, ...kids: Node[]) => h('details', { name: 'menue', class: 'group' }, h('summary', {}, title), ...kids);
 const menu = h('div', { class: 'menu', id: 'menu', hidden: true }, nameRow,
@@ -125,7 +126,7 @@ const menu = h('div', { class: 'menu', id: 'menu', hidden: true }, nameRow,
   group('Bilder und Ausfuhr', item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Zeitraffer als Video', openLapse), item('Für andere Programme', openExport)),
   group('Nachschlagen', item('Alle Städte', openTowns), item('Stammbaum der Völker', openKin), item('Weltbuch', openBook), item('Diagramme', () => openCharts()), item('Kalender', openCalendar)),
   group('Spielen und erzählen', item('Herrscher spielen', () => openRole()), item('Was wäre wenn', openBranches), item('Notiz setzen', () => pinNext(-1))),
-  group('Einstellungen', h('div', { class: 'field' }, h('label', { for: 'kartenstil' }, 'Kartenstil'), look),
+  group('Einstellungen', h('div', { class: 'field' }, h('label', { for: 'kartenstil' }, 'Kartenstil'), look), skies,
     // Ohne Maus oder Touchpad gibt es hier nichts einzustellen
     h('div', { class: 'wheel' }, wheel.el, h('p', { class: 'hint' }, 'Falls Zoomen und Schieben vertauscht sind, stell hier dein Gerät ein.'))),
   item('Bedienung', helpDialog));
@@ -274,7 +275,7 @@ let viewDirty = true, fieldsDirty = false, storyDirty = false, frame = 0, lastFr
 /** Bis wann die Karte als bewegt gilt, und ob das vorige Bild neu gezeichnet wurde */
 let movingUntil = 0, drew = false, lastAt = '';
 const flow = new Pace();
-const target = { paint: 0, plates: 0, detail: 1, layer: 0 };
+const target = { paint: 0, plates: 0, detail: 1, layer: 0, sun: 0, cloud: 0 };
 /** Eine frisch entstandene Welt dreht am Ende ihre Landseite nach vorn, außer man hat sie schon selbst gedreht. */
 let turnToLand = false, glide: { lon: number; lat: number; scale: number } | null = null;
 /** Fährt sanft zu einem Ort. */
@@ -309,7 +310,10 @@ function tick(now: number) {
   const layer = layerNumber((st.layer === 'landschaft' || isStory(st.layer)) && (!still || !s.nature) ? 'gelaende' : st.layer);
   if (view.layer !== layer && (view.layerMix <= 0 || layer > 0)) view.layer = layer || view.layer;
   target.layer = layer ? 1 : 0;
-  for (const [key, goal] of [['paintMix', target.paint], ['layerMix', target.layer], ['plateMix', target.plates], ['detail', target.detail]] as const) {
+  // Sonne, Nacht und Wolken gibt es nur beim bloßen Ansehen der Landschaft, sonst verdecken sie, worum es geht
+  const space = STYLES[view.style].key === 'satellit' && st.tool === 'ansehen' && (st.layer === 'landschaft' || st.layer === 'gelaende');
+  target.sun = space ? 1 : 0; target.cloud = space && cloudy.checked && still && s.nature ? 1 : 0;
+  for (const [key, goal] of [['paintMix', target.paint], ['layerMix', target.layer], ['plateMix', target.plates], ['detail', target.detail], ['sunMix', target.sun], ['cloudMix', target.cloud]] as const) {
     const d = goal - view[key];
     if (Math.abs(d) <= step || (key === 'detail' && goal === 0)) view[key] = goal;
     else { view[key] += Math.sign(d) * step; moving = true; }
@@ -528,7 +532,7 @@ function openArea(id: string) {
 }
 /** Noch einmal auf denselben Bereich getippt, schließt ihn. */
 function pickArea(id: string) { if (id === st.area && st.open && !(phone.matches && st.panel)) { st.open = false; setTool('ansehen'); } else openArea(id); }
-function setStyle(i: number) { view.style = storyMap.style = i; look.value = String(i); redraw(); }
+function setStyle(i: number) { view.style = storyMap.style = i; look.value = String(i); skies.hidden = STYLES[i].key !== 'satellit'; redraw(); }
 function setMode(m: Mode) { glide = null; cam.setMode(m); setting('ansicht', m); swivel.hidden = m !== 'relief'; refresh(); }
 let otherKm = 160;
 function setTool(t: Tool) {
