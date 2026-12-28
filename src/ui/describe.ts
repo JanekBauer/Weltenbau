@@ -115,7 +115,7 @@ export function natureText(w: World, N: Nature, c: number, name: (d: number) => 
   if (L.ore[c]) out.push(`Im Boden ${w.f.ore[c] ? 'hast du' : 'liegt'} ${ORE_NAMES[L.ore[c]]}${w.f.ore[c] ? ' versteckt' : ''}. ${ORE_WHY[L.ore[c]]}`);
   return out.join(' ');
 }
-const ORE_WHY = ['', '', 'Eisen lagert vor allem in sehr alten Kontinenten.', 'Kupfer steigt mit heißem Wasser unter Vulkanketten auf.', 'Silber setzt sich in Rissen von Gebirgen ab.', 'Gold findet sich bei alten und jungen Vulkanen.', 'Kohle ist aus früheren Sumpfwäldern entstanden.', 'Salz bleibt zurück, wo Meerwasser verdunstet ist.', 'Edelsteine wachsen unter hohem Druck tief in Gebirgen.', 'Sternerz kommt aus heißen Stellen tief im Erdmantel.'];
+const ORE_WHY = ['', '', 'Eisen lagert vor allem in sehr alten Kontinenten.', 'Kupfer steigt mit heißem Wasser unter Vulkanketten auf.', 'Silber setzt sich bei Vulkanen und in Rissen von Gebirgen ab.', 'Gold findet sich bei Vulkanen und in alten Gebirgen, die das Wetter tief abgetragen hat.', 'Kohle ist aus Sumpfwäldern entstanden, die vor langer Zeit am Fuß von Gebirgen wuchsen.', 'Salz bleibt zurück, wo Meerwasser verdunstet ist.', 'Edelsteine wachsen unter hohem Druck, tief in Gebirgen und unter den ältesten Kernen der Kontinente.', 'Sternerz kommt aus heißen Stellen tief im Erdmantel.'];
 
 export function motion(w: World, plate: number, d: Vec3): { deg: number; speed: number } {
   const p = w.plates.find((q) => q.id === plate);

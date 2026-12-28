@@ -119,6 +119,15 @@ describe('Landschaft', () => {
     expect(mean((c) => shore(c) && N.climate.current[c] < -4)).toBeGreaterThan(mean((c) => shore(c) && N.climate.current[c] > 0));
     for (let c = 0; c < S.n; c++) if (land(c) && !N.rivers.lake[c]) expect(N.fish[c]).toBe(0);
   });
+  it('legt Bodenschätze dorthin, wo sie entstehen: Kupfer an Vulkane, Kohle ins Flachland, Edelsteine nicht an junge Küsten', () => {
+    // Eine Welt hat nur wenige Funde je Sorte, deshalb zählen mehrere Startwerte des Zufallsfelds zusammen
+    const near = new Uint8Array(S.n); N.land.volcano.forEach((v, c) => { if (v) { near[c] = 1; for (let q = S.off[c]; q < S.off[c + 1]; q++) near[S.nb[q]] = 1; } });
+    const share = (l: number[]) => l.filter((c) => near[c]).length / Math.max(1, l.length), all = [...near.keys()].filter(land), found: Record<number, number[]> = {};
+    for (let i = 0; i < 12; i++) buildNature(S, { cells: S.n, seed: `erz${i}`, f: W.f, sea: W.sea, params: W.climate }).land.ore.forEach((o, c) => { if (o) (found[o] ??= []).push(c); });
+    expect(share(found[Ore.Kupfer])).toBeGreaterThan(2.5 * share(all));
+    for (const c of found[Ore.Kohle]) expect(W.f.height[c] - W.sea).toBeLessThan(700);
+    for (const c of found[Ore.Edelsteine]) expect([Cause.Kollision, Cause.Kern]).toContain(W.f.cause[c]);
+  });
   it('wiederholt sich bei gleichem Startwert', () => expect(build()).toEqual(N));
   it('übernimmt Gemaltes und lässt es wieder los', () => {
     let c = 0;
