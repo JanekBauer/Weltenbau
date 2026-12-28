@@ -18,6 +18,7 @@ import { BIOME_NAMES, ORE_NAMES } from './core/land';
 import { isStory, layerNumber, legend, type Layer } from './ui/layers';
 import { AREAS, HOME, areaOf, areaWithTool, areaWithView, toolInfo, type Era, type Tool } from './ui/areas';
 import { CityView } from './ui/cityview';
+import { Flight } from './ui/flight';
 import { JourneyPage, type Trip } from './ui/journey';
 import { FATES, fate, whyNot, type Fate } from './core/history/fate';
 import { NotePage } from './ui/notes';
@@ -118,7 +119,7 @@ const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const nameRow = h('label', { class: 'worldname' }, h('span', {}, 'Name der Welt'));
 const look = h('select', { id: 'kartenstil', onchange: () => { setStyle(+look.value); setting('stil', STYLES[+look.value].key); } }, ...STYLES.map((x, i) => h('option', { value: i }, x.name)));
-const drawnOn = h('input', { type: 'checkbox', checked: setting('zeichen') !== 'aus', onchange: () => { setting('zeichen', drawnOn.checked ? 'an' : 'aus'); view.glyphs = drawnOn.checked; redraw(); } }), drawn = h('div', { class: 'skies', hidden: true }, h('label', { class: 'check' }, drawnOn, h('span', {}, 'Bäume, Berge und Schiffe zeichnen')));
+const drawnOn = h('input', { type: 'checkbox', checked: setting('zeichen') !== 'aus', onchange: () => { setting('zeichen', drawnOn.checked ? 'an' : 'aus'); view.glyphs = storyMap.models = drawnOn.checked; redraw(); } }), drawn = h('div', { class: 'skies', hidden: true }, h('label', { class: 'check' }, drawnOn, h('span', {}, 'Bäume, Berge, Städte und Schiffe zeichnen')));
 const cloudy = h('input', { type: 'checkbox', checked: setting('wolken') !== 'aus', onchange: () => { setting('wolken', cloudy.checked ? 'an' : 'aus'); redraw(); } }), hours = choice<'0' | '1' | '2'>('Sonne über dem Globus', [['0', 'Tag'], ['1', 'Abend'], ['2', 'Nacht']], '0', (v) => { view.hour = +v; redraw(); });
 const skies = h('div', { class: 'skies', hidden: true }, h('label', { class: 'check' }, cloudy, h('span', {}, 'Wolken zeigen')), hours.el);
 /** Untermenü. Es ist immer höchstens eines offen. */
@@ -229,6 +230,7 @@ const journey = new JourneyPage(s, {
   close: () => { st.trip = null; if (phone.matches) closeSheet(); else openPage(null); },
   change: (t) => { st.trip = t; refresh(); },
   again: () => { st.trip = null; openPage(null); setTool('reise'); },
+  fly: () => (flight ? land() : takeOff()), flying: () => !!flight,
 });
 const panel = new Panel(s, {
   closePlace: () => { st.place = null; settle(); },
@@ -292,6 +294,29 @@ const target = { paint: 0, plates: 0, detail: 1, layer: 0, sun: 0, cloud: 0, sea
 let turnToLand = false, glide: { lon: number; lat: number; scale: number } | null = null;
 /** Fährt sanft zu einem Ort. */
 function fly(d: Vec3, scale = cam.scale) { const [lon, lat] = toLonLat(d); glide = { lon, lat, scale }; redraw(); }
+/** Flug über einer Reise, und was danach wieder gelten soll */
+let flight: Flight | null = null, before: { mode: Mode; layer: Layer; scale: number; yaw: number; tilt: number } | null = null;
+function takeOff() {
+  const j = journey.find(st.trip);
+  if (!j || j.pts.length < 2) return;
+  before = { mode: cam.mode, layer: st.layer, scale: cam.scale, yaw: cam.yaw, tilt: cam.tilt };
+  turnToLand = false; glide = null;
+  if (cam.mode !== 'relief') setMode('relief');
+  if (s.nature) setLayer('landschaft');
+  flight = new Flight(cam, j);
+  if (phone.matches) { st.panel = false; layout(); }
+  say('Tippe auf die Karte, um den Flug anzuhalten.');
+  refresh(); redraw();
+}
+/** Ende des Flugs. Die Karte steht dann wieder so wie vorher, aber dort, wo der Reisende ist. */
+function land() {
+  if (!flight || !before) return;
+  const at = flight.at, was = before;
+  flight = before = null;
+  if (st.layer === 'landschaft') setLayer(was.layer);
+  if (cam.mode === 'relief') { cam.yaw = was.yaw; cam.tilt = was.tilt; if (was.mode !== 'relief') setMode(was.mode); cam.scale = was.scale; [cam.lon, cam.lat] = toLonLat(at); cam.limit(); }
+  refresh(); redraw();
+}
 function redraw() { viewDirty = true; if (!frame) frame = requestAnimationFrame(tick); }
 function tick(now: number) {
   frame = 0;
@@ -312,6 +337,7 @@ function tick(now: number) {
   if (target.sun && A !== litBy) { litBy = A; const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop)); view.lights(towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }))); }
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
   let moving = !!stroke;
+  if (flight) { if (st.trip && st.page?.kind === 'reise' && cam.mode === 'relief' && flight.step(Math.min(gap, 60))) moving = true; else land(); }
   if (glide) {
     const k = calm.matches ? 1 : 1 - Math.exp(-Math.min(gap, 50) / 180), dx = Math.atan2(Math.sin(glide.lon - cam.lon), Math.cos(glide.lon - cam.lon)), dy = glide.lat - cam.lat, dz = Math.log(glide.scale / cam.scale), was = [cam.lon, cam.lat, cam.scale];
     cam.lon += dx * k; cam.lat += dy * k; cam.scale *= Math.exp(dz * k); cam.limit();
@@ -348,7 +374,7 @@ function tick(now: number) {
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
   overlay.draw({ plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
-  if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), from: st.trip?.from ?? -1 });
+  if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
   if (moving) viewDirty = true;
   if ((viewDirty || movingUntil) && !frame) frame = requestAnimationFrame(tick);
 }
@@ -552,7 +578,7 @@ function openArea(id: string) {
 }
 /** Noch einmal auf denselben Bereich getippt, schließt ihn. */
 function pickArea(id: string) { if (id === st.area && st.open && !(phone.matches && st.panel)) { st.open = false; setTool('ansehen'); } else openArea(id); }
-function setStyle(i: number) { view.style = storyMap.style = i; look.value = String(i); skies.hidden = STYLES[i].key !== 'satellit'; drawn.hidden = !STYLES[i].drawn && cam.mode !== 'relief'; view.glyphs = drawnOn.checked; redraw(); }
+function setStyle(i: number) { view.style = storyMap.style = i; look.value = String(i); skies.hidden = STYLES[i].key !== 'satellit'; drawn.hidden = !STYLES[i].drawn && cam.mode !== 'relief'; view.glyphs = storyMap.models = drawnOn.checked; redraw(); }
 function setMode(m: Mode) { glide = null; cam.setMode(m); setting('ansicht', m); swivel.hidden = m !== 'relief'; drawn.hidden = !STYLES[view.style].drawn && m !== 'relief'; refresh(); }
 let otherKm = 160;
 function setTool(t: Tool) {
@@ -1008,8 +1034,8 @@ const input = new Input(over, {
     strokeProv = -1;
     if (!whose.hidden) fillWhose();
   },
-  pan(dx, dy) { turnToLand = false; glide = null; cam.panBy(dx, dy); redraw(); },
-  zoom(x, y, f) { turnToLand = false; glide = null; cam.zoomAt(x, y, f); redraw(); },
+  pan(dx, dy) { land(); turnToLand = false; glide = null; cam.panBy(dx, dy); redraw(); },
+  zoom(x, y, f) { land(); turnToLand = false; glide = null; cam.zoomAt(x, y, f); redraw(); },
   busy: () => !menu.hidden,
   twice(x, y) {
     if (st.tool !== 'ansehen' || st.pinning !== null || st.moving >= 0) return false;
@@ -1019,6 +1045,7 @@ const input = new Input(over, {
     return true;
   },
   tap(x, y, touch) {
+    if (flight) { land(); return; }
     tapped = cam.toDir(x, y);
     tappedAt = { t: performance.now(), x, y };
     if (!tapped && phone.matches && st.panel) { closeSheet(); return; }
@@ -1057,7 +1084,7 @@ window.addEventListener('keydown', (e) => {
   if (at.matches('input[type=text], textarea')) return;
   // Mitten im Strich oder beim Ziehen einer Stadt gelten keine Tasten
   if (stroke || dragging || carried >= 0) return;
-  if (e.key === 'Escape') { if (!menu.hidden) { toggleMenu(false); menuBtn.focus(); } else if (st.pinning !== null) { st.pinning = null; note.classList.remove('on'); } else if (st.moving >= 0) { st.moving = -1; note.classList.remove('on'); } else if (st.draft) { st.draft = null; settle(); } else if (st.place) { st.place = null; settle(); } else if (st.page) openPage(null); else if (toolInfo(st.tool)) setTool('ansehen'); else if (st.over) openPage(null); else if (st.open) pickArea(st.area); return; }
+  if (e.key === 'Escape') { if (flight) land(); else if (!menu.hidden) { toggleMenu(false); menuBtn.focus(); } else if (st.pinning !== null) { st.pinning = null; note.classList.remove('on'); } else if (st.moving >= 0) { st.moving = -1; note.classList.remove('on'); } else if (st.draft) { st.draft = null; settle(); } else if (st.place) { st.place = null; settle(); } else if (st.page) openPage(null); else if (toolInfo(st.tool)) setTool('ansehen'); else if (st.over) openPage(null); else if (st.open) pickArea(st.area); return; }
   if (at.matches('select')) return;
   if (e.ctrlKey || e.metaKey) {
     const k = e.key.toLowerCase();

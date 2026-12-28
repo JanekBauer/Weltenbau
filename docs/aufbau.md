@@ -65,6 +65,7 @@ Grabenbrüche wie in Ostafrika (`tear`, Ursache `Riss`) laufen 900 bis 3800 km d
    Gestein wandert mit seiner Platte (`carryRock`). Das Mitteln zwischen den Zellen wird ausgeglichen, sonst wären alte Bergzüge nach 200 Mio. Jahren glatt: Mitten im Land ist der Höhenunterschied im Umkreis von 100 km wie auf der Erde rund 300 m.
    Land geht bei Zusammenstößen verloren und wächst an ruhigen Küsten nach. Fehlt viel, schwimmen die verdickten Kontinente höher auf. So bleiben auch nach 1200 Mio. Jahren 28 bis 30 % Land, und alle 400 bis 800 Mio. Jahre entsteht ein neuer Urkontinent.
    Vor ruhigen Küsten häuft sich Schutt zu Schelf, Kontinentalhang und Fächer (`marginDepth`), an Gräben und jungen Rissen nicht. Vorbild ist die Höhenverteilung der Erde: 4 % der Oberfläche liegen zwischen 0 und −200 m, 13 % zwischen −200 und −3000 m, 10 % zwischen 500 und 2000 m.
+   Neuer Meeresboden (`fillGaps`) wächst in Abschnitten von rund 550 km Breite, auf Kreisen um den Drehpol der beiden Platten. Jeder Abschnitt baut für je 30 Mio. Jahre mal der einen, mal der anderen Seite mehr an. So bekommt der Rücken Stufen. An den Nähten entsteht Boden, der schon 26 Mio. Jahre alt zählt und deshalb tiefer liegt: die Bruchzonen, die quer über den Ozean mitwandern.
 6. Abtauchender Boden zieht seine Platte schneller, Zusammenstöße bremsen. Lange aneinandergepresste Kontinente verwachsen, große Platten brechen.
 
 Von Hand eingesetzte Platten (`plates.ts`) sind danach Platten wie alle anderen. `Plate.id` ist zugleich der Platz in `World.plates` und steht in einem Byte je Zelle, deshalb wird nie eine Nummer frei und bei 255 ist Schluss. Eine neue Platte bewegt sich zunächst wie ihre Umgebung. Name und Pfeil sitzen an der Stelle aus `plateHearts`: am Schwerpunkt, oder tief im Inneren der Platte, wenn der Schwerpunkt daneben fällt.
@@ -250,7 +251,9 @@ Jahreszeiten (`season`, `seasonMix`) sind nur gezeichnet. Aus Jahresmittel und S
 
 Auf Pergament und in Tusche stehen gezeichnete Berge, Hügel und Bäume (`glyphs.ts` malt die Vorlagen). Jede Nummer gehört zu einem festen Ort auf der Kugel, gleichmäßig verteilt und von Nord nach Süd gezählt, damit Südliches Nördliches verdeckt. `glyphVert` wählt das Zeichen erst auf der Grafikkarte nach Höhe, Rauheit und Landschaft. Beim Hineinzoomen wachsen die Zeichen, bis eine viermal so dichte Verteilung übernimmt. Auf hoher See stehen Wellen, selten ein Schiff oder ein Ungeheuer.
 
-Im Relief stehen in der Ansicht Landschaft ab `scale` 1100 farbige Bäume (`woods.ts`), nach demselben Muster aus festen Orten. Es sind aufrechte Karten mit Tiefenprüfung, die Ränder glättet die Mehrfachabtastung. Der Fuß wird mit derselben Feinheit berechnet, die das Gitter dort hat, sonst schwebt er. Das Häkchen `zeichen` schaltet beides ab.
+Im Relief stehen in der Ansicht Landschaft ab `scale` 1100 farbige Bäume (`woods.ts`), nach demselben Muster aus festen Orten. Es sind aufrechte Karten mit Tiefenprüfung, die Ränder glättet die Mehrfachabtastung. Der Fuß wird mit derselben Feinheit berechnet, die das Gitter dort hat, sonst schwebt er. Das Häkchen `zeichen` schaltet beides ab. Städte erscheinen im Relief ab 7 km je Bildpunkt und auf gezeichneten Karten ab 11 als kleine Modelle (`model.ts`), gezeichnet von `StoryMap` auf der Fläche darüber.
+
+`ui/flight.ts` fliegt eine geplante Reise im Relief ab. Während des Flugs gehört die Kamera ihm; Tippen, Schieben, Zoomen und Escape beenden ihn über `land` in `main.ts`, das die vorige Ansicht zurückholt.
 
 Den Stadtplan zeichnet `ui/cityview.ts` auf eine 2D-Fläche. Dächer, Schatten und Baumkronen rechnet `view/townart.ts` einmal je Plan aus und legt sie als fertige Pfade ab. Beim Schieben und Zoomen werden sie nur noch gefüllt, je Helligkeit ein Pfad für alle Häuser zusammen.
 

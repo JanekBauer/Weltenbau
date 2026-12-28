@@ -17,6 +17,10 @@ import { add, apply, clamp, cross, dot, eastNorth, len, norm, rotation, scale, s
 import { EARTHLIKE, Cause, NO_PLATE, emptyFields, type Fields, type Params, type Plate, type World } from './world';
 
 export const STEP_MYR = 5;
+/** Üblicher Abstand der großen Querstörungen am Mittelozeanischen Rücken */
+const FAULT_KM = 550;
+/** Bruchzonen liegen so tief, als wäre ihr Boden um so viele Millionen Jahre älter */
+const FAULT_AGE = 26;
 /** 1 cm pro Jahr = 10 km je Million Jahre, als Winkel auf der Kugel */
 export const CM_YR = 10 / RADIUS_KM;
 const MAX_PLATES = 250;
@@ -448,6 +452,44 @@ function carryRock(S: Sphere, F: Fields, live: Plate[], back: { id: number; m: M
   return { G, under, clash, rel };
 }
 
+/**
+ * Neuer Meeresboden entsteht nicht an einer glatten Linie. Der Rücken ist in Abschnitte zerlegt, die an Querstörungen gegeneinander
+ * versetzt sind. Jeder Abschnitt baut mal der einen, mal der anderen Platte mehr Boden an und wandert dadurch zur Seite.
+ * Die Störungen laufen auf Kreisen um den Drehpol der beiden Platten und bleiben als lange Narben im Boden stehen (Bruchzonen).
+ */
+function fillGaps(S: Sphere, W: World, G: Fields, noise: Noise3, dt: number) {
+  const { n, pos, off, nb } = S, spin = new Map(W.plates.map((p) => [p.id, p.w]));
+  // Von allen Rändern zugleich hineinwachsen und je Zelle die beiden nächsten Platten samt Abstand merken
+  const p1 = new Uint8Array(n).fill(NO_PLATE), p2 = new Uint8Array(n).fill(NO_PLATE), d1 = new Uint16Array(n), d2 = new Uint16Array(n), open: number[] = [], cells: number[] = [], by: number[] = [], far: number[] = [];
+  for (let c = 0; c < n; c++) {
+    if (G.plate[c] === NO_PLATE) { open.push(c); continue; }
+    for (let q = off[c]; q < off[c + 1]; q++) if (G.plate[nb[q]] === NO_PLATE) { cells.push(c); by.push(G.plate[c]); far.push(0); break; }
+  }
+  for (let x = 0; x < cells.length; x++) for (let q = off[cells[x]]; q < off[cells[x] + 1]; q++) {
+    const m = nb[q], p = by[x], d = far[x] + 1;
+    if (G.plate[m] !== NO_PLATE || p1[m] === p || p2[m] !== NO_PLATE) continue;
+    if (p1[m] === NO_PLATE) { p1[m] = p; d1[m] = d; } else { p2[m] = p; d2[m] = d; }
+    cells.push(m); by.push(p); far.push(d);
+  }
+  const width = Math.max(FAULT_KM, 5 * S.spacingKm), era = Math.floor(W.t / 30);
+  for (const c of open) {
+    const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2];
+    let to = p1[c], scar = 0;
+    if (p2[c] !== NO_PLATE) {
+      const a = Math.min(p1[c], p2[c]), b = Math.max(p1[c], p2[c]), da = p1[c] === a ? d1[c] : d2[c], turn = sub(spin.get(a)!, spin.get(b)!);
+      if (len(turn) > 0) {
+        const at = (Math.acos(clamp(dot(norm(turn), [x, y, z]), -1, 1)) * RADIUS_KM) / width, u = at + 0.6 * noise(at * 0.7, a * 3.7, b * 5.3), part = Math.floor(u);
+        const lean = 0.45 * (2 * mulberry32(hashStr(`ruecken${W.seed}:${a}-${b}:${part}:${era}`))() - 1);
+        to = da - 0.5 < (d1[c] + d2[c] - 1) * (0.5 + lean) ? a : b;
+        if (Math.min(u - part, part + 1 - u) * width < 0.8 * S.spacingKm) scar = FAULT_AGE;
+      }
+    }
+    G.plate[c] = to; G.age[c] = scar;
+    G.height[c] = oceanDepth(scar) + 250 * noise(x * 20, y * 20, z * 20);
+    G.cause[c] = Cause.Ruecken; G.causeT[c] = W.t + dt;
+  }
+}
+
 /** Ein Zeitschritt. Verändert `W` direkt. */
 export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   const { n, pos, off, nb } = S, F = W.f, k = dt / 5;
@@ -476,18 +518,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   const { G, under, clash, rel } = carryRock(S, F, live, back, nearRim, contCells, seaAge, dt);
 
   // --- 2. Lücken: neuer Ozeanboden am Mittelozeanischen Rücken ---
-  {
-    const queue: number[] = [];
-    for (let c = 0; c < n; c++) if (G.plate[c] !== NO_PLATE) for (let q = off[c]; q < off[c + 1]; q++) if (G.plate[nb[q]] === NO_PLATE) { queue.push(c); break; }
-    for (let x = 0; x < queue.length; x++) for (let q = off[queue[x]]; q < off[queue[x] + 1]; q++) {
-      const m = nb[q];
-      if (G.plate[m] !== NO_PLATE) continue;
-      G.plate[m] = G.plate[queue[x]];
-      G.height[m] = oceanDepth(0) + 250 * noise(pos[m * 3] * 20, pos[m * 3 + 1] * 20, pos[m * 3 + 2] * 20);
-      G.cause[m] = Cause.Ruecken; G.causeT[m] = W.t + dt;
-      queue.push(m);
-    }
-  }
+  fillGaps(S, W, G, noise, dt);
   W.t += dt;
   const mark = (c: number, cause: number, by: number) => { G.cause[c] = cause; G.causeT[c] = W.t; G.causeBy[c] = by; };
 

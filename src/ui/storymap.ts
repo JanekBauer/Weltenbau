@@ -8,6 +8,8 @@ import { add, norm, scale, type Vec3 } from '../core/vec';
 import type { Sphere } from '../core/sphere';
 import type { Camera } from '../view/camera';
 import type { WorldRenderer } from '../view/renderer';
+import { figure } from '../view/tin';
+import { FOOT, MODEL, lookOf, townModel } from '../view/model';
 import { STYLES } from '../view/styles';
 import { armsOf } from '../core/history/arms';
 import { drawArms } from './arms';
@@ -95,6 +97,9 @@ export class StoryMap {
 
   /** Kartenstil, Platz in `STYLES` */
   style = 0;
+  /** Städte als kleine Modelle, wo es passt */
+  models = true;
+  private art = new Map<string, HTMLCanvasElement>();
   constructor(canvas: HTMLCanvasElement, private cam: Camera, private s: Session) { this.g = canvas.getContext('2d')!; }
   forget() { this.of = undefined; }
 
@@ -167,7 +172,21 @@ export class StoryMap {
     for (const q of [j.pts[0], j.pts[j.pts.length - 1]]) this.flag(cam.toScreen(q.at));
   }
 
-  draw(o: { layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
+  private drawRider(r: { at: Vec3; sea: boolean; left: boolean }) {
+    const { g } = this, p = this.cam.toScreen(r.at);
+    if (!p) return;
+    g.save(); g.translate(...p); g.scale(1.9, 1.9);
+    g.beginPath(); g.ellipse(0, 0, 11, 4.4, 0, 0, 7); g.lineWidth = 3; g.strokeStyle = PAPER; g.stroke(); g.lineWidth = 1.5; g.strokeStyle = RED; g.stroke();
+    if (r.sea) {
+      if (r.left) g.scale(-1, 1);
+      g.strokeStyle = '#14303f'; g.lineWidth = 0.8; g.lineJoin = 'round';
+      const part = (d: string, fill: string) => { const q = new Path2D(d); g.fillStyle = fill; g.fill(q); g.stroke(q); };
+      part('M-8 -4H9L6 1H-6Z', '#8a5f3c'); part('M0 -4V-20', 'none'); part('M0 -18Q8 -13 7 -6H0Z', '#f6ead0'); part('M-1 -16Q-6 -11 -6 -6H-1Z', '#f6ead0'); part('M0 -20L-5 -18.6L0 -17.4Z', RED);
+    } else { if (r.left) g.scale(-1, 1); figure(g, 3, '#a3195b', { back: true }); }
+    g.restore();
+  }
+
+  draw(o: { layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; /** Reisender während eines Flugs */ rider?: { at: Vec3; sea: boolean; left: boolean } | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
     const { g, cam } = this, A = this.s.age, S = this.s.sphere;
     this.spots = []; this.signs = [];
     ({ ink: INK, paper: PAPER, mark: RED, halo: HALO } = STYLES[this.style]);
@@ -221,12 +240,19 @@ export class StoryMap {
     // Städte: je näher, desto mehr
     const sick = new Set(A.plagues.flatMap((p) => p.now)), boxes: [number, number, number, number][] = [], most = o.all ? this.order.length : Math.round(Math.min(this.order.length, (26 * (16 / near) ** 1.5 + 8) * (o.more ?? 1))), capital = new Set(A.realms.filter(alive).map((r) => r.capital));
     const names: [City, number, number, number][] = [];
+    // Im Relief und auf gezeichneten Karten stehen kleine Stadtmodelle statt Punkten, die hinteren zuerst
+    const look = STYLES[this.style], models = this.models && (look.drawn ? near < 11 : cam.mode === 'relief' && look.key !== 'nacht' && near < 7), k = Math.round(10 * Math.min(1.2, Math.max(0.55, (look.drawn ? 1 : 0.85) * (3 / near) ** 0.35))) / 10, stand: { c: City; x: number; y: number; kind: number }[] = [];
     this.order.forEach((c, rank) => {
       const cap = capital.has(c.id), show = rank < most || (cap && near < 40) || c.id === o.city;
       if (!show) return;
       const p = cam.toScreen(S.at(c.cell));
       if (!on(p)) return;
       const r = Math.max(2.2, Math.min(8, (1.1 + Math.log10(c.pop / 1500 + 1) * 2) * Math.min(1.25, (20 / near) ** 0.35)));
+      if (models) {
+        const kind = cap ? 3 : c.walls !== undefined ? 2 : c.pop > 12000 ? 1 : 0, half = [11, 15, 22, 25][kind] * k, y = p[1] - half * 0.45;
+        stand.push({ c, x: p[0], y: p[1], kind }); this.spots.push([c.id, p[0], y, half * 0.8]); boxes.push([p[0] - half, p[1] - half * 1.2, p[0] + half, p[1] + 4 * k]); names.push([c, p[0], y, half]);
+        return;
+      }
       g.fillStyle = sick.has(c.id) ? RED : cap ? INK : PAPER; g.strokeStyle = c.id === o.city ? RED : cap ? PAPER : INK; g.lineWidth = c.id === o.city ? 3 : 1.6;
       g.beginPath(); if (cap) g.rect(p[0] - r, p[1] - r, 2 * r, 2 * r); else g.arc(p[0], p[1], r, 0, 7);
       g.fill(); g.stroke();
@@ -234,6 +260,17 @@ export class StoryMap {
       boxes.push([p[0] - r, p[1] - r, p[0] + r, p[1] + r]);
       names.push([c, p[0], p[1], r]);
     });
+    for (const t of stand.sort((a, b) => a.y - b.y)) {
+      // Eine Lichtung, sonst verschwindet die Stadt zwischen gezeichneten Bäumen
+      if (look.drawn) { const q = [14, 19, 26, 29][t.kind] * k, y = t.y - q * 0.32, glow = g.createRadialGradient(t.x, y, q * 0.45, t.x, y, q); glow.addColorStop(0, `rgba(${HALO},.9)`); glow.addColorStop(1, `rgba(${HALO},0)`); g.fillStyle = glow; g.beginPath(); g.arc(t.x, y, q, 0, 7); g.fill(); }
+      const chosen = t.c.id === o.city, half = [12, 16, 22, 25][t.kind] * k;
+      if (chosen || sick.has(t.c.id)) { g.beginPath(); g.ellipse(t.x, t.y, half * 1.15, half * 0.42, 0, 0, 7); if (chosen) { g.lineWidth = 6; g.strokeStyle = PAPER; g.stroke(); g.lineWidth = 3; g.strokeStyle = RED; g.stroke(); } else { g.fillStyle = 'rgba(163,25,91,.45)'; g.fill(); } }
+      const fine = Math.min(4, k * Math.max(1, g.getTransform().a)), color = A.realms[t.c.realm]?.color ?? '#7d93a0', key = `${look.key}${t.kind}${t.c.id % 5}${color}${fine}`;
+      let art = this.art.get(key);
+      if (!art) { if (this.art.size > 400) this.art.clear(); this.art.set(key, art = townModel(t.kind, lookOf(look.key, color), t.c.id % 5, fine)); }
+      g.drawImage(art, t.x - (MODEL / 2) * k, t.y - (FOOT - 2) * k, MODEL * k, MODEL * k);
+    }
+    if (o.rider) this.drawRider(o.rider);
     const free = (b: [number, number, number, number]) => boxes.every((q) => b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]);
     // Namen der Reiche zuerst, sie dürfen Städte überdecken, aber nicht einander
     g.textBaseline = 'middle'; g.textAlign = 'center';
