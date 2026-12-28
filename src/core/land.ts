@@ -49,7 +49,8 @@ export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'crust
       case Zone.Feucht: b = rain < 750 + patch * 250 ? Biome.Grasland : Biome.Laubwald; break;
       case Zone.Mild: b = t < 7 ? Biome.Mischwald : Biome.Laubwald; break;
       case Zone.Kontinental: b = rain < 420 + patch * 160 ? Biome.Grasland : t > 7 ? Biome.Laubwald : Biome.Mischwald; break;
-      case Zone.Nadelwald: b = rain < 210 ? Biome.Steppe : Biome.Nadelwald; break;
+      // Dauerfrost hält das Wasser im Boden, deshalb steht in Jakutien noch bei 200 mm Regen Wald
+      case Zone.Nadelwald: b = wet < 130 ? Biome.Steppe : Biome.Nadelwald; break;
       case Zone.Tundra: b = Biome.Tundra; break;
       default: b = Biome.Eis;
     }
