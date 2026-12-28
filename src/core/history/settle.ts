@@ -102,22 +102,25 @@ export function findSites(A: Age, G: Ground, most: number, habitable: number): n
 // Reisezeiten werden als float32 verglichen, deshalb überall Math.fround: sonst gälte ein Weg als veraltet, nur weil er gerundet wurde.
 export function spread(A: Age, G: Ground) {
   const { S } = G, n = S.n, dist = new Float32Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), heap = new Heap(), towns = A.cities.filter((c) => alive(c) && !G.wet[c.cell]); // überflutete Städte haben kein Umland und keine Wege
+  // Was für jede Zelle gleich ist, nur einmal je Stadt rechnen
+  const pull = new Float64Array(A.cities.length), land = new Float64Array(A.cities.length), water = new Float64Array(A.cities.length);
+  for (const c of towns) { const k = A.cultures[c.culture], g = gifts(k); pull[c.id] = 1.25 - 0.09 * Math.log10(c.pop + 10); land[c.id] = (9 + 20 * k.tech) * g.road; water[c.id] = (4 + 26 * k.tech) * g.sail; }
   A.home.fill(NO_CITY);
   for (const c of towns) { dist[c.cell] = 0; A.home[c.cell] = c.id; heap.push(0, c.cell); }
   while (heap.size) {
     const [d, c] = heap.pop();
     if (d > dist[c]) continue;
-    const id = A.home[c], city = A.cities[id], pull = 1.25 - 0.09 * Math.log10(city.pop + 10), reach = (9 + 20 * A.cultures[city.culture].tech) * gifts(A.cultures[city.culture]).road;
+    const id = A.home[c], realm = A.cities[id].realm, slow = pull[id], reach = land[id];
     for (let q = S.off[c]; q < S.off[c + 1]; q++) {
       const m = S.nb[q];
       if (G.wet[m]) continue;
       const claim = A.claim[m];
-      if (claim !== NO_REALM && claim !== city.realm) continue;
-      const v = Math.fround(d + (G.days[c] + G.days[m]) * 0.5 * pull);
+      if (claim !== NO_REALM && claim !== realm) continue;
+      const v = Math.fround(d + (G.days[c] + G.days[m]) * 0.5 * slow);
       if (v < dist[m] && v < reach) { dist[m] = v; from[m] = c; A.home[m] = id; heap.push(v, m); }
     }
   }
-  const old = new Map(A.routes.map((r) => [`${r.a}-${r.b}`, r])), best = new Map<string, [number, number, number, boolean]>();
+  const old = new Map(A.routes.map((r) => [r.a * 65536 + r.b, r])), best = new Map<number, [number, number, number, boolean]>();
   const meet = (where: ArrayLike<number>, D: Float32Array, sea: boolean) => {
     for (let c = 0; c < n; c++) {
       const a = where[c];
@@ -125,7 +128,7 @@ export function spread(A: Age, G: Ground) {
       for (let q = S.off[c]; q < S.off[c + 1]; q++) {
         const m = S.nb[q], b = where[m];
         if (b <= a || b === NO_CITY || (sea ? !G.wet[m] : G.wet[m])) continue;
-        const v = D[c] + D[m] + (G.days[c] + G.days[m]) * 0.5 + (sea ? 5 : 0), key = `${a}-${b}`, now = best.get(key);
+        const v = D[c] + D[m] + (G.days[c] + G.days[m]) * 0.5 + (sea ? 5 : 0), key = a * 65536 + b, now = best.get(key);
         if (!now || v < now[0]) best.set(key, [v, c, m, sea]);
       }
     }
@@ -140,7 +143,7 @@ export function spread(A: Age, G: Ground) {
   while (heap.size) {
     const [d, c] = heap.pop();
     if (d > seaDist[c]) continue;
-    const id = port[c], folk = A.cultures[A.cities[id].culture], reach = (4 + 26 * folk.tech) * gifts(folk).sail;
+    const id = port[c], reach = water[id];
     for (let q = S.off[c]; q < S.off[c + 1]; q++) {
       const m = S.nb[q], v = Math.fround(d + (G.days[c] + G.days[m]) * 0.5);
       if (G.wet[m] && v < seaDist[m] && v < reach) { seaDist[m] = v; seaFrom[m] = c; port[m] = id; heap.push(v, m); }
@@ -152,7 +155,7 @@ export function spread(A: Age, G: Ground) {
   for (const [key, v] of landWays) { const s = best.get(key); if (!s || v[0] <= s[0]) best.set(key, v); }
   const walk = (c: number, back: Int32Array) => { const out = []; for (let x = c; x >= 0; x = back[x]) { out.push(x); if (!G.wet[x] && back === seaFrom) break; } return out; };
   A.routes = [...best].filter(([, [d]]) => d < 40).map(([key, [d, c, m, sea]]): Route => {
-    const [a, b] = key.split('-').map(Number), back = sea ? seaFrom : from, was = old.get(key);
+    const a = Math.floor(key / 65536), b = key % 65536, back = sea ? seaFrom : from, was = old.get(key);
     // Auch der Wert bleibt, sonst stünden Seuchen, Piraten und Karte bis zum nächsten Handelsjahr vor leeren Straßen
     return { a, b, cells: [...walk(c, back).reverse(), ...walk(m, back)], days: d, sea, flow: was?.flow ?? GOODS.map(() => 0), worth: was?.worth ?? 0 };
   });
