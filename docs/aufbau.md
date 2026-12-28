@@ -65,6 +65,7 @@ Grabenbrüche wie in Ostafrika (`tear`, Ursache `Riss`) laufen 900 bis 3800 km d
    Gestein wandert mit seiner Platte (`carryRock`). Das Mitteln zwischen den Zellen wird ausgeglichen, sonst wären alte Bergzüge nach 200 Mio. Jahren glatt: Mitten im Land ist der Höhenunterschied im Umkreis von 100 km wie auf der Erde rund 300 m.
    Land geht bei Zusammenstößen verloren und wächst an ruhigen Küsten nach. Fehlt viel, schwimmen die verdickten Kontinente höher auf. So bleiben auch nach 1200 Mio. Jahren 28 bis 30 % Land, und alle 400 bis 800 Mio. Jahre entsteht ein neuer Urkontinent.
    Vor ruhigen Küsten häuft sich Schutt zu Schelf, Kontinentalhang und Fächer (`marginDepth`), an Gräben und jungen Rissen nicht. Vorbild ist die Höhenverteilung der Erde: 4 % der Oberfläche liegen zwischen 0 und −200 m, 13 % zwischen −200 und −3000 m, 10 % zwischen 500 und 2000 m.
+   Neuer Meeresboden (`fillGaps`) wächst in Abschnitten von rund 550 km Breite, auf Kreisen um den Drehpol der beiden Platten. Jeder Abschnitt baut für je 30 Mio. Jahre mal der einen, mal der anderen Seite mehr an. So bekommt der Rücken Stufen. An den Nähten entsteht Boden, der schon 26 Mio. Jahre alt zählt und deshalb tiefer liegt: die Bruchzonen, die quer über den Ozean mitwandern.
 6. Abtauchender Boden zieht seine Platte schneller, Zusammenstöße bremsen. Lange aneinandergepresste Kontinente verwachsen, große Platten brechen.
 
 Von Hand eingesetzte Platten (`plates.ts`) sind danach Platten wie alle anderen. `Plate.id` ist zugleich der Platz in `World.plates` und steht in einem Byte je Zelle, deshalb wird nie eine Nummer frei und bei 255 ist Schluss. Eine neue Platte bewegt sich zunächst wie ihre Umgebung. Name und Pfeil sitzen an der Stelle aus `plateHearts`: am Schwerpunkt, oder tief im Inneren der Platte, wenn der Schwerpunkt daneben fällt.
@@ -211,6 +212,8 @@ Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichs
 Die Verteilung `'leer'` beginnt als Ozean mit stehenden Platten. Land entsteht dann mit den Pinseln `land` und `meer` in `core/edit.ts`. Ob der Handbetrieb an ist, gehört zur Welt und zur Datei, aber nicht zum Rückgängigmachen.
 
 ## Stadtpläne
+
+Wie eine Rasse baut, steht in `townstyle.ts`: Größe der Grundstücke, Gassen, Lücken, Grün, runde Hütten, Stufentempel und die Namen der Viertel. Lage und Art der Viertel sind für alle gleich, damit Änderungen von Hand in alten Dateien am richtigen Ort bleiben. Menschen und eigene Rassen bauen wie bisher.
 
 `cityplan.ts` erzeugt den Plan jedes Mal neu aus dem, was die Welt über die Stadt weiß (`planInput` in `ui/cityview.ts`): Einwohner, Richtung von Küste, Fluss und Straßen, Mauer, Hauptstadt, Wunderwerk. Gespeichert werden nur Änderungen von Hand (`City.plan`). Die Punkte der Viertel hängen allein am Startwert, eine größere Stadt nimmt von innen nach außen mehr davon ein. Deshalb wächst derselbe Plan über die Jahrhunderte. Burg und Tempel meiden den Fluss, und liegt die Stadt an beiden Ufern, führt nahe am Markt eine Brücke hinüber. Die Nummern in `WARDS`, `WAYS` und `THINGS` stehen in Weltdateien.
 
