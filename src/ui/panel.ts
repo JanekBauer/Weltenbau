@@ -124,7 +124,7 @@ export class Panel {
       h('p', { class: 'meta' }, `${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}`),
       ...this.dwellers(st, c),
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
-      ...(nature ? [h('h3', {}, land ? 'Natur' : 'Fischfang'), h('p', {}, nature)] : []),
+      ...(nature ? [h('h3', {}, land ? 'Natur' : 'Im Meer'), h('p', {}, nature)] : []),
       ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), h('p', {}, climateWhy(w, k, toLonLat(st.place)[1] * R2D, c))] : []),
       h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.addNote(st.place!) }, 'Notiz hier setzen'),
       h('button', { type: 'button', class: 'link', onclick: () => this.act.showPlate(id) }, `Platte ${plateName(w, id)} ansehen`));
