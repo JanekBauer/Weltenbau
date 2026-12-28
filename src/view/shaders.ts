@@ -251,7 +251,7 @@ uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
 ${relief ? `in vec3 vWorld; uniform vec3 uEye; uniform float uShade, uDist;\n${SKY}` : ''}
-uniform vec3 uSpace, uSun, uSeason; uniform float uGlyphs, uSunMix, uCloudMix; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake;
+uniform vec3 uSpace, uSun, uSeason; uniform float uGlyphs, uSunMix, uCloudMix, uFields; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake;
 out vec4 o;
 const float PI = 3.14159265;
 ${GROUND}
@@ -283,6 +283,21 @@ vec3 stars(vec3 way, float px) {
   vec3 off = q - (id + 0.25 + 0.5 * r.rgb); off -= way * dot(off, way);
   float bright = pow((r.a - 0.86) / 0.14, 3.0);
   return mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.88, 0.72), r.r) * (0.22 + 0.78 * bright) * smoothstep(1.0 + 0.9 * bright, 0.2, length(off) / (46.0 * px));
+}
+// Abstand zum nächsten Fluss in Bandbreiten aus den vier Texeln ringsum, dazu wie sehr sich die vier widersprechen
+vec2 nearRiver(vec3 p) {
+  vec3 a = abs(p); float n = float(textureSize(uRiver, 0).x), best = 9.0, most = 0.0; int m = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
+  vec3 q = p / a[m]; int u = (m + 1) % 3, v = (m + 2) % 3;
+  vec2 at = (vec2(q[u], q[v]) * 0.5 + 0.5) * n - 0.5, low = floor(at);
+  vec3 e = normalize(vec3(p.z, 0.0, -p.x)), no = cross(p, e);
+  for (int i = 0; i < 4; i++) {
+    vec2 c = (low + vec2(i & 1, i >> 1) + 0.5) / n * 2.0 - 1.0;
+    vec3 t = q; t[u] = c.x; t[v] = c.y; t = normalize(t);
+    vec4 r = textureLod(uRiver, t, 0.0); if (r.a < 0.02) continue;
+    vec2 to = (r.rg * 255.0 - 128.0) / 127.0; float len = length(to); if (len < 0.02) continue;
+    vec3 gap = (p - t) * 6371.0 / uRiverKm; float far = abs(dot(vec2(dot(gap, e), dot(gap, no)) - to, to / len)); best = min(best, far); most = max(most, far);
+  }
+  return vec2(best, smoothstep(0.12, 0.3, (most - best) * n * uRiverKm / 10007.0));
 }
 void main() {
 #ifdef RELIEF
@@ -413,6 +428,23 @@ void main() {
           float monsoon = smoothstep(17.0, 23.0, mean) * smoothstep(0.25, 0.55, air.b) * smoothstep(0.36, 0.50, light) * uSeason.z;
           lay = mix(lay, summer > 0.0 ? lay * vec3(0.72, 1.02, 0.66) : lay * vec3(1.12, 1.0, 0.86), monsoon * 0.75 * abs(summer));
         }
+        if (uFields > 0.0 && gScale > 1300.0 && above > 0.0) {
+          // Felder rund um die Städte: Flure aus schmalen Schlägen, jede Flur anders gedreht, dazwischen Hecken
+          float farm = uFields * smoothstep(1300.0, 2400.0, gScale) * smoothstep(0.13, 0.24, texture(uLight, wd).r * (1.0 + 0.9 * g2.x) + 0.05 * g2.y)
+            * smoothstep(0.10, 0.05, length(vec2(hx - h, hy - h)) / (eps * 6371000.0) * 6.0) * smoothstep(0.12, 0.28, air.b) * smoothstep(7.0, 11.0, warmest) * smoothstep(1900.0, 1300.0, above);
+          if (farm > 0.01) {
+            vec3 q = normalize(d + noise(TURN * d * 150.0).yzw * 0.0011); float y = asin(q.y) * 128.0, belt = floor(y / 2.0) * 2.0, x = atan(q.x, q.z) * floor(cos(belt / 128.0) * 402.0) / 3.14159265;
+            vec2 park = floor(vec2(x, y) / 2.0), lot_ = fract(sin(vec2(dot(park, vec2(127.1, 311.7)), dot(park, vec2(269.5, 183.3)))) * 43758.5453), in_ = vec2(x, y) - park * 2.0;
+            float turn_ = lot_.x * 3.14159; vec2 f = mat2(cos(turn_), -sin(turn_), sin(turn_), cos(turn_)) * (in_ - 1.0) * vec2(2.6, 2.6) + 20.0; f.x *= 0.42; f.x += 0.37 * floor(f.y);
+            vec2 slab = floor(f), part = fract(f); float k = fract(sin(dot(slab + park * 17.0, vec2(12.9898, 78.233))) * 43758.5453), pxl = max(length(fwidth(f)), 1e-4);
+            vec3 crop = k < 0.32 ? vec3(0.83, 0.73, 0.40) : k < 0.55 ? vec3(0.47, 0.63, 0.29) : k < 0.72 ? vec3(0.63, 0.50, 0.35) : k < 0.88 ? vec3(0.66, 0.72, 0.36) : vec3(0.36, 0.52, 0.27);
+            crop *= 0.94 + 0.12 * fract(k * 57.0); if (uSeason.z > 0.0) crop = mix(crop, vec3(0.55, 0.45, 0.33) * (0.8 + 0.4 * k), uSeason.z * smoothstep(9.0, 3.0, now) * 0.85);
+            vec2 rim_ = min(part, 1.0 - part) / vec2(fwidth(f.x) + 1e-5, fwidth(f.y) + 1e-5); vec2 out_ = min(in_, 2.0 - in_) / vec2(fwidth(in_.x) + 1e-5, fwidth(in_.y) + 1e-5);
+            float hedge = 1.0 - smoothstep(0.3, 1.1, min(min(rim_.x, rim_.y), min(out_.x, out_.y)));
+            crop = mix(crop, vec3(0.25, 0.38, 0.20), hedge * 0.55 * smoothstep(0.55, 0.12, pxl));
+            lay = mix(lay, crop * (1.0 + 0.10 * g2.x), farm * 0.86 * (1.0 - 0.5 * smoothstep(0.5, 1.4, pxl)));
+          }
+        }
         // Moor: olivbrauner Grund voller Tümpel. Aus der Ferne nur fleckig, beim Hineinzoomen erst große, dann kleine Wasserlöcher.
         float moor = 1.0 - smoothstep(0.035, 0.11, distance(ld.rgb, vec3(0.455, 0.482, 0.306)));
         if (moor > 0.0) {
@@ -508,7 +540,11 @@ void main() {
       // Wo zwei Flüsse zusammenkommen, heben sich die Richtungen auf. Weiter als einen Texel darf der genaue Abstand deshalb nicht vom groben abweichen,
       // sonst schwillt dort ein Klecks an. Am Pol fehlen die Himmelsrichtungen ganz.
       float texel = 10007.0 / float(textureSize(uRiver, 0).x) / uRiverKm;
-      float dist = (abs(d.y) > 0.996 ? away : clamp(exact, away - 0.8 * texel, away)) * uRiverKm / (6371.0 * px * stretch);
+      float off = abs(d.y) > 0.996 ? away : clamp(exact, away - 0.8 * texel, away);
+      // Aus der Nähe reicht das gemittelte Bild nicht: An Mündungen und engen Kehren mischen sich zwei Läufe zu Zacken.
+      // Widersprechen sich die vier Nachbartexel, zählt deshalb der Abstand zur Geraden, die jeder für sich kennt.
+      if (uScale > 1500.0 && abs(d.y) < 0.99) { vec2 sharp = nearRiver(normalize(rw)); if (sharp.x < 1.0) off = mix(off, max(sharp.x, off * (1.0 - sharp.y)), smoothstep(1500.0, 2600.0, uScale)); }
+      float dist = off * uRiverKm / (6371.0 * px * stretch);
       float wide = max(0.45 + 0.75 * big, (1.2 + 2.6 * big * big) / (6371.0 * px) * 0.5);
       float show = smoothstep(-0.25, 0.25, big - 0.9 + 0.75 * log2(max(uScale, 60.0) / 420.0));
       float a = (1.0 - smoothstep(wide - 0.6, wide + 0.6, dist)) * show * uDetail;
@@ -521,6 +557,11 @@ void main() {
   float fine = uStyle == 1 || uStyle == 2 ? mix(0.5, 1.0, smoothstep(130.0, 420.0, uScale)) : 1.0;
   float line = above > 0.0 ? 1.0 - smoothstep(0.2, 0.7, above / perPx) : 1.0 - smoothstep(0.8 * fine, 1.9 * fine, -above / perPx);
   if (above > 0.0) line = max(line, smoothstep(-1.2, -0.2, rim)); else if (rim <= 0.0) line *= 1.0 - smoothstep(150.0, 500.0, -above);
+  // Am Rand eines steilen Grabens im flachen Wasser täuscht die Neigung Land vor. Ein Blick in diese Richtung zeigt, ob dort wirklich welches ist.
+  if (above < 0.0 && rim <= 0.0 && line > 0.02 && uSwift < 0.5 && uScale > 800.0) {
+    vec2 up = vec2(hx - h, hy - h); up /= max(length(up), 1e-6);
+    line *= smoothstep(-0.7, 0.0, (ground(normalize(d + (e * up.x + n * up.y) * px * (1.5 - 1.3 * above / perPx))) - uSea) / perPx);
+  }
   col = mix(col, shoreInk, line * shore);
   if (uPaintMix > 0.0 && above > 0.0) {
     vec4 own = texture(uPaint, wd);
