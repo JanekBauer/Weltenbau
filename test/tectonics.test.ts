@@ -168,6 +168,18 @@ describe('Plattentektonik', () => {
     }
     expect(seen).toBeGreaterThan(0);
   });
+  it('lässt von alten Zusammenstößen Mittelgebirge stehen', () => {
+    const old: number[] = [], flat: number[] = [];
+    for (const seed of ['ural1', 'ural2', 'ural3']) {
+      const w = run(seed, 70, { ...params('pangaea'), land: 0.32, plates: 14 }), { height, cause, causeT, crust } = w.f;
+      for (let c = 0; c < S.n; c++) if (crust[c] && height[c] > 0) {
+        const years = w.t - causeT[c];
+        if (cause[c] === Cause.Kollision && years > 150 && years < 300) old.push(height[c]); else if (cause[c] === Cause.Kern) flat.push(height[c]);
+      }
+    }
+    const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
+    expect(old.length).toBeGreaterThan(100); expect(mean(old) - mean(flat)).toBeGreaterThan(190);
+  });
   it('hohe Berge haben eine Ursache', () => {
     const w = run('warum', 40);
     let high = 0, explained = 0;

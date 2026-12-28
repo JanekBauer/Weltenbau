@@ -48,7 +48,7 @@ function mood(C: City[]) { const u = C.reduce((a, c) => a + c.unrest * (c.pop + 
 /** Abschnitt auf der Seite eines Reichs */
 export function provinceList(P: StoryPanel, A: Age, r: Realm): Node[] {
   const size = extent(A), list = provincesOf(A, r.id).map((p) => ({ p, C: townsOf(A, p.id) })).sort((a, b) => size[b.p.id].people - size[a.p.id].people);
-  return list.length ? [h('section', {}, h('h2', {}, 'Provinzen'), h('div', { class: 'list' }, ...list.map(({ p, C }) => h('button', { type: 'button', class: 'realmrow', onclick: () => P.act.open({ kind: 'provinz', id: p.id }) }, h('span', {}, `${p.name} (${C.length === 1 ? 'eine Stadt' : `${C.length} Städte`})`), h('b', {}, people(size[p.id].people))))))] : [];
+  return list.length ? [h('section', {}, h('h2', {}, 'Provinzen'), ...P.long('mehr-provinzen', list.map(({ p, C }) => h('button', { type: 'button', class: 'realmrow', onclick: () => P.act.open({ kind: 'provinz', id: p.id }) }, h('span', {}, `${p.name} (${C.length === 1 ? 'eine Stadt' : `${C.length} Städte`})`), h('b', {}, people(size[p.id].people))))))] : [];
 }
 /** Auswahl auf der Seite einer Stadt */
 export function provincePick(P: StoryPanel, A: Age, c: City): Node {

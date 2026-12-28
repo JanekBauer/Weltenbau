@@ -30,6 +30,8 @@
 
 ## Bedienung
 
+Lange Seiten bekommen unter der Überschrift Sprungmarken (`StoryPanel.fill`), lange Listen zeigen erst fünf Zeilen und den Rest zum Aufklappen (`long`). Reine Texte ohne Oberfläche stehen in `storytext.ts`, damit Tests sie prüfen können.
+
 Die linke Leiste besteht aus Bereichen, alle in `ui/areas.ts`. Ein Bereich nennt seine Ansichten der Karte und seine Werkzeuge, `ui/drawer.ts` zeichnet daraus das schmale Feld neben der Leiste.
 
 - Ein Bereich zeigt beim Öffnen nur. Geändert wird erst mit einem eingeschalteten Werkzeug (`st.tool`), und beim Wechsel des Bereichs ist es wieder aus.
@@ -66,6 +68,7 @@ Grabenbrüche wie in Ostafrika (`tear`, Ursache `Riss`) laufen 900 bis 3800 km d
    Land geht bei Zusammenstößen verloren und wächst an ruhigen Küsten nach. Fehlt viel, schwimmen die verdickten Kontinente höher auf. So bleiben auch nach 1200 Mio. Jahren 28 bis 30 % Land, und alle 400 bis 800 Mio. Jahre entsteht ein neuer Urkontinent.
    Vor ruhigen Küsten häuft sich Schutt zu Schelf, Kontinentalhang und Fächer (`marginDepth`), an Gräben und jungen Rissen nicht. Vorbild ist die Höhenverteilung der Erde: 4 % der Oberfläche liegen zwischen 0 und −200 m, 13 % zwischen −200 und −3000 m, 10 % zwischen 500 und 2000 m.
    Neuer Meeresboden (`fillGaps`) wächst in Abschnitten von rund 550 km Breite, auf Kreisen um den Drehpol der beiden Platten. Jeder Abschnitt baut für je 30 Mio. Jahre mal der einen, mal der anderen Seite mehr an. So bekommt der Rücken Stufen. An den Nähten entsteht Boden, der schon 26 Mio. Jahre alt zählt und deshalb tiefer liegt: die Bruchzonen, die quer über den Ozean mitwandern.
+   Alte Gebirge verschwinden nicht ganz: Ihre dicke Kruste hebt nach, was abgetragen wird. Narben früherer Zusammenstöße bleiben deshalb 250 bis 600 Mio. Jahre als Mittelgebirge stehen, wie Ural und Appalachen.
 6. Abtauchender Boden zieht seine Platte schneller, Zusammenstöße bremsen. Lange aneinandergepresste Kontinente verwachsen, große Platten brechen.
 
 Von Hand eingesetzte Platten (`plates.ts`) sind danach Platten wie alle anderen. `Plate.id` ist zugleich der Platz in `World.plates` und steht in einem Byte je Zelle, deshalb wird nie eine Nummer frei und bei 255 ist Schluss. Eine neue Platte bewegt sich zunächst wie ihre Umgebung. Name und Pfeil sitzen an der Stelle aus `plateHearts`: am Schwerpunkt, oder tief im Inneren der Platte, wenn der Schwerpunkt daneben fällt.
