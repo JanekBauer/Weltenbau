@@ -94,7 +94,8 @@ describe('Plattentektonik', () => {
     }
   });
   it('verteilt Höhen und Tiefen wie auf der Erde: Schelf, Kontinentalhang, Tiefland und Hochland', () => {
-    const H = run('hoch', 30, params('pangaea')).f.height, share = (a: number, b: number) => H.filter((h) => h >= a && h < b).length / S.n;
+    // Eine einzelne Welt kann viel Hochland haben, gemeint ist der Durchschnitt
+    const all = ['hoch', 'hoch1', 'hoch2', 'hoch3', 'hoch4', 'hoch5'].map((s) => run(s, 30, params('pangaea')).f.height), share = (a: number, b: number) => all.reduce((n, H) => n + H.filter((h) => h >= a && h < b).length, 0) / S.n / all.length;
     expect(share(-200, 0)).toBeGreaterThan(0.015); // Erde 0,04
     expect(share(-3000, -200)).toBeGreaterThan(0.06); // Erde 0,13
     expect(share(500, 2000)).toBeGreaterThan(0.05); // Erde 0,10
@@ -182,6 +183,19 @@ describe('Plattentektonik', () => {
   it('junger Ozeanboden liegt höher als alter', () => {
     expect(oceanDepth(0)).toBe(-2600);
     expect(oceanDepth(100)).toBeLessThan(oceanDepth(10));
+  });
+  it('zerlegt die Rücken der Ozeane durch tiefe Querstörungen in Abschnitte', () => {
+    let fresh = 0, faults = 0, crest = 0, deep = 0;
+    for (const seed of ['naht1', 'naht2', 'naht3']) {
+      const w = run(seed, 20), { age, cause, causeT, height, crust } = w.f;
+      for (let c = 0; c < S.n; c++) if (!crust[c] && cause[c] === Cause.Ruecken && causeT[c] === w.t) {
+        fresh++;
+        if (age[c] > 20) { faults++; deep += height[c]; } else crest += height[c];
+      }
+    }
+    expect(faults / fresh).toBeGreaterThan(0.08); expect(faults / fresh).toBeLessThan(0.5);
+    // Die Furchen liegen im Schnitt gut tausend Meter unter dem Kamm
+    expect(crest / (fresh - faults) - deep / faults).toBeGreaterThan(700);
   });
   it('gibt auch einem Binnenmeer im Urkontinent eine Platte', () => {
     const S = buildSphere(5000);
