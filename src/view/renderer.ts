@@ -84,6 +84,9 @@ export class WorldRenderer {
   seasonMix = 0;
   /** Gezeichnete Berge und Bäume, nur in den Stilen auf Papier */
   glyphs = false;
+  /** Abend und Nacht im Relief, je 0 bis 1 */
+  eve = 0;
+  dark = 0;
   /** Platz in `SUNS` */
   hour = 0;
   quality = 1;
@@ -303,7 +306,7 @@ export class WorldRenderer {
     const { u, cam: c, canvas } = this, k = dpr;
     if (!this.net) return;
     const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k));
-    const looks = [this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.swift, this.style, this.cloudMix, this.sunMix, this.hour, this.glyphs, this.seasonMix && [this.season, this.seasonMix]].join();
+    const looks = [this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.swift, this.style, this.cloudMix, this.sunMix, this.eve, this.dark, this.hour, this.glyphs, this.seasonMix && [this.season, this.seasonMix]].join();
     const all = [looks, w, h, c.mode, c.cx, c.cy, c.scale, c.lon, c.lat, c.kx, c.yaw, c.tilt, c.w, c.h, c.exaggeration].join();
     if (all === this.drawn && !always) return;
     this.drawn = all;
@@ -367,7 +370,7 @@ export class WorldRenderer {
       uFan: [high, Math.max(near, -0.8 * high), Math.max(top, near + 0.1 * r.dist), (Math.max(c.cx, c.w - c.cx) / r.focal) * (1.35 + 1.6 * Math.min(1, high))], uMesh: this.netSize, uDist: r.dist,
       uLight3: norm(add(add(scale(e, -0.6), scale(n, 0.65)), scale(r.c, 0.5))), uLift: lift, uFocal: r.focal, uNear: r.dist * 0.05, uFar: r.dist + 2, uScale: c.scale * k, uGlobe: 0,
       // Der Lichtstrahl steigt gegenüber dem Gelände umso langsamer, je stärker es überhöht ist
-      uShade: 3500 / Math.max(6, c.exaggeration), uSun: r.c,
+      uDusk: [this.eve, this.dark], uShade: (3500 * (1 - 0.5 * this.eve)) / Math.max(6, c.exaggeration), uSun: r.c,
     });
     this.pass(this.prog.sky, frame, w, h);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);

@@ -251,6 +251,7 @@ Auf Pergament und in Tusche stehen gezeichnete Berge, Hügel und Bäume (`glyphs
 Im Relief stehen in der Ansicht Landschaft ab `scale` 1100 farbige Bäume (`woods.ts`), nach demselben Muster aus festen Orten. Es sind aufrechte Karten mit Tiefenprüfung, die Ränder glättet die Mehrfachabtastung. Der Fuß wird mit derselben Feinheit berechnet, die das Gitter dort hat, sonst schwebt er. Das Häkchen `zeichen` schaltet beides ab. Städte erscheinen im Relief ab 7 km je Bildpunkt und auf gezeichneten Karten ab 11 als kleine Modelle (`model.ts`), gezeichnet von `StoryMap` auf der Fläche darüber.
 
 `ui/flight.ts` fliegt eine geplante Reise im Relief ab. Während des Flugs gehört die Kamera ihm; Tippen, Schieben, Zoomen und Escape beenden ihn über `land` in `main.ts`, das die vorige Ansicht zurückholt.
+- Tageszeit im Relief: `eve` und `dark` in `renderer.ts` (je 0 bis 1) färben Himmel, Dunst, Land und Bäume (`uDusk`), `storymap.ts` setzt nachts Licht in die Stadtmodelle. Knopf bei den Blickwinkeln, nur über Landschaft und Gelände, gleiche Wahl wie beim Globus.
 
 Den Stadtplan zeichnet `ui/cityview.ts` auf eine 2D-Fläche. Dächer, Schatten und Baumkronen rechnet `view/townart.ts` einmal je Plan aus und legt sie als fertige Pfade ab. Beim Schieben und Zoomen werden sie nur noch gefüllt, je Helligkeit ein Pfad für alle Häuser zusammen.
 
