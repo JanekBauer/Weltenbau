@@ -1,6 +1,6 @@
 import { velocityAt } from '../core/tectonics';
 import { LAPSE, Zone, type Climate } from '../core/climate';
-import { RICH } from '../core/fish';
+import { RICH, Reef } from '../core/fish';
 import { BIOME_NAMES, Biome, ORE_NAMES } from '../core/land';
 import type { Nature } from '../core/nature';
 import { RIVER, downstream } from '../core/rivers';
@@ -103,7 +103,7 @@ export function climateWhy(w: World, k: Climate, lat: number, c: number): string
 /** Was hier wächst, fließt und im Boden liegt. */
 export function natureText(w: World, N: Nature, c: number, name: (d: number) => string): string {
   const L = N.land, R = N.rivers, out: string[] = [];
-  if (L.biome[c] <= Biome.Meer) return N.fish[c] < RICH ? '' : N.climate.current[c] < -2 ? 'Reiche Fischgründe: Kaltes Wasser steigt aus der Tiefe auf und bringt Nährstoffe ans Licht.' : 'Reiche Fischgründe: Flaches, gut durchmischtes Wasser ernährt große Schwärme.';
+  if (L.biome[c] <= Biome.Meer) return [N.reef[c] === Reef.Atoll ? 'Ein Atoll: Die Vulkaninsel ist längst versunken, nur der Kranz aus Korallen wächst weiter bis ans Licht.' : N.reef[c] ? 'Korallenriffe säumen die Küste. Das Wasser ist auch im kältesten Monat warm, klar und flach.' : '', N.fish[c] < RICH ? '' : N.climate.current[c] < -2 ? 'Reiche Fischgründe: Kaltes Wasser steigt aus der Tiefe auf und bringt Nährstoffe ans Licht.' : 'Reiche Fischgründe: Flaches, gut durchmischtes Wasser ernährt große Schwärme.'].filter(Boolean).join(' ');
   const f = L.fertile[c];
   out.push(`${w.f.biome[c] ? 'Von dir gemalt' : 'Hier wächst'}: ${BIOME_NAMES[L.biome[c]]}. Der Boden ist ${f > 0.7 ? 'sehr fruchtbar' : f > 0.45 ? 'fruchtbar' : f > 0.2 ? 'mäßig fruchtbar' : 'karg'}.`);
   if (R.flow[c] >= RIVER) {
