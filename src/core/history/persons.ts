@@ -198,7 +198,8 @@ export const kinWord = (p: Person, to: Person): string => { const k = kin(p, to)
 
 /** Erbfolge eines Reichs: wer nach dem Tod von `last` an der Reihe wäre, die Ersten zuerst. */
 export function heirs(A: Age, r: Realm, last: Person): Person[] {
-  const law = r.law ?? ERSTGEBURT, line = r.line ?? 0, list = (A.people ?? []).filter((p) => p.died === undefined && p !== last).map((p) => ({ p, k: kin(p, last) })).filter(({ p, k }) => k > 0 || p.house === last.house);
+  const law = r.law ?? ERSTGEBURT, line = r.line ?? 0, list: { p: Person; k: number }[] = [];
+  for (const p of A.people ?? []) if (p.died === undefined && p !== last) { const k = kin(p, last); if (k > 0 || p.house === last.house) list.push({ p, k }); }
   const order = law === AELTESTE ? ({ p, k }: (typeof list)[number]) => (p.house === last.house ? 0 : 4000) + (k ? 0 : 2000) + p.born - A.year + (grown(A, p) ? 0 : 1000)
     : law === WAHL ? ({ p, k }: (typeof list)[number]) => (p.house === last.house ? 0 : 3) + (k ? 0 : 1) + (grown(A, p) ? 0 : 5) - p.stats[KAMPF] * 0.5 - p.stats[KLUG] - p.stats[CHARME] * 0.5
       // Kinder, Enkel, Geschwister, deren Kinder, dann die weitere Verwandtschaft. In jeder Gruppe geht das ältere vor.
