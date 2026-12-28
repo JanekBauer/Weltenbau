@@ -173,7 +173,7 @@ describe('Lange Verwaltung', () => {
       for (const def of CARDS) {
         // Auf dem Thron muss jede Karte gehen, anderswo nur, was dort auch gezogen wird
         const found = def.find?.(ctx(structuredClone(A), G)!); if (def.find && !found && !x.R) continue;
-        const card: Card = { id: def.id, who: kid?.id, who2: live[1]?.id, realm: other.id, city: town.id, n: def.id === 'laster' ? other.id % 3 : other.id, ...(wars.includes(def.id) ? { war } : {}), words: ['Alwin', 'Berta', 'Carl'], ids: [town.id], ...(def.id === 'erbe' ? { who: x.m.id, ids: [x.m.id, ...live.slice(0, 2).map((p) => p.id)] } : {}), ...(found ?? {}) };
+        const card: Card = { id: def.id, who: kid?.id, who2: live[1]?.id, realm: other.id, city: town.id, n: other.id % ({ laster: 3, auftrag: 3, wunderkind: 4 }[def.id] ?? 1e9), ...(wars.includes(def.id) ? { war } : {}), words: ['Alwin', 'Berta', 'Carl'], ids: [town.id], ...(def.id === 'erbe' ? { who: x.m.id, ids: [x.m.id, ...live.slice(0, 2).map((p) => p.id)] } : {}), ...(found ?? {}) };
         if (stale(x, card)) continue;
         const s = sceneOf(x, card); clean(A, s.title); clean(A, s.text); expect(s.choices.some((c) => !c.off && !c.cost), `${def.id} ohne freie Wahl`).toBe(true); seen.add(def.id);
         s.choices.forEach((c, i) => { clean(A, c.text); if (c.off || !affords(x, c.cost)) return; const Z = structuredClone(A); Z.play!.cards = [card]; Z.play!.luck = i % 2; choose(Z, G, i); if (Z.play!.open) settle(Z, G, false); if (Z.play!.last) clean(Z, Z.play!.last.text); if (!Z.play!.over) sound(Z, true); });

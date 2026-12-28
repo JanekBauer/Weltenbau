@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { buildGround, type Ground } from '../src/core/history/ground';
 import { Historian, begin, defaultStart } from '../src/core/history/history';
 import { outbreak, plagueYear, weatherYear, yieldOf } from '../src/core/history/seasons';
+import { spread } from '../src/core/history/settle';
 import { Teller } from '../src/core/history/teller';
 import { alive, type Age } from '../src/core/history/types';
 import { Biome } from '../src/core/land';
@@ -32,18 +33,23 @@ describe('Klima und Seuchen', () => {
   });
   it('lässt eine große Seuche durch die Handelswege ziehen und später wiederkehren', () => {
     const A = structuredClone(base), T = new Teller(A), big = [...A.cities].filter(alive).sort((a, b) => b.pop - a.pop);
-    let worst = 0;
+    let worst = 0, again = 0;
     A.plagues = []; A.echoes = [];
     // Nicht jede kommt weit, eine von mehreren aber schon
     for (let k = 0; k < 8; k++) {
       const before = people(A);
       outbreak(A, T, big[k].id, 0.5);
-      for (let i = 0; i < 60 && A.plagues.length; i++) { A.year++; plagueYear(A, G, T); }
+      for (let i = 0; i < 60 && A.plagues.length; i++) { A.year++; plagueYear(A, G, T); for (const e of A.echoes) { again++; expect(e.kill).toBeLessThan(0.4); } }
       worst = Math.max(worst, 1 - people(A) / before);
     }
     expect(worst).toBeGreaterThan(0.005); expect(worst).toBeLessThan(0.6);
-    expect(A.echoes.length).toBeGreaterThan(0); expect(A.echoes[0].kill).toBeLessThan(0.4);
+    expect(again).toBeGreaterThan(0);
     for (const r of A.realms.filter(alive)) { expect(r.strata.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 5); expect(Math.min(...r.strata)).toBeGreaterThanOrEqual(0); }
+  });
+  it('behält den Wert der Handelswege, wenn das Wegenetz neu entsteht', () => {
+    const A = structuredClone(base), sum = () => A.routes.reduce((a, w) => a + w.worth, 0), before = sum();
+    spread(A, G);
+    expect(before).toBeGreaterThan(1); expect(sum()).toBeGreaterThan(before * 0.7);
   });
   it('kann Seuchen aus älteren Dateien zu Ende führen', () => {
     const A = structuredClone(base); delete A.echoes; A.plagues = [{ name: 'Rote Fieber', now: [A.cities.find(alive)!.id], done: [] }];

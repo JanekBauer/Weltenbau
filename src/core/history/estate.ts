@@ -342,11 +342,11 @@ export function seal(x: Ctx) {
   if (!R || B.vault !== undefined) return;
   const l = ledger(x), over = Math.floor(R.gold - 4 * l.gross - 100);
   // Wer einen verschuldeten Thron besteigt, bekommt von den Ständen einen Neuanfang
-  R.gold = Math.max(R.gold, 2.5 * l.gross);
+  if (R.gold < 2.5 * l.gross) { B.fresh = [R.gold, 2.5 * l.gross]; R.gold = B.fresh[1]; }
   B.vault = Math.max(0, over); R.gold -= B.vault;
 }
 /** Gibt den Kronschatz an das Reich zurück. */
-export function unseal(A: Age) { const P = A.play, B = P?.books, r = P?.seat === undefined ? undefined : A.realms[P.seat]; if (r) delete r.drill; if (B?.vault && r && alive(r)) r.gold += B.vault; if (B) delete B.vault; }
+export function unseal(A: Age) { const P = A.play, B = P?.books, r = P?.seat === undefined ? undefined : A.realms[P.seat]; if (r) delete r.drill; if (B && r && alive(r)) { r.gold += B.vault ?? 0; if (B.fresh) r.gold = B.fresh[0] + (r.gold - B.fresh[1]); } if (B) { delete B.vault; delete B.fresh; } }
 
 /* ---------- Jahr ---------- */
 
@@ -361,6 +361,7 @@ export function bookYear(x: Ctx) {
 /** Alles, was sich in der Verwaltung von Jahr zu Jahr bewegt */
 export function estateYear(x: Ctx) {
   const { A, P } = x, B = booksOf(P), own = new Set(x.own.map((c) => c.id));
+  delete B.fresh;
   if (!x.R) bookYear(x);
   for (const [c, p] of Object.entries(B.wards)) { const q = person(A, p); if (!own.has(+c) || !living(q) || q.at !== x.land?.id) delete B.wards[c]; }
   for (const c of Object.keys(B.edicts)) if (!own.has(+c) || !B.edicts[c]) delete B.edicts[c];

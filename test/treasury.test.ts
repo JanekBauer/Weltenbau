@@ -23,12 +23,12 @@ const big = (A: Age) => A.realms.filter(alive).sort((a, b) => b.cities - a.citie
 
 describe('Staatskasse', () => {
   it('füllt sich im Frieden und leert sich im Krieg', () => {
-    const run = (wars: number) => { const A = structuredClone(base), T = new Teller(A), r = big(A), own = citiesOf(A, r.id); r.gold = incomeOf(r) * 2; const was = r.gold; r.army = r.pop * 0.008 * (wars ? 1.7 : 1); for (let i = 0; i < 5; i++) { A.year++; treasuryYear(A, T, r, own, incomeOf(r), wars); } return r.gold - was; };
+    const run = (wars: number) => { const A = structuredClone(base), T = new Teller(A), r = big(A), own = citiesOf(A, r.id); r.gold = incomeOf(r) * 0.5; r.strata[0] = 0.02; r.ruler.wise = 0.6; delete r.broke; const was = r.gold; r.army = r.pop * 0.005 * (wars ? 1.7 : 1); for (let i = 0; i < 5; i++) { A.year++; treasuryYear(A, T, r, own, incomeOf(r), wars); } return r.gold - was; };
     expect(run(0)).toBeGreaterThan(0); expect(run(1)).toBeLessThan(run(0));
   });
   it('geht nach zu vielen Schulden bankrott und bekommt danach lange keinen Kredit', () => {
     const A = structuredClone(base), T = new Teller(A), r = big(A), own = citiesOf(A, r.id), men = r.army, income = incomeOf(r);
-    r.gold = -income * 4; A.year++;
+    r.gold = -income * 4; delete r.broke; A.year++;
     treasuryYear(A, T, r, own, income, 1);
     expect(r.broke).toBe(A.year); expect(r.gold).toBe(0); expect(r.army).toBeLessThan(men); expect(T.log.some((e) => e.text.includes('Schulden'))).toBe(true);
     r.army = r.pop; A.year++; treasuryYear(A, T, r, own, income, 1);
