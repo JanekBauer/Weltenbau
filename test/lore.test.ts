@@ -61,10 +61,12 @@ describe('Wissen und Magie', () => {
   });
   it('vergisst Wissen, wenn die Städte eines Volks verfallen, aber nicht, was Handelspartner können', () => {
     const { A } = tell(1, 300), T = new Teller(A), k = A.cultures.find((x) => A.cities.some((c) => c.culture === x.id && c.gone === undefined))!, steam = ARTS.findIndex((a) => a.name === 'Dampfkraft');
-    A.routes = []; k.arts = {}; k.tech = 0.3; setArt(k, steam, true, 300); k.high = 5e7;
-    const before = Object.keys(k.arts!).length;
-    for (let i = 0; i < 400; i++) loreYear(A, T);
-    expect(knows(k, steam)).toBe(false); expect(Object.keys(k.arts!).length).toBeLessThan(before); expect(sound(A)).toBe(true);
+    const home = A.cities.find((c) => c.culture === k.id && c.gone === undefined)!, other = A.cities.find((c) => c.culture !== k.id && c.gone === undefined)!, q = A.cultures[other.culture];
+    k.arts = {}; setArt(k, steam, true, 300); q.arts = {}; setArt(q, steam, true, 300); q.high = 0;
+    const decay = () => { for (let i = 0; i < 400; i++) { k.high = 5e7; loreYear(A, T); } };
+    A.routes = [{ a: home.id, b: other.id, worth: 1, flow: [], path: [] } as unknown as Age['routes'][number]];
+    decay(); expect(knows(k, steam)).toBe(true);
+    A.routes = []; decay(); expect(knows(k, steam)).toBe(false); expect(sound(A)).toBe(true);
     expect(T.log.some((e) => e.kind === 'wissen' && e.text.includes('vergessen die'))).toBe(true);
   });
 });
