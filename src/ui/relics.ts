@@ -26,7 +26,7 @@ export function relicPage(P: StoryPanel, A: Age, x: Relic): HTMLElement[] {
       h('p', { class: 'meta' }, `${relicWord(x)}, bekannt seit dem Jahr ${x.made}`),
       lost(x) ? h('p', {}, `Seit dem Jahr ${x.lost} verschollen, zuletzt gesehen in `, P.ref('stadt', c.id, c.name), '. Vielleicht findet es eines Tages jemand.') : '',
       P.facts([['Liegt in', lost(x) ? null : P.ref('stadt', c.id, c.name)], ['Gehört', lost(x) ? null : P.ref('reich', c.realm, A.realms[c.realm].name)], ['Stammt aus', P.ref('stadt', born.id, born.name)],
-        [x.kind === WAFFE ? 'Zuerst geführt von' : 'Geschaffen von', x.by ? h('span', {}, ...rich(A, x.by, P.act.open)) : null], ['Heilig für', x.faith !== undefined ? A.faiths[x.faith].name : null],
+        [x.kind === WAFFE ? 'Zuerst geführt von' : 'Geschaffen von', x.by ? h('span', {}, ...rich(A, x.by, P.act.open)) : null], ['Heilig für', x.faith !== undefined ? P.ref('glaube', x.faith, A.faiths[x.faith].name) : null],
         ['Zurückgefordert von', !lost(x) && due && alive(due) ? P.ref('reich', due.id, due.name) : null]])),
     h('section', {}, h('h2', {}, 'Was geschah'), P.log(log, A, 'Keine Einträge.')),
   ];

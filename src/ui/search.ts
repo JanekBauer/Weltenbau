@@ -7,6 +7,7 @@ import { alive } from '../core/history/types';
 import { armsSvg } from './arms';
 import { short } from './chart';
 import { dialog } from './dialogs';
+import { GOODS } from '../core/history/trade';
 import { RELICS } from '../core/history/relics';
 import { relicWhere, relicWord } from './relics';
 import { h } from './dom';
@@ -32,6 +33,8 @@ export function searchList(s: Session): Hit[] {
   for (const p of N.all.values()) if (p.died === undefined || p.sits || p.hero !== undefined) out.push({ title: fullName(p), info: station(A, p), ref: { kind: 'person', id: p.id }, rank: seatOf(A, p) ? 9e8 : p.died === undefined ? 6 : 1 + p.born / 1e5, mark: () => portrait(A, p, 24) });
   for (const w of A.wars) out.push({ title: plain(A, w.name), info: w.end === undefined ? `Krieg seit dem Jahr ${w.start}` : `Krieg, Jahr ${w.start} bis ${w.end}`, ref: { kind: 'krieg', id: w.id }, rank: 5 + w.start / 1e4, mark: dot('#a3195b') });
   for (const n of A.nests ?? []) out.push({ title: n.name, info: n.gone === undefined ? `Piratennest von ${n.captain}` : `Piratennest, Jahr ${n.since} bis ${n.gone}`, ref: { kind: 'nest', id: n.id }, rank: n.gone === undefined ? 9 : 1, mark: dot('#14303f') });
+  for (const f of A.faiths) out.push({ title: f.name, info: f.gone === undefined ? `Glaube${f.holy === undefined ? '' : `, heilige Stadt ${A.cities[f.holy].name}`}` : `Glaube bis zum Jahr ${f.gone}`, ref: { kind: 'glaube', id: f.id }, rank: f.gone === undefined ? 9 : 1, mark: dot(f.color) });
+  GOODS.forEach((g, id) => out.push({ title: g.name, info: 'Ware', ref: { kind: 'ware', id }, rank: 8.5, mark: dot(g.color) }));
   for (const x of A.relics ?? []) out.push({ title: x.name, info: `${relicWord(x)}, ${relicWhere(A, x)}`, ref: { kind: 'schatz', id: x.id }, rank: 9.5, mark: dot(RELICS[x.kind].icon) });
   for (const k of A.cultures) out.push({ title: k.name, info: k.gone === undefined ? `Volk, ${A.races[k.race].name}` : `Volk bis zum Jahr ${k.gone}`, ref: { kind: 'volk', id: k.id }, rank: k.gone === undefined ? 9 : 1, mark: dot(k.color) });
   for (const p of A.provinces ?? []) if (alive(p)) out.push({ title: p.name, info: `Provinz von ${realmOf(A, p).name}`, ref: { kind: 'provinz', id: p.id }, rank: 8, mark: dot(realmOf(A, p).color) });
