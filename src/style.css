@@ -633,3 +633,6 @@ p.legend { line-height: 1.25; }
 .epochs .now summary span { font-weight: 700; } .epochs summary:hover { background: var(--wash); }
 .epochs i.aufbruch { background: #6f9a4a; } .epochs i.sterben { background: #3b3b46; } .epochs i.vormacht { background: #7a5bb0; } .epochs i.krieg { background: #a8174f; } .epochs i.aufruhr { background: #d0702a; } .epochs i.kaelte { background: #7fb3cf; } .epochs i.frieden { background: #2f8f86; } .epochs i.bluete { background: #d9ab2b; }
 .phone .epochs summary { min-height: 46px; }
+
+.jump { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0 -6px; } .jump button { min-height: 32px; padding: 0 6px; border-radius: 4px; font-size: 16px; color: var(--blue); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; } .jump button:hover { background: var(--wash); }
+.phone .jump { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 10px; } .phone .jump button { flex: none; min-height: 44px; }
