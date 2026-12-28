@@ -3,11 +3,11 @@ import { RADIUS_KM, type Sphere } from '../core/sphere';
 import { zonalTemp } from '../core/climate';
 import { RIVER, deltas } from '../core/rivers';
 import type { Nature } from '../core/nature';
-import { R2D, add, cross, dot, eastNorth, fromLonLat, norm, scale, smooth, sub, toLonLat, type Vec3 } from '../core/vec';
+import { R2D, add, cross, dot, eastNorth, fromLonLat, norm, scale, sub, type Vec3 } from '../core/vec';
 import type { World } from '../core/world';
 import type { Camera } from './camera';
 import { Kit, Program, type CubeTarget, type FlatTarget, type Mesh, type Texture, type Uniforms } from './gl';
-import { STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, paintFrag, copyFrag, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
+import { STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, paintFrag, copyFrag, depthFrag, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
 export const SPACE = '#153243';
@@ -30,7 +30,9 @@ export class WorldRenderer {
   private net?: Mesh;
   private quad: Mesh;
   private grid: Mesh;
-  private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'screen' | 'sky' | 'copy' | 'relief' | 'cloud' | 'light' | 'lake', Program>;
+  private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'screen' | 'sky' | 'copy' | 'cloud' | 'light' | 'lake', Program>;
+  /** Das Relief braucht eine eigene Fassung der ganzen Karte. Übersetzt wird sie erst, wenn jemand es ansieht. */
+  private lifted?: { depth: Program; skin: Program };
   /** Werte für alle Programme zusammen, gleiche Namen bedeuten überall dasselbe */
   private u: Uniforms;
   private heightCube: CubeTarget;
@@ -41,7 +43,6 @@ export class WorldRenderer {
   private cloudCube: CubeTarget;
   private lightCube: CubeTarget;
   private lakeCube: CubeTarget;
-  private skin: FlatTarget;
   private stage?: FlatTarget;
   private data = new Float32Array(0);
   private pos = new Float32Array(0);
@@ -55,7 +56,6 @@ export class WorldRenderer {
   private platesFresh = false;
   private landFresh = false;
   private cloudFresh = false;
-  private skinAt = '';
   /** Zählt jede Änderung am Inhalt der Karte, `drawn` beschreibt das Bild, das gerade zu sehen ist */
   private stamp = 0;
   private drawn = '';
@@ -88,13 +88,11 @@ export class WorldRenderer {
     const make = (vert: string, frag: string) => new Program(gl, vert, frag);
     this.prog = {
       screen: make(screenVert, screenFrag), height: make(cubeVert, heightFrag), land: make(cubeVert, landFrag), paint: make(cubeVert, paintFrag), plate: make(cubeVert, plateFrag),
-      river: make(riverVert, riverFrag), sky: make(screenVert, skyFrag), copy: make(screenVert, copyFrag), relief: make(reliefVert, reliefFrag), cloud: make(screenVert, cloudFrag), light: make(riverVert, lightFrag), lake: make(riverVert, lakeFrag),
+      river: make(riverVert, riverFrag), sky: make(screenVert, skyFrag), copy: make(screenVert, copyFrag), cloud: make(screenVert, cloudFrag), light: make(riverVert, lightFrag), lake: make(riverVert, lakeFrag),
     };
     this.heightCube = kit.cube(size, true, true);
     this.plateCube = kit.cube(size, false); this.paintOn = kit.cube(size, false);
     this.landCube = kit.cube(size, true); this.riverCube = kit.cube(size, true, false, true); this.cloudCube = kit.cube(small ? 512 : 768, true); this.lightCube = kit.cube(small ? 512 : 768, true); this.lakeCube = kit.cube(size, true);
-    const wide = small ? 1280 : 2048;
-    this.skin = kit.flat(wide, wide);
 
     const r = mulberry32(4711), cells = new Uint8Array(64 ** 3 * 4);
     for (let i = 0; i < cells.length; i++) cells[i] = r() * 256;
@@ -102,8 +100,8 @@ export class WorldRenderer {
     for (let i = 0; i < 256; i++) pc.set([...plateColor(i), 255], i * 4);
     const storms = this.storms();
     this.u = {
-      uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
-      uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uFlat: 0, uSwift: 0, uStyle: 0,
+      uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uShade: 0, uLight3: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
+      uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uSwift: 0, uStyle: 0,
       uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintMix: 0, uPaintEdge: 1, uPaintKin: 0, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
       uTemp: TEMP_TINTS.flatMap(([, c]) => rgb(c)), uTempStep: TEMP_TINTS.map(([v]) => v), uRain: RAIN_TINTS.flatMap(([, c]) => rgb(c)), uRainStep: RAIN_TINTS.map(([v]) => v),
@@ -306,8 +304,8 @@ export class WorldRenderer {
     u.uDetail = this.detail; u.uPlateMix = this.plateMix; u.uSel = this.selected; u.uSwift = this.swift ? 1 : 0;
     u.uStyle = this.style; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge; u.uCloudMix = c.mode === 'relief' ? 0 : this.cloudMix; u.uSunMix = this.sunMix;
     u.uSeason = [-Math.cos(2 * Math.PI * this.season), Math.sin(2 * Math.PI * this.season), this.seasonMix];
-    if (c.mode === 'relief') { this.drawRelief(w, h, looks); return; }
-    u.uFlat = 0; u.uCenter = [c.cx * k, (c.h - c.cy) * k];
+    if (c.mode === 'relief') { this.drawRelief(w, h, k); return; }
+    u.uCenter = [c.cx * k, (c.h - c.cy) * k];
     u.uScale = c.scale * k; u.uLon = c.lon; u.uLat = c.lat; u.uKx = c.kx;
     // Die Sonne steht fest zum Betrachter, so bleibt beim Drehen immer dieselbe Seite hell
     const at = fromLonLat(c.lon, c.lat), [e, n] = eastNorth(at);
@@ -321,30 +319,33 @@ export class WorldRenderer {
     prog.use(this.u);
     this.kit.draw(this.quad);
   }
-  /** Erst die Karte des Ausschnitts von oben, dann dieses Bild auf das angehobene Gelände gelegt */
-  private drawRelief(w: number, h: number, looks: string) {
-    const { u, kit, cam: c } = this, { gl } = kit, r = c.relief(), low = smooth(0.85, 1.25, c.tilt);
-    const half = Math.min(0.68, r.dist * (1.2 + 1.3 * low) * Math.max(1, c.w / c.h / 1.6)), mid = norm(add(r.c, scale(r.ahead, Math.min(0.5, r.dist * (0.28 + 1.1 * low))))), [lon, lat] = toLonLat(mid), [e, n] = eastNorth(mid);
-    // Beim Bewegen gröber, damit es flüssig bleibt
-    const size = Math.round((this.swift || this.quality < 1 ? 0.5 : 1) * (this.small ? 1280 : 2048)), key = [lon, lat, half, size, looks].join();
-    if (this.skinAt !== key) {
-      this.skinAt = key;
-      if (this.skin.w !== size) { kit.drop(this.skin); this.skin = kit.flat(size, size); }
-      Object.assign(u, { uFlat: 1, uGlobe: 1, uKx: 1, uLon: lon, uLat: lat, uCenter: [size / 2, size / 2], uScale: size / 2 / half });
-      this.pass(this.prog.screen, this.skin.frame, size, size);
-    }
+  /** Lässt das Relief übersetzen, ohne darauf zu warten. Früh genug aufgerufen, öffnet es sich ohne Pause. */
+  warm() { const { gl } = this.kit; return (this.lifted ??= { depth: new Program(gl, reliefVert, depthFrag), skin: new Program(gl, reliefVert, reliefFrag) }); }
+  /** Himmel, dann das angehobene Gitter: zuerst nur seine Tiefe, dann die Karte darauf */
+  private drawRelief(w: number, h: number, k: number) {
+    const { u, kit, cam: c } = this, { gl } = kit, r = c.relief(), [e, n] = eastNorth(r.c);
+    const { depth, skin } = this.warm();
     if (this.stage?.w !== w || this.stage.h !== h) { kit.drop(this.stage); this.stage = kit.flat(w, h, this.small ? 2 : 4); }
-    const stage = this.stage, frame = stage.multi!.frame, a = dot(r.ahead, e), b = dot(r.ahead, n), l = Math.hypot(a, b) || 1;
+    const stage = this.stage, frame = stage.multi!.frame, lift = c.exaggeration / (RADIUS_KM * 1000), eye = Math.hypot(...r.eye), foot = norm(r.eye), high = eye - 1;
+    // Nach vorn reicht der Fächer bis hinter den Horizont, so weit wie hohe Gipfel noch darüber ragen
+    const down = Math.atan(Math.max(c.h - c.cy, 0) / r.focal), up = Math.atan(Math.max(c.cy, 0) / r.focal), brink = Math.acos(1 / eye) + Math.sqrt(2 * 7000 * lift);
+    // Winkel aus der Senkrechten unter dem Auge. Gipfel ragen dem Auge entgegen, deshalb beginnt der Fächer etwas vor dem Bildrand.
+    const lean = Math.acos(Math.min(1, -dot(foot, r.look))), low = Math.tan(Math.max(-1, lean - down)), peak = Math.min(7000 * lift, 0.6 * high);
+    const near = (low > 0 ? high - peak : high) * low - 0.18 * r.dist, top = lean + up < 1.3 ? Math.min(brink, high * Math.tan(lean + up) * 1.7 + 0.2 * r.dist) : brink;
     Object.assign(u, {
-      uSize: [w, h], uView: [c.w, c.h], uMid: [c.cx, c.cy], uC: mid, uE: e, uN: n, uEye: r.eye, uLook: r.look, uRight: r.right, uUp: r.up, uAhead: [a / l, b / l],
-      uHalf: half, uLift: c.exaggeration / (RADIUS_KM * 1000), uFocal: r.focal, uNear: r.dist * 0.05, uFar: r.dist + 2, uScale: this.netSize / half,
+      uSize: [w, h], uView: [c.w, c.h], uMid: [c.cx, c.cy], uZenith: foot, uDip: Math.sqrt(1 - 1 / (eye * eye)), uFoot: foot, uAhead: norm(cross(foot, r.right)), uEye: r.eye, uLook: r.look, uRight: r.right, uUp: r.up,
+      uFan: [high, Math.max(near, -0.8 * high), Math.max(top, near + 0.1 * r.dist), (Math.max(c.cx, c.w - c.cx) / r.focal) * (1.35 + 1.6 * Math.min(1, high))], uMesh: this.netSize, uDist: r.dist,
+      uLight3: norm(add(add(scale(e, -0.6), scale(n, 0.65)), scale(r.c, 0.5))), uLift: lift, uFocal: r.focal, uNear: r.dist * 0.05, uFar: r.dist + 2, uScale: c.scale * k, uGlobe: 0,
+      // Der Lichtstrahl steigt gegenüber dem Gelände umso langsamer, je stärker es überhöht ist
+      uShade: 3500 / Math.max(6, c.exaggeration), uSun: r.c,
     });
     this.pass(this.prog.sky, frame, w, h);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    u.uSkin = this.skin;
-    this.prog.relief.use(u);
-    kit.draw(this.grid);
+    gl.colorMask(false, false, false, false);
+    depth.use(u); kit.draw(this.grid);
+    gl.colorMask(true, true, true, true);
+    skin.use(u); kit.draw(this.grid);
     gl.disable(gl.DEPTH_TEST);
     kit.resolve(stage);
     u.uSkin = stage;
