@@ -29,7 +29,7 @@ export function woodSheet(): HTMLCanvasElement {
 
 export const woodVert = `${HEAD}
 in vec3 position;
-uniform samplerCube uHeight, uPlate, uRiver, uLake; uniform sampler3D uNoise;
+uniform samplerCube uHeight, uPlate, uRiver, uLake, uLight; uniform float uFields; uniform sampler3D uNoise;
 uniform float uSea, uDetail, uCell, uLift, uFocal, uNear, uFar, uMesh, uGlyphStep, uRiverKm, uDist, uReach, uTall; uniform int uFirst, uCount;
 uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp, uSeason; uniform vec2 uView, uMid; uniform vec4 uFan;
 out vec2 vUv; out float vUp; flat out vec4 vMood; flat out float vAir, vBare;
@@ -45,6 +45,8 @@ void main() {
   if (far > uReach || z < uNear || abs(dot(v, uRight)) * uFocal > (max(uMid.x, uView.x - uMid.x) + 40.0) * z) return;
   vec3 w = warp(d); vec4 air = texture(uHeight, w); float above = air.r * 1000.0 - uSea;
   if (above < 12.0) return;
+  // Rund um die Städte sind die Wälder gerodet, dort liegen Felder
+  if (uFields > 0.0 && texture(uLight, w).r > 0.15 + 0.12 * r2) return;
   int kind = int(texture(uPlate, w).b * 255.0 + 0.5); float r4 = lot(u, 2654435761u), row, share = 1.0, size = 1.0;
   if (kind == 10) row = 0.0; else if (kind == 9) row = r4 < 0.5 ? 0.0 : 1.0; else if (kind == 8) row = 1.0;
   else if (kind == 2) { row = 2.0; size = 1.15; } else if (kind == 3) { row = r4 < 0.6 ? 1.0 : 3.0; share = 0.5; } else if (kind == 7) { row = 1.0; share = 0.35; size = 0.8; }

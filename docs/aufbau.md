@@ -255,6 +255,7 @@ Im Relief stehen in der Ansicht Landschaft ab `scale` 1100 farbige Bäume (`wood
 
 `ui/flight.ts` fliegt eine geplante Reise im Relief ab. Während des Flugs gehört die Kamera ihm; Tippen, Schieben, Zoomen und Escape beenden ihn über `land` in `main.ts`, das die vorige Ansicht zurückholt.
 - Tageszeit im Relief: `eve` und `dark` in `renderer.ts` (je 0 bis 1) färben Himmel, Dunst, Land und Bäume (`uDusk`), `storymap.ts` setzt nachts Licht in die Stadtmodelle. Knopf bei den Blickwinkeln, nur über Landschaft und Gelände, gleiche Wahl wie beim Globus.
+- Felder: `fields` in `renderer.ts` schaltet im Hauptshader Ackerflure rund um die Städte ein. Wo Städte liegen, steht in `lightCube` (dasselbe Bild wie für die Lichter der Nacht), dort wachsen im Relief auch keine Bäume.
 
 Den Stadtplan zeichnet `ui/cityview.ts` auf eine 2D-Fläche. Dächer, Schatten und Baumkronen rechnet `view/townart.ts` einmal je Plan aus und legt sie als fertige Pfade ab. Beim Schieben und Zoomen werden sie nur noch gefüllt, je Helligkeit ein Pfad für alle Häuser zusammen.
 
