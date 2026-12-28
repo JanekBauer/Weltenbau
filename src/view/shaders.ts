@@ -366,6 +366,8 @@ void main() {
       if (rim > 0.0) { above = -rim * perPx; hx = hy = h; }
     }
   }
+  // Wo zwei Teile eines Sees aneinanderstoßen, wächst der Weg zum Ufer kaum. Dort würde die Uferlinie sonst zum Klecks.
+  float bank = rim / clamp(length(vec2(dFdx(rim), dFdy(rim))), 0.2, 1.0);
   vec3 col = tint(rim > 0.0 ? -2300.0 : above, perPx);
   // Schräglicht von Nordwesten; aus der Ferne überhöht, damit Gebirge lesbar bleiben
   float boost = 22.0 * pow(uScale / 300.0, -0.55);
@@ -566,8 +568,8 @@ void main() {
   // Vor allem auf der Seite des Wassers, sonst sprenkelt sie jede Flussaue
   // Aus der Ferne eine feinere Feder, sonst werden kleine Binnengewässer zu Klecksen
   float fine = uStyle == 1 || uStyle == 2 ? mix(0.5, 1.0, smoothstep(130.0, 420.0, uScale)) : 1.0;
-  float line = above > 0.0 ? 1.0 - smoothstep(0.2, 0.7, above / perPx) : 1.0 - smoothstep(0.8 * fine, 1.9 * fine, -above / perPx);
-  if (above > 0.0) line = max(line, smoothstep(-1.2, -0.2, rim)); else if (rim <= 0.0) line *= 1.0 - smoothstep(150.0, 500.0, -above);
+  float line = above > 0.0 ? 1.0 - smoothstep(0.2, 0.7, above / perPx) : 1.0 - smoothstep(0.8 * fine, 1.9 * fine, rim > 0.0 ? bank : -above / perPx);
+  if (above > 0.0) line = max(line, smoothstep(-1.2, -0.2, bank)); else if (rim <= 0.0) line *= 1.0 - smoothstep(150.0, 500.0, -above);
   // Am Rand eines steilen Grabens im flachen Wasser täuscht die Neigung Land vor. Ein Blick in diese Richtung zeigt, ob dort wirklich welches ist.
   if (above < 0.0 && rim <= 0.0 && line > 0.02 && uSwift < 0.5 && uScale > 800.0) {
     vec2 up = vec2(hx - h, hy - h); up /= max(length(up), 1e-6);
@@ -744,10 +746,16 @@ void main() {
  * Gezeichnete Berge und Bäume. Zu jeder Nummer gehört ein fester Ort der Kugel, gleichmäßig verteilt und von Nord nach Süd gezählt.
  * Deshalb verdeckt ein südliches Zeichen immer die nördlichen hinter ihm, wie auf alten Karten.
  */
+/** Plätze für Bäume und gezeichnete Zeichen: Reihen auf gleicher Breite, jede zweite um eine halbe Lücke versetzt */
+export const PLACE = `// Es braucht nur die Reihen und Spalten im Blick und nicht den ganzen Breitenkreis
+  int line = uFirst + gl_InstanceID / uAcross, place = gl_InstanceID % uAcross; float lat = 1.5707963 - (float(line) + 0.5) * uGlyphStep; if (lat < -1.5707963) return;
+  int places = max(1, int(6.2831853 * cos(lat) / uGlyphStep)); if (place >= places) return;
+  place += int(floor(uLon / 6.2831853 * float(places))) - min(uAcross, places) / 2; place = (place % places + places) % places;
+  uint u = uint(line) * 32768u + uint(place); float placeLon = (float(place) + 0.5 * float(line & 1)) / float(places) * 6.2831853;`;
 export const glyphVert = `${HEAD}
 in vec3 position;
 uniform samplerCube uHeight, uPlate, uRiver, uLake, uPaint; uniform sampler3D uNoise;
-uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintMix, uPaintKin, uRiverKm; uniform int uGlobe, uFirst, uCount; uniform vec2 uCenter, uSize;
+uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintMix, uPaintKin, uRiverKm; uniform int uGlobe, uFirst, uAcross; uniform vec2 uCenter, uSize;
 out vec2 vUv; flat out vec4 vOwn; flat out float vLeaf; out float vShow;
 const float PI = 3.14159265;
 ${GROUND}
@@ -755,12 +763,12 @@ ${GROUND}
 float lot(uint u, uint k) { u = (u ^ 61u) * k; u = (u ^ (u >> 15)) * 2246822519u; u = (u ^ (u >> 13)) * 3266489917u; u ^= u >> 16; return float(u >> 8) / 16777216.0; }
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vUv = vec2(0.0); vOwn = vec4(0.0); vShow = 0.0; vLeaf = 0.0;
-  int id = uFirst + gl_InstanceID; uint u = uint(id);
+  ${PLACE}
   gScale = uScale;
-  float r1 = float((u * 2654435769u) >> 8) / 16777216.0, r2 = lot(u, 1597334677u), r3 = lot(u, 3812015801u);
-  float y = 1.0 - 2.0 * (float(id) + 0.5) / float(uCount), lon = r1 * 2.0 * PI, lat = asin(y);
-  // Etwas verschoben, sonst sieht man die Spirale der Orte
-  lat += (r2 - 0.5) * uGlyphStep * 0.95; lon += (r3 - 0.5) * uGlyphStep * 0.95 / max(cos(lat), 0.2);
+  float r2 = lot(u, 1597334677u), r3 = lot(u, 3812015801u);
+  float lon = placeLon;
+  // Etwas verschoben, sonst sieht man die Reihen
+  lat += (r2 - 0.5) * uGlyphStep * 1.1; lon += (r3 - 0.5) * uGlyphStep * 1.1 / max(cos(lat), 0.2);
   if (abs(lat) > 1.5) return;
   vec3 d = vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon)); vec2 at;
   if (uGlobe == 1) {
