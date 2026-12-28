@@ -41,7 +41,7 @@ export function harvest(A: Age, G: Ground) {
     city.rural += A.pop[c];
     for (const [good, much] of FIELDS[G.biome[c]] ?? []) city.made[good] += p * much * (good < 4 ? SPARE : 1) * (good === 0 || good === 13 ? ripe ** 2 : 1);
     city.made[0] += p * G.fertile[c] * 0.25 * SPARE * ripe ** 2;
-    if (G.coast[c]) city.made[1] += p * 0.3 * SPARE;
+    if (G.coast[c]) city.made[1] += p * 0.3 * SPARE * G.fish[c];
     const dug = FROM_ORE[G.ore[c]];
     if (dug !== undefined) city.made[dug] += DUG[dug] * (0.4 + A.cultures[city.culture].tech * 1.4) * gifts(A.cultures[city.culture]).mine;
   }

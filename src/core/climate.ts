@@ -31,6 +31,8 @@ export interface Climate {
   shadow: Float32Array;
   /** Anteil des Regens, der durch Aufstieg am Hang fällt */
   uplift: Float32Array;
+  /** Um so viele Grad macht die Meeresströmung das Wasser wärmer oder kälter, an Land 0 */
+  current: Float32Array;
 }
 
 const TABLE = [26.5, 26.5, 25.5, 21, 15, 8.5, 0.5, -10, -19, -23];
@@ -100,7 +102,7 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
   const { n, off, nb, pos } = S, dx = S.spacingKm, E = nb.length;
   const out: Climate = {
     sea: new Float32Array(n), swing: new Float32Array(n), rain: new Float32Array(n), summer: new Float32Array(n), zone: new Uint8Array(n),
-    east: new Float32Array(n), north: new Float32Array(n), ocean: new Float32Array(n), shadow: new Float32Array(n), uplift: new Float32Array(n),
+    east: new Float32Array(n), north: new Float32Array(n), ocean: new Float32Array(n), shadow: new Float32Array(n), uplift: new Float32Array(n), current: new Float32Array(n),
   };
   const h = new Float32Array(n), lat = new Float32Array(n);
   let land = new Float32Array(n), next = new Float32Array(n);
@@ -134,7 +136,7 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
     front[c] = (4 * waves(x * 2.7 - 5, y * 2.7, z * 2.7 + 8) + 3 * waves(x * 7.5, y * 7.5 - 9, z * 7.5)) * smooth(26, 42, Math.abs(lat[c]));
     sway[c] = 5 * waves(x * 2.3 + 9, y * 2.3, z * 2.3) + 2.6 * waves(x * 6, y * 6 + 5, z * 6) + 8 * waves(x * 9, y * 9 + 5, z * 9) * (1 - smooth(9, 20, Math.abs(lat[c]))) + 3 * clamp(gn * 14 * (92 / dx), -1, 1) * (1 - smooth(10, 25, Math.abs(lat[c])));
   }
-  const current = currents(S, isLand, lat, de, dn);
+  const current = out.current = currents(S, isLand, lat, de, dn);
   const rains: Float32Array[] = [], temps: Float32Array[] = [];
   for (const north of [1, -1]) {
     const u = new Float32Array(n), v = new Float32Array(n), rise = new Float32Array(n), weight = new Float32Array(E);

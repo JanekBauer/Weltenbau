@@ -418,7 +418,7 @@ export class Session {
     };
     // Die Vorgeschichte bis zum Ausgangspunkt läuft zügig durch
     const early = (start?.origin ?? this.story?.origin ?? 0) > (this.story?.now.year ?? 0), { height, cause } = w.f;
-    W.postMessage({ cmd: 'run', cells: w.cells, seed: w.seed, sea: w.sea, f: { height, cause } as never, nature: { land: this.nature.land, rivers: this.nature.rivers }, now: this.story?.now, start, until, pace: early ? Math.max(25, this.pace) : this.pace, self: start?.origin ? undefined : w.self } satisfies StoryRequest);
+    W.postMessage({ cmd: 'run', cells: w.cells, seed: w.seed, sea: w.sea, f: { height, cause } as never, nature: { land: this.nature.land, rivers: this.nature.rivers, fish: this.nature.fish }, now: this.story?.now, start, until, pace: early ? Math.max(25, this.pace) : this.pace, self: start?.origin ? undefined : w.self } satisfies StoryRequest);
     this.onChange();
   }
   setPace(p: number) { this.pace = p; if (this.busy === 'erzählt') this.storyWorker?.postMessage({ cmd: 'pace', pace: p } satisfies StoryRequest); }
