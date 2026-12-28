@@ -287,6 +287,15 @@ vec3 stars(vec3 way, float px) {
   return mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.88, 0.72), r.r) * (0.22 + 0.78 * bright) * smoothstep(1.0 + 0.9 * bright, 0.2, length(off) / (46.0 * px));
 }
 // Abstand zum nächsten Fluss in Bandbreiten aus den vier Texeln ringsum, dazu wie sehr sich die vier widersprechen
+/** Risse zwischen Eisschollen: Abstand zur Naht (0 = Riss, etwa 1 = Mitte) und Zufallszahl der Scholle */
+vec2 floes(vec2 p) {
+  vec2 cell = floor(p), f = p - cell; float a = 9.0, b = 9.0, own = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j)), q = fract(sin(vec2(dot(cell + g, vec2(127.1, 311.7)), dot(cell + g, vec2(269.5, 183.3)))) * 43758.5453), r = g + 0.1 + 0.8 * q - f; float l = dot(r, r);
+    if (l < a) { b = a; a = l; own = fract(q.x * 31.7 + q.y * 17.3); } else if (l < b) b = l;
+  }
+  return vec2(sqrt(b) - sqrt(a), own);
+}
 vec2 nearRiver(vec3 p) {
   vec3 a = abs(p); float n = float(textureSize(uRiver, 0).x), best = 9.0, most = 0.0; int m = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
   // So gedreht, dass die Seite des Würfels immer die dritte Achse ist
@@ -418,6 +427,18 @@ void main() {
   bool frozenLand = above > 0.0 || rim > 0.0;
   float snow = frozenLand ? 1.0 - smoothstep(-2.0, 1.5, warmest + rough) : (1.0 - smoothstep(-13.5, -12.0, mean + rough)) * 0.88;
   if (uSeason.z > 0.0) snow = mix(snow, frozenLand ? (1.0 - smoothstep(-3.5, 1.0, now + rough)) * smoothstep(0.02, 0.09, air.b) : (1.0 - smoothstep(-13.5, -12.0, mean + 4.5 * summer + rough)) * 0.88, uSeason.z);
+  float glaze = 1.0;
+  if (!frozenLand && abs(d.y) > 0.5 && uDetail > 0.0 && mean + (uSeason.z > 0.0 ? min(4.5 * summer * uSeason.z, 0.0) : 0.0) + rough < -10.0) {
+    // Packeis: am Rand treiben einzelne Schollen, weiter drinnen liegt es dicht und ist nur von Rissen durchzogen. Aus der Ferne bleiben die großen Risse.
+    float cold = mean + 4.5 * summer * uSeason.z + rough, tight = smoothstep(-10.6, -14.0, cold), close = smoothstep(500.0, 1300.0, gScale) * uDetail;
+    vec2 q = d.xz / (1.0 + abs(d.y)); vec4 bent = noise(TURN * d * 60.0); q += bent.yz * 0.0022;
+    vec2 big = floes(q * 46.0 + 7.0 * sign(d.y)), small = floes(q * 230.0);
+    float soft = clamp(1.0 / (230.0 * 0.6 * gScale / 230.0 * 0.0145), 0.03, 0.6);
+    float ice = smoothstep(0.0, soft, small.x - mix(0.55, 0.05, tight)) * smoothstep(-0.02, 0.10, tight * 1.25 - small.y);
+    float crack = smoothstep(0.015, 0.05 + 8.0 / gScale, big.x) ;
+    snow = mix(snow * (0.80 + 0.20 * crack), 0.92 * ice * mix(1.0, crack, smoothstep(0.3, 0.9, tight)), close);
+    glaze = 1.0 - (0.07 * small.y * close + 0.05 * big.y);
+  }
   if (uLayerMix > 0.0 && uLayer > 0) {
     float relief = clamp(0.55 + 0.45 * shade, 0.6, 1.12);
     vec3 lay = uLayer == 1 ? tempTint(now) : uLayer == 2 ? rainTint(air.b * 1000.0) : uLayer >= 4 ? vec3(0.0) : uZone[int(texture(uPlate, wd).g * 255.0 + 0.5)];
@@ -495,7 +516,7 @@ void main() {
     snow *= 1.0 - uLayerMix * (uLayer == 4 || (uLayer >= 3 && above <= 0.0) ? 0.0 : 1.0);
     col = mix(col, lay, uLayerMix);
   }
-  col = mix(col, vec3(0.97, 0.985, 0.99) * clamp(0.55 + 0.45 * shade, 0.6, 1.05), snow);
+  col = mix(col, vec3(0.97, 0.985, 0.99) * clamp(0.55 + 0.45 * shade, 0.6, 1.05) * glaze, snow);
   bool thematic = uLayerMix > 0.5 && uLayer > 0 && uLayer != 4;
   vec3 paper = vec3(1.0), river = vec3(0.20, 0.45, 0.62), shoreInk = vec3(0.16, 0.36, 0.45);
   float shore = 0.75;
