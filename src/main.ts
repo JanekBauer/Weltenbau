@@ -392,7 +392,8 @@ function tick(now: number) {
   view.swift = drew = movingUntil > 0;
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
-  overlay.draw({ vents: drawnOn.checked && natural() && cam.scale > (cam.mode === 'relief' ? 1300 : 2600) ? (view.dark > 0.5 ? 2 : 1) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
+  const map = STYLES[view.style], pen = map.drawn && cam.mode !== 'relief' && (st.layer === 'landschaft' || st.layer === 'gelaende');
+  overlay.draw({ vents: !drawnOn.checked ? 0 : pen ? (cam.scale > 1500 ? map : 0) : natural() && cam.scale > (cam.mode === 'relief' ? 1300 : 2600) ? (view.dark > 0.5 ? 2 : 1) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: st.layer === 'regen', ores: st.layer === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
   storyMap.dark = view.dark > 0.5;
   if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
   if (moving) viewDirty = true;
