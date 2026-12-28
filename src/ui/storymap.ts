@@ -8,6 +8,7 @@ import { add, norm, scale, type Vec3 } from '../core/vec';
 import type { Sphere } from '../core/sphere';
 import type { Camera } from '../view/camera';
 import type { WorldRenderer } from '../view/renderer';
+import { figure } from '../view/tin';
 import { FOOT, MODEL, lookOf, townModel } from '../view/model';
 import { STYLES } from '../view/styles';
 import { armsOf } from '../core/history/arms';
@@ -171,7 +172,21 @@ export class StoryMap {
     for (const q of [j.pts[0], j.pts[j.pts.length - 1]]) this.flag(cam.toScreen(q.at));
   }
 
-  draw(o: { layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
+  private drawRider(r: { at: Vec3; sea: boolean; left: boolean }) {
+    const { g } = this, p = this.cam.toScreen(r.at);
+    if (!p) return;
+    g.save(); g.translate(...p); g.scale(1.9, 1.9);
+    g.beginPath(); g.ellipse(0, 0, 11, 4.4, 0, 0, 7); g.lineWidth = 3; g.strokeStyle = PAPER; g.stroke(); g.lineWidth = 1.5; g.strokeStyle = RED; g.stroke();
+    if (r.sea) {
+      if (r.left) g.scale(-1, 1);
+      g.strokeStyle = '#14303f'; g.lineWidth = 0.8; g.lineJoin = 'round';
+      const part = (d: string, fill: string) => { const q = new Path2D(d); g.fillStyle = fill; g.fill(q); g.stroke(q); };
+      part('M-8 -4H9L6 1H-6Z', '#8a5f3c'); part('M0 -4V-20', 'none'); part('M0 -18Q8 -13 7 -6H0Z', '#f6ead0'); part('M-1 -16Q-6 -11 -6 -6H-1Z', '#f6ead0'); part('M0 -20L-5 -18.6L0 -17.4Z', RED);
+    } else { if (r.left) g.scale(-1, 1); figure(g, 3, '#a3195b', { back: true }); }
+    g.restore();
+  }
+
+  draw(o: { layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; /** Reisender während eines Flugs */ rider?: { at: Vec3; sea: boolean; left: boolean } | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
     const { g, cam } = this, A = this.s.age, S = this.s.sphere;
     this.spots = []; this.signs = [];
     ({ ink: INK, paper: PAPER, mark: RED, halo: HALO } = STYLES[this.style]);
@@ -255,6 +270,7 @@ export class StoryMap {
       if (!art) { if (this.art.size > 400) this.art.clear(); this.art.set(key, art = townModel(t.kind, lookOf(look.key, color), t.c.id % 5, fine)); }
       g.drawImage(art, t.x - (MODEL / 2) * k, t.y - (FOOT - 2) * k, MODEL * k, MODEL * k);
     }
+    if (o.rider) this.drawRider(o.rider);
     const free = (b: [number, number, number, number]) => boxes.every((q) => b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]);
     // Namen der Reiche zuerst, sie dürfen Städte überdecken, aber nicht einander
     g.textBaseline = 'middle'; g.textAlign = 'center';

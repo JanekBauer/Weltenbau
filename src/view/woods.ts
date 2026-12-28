@@ -18,7 +18,7 @@ export function woodSheet(): HTMLCanvasElement {
     g.save(); g.beginPath(); g.rect(i * CELL, row * CELL, CELL, CELL); g.clip(); g.translate((i + 0.5) * CELL, (row + 1) * CELL - 5);
     if (row === 0) {
       const high = 68 + 14 * r(), wide = 17 + 5 * r(); trunk(16, 3.5);
-      for (let k = 0; k < 6; k++) { const y = -9 - (high * k) / 6.6, w = wide * (1 - k / 6.6) + 2, step = high / 4.2; for (const [s, color] of [[-1, ['#2f6148', '#37704f'][k % 2]], [1, ['#1f473a', '#25523f'][k % 2]]] as const) { g.fillStyle = color; g.beginPath(); g.moveTo(0, y - step); g.lineTo(s * w, y + 2 * r()); g.lineTo(s * w * 0.5, y - 2.5); g.lineTo(0, y + 1); g.fill(); } }
+      for (let k = 0; k < 6; k++) { const y = -9 - (high * k) / 6.6, w = wide * (1 - k / 6.6) + 2, step = high / 4.2; for (const [s, color] of [[-1, ['#3a7355', '#43825c'][k % 2]], [1, ['#265544', '#2d614b'][k % 2]]] as const) { g.fillStyle = color; g.beginPath(); g.moveTo(0, y - step); g.lineTo(s * w, y + 2 * r()); g.lineTo(s * w * 0.5, y - 2.5); g.lineTo(0, y + 1); g.fill(); } }
     } else if (row === 1) { trunk(26, 4); leaves(0, -46, 23 + 4 * r(), 23, 95, 6.5, [104, 148, 72]); }
     else if (row === 2) { trunk(48, 4.5, '#6a5540'); leaves(0, -60, 30, 17, 110, 6.5, [58, 128, 66]); leaves(r() * 20 - 10, -40, 15, 9, 30, 5, [46, 106, 60]); }
     else { trunk(40, 3.2, '#6d5236'); g.strokeStyle = '#6d5236'; g.lineWidth = 2.6; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, -28); g.lineTo(s * 17, -48); g.stroke(); } leaves(0, -52, 33, 7, 70, 5, [140, 150, 70]); }

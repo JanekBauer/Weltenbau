@@ -250,6 +250,8 @@ Auf Pergament und in Tusche stehen gezeichnete Berge, Hügel und Bäume (`glyphs
 
 Im Relief stehen in der Ansicht Landschaft ab `scale` 1100 farbige Bäume (`woods.ts`), nach demselben Muster aus festen Orten. Es sind aufrechte Karten mit Tiefenprüfung, die Ränder glättet die Mehrfachabtastung. Der Fuß wird mit derselben Feinheit berechnet, die das Gitter dort hat, sonst schwebt er. Das Häkchen `zeichen` schaltet beides ab. Städte erscheinen im Relief ab 7 km je Bildpunkt und auf gezeichneten Karten ab 11 als kleine Modelle (`model.ts`), gezeichnet von `StoryMap` auf der Fläche darüber.
 
+`ui/flight.ts` fliegt eine geplante Reise im Relief ab. Während des Flugs gehört die Kamera ihm; Tippen, Schieben, Zoomen und Escape beenden ihn über `land` in `main.ts`, das die vorige Ansicht zurückholt.
+
 Den Stadtplan zeichnet `ui/cityview.ts` auf eine 2D-Fläche. Dächer, Schatten und Baumkronen rechnet `view/townart.ts` einmal je Plan aus und legt sie als fertige Pfade ab. Beim Schieben und Zoomen werden sie nur noch gefüllt, je Helligkeit ein Pfad für alle Häuser zusammen.
 
 `view/town3d.ts` zeigt dieselbe Stadt in 3D. Der Plan ohne Häuser liegt als Bild auf dem Boden, darauf steht ein einziges Netz aus Häusern, Mauern und Bäumen. Licht und Farbe stecken schon in den Ecken, Fenster, Ziegel und Mauersteine malt der Shader. `project` und `ground` rechnen zwischen Bildpunkt und Plan um. Weil `toScreen` und `toPlan` der Stadtansicht sie benutzen, funktionieren Auswählen, Malen, Bauen und Abreißen in 3D ohne eigenen Code.
