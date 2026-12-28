@@ -439,7 +439,7 @@ function carryRock(S: Sphere, F: Fields, live: Plate[], back: { id: number; m: M
     }
     G.height[c] = sh / sw;
     // Mitteln verwischt bei jeder Drehung etwas. Ohne Ausgleich wären nach 200 Mio. Jahren alle alten Bergzüge glatt.
-    if (kind0) G.height[c] = clamp(G.height[c] + 1.2 * Math.min(1, near / 3) * (G.height[c] - ring / count), low, top);
+    if (kind0) G.height[c] = clamp(G.height[c] + Math.min(1, near / 3) * (G.height[c] - ring / count), low, top);
     G.age[c] = F.crust[s] ? 0 : sa / sw + dt;
     for (let i = 0; i < candP.length; i++) {
       if (i === w) continue;
@@ -636,8 +636,10 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
         // Leichte Kruste schwimmt auf. Wie hoch, hängt von langsamen Strömungen im Mantel ab: Manche Senke bleibt ein Flachmeer.
         const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2], broad = noise(x * 1.9 + 40, y * 1.9, z * 1.9);
         // Über heißem Mantel wölben sich weite Hochländer auf, wie im Süden Afrikas oder in Brasilien
-        const high = 1050 * smooth(0.08, 0.42, broad), level = 150 + thick + high + 850 * noise(x * 2.1 + 11, y * 2.1, z * 2.1) + 600 * noise(x * 7.5, y * 7.5 + 5, z * 7.5);
-        const plain = clamp(level, -130, 600 + high);
+        const high = 880 * smooth(0.08, 0.42, broad), level = 150 + thick + high + 850 * noise(x * 2.1 + 11, y * 2.1, z * 2.1) + 380 * noise(x * 7.5, y * 7.5 + 5, z * 7.5);
+        // Unter alten Gebirgen steckt dicke, leichte Kruste, die nachhebt, was der Regen abträgt. So blieben Ural und Appalachen über 300 Mio. Jahre stehen.
+        const root = G.cause[c] === Cause.Kollision ? 650 * (1 - smooth(250, 600, W.t - G.causeT[c])) * clamp(1.25 - 2.2 * Math.abs(noise(x * 6 + 3, y * 6, z * 6)), 0, 1) : 0;
+        const plain = clamp(level, -130, 600 + high) + root;
         // Eingesunkene Becken bleiben eine Weile unter Wasser, dann sind sie zugeschüttet
         const sunk = G.cause[c] === Cause.Senke;
         if (sunk && W.t - G.causeT[c] > 60 + ((G.causeT[c] * 7.3) % 80)) G.cause[c] = Cause.Kern;
