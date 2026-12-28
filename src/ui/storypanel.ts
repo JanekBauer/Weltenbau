@@ -236,7 +236,7 @@ export class StoryPanel {
     return [
       h('section', { class: 'place' }, this.head(rename), h('p', { class: 'meta' }, `${govName(r)} der `, `${k.name} (${A.races[k.race].name}), gegründet im Jahr ${r.founded}`),
         h('div', { class: 'withshield' }, shield, h('p', {}, ...this.lead(A, r))),
-        this.facts([['Bevölkerung', people(r.pop)], ['Städte', nf.format(r.cities)], ['Fläche', `${short(r.cells * 510.07e6 / A.pop.length)} km²`], ['Heer', people(r.army)], ['Staatsschatz', r.gold < 0 ? 'Schulden' : short(r.gold)], ['Handel im Jahr', short(r.trade)], ['Glaube', A.faiths[r.faith].name], ['Zusammenhalt', r.cities > grip(A, r) ? 'überdehnt' : r.cities > grip(A, r) * 0.75 ? 'angespannt' : 'fest'], ['Kriegsmüde', r.tired > 0.15 ? `${Math.min(100, Math.round(r.tired * 100))} %` : null]]),
+        this.facts([['Bevölkerung', people(r.pop)], ['Städte', nf.format(r.cities)], ['Fläche', `${short(r.cells * 510.07e6 / A.pop.length)} km²`], ['Heer', people(r.army)], ['Staatsschatz', r.gold < 0 ? `${short(-r.gold)} Schulden` : short(r.gold)], ['Bankrott', r.broke && A.year - r.broke < 60 ? `im Jahr ${r.broke}` : null], ['Handel im Jahr', short(r.trade)], ['Glaube', A.faiths[r.faith].name], ['Zusammenhalt', r.cities > grip(A, r) ? 'überdehnt' : r.cities > grip(A, r) * 0.75 ? 'angespannt' : 'fest'], ['Kriegsmüde', r.tired > 0.15 ? `${Math.min(100, Math.round(r.tired * 100))} %` : null]]),
         r.cities > grip(A, r) && h('p', { class: 'hint' }, `Das Reich ist größer, als ${ruler.name} zusammenhalten kann. Ferne Städte werden unruhig.`),
         h('div', { class: 'between' }, h('span', {}, 'Farbe auf der Karte'), color),
         h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => loreDialog(s, r.culture) }, `Wissen der ${k.name}`),
@@ -246,7 +246,7 @@ export class StoryPanel {
           this.pick('rc-hof', 'Hauptstadt', C.map((c) => [c.id, c.name]), r.capital, (v) => s.editStory((B) => { B.realms[r.id].capital = v; })),
           this.pick('rc-glaube', 'Glaube', A.faiths.filter((f) => f.gone === undefined || f.id === r.faith).map((f) => [f.id, f.name]), r.faith, (v) => s.editStory((B) => { B.realms[r.id].faith = v; })),
           this.slide('Heer', Math.min(100, (r.army / (r.pop * 0.1 + 1)) * 100), (v) => people(r.pop * 0.1 * v / 100), (v) => s.editStory((B) => { B.realms[r.id].army = Math.max(10, r.pop * 0.1 * v / 100); })),
-          this.slide('Staatsschatz', Math.min(100, Math.max(0, r.gold / (r.pop * 0.5 + 2000)) * 100), (v) => short((r.pop * 0.5 + 2000) * v / 100), (v) => s.editStory((B) => { B.realms[r.id].gold = (r.pop * 0.5 + 2000) * v / 100; })))),
+          this.slide('Staatsschatz', Math.min(100, Math.max(0, r.gold / (r.pop * 0.12 + 2000)) * 100), (v) => short((r.pop * 0.12 + 2000) * v / 100), (v) => s.editStory((B) => { B.realms[r.id].gold = (r.pop * 0.12 + 2000) * v / 100; })))),
       armySection(this, A, r),
       ...court(this, A, r),
       h('section', {}, h('h2', {}, 'Schichten'), h('div', { class: 'strata', 'aria-hidden': 'true' }, ...S.map((v, i) => h('i', { style: `flex:${v};background:${STRATA_COLORS[i]}` }))),

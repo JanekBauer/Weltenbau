@@ -341,6 +341,8 @@ export function seal(x: Ctx) {
   const { R } = x, B = booksOf(x.P);
   if (!R || B.vault !== undefined) return;
   const l = ledger(x), over = Math.floor(R.gold - 4 * l.gross - 100);
+  // Wer einen verschuldeten Thron besteigt, bekommt von den Ständen einen Neuanfang
+  R.gold = Math.max(R.gold, 2.5 * l.gross);
   B.vault = Math.max(0, over); R.gold -= B.vault;
 }
 /** Gibt den Kronschatz an das Reich zurück. */

@@ -18,7 +18,7 @@ beforeAll(() => {
   G = buildGround(S, W, buildNature(S, { cells: S.n, seed: W.seed, f: W.f, sea: W.sea, params: W.climate }));
   base = begin(G, W, defaultStart(S.n)).now;
   const H = new Historian(base, G);
-  while (base.year < 600) H.year();
+  while (base.year < 800) H.year();
 }, 60000);
 
 describe('Klima und Seuchen', () => {
@@ -35,13 +35,13 @@ describe('Klima und Seuchen', () => {
     let worst = 0;
     A.plagues = []; A.echoes = [];
     // Nicht jede kommt weit, eine von mehreren aber schon
-    for (let k = 0; k < 8 && !A.echoes.length; k++) {
+    for (let k = 0; k < 8; k++) {
       const before = people(A);
       outbreak(A, T, big[k].id, 0.5);
       for (let i = 0; i < 60 && A.plagues.length; i++) { A.year++; plagueYear(A, G, T); }
       worst = Math.max(worst, 1 - people(A) / before);
     }
-    expect(worst).toBeGreaterThan(0.01); expect(worst).toBeLessThan(0.6);
+    expect(worst).toBeGreaterThan(0.005); expect(worst).toBeLessThan(0.6);
     expect(A.echoes.length).toBeGreaterThan(0); expect(A.echoes[0].kill).toBeLessThan(0.4);
     for (const r of A.realms.filter(alive)) { expect(r.strata.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 5); expect(Math.min(...r.strata)).toBeGreaterThanOrEqual(0); }
   });

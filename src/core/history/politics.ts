@@ -15,7 +15,8 @@ import { addCity, paintOwners } from './settle';
 import { akin } from './split';
 import type { Teller } from './teller';
 import { DEAR, GOODS, HUNGER, warPairs } from './trade';
-import { edge, fieldOf, pay, pool } from './troops';
+import { treasuryYear } from './treasury';
+import { edge, fieldOf, pool, wealthy } from './troops';
 import { boonsOf } from './works';
 import { GOVS, NO_REALM, alive, tieKey, type Age, type City, type Realm, type Reason, type Tie, type War } from './types';
 
@@ -100,8 +101,6 @@ export function absorb(A: Age, small: number, big: number) {
 /** So viele Städte kann ein Hof zusammenhalten. Ein kluger Herrscher trägt ein Weltreich, sein schwacher Erbe verliert es. */
 export const grip = (A: Age, r: Realm) => (10 + 20 * A.cultures[r.culture].tech) * (0.5 + 0.9 * r.ruler.wise) * (r.gov === 4 ? 1.3 : 1) * gifts(A.cultures[r.culture]).grip;
 
-/** Wie voll die Schatzkammer ist, gemessen am Volk: 0 leer, 1 randvoll */
-const wealthy = (r: Realm) => clamp(r.gold / (r.pop * 0.3 + 1), 0, 1);
 /** Kennzahlen, Steuern, Heer, Schichten und Herrscher */
 export function realmYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
   const { r: dice } = T, own: City[][] = A.realms.map(() => []);
@@ -122,10 +121,10 @@ export function realmYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     if (on('wirtschaft')) {
       // Im gespielten Reich gilt der Haushalt der gespielten Person
       const books = played(A, r) ? ctx(A, G, T) : undefined;
-      if (books) bookYear(books); else r.gold += (urban * 0.02 + rural * 0.0016 + r.trade * 0.7) * (0.8 + 0.4 * r.ruler.wise) - fiefLoss(A, C) - r.army * 0.09 * pay(A, r) - C.length * 8 - Math.max(0, r.gold) * 0.035;
-      const want = r.pop * 0.0075 * (0.7 + 0.5 * race.war) * (0.6 + 0.8 * r.ruler.war) * (wars ? 1.7 : 1) * (r.gold < 0 ? 0.45 : played(A, r) ? 1 : 0.8 + 0.5 * wealthy(r)) * musterOf(A, r);
+      if (books) bookYear(books); else treasuryYear(A, T, r, C, (urban * 0.02 + rural * 0.0016 + r.trade * 0.7) * (0.8 + 0.4 * r.ruler.wise) - fiefLoss(A, C), wars);
+      const want = r.pop * 0.0075 * (0.7 + 0.5 * race.war) * (0.6 + 0.8 * r.ruler.war) * (wars ? 1.7 : 1) * (r.gold < 0 ? (played(A, r) || r.broke === A.year ? 0.45 : 0.65) : played(A, r) ? 1 : 0.8 + 0.5 * wealthy(r)) * musterOf(A, r);
       r.army += (want - r.army) * (wars ? 0.22 : 0.12);
-      r.gold = clamp(r.gold, -r.pop * 0.02 - 200, r.pop * 0.5 + 2000);
+      r.gold = clamp(r.gold, -r.pop * 0.02 - 200, r.pop * (played(A, r) ? 0.5 : 0.12) + 2000);
       r.tired = Math.max(0, r.tired - (wars ? 0 : 0.06));
 
       // Schichten bewegen sich langsam auf das zu, was Herrschaft, Handel und Kriege hergeben
@@ -150,7 +149,7 @@ export function realmYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     }
     if (!on('staedte')) continue;
 
-    if (r.gold > r.pop * 0.15 && r.pop > 8e5 && dice() < 0.012 && !cityOf(A, r).wonder && !played(A, r)) {
+    if (r.gold > r.pop * 0.027 && r.pop > 8e5 && dice() < 0.012 && !cityOf(A, r).wonder && !played(A, r)) {
       const c = cityOf(A, r), what = T.pick(['Himmelsturm', 'Großer Tempel', 'Hängende Gärten', 'Königsgrab', 'Große Bibliothek', 'Triumphbogen', 'Leuchtturm', 'Sternwarte']);
       c.wonder = what; r.gold *= 0.5;
       T.tell('bau', c.cell, 2, `{r:${r.id}} ist reich und baut in {c:${c.id}} ein Wunderwerk: ${what}.`, [r.id]);
@@ -408,7 +407,7 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
       const m = motives(A, x, y, e.pairs, e.worth, t);
       if (!m.length) continue;
       const best = m.reduce((p, q) => (q.w * (0.6 + r()) > p.w ? q : p)), race = A.races[A.cultures[x.culture].race];
-      const urge = 0.05 * temper(A, x) * best.w * race.war ** 1.1 * (0.4 + 1.2 * x.ruler.war) * prize(ratio) * clamp(1 - t.mood / 45, 0.05, 2.2);
+      const urge = 0.05 * (x.gold < 0 && best.reason !== 'beute' ? 0.5 : 1) * temper(A, x) * best.w * race.war ** 1.1 * (0.4 + 1.2 * x.ruler.war) * prize(ratio) * clamp(1 - t.mood / 45, 0.05, 2.2);
       if (r() < urge) { startWar(A, T, x.id, y.id, best.reason, best.why, best.goal); break; }
     }
   }
