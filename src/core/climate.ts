@@ -151,6 +151,12 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
         const monsoon = smooth(6, 14, Math.abs(lat[c])) * (1 - smooth(26, 34, Math.abs(lat[c]))) * clamp(gn * north * 14 * (92 / dx), 0, 1);
         rise[c] = Math.max(0.04, rise[c] + 1.5 * monsoon + belt * (coast < 0 ? -1.1 * coast : -0.3 * coast));
       }
+      if (isLand[c]) {
+        // In den Tropen strömt der Passat an breiten Ostküsten noch flach ins Land und steigt erst weiter innen auf.
+        // Deshalb ist Ostafrika am Äquator trocken und das Kongobecken nass. Auf Inseln fehlt dieser Gegensatz.
+        const tropic = 1 - smooth(11, 19, Math.abs(lat[c]));
+        rise[c] *= 1 + tropic * (0.12 * land[c] * clamp(1 + coast, 0, 1) - 0.65 * clamp(-coast * 1.5, 0, 1) * smooth(0.35, 0.6, land[c]));
+      }
       out.east[c] += u[c] / 2; out.north[c] += v[c] / 2;
     }
     for (let c = 0; c < n; c++) {

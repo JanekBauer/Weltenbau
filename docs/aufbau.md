@@ -71,12 +71,12 @@ Jede Zelle merkt sich, welcher Vorgang sie zuletzt geformt hat (`cause`, `causeT
 Das Klima folgt ganz aus Gelände, Meeresspiegel und zwei Reglern (`World.climate`). Gespeichert werden nur die Regler, der Rest wird nach jeder Änderung neu gerechnet.
 
 1. Zwei Halbjahre: Die Windgürtel wandern mit der Sonne, über Land weiter als über Meer. Große Landflächen ziehen im Sommer Seeluft an. Die Gürtel verlaufen leicht gewellt (`sway`), damit keine geraden Streifen entstehen.
-2. Meeresströmungen (`currents`) kühlen in den Subtropen die Westküsten und wärmen die Ostküsten, in hohen Breiten ist es umgekehrt. Über kaltem Wasser regnet es kaum, deshalb reichen Wüsten dort bis ans Meer. Hochebenen heizen sich in trockener Luft auf.
+2. Meeresströmungen (`currents`) kühlen in den Subtropen die Westküsten und wärmen die Ostküsten, in hohen Breiten ist es umgekehrt. Über kaltem Wasser regnet es kaum, deshalb reichen Wüsten dort bis ans Meer. Hochebenen heizen sich in trockener Luft auf. In den Tropen steigt der Passat an breiten Ostküsten erst weiter innen auf, deshalb liegt der Regenwald im Westen und Inneren der Kontinente.
 3. Der Wind trägt Meereseinfluss und Wasser ins Land. Je länger der Weg, desto härter der Winter und desto trockener die Luft.
 4. Kalte Luft hält weniger Wasser. Steigt sie an einem Gebirge auf, regnet sie ab, dahinter liegt der Regenschatten.
 5. Aus Temperatur, Schwankung, Regenmenge und Regenzeit ergeben sich die Klimazonen, vereinfacht nach Köppen.
 
-Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen Sahara, Amazonas- und Kongoregenwald, Monsun in Indien und Taiga an den richtigen Stellen. Von 77 bekannten Orten treffen 54 die Klimazone genau und 16 eine verwandte, die Temperatur liegt im Schnitt 2,7 °C daneben.
+Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen Sahara, Amazonas- und Kongoregenwald, Monsun in Indien und Taiga an den richtigen Stellen. Von 77 bekannten Orten treffen 53 die Klimazone genau und 17 eine verwandte, die Temperatur liegt im Schnitt 2,7 °C daneben.
 
 ## Flüsse und Landschaften
 
