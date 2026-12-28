@@ -1152,6 +1152,7 @@ async function begin() {
     app.replaceChildren(h('p', { class: 'fatal' }, 'Weltenbau braucht WebGL 2. Schalte in den Einstellungen deines Browsers die Hardwarebeschleunigung ein oder nimm einen aktuellen Browser.'));
     return;
   }
+  setTimeout(() => view.warm(), 4000);
   map.addEventListener('webglcontextrestored', () => location.reload());
   cam.ground = (d) => {
     const S = s.sphere, H = s.world.f.height, c = S.locate(...d);
