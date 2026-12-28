@@ -1,7 +1,8 @@
 import { clamp } from '../vec';
 import { Heap, isOre, km, type Ground } from './ground';
 import { gifts } from './lore';
-import { cityName } from './peoples';
+import { Biome } from '../land';
+import { cityName, type Place } from './peoples';
 import { GOODS, harvest } from './trade';
 import { NO_CITY, NO_FOLK, NO_REALM, alive, type Age, type City, type Route } from './types';
 import type { Teller } from './teller';
@@ -56,10 +57,13 @@ export function sailYear(A: Age, G: Ground, T: Teller) {
   }
 }
 
+const WOODS = new Set<number>([Biome.Regenwald, Biome.Laubwald, Biome.Mischwald, Biome.Nadelwald]);
+const placeOf = (G: Ground, c: number): Place => ({ coast: !!G.coast[c], river: !!G.river[c], hill: G.height[c] > 600 || G.biome[c] === Biome.Fels, wood: WOODS.has(G.biome[c]) });
 export function addCity(A: Age, G: Ground, T: Teller, cell: number, culture: number, realm: number, name?: string): City {
   const k = A.cultures[culture], taken = new Set(A.cities.map((c) => c.name));
-  let n = name ?? cityName(T.r, k.speech);
-  for (let i = 0; !name && i < 8 && taken.has(n); i++) n = cityName(T.r, k.speech);
+  const at = placeOf(G, cell);
+  let n = name ?? cityName(T.r, k.speech, at);
+  for (let i = 0; !name && i < 8 && taken.has(n); i++) n = cityName(T.r, k.speech, at);
   const c: City = {
     id: A.cities.length, name: n, cell, founded: A.year, culture, faith: k.faith, realm, pop: 400 + 0.02 * A.pop[cell], wealth: 100, unrest: 0, port: !!G.coast[cell],
     under: [[A.year, realm]], made: GOODS.map(() => 0), has: GOODS.map(() => 0), price: GOODS.map((g) => g.base), rural: 0,
