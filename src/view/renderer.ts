@@ -241,18 +241,21 @@ export class WorldRenderer {
     this.drawLakes(R);
   }
 
-  /** Seen als Ellipsen. In steilem Gelände liegen sie lang und schmal im Tal, wie Seen aus der Eiszeit. */
+  /** Seen als Ellipsen. In steilem Gelände liegen sie lang und schmal im Tal, wie Seen aus der Eiszeit.
+   *  Fließt ein großer See in den nächsten, wie in einem Grabenbruch, verbindet sie ein Streifen zu einem langen See. */
   private drawLakes(R?: Nature['rivers']) {
-    const { kit } = this, { gl } = kit, S = this.sphere!, pos: number[] = [], side: number[] = [];
+    const { kit } = this, { gl } = kit, S = this.sphere!, pos: number[] = [], side: number[] = [], big = (0.3 * 4 * Math.PI * RADIUS_KM ** 2) / S.n;
+    const wide = (c: number) => { const long = 1.15 + 0.9 * ((c * 0.618034) % 1) ** 2; return [Math.sqrt((R!.pool[c] / Math.PI) * long), Math.sqrt(R!.pool[c] / Math.PI / long)]; };
+    /** `b` unter null heißt: ein Streifen mit runden Enden statt einer Ellipse */
+    const lay = (at: Vec3, u: Vec3, v: Vec3, a: number, b: number) => {
+      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { pos.push(...add(at, add(scale(u, (i * (a + LAKE_REACH)) / RADIUS_KM), scale(v, (j * (Math.abs(b) + LAKE_REACH)) / RADIUS_KM)))); side.push(i, j, a, b); }
+    };
     for (let c = 0; R && c < S.n; c++) if (R.pool[c] > 0) {
       const at = S.at(c), [e, n] = eastNorth(at), to = R.to[c], way = to >= 0 ? sub(S.at(to), at) : e;
       let x = dot(way, e), y = dot(way, n); const l = Math.hypot(x, y) || 1; x /= l; y /= l;
-      const long = 1.15 + 0.9 * ((c * 0.618034) % 1) ** 2, r = Math.sqrt(R.pool[c] / Math.PI), a = r * Math.sqrt(long), b = r / Math.sqrt(long);
-      const u = add(scale(e, x), scale(n, y)), v = add(scale(e, -y), scale(n, x));
-      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
-        pos.push(...add(at, add(scale(u, (i * (a + LAKE_REACH)) / RADIUS_KM), scale(v, (j * (b + LAKE_REACH)) / RADIUS_KM))));
-        side.push(i, j, a, b);
-      }
+      const [a, b] = wide(c), u = add(scale(e, x), scale(n, y)), v = add(scale(e, -y), scale(n, x));
+      lay(at, u, v, a, b);
+      if (to >= 0 && R.pool[c] > big && R.pool[to] > big) { const w = 0.9 * Math.min(b, wide(to)[1]); lay(add(at, scale(way, 0.5)), u, v, (Math.hypot(...way) * RADIUS_KM) / 2 + w, -w); }
     }
     const mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined;
     // Überdecken sich zwei Seen, zählt das nähere Ufer

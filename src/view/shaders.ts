@@ -88,7 +88,8 @@ export const LAKE_REACH = 40;
 export const lakeFrag = `${HEAD}
 in vec4 vSide; out vec4 o;
 void main() {
-  vec2 half_ = vSide.zw, at = vSide.xy * (half_ + ${LAKE_REACH.toFixed(1)}); float far = length(at / half_);
+  vec2 half_ = abs(vSide.zw), at = vSide.xy * (half_ + ${LAKE_REACH.toFixed(1)}); float far = length(at / half_);
+  if (vSide.w < 0.0) { o = vec4(0.5 + (half_.y - length(vec2(max(abs(at.x) - half_.x + half_.y, 0.0), at.y))) / ${(2 * LAKE_REACH).toFixed(1)}, 0.0, 0.0, 1.0); return; }
   o = vec4(0.5 + (1.0 - far) * length(at) / max(far, 0.02) / ${(2 * LAKE_REACH).toFixed(1)}, 0.0, 0.0, 1.0);
 }`;
 /** Schein einer Stadt bei Nacht: `side` = Platz im Quadrat und Stärke */

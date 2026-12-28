@@ -247,6 +247,8 @@ Auf Pergament und in Tusche stehen gezeichnete Berge, Hügel und Bäume (`glyphs
 
 Den Stadtplan zeichnet `ui/cityview.ts` auf eine 2D-Fläche. Dächer, Schatten und Baumkronen rechnet `view/townart.ts` einmal je Plan aus und legt sie als fertige Pfade ab. Beim Schieben und Zoomen werden sie nur noch gefüllt, je Helligkeit ein Pfad für alle Häuser zusammen.
 
+`view/town3d.ts` zeigt dieselbe Stadt in 3D. Der Plan ohne Häuser liegt als Bild auf dem Boden, darauf steht ein einziges Netz aus Häusern, Mauern und Bäumen. Licht und Farbe stecken schon in den Ecken, Fenster, Ziegel und Mauersteine malt der Shader. `project` und `ground` rechnen zwischen Bildpunkt und Plan um. Weil `toScreen` und `toPlan` der Stadtansicht sie benutzen, funktionieren Auswählen, Malen, Bauen und Abreißen in 3D ohne eigenen Code.
+
 `view/styles.ts` nennt die Kartenstile. Die Nummer geht als `uStyle` an den Shader, der Land, Meer, Küste und Flüsse umfärbt. `ui/storymap.ts` nimmt daraus Tinte und Papier für Namen und Zeichen. Der Stil gehört zum Gerät (`setting('stil')`), nicht zur Weltdatei.
 
 `core/template.ts` liest ein eigenes Bild als Vorlage: Farben (Land oder Meer) oder Graustufen (Höhen in Metern). `createWorld` bekommt daraus je Zelle Landanteil und Höhe (`trace`), die Küste läuft dort, wo eine Zelle halb Land ist. Platten und Meeresboden würfelt sie wie sonst dazu, `params.layout` ist dann `vorlage`. Das Bild selbst steht nicht in der Weltdatei.
