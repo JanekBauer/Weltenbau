@@ -72,6 +72,8 @@ export interface Realm {
   gov: number;
   ruler: Ruler;
   gold: number;
+  /** Jahr des letzten Staatsbankrotts */
+  broke?: number;
   army: number;
   /** Kriegsmüdigkeit, ab 1 will das Volk Frieden */
   tired: number;

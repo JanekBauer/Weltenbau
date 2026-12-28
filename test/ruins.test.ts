@@ -21,10 +21,12 @@ beforeAll(() => {
 
 describe('Ruinen', () => {
   it('leeren sich langsam, wenn die Grundlage fehlt, und niemand lebt danach dort', () => {
-    const A = structuredClone(base), big = A.realms.filter(alive).sort((a, b) => b.cities - a.cities)[0], c = A.cities.filter((x) => alive(x) && x.realm === big.id && big.capital !== x.id).sort((a, b) => a.pop - b.pop)[0], H = new Historian(A, G);
-    c.fades = A.year; c.peak = Math.round(c.pop);
+    const A = structuredClone(base), big = A.realms.filter(alive).sort((a, b) => b.cities - a.cities)[0], small = A.cities.filter((x) => alive(x) && x.realm === big.id && big.capital !== x.id).sort((a, b) => a.pop - b.pop).slice(0, 6), H = new Historian(A, G);
+    // Einzelne können gerettet werden, etwa weil ein Hof dorthin zieht
+    for (const x of small) { x.fades = A.year; x.peak = Math.round(x.pop); }
     let y = 0;
-    for (; y < 200 && alive(c); y++) H.year();
+    for (; y < 200 && small.every(alive); y++) H.year();
+    const c = small.find((x) => !alive(x))!;
     expect(alive(c)).toBe(false); expect(y).toBeGreaterThan(25); expect(c.end).toBeTruthy(); expect(c.peak).toBeGreaterThan(0);
     H.year();
     expect(A.home.includes(c.id)).toBe(false); expect(A.routes.some((r) => r.a === c.id || r.b === c.id)).toBe(false);

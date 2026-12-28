@@ -37,12 +37,14 @@ export function even(k: Culture, mix: readonly number[]): number[] {
   const m = TROOPS.map((_, i) => (canRaise(k, i) && Number.isFinite(mix[i]) ? Math.max(0, mix[i]) : 0)), all = m.reduce((a, b) => a + b, 0);
   return all > 0 ? m.map((v) => v / all) : TROOPS.map((_, i) => (i === FUSS ? 1 : 0));
 }
+/** Wie voll die Schatzkammer ist, gemessen am Volk: 0 leer, 1 mit rund 15 Jahreseinnahmen randvoll */
+export const wealthy = (r: Realm) => clamp(r.gold / (r.pop * 0.057 + 1), 0, 1);
 /** Was Land, Schatz, Wissen und Rasse nahelegen: Vieh gibt Reiter, Eisen Rüstungen, Holz Bögen. */
 export function goalOf(A: Age, r: Realm, C?: City[]): number[] {
   const k = A.cultures[r.culture], own = C ?? A.cities.filter((c) => alive(c) && c.realm === r.id), taste = OWN[A.races[k.race].id]?.taste ?? [];
   if (r.wish) return even(k, r.wish);
   const per = (good: number) => own.reduce((a, c) => a + (c.has[good] ?? c.made[good] ?? 0), 0) / Math.max(1, own.reduce((a, c) => a + c.pop + c.rural, 0) / 1000);
-  const rich = clamp(r.gold / (r.pop * 0.3 + 1), 0, 1), t = k.tech;
+  const rich = wealthy(r), t = k.tech;
   const base = [0.9 - 0.5 * t, 0.2 + 0.5 * t, 0.2 + 0.25 * clamp(per(3) / 0.5, 0, 1), 0.08 + 0.5 * clamp(per(2) / 0.4, 0, 1), 0.05 + 0.35 * clamp(per(5) / 0.1, 0, 1) * (0.4 + 0.6 * rich) + 0.25 * t * rich, 0.06 + 0.1 * t, 0.05];
   return even(k, base.map((v, i) => v * (taste[i] ?? 1) * (r.drill?.[i] ?? 1)));
 }

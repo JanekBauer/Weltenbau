@@ -22,15 +22,15 @@ export const RACES: Race[] = [
   { id: 0, name: 'Menschen', color: '#c9822f', growth: 1, war: 1, craft: 1, trade: 1.1, life: 62, on: true, tongues: [0, 4, 7],
     likes: [0, 0, 0.5, 0.8, 0.8, 0.6, 0.9, 1.1, 1.1, 1, 0.7, 0.3, 0, 0.4, 0.5, 1.1] },
   { id: 1, name: 'Elfen', color: '#3f9d63', growth: 0.82, war: 0.85, craft: 1.2, trade: 0.9, life: 240, on: true, tongues: [1],
-    likes: [0, 0, 1.3, 1.2, 0.6, 0.1, 0.5, 0.9, 1.4, 1.4, 1.1, 0.3, 0, 0.3, 0.6, 0.7] },
+    likes: [0, 0, 1.2, 1.12, 0.6, 0.1, 0.5, 0.9, 1.28, 1.28, 1.02, 0.3, 0, 0.3, 0.6, 0.7] },
   { id: 2, name: 'Zwerge', color: '#7a6bb0', growth: 0.86, war: 1.1, craft: 1.45, trade: 1, life: 150, on: true, tongues: [2],
     likes: [0, 0, 0.1, 0.3, 0.3, 0.4, 0.75, 0.7, 0.88, 1.1, 1.2, 0.8, 0.1, 2.6, 0.1, 0.85] },
   { id: 3, name: 'Orks', color: '#b0413e', growth: 1.02, war: 1.32, craft: 0.7, trade: 0.65, life: 45, on: true, tongues: [3],
-    likes: [0, 0, 0.6, 0.8, 0.92, 0.7, 1.08, 0.7, 0.6, 0.6, 0.6, 0.6, 0.1, 0.7, 0.8, 0.9] },
+    likes: [0, 0, 0.6, 0.8, 0.98, 0.78, 1.14, 0.7, 0.68, 0.68, 0.6, 0.6, 0.1, 0.7, 0.8, 0.98] },
   { id: 4, name: 'Halblinge', color: '#d8b13a', growth: 1.1, war: 0.68, craft: 1, trade: 1.25, life: 80, on: true, tongues: [5],
     likes: [0, 0, 0.3, 0.5, 0.5, 0.1, 0.6, 1.1, 1.2, 0.9, 0.4, 0.1, 0, 0.1, 0.4, 1.4] },
   { id: 5, name: 'Echsenvolk', color: '#2f97a3', growth: 1, war: 1.1, craft: 0.8, trade: 0.8, life: 90, on: true, tongues: [6],
-    likes: [0, 0, 1.4, 1.1, 0.95, 1, 0.5, 0.6, 0.3, 0.1, 0, 0, 0, 0.1, 1.9, 0.5] },
+    likes: [0, 0, 1.5, 1.18, 1.02, 1.05, 0.5, 0.6, 0.3, 0.1, 0, 0, 0, 0.1, 1.9, 0.56] },
 ];
 
 interface Tongue { on: string[]; mid: string[]; end: string[]; city: string[]; land: string[]; who: string[] }
