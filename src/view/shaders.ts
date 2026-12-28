@@ -107,7 +107,8 @@ vec3 warp(vec3 d) {
   vec3 b = bend(d, wild), q = TURN * d, n = vec3(0.0);
   if (f >= limit) return b;
   // Nur um den Meeresspiegel herum, im Hochland und in der Tiefsee wäre die Mühe umsonst
-  float a = (0.15 + 0.2 * wild) * (1.0 - smoothstep(400.0, 1100.0, abs(texture(uHeight, b).r * 1000.0 - uSea)));
+  // Stärker darf es nicht sein, sonst überschlägt sich die Küste und zerfällt in Krümel
+  float a = (0.09 + 0.085 * wild) * (1.0 - smoothstep(400.0, 1100.0, abs(texture(uHeight, b).r * 1000.0 - uSea)));
   if (a <= 0.0) return b;
   // Beim Hineinzoomen kommen kleinere Buchten und Landzungen dazu, an Stränden kaum, an wilden Küsten bis in die kleinste Kerbe
   for (int i = 0; i < 5 && f < limit; i++) {
@@ -132,7 +133,7 @@ float ground(vec3 d) {
   if (uDetail < 0.01) return h;
   float above = h - uSea, rough = above > 0.0 ? 70.0 + 0.42 * above : 90.0 + min(-above, 3000.0) * 0.05;
   // Knapp über und unter dem Meeresspiegel bleibt es flach, sonst stünden in jeder Flussaue Pfützen
-  rough = min(rough, above > 0.0 ? 0.9 * above : 8.0 - 1.1 * above);
+  rough = min(rough, above > 0.0 ? 0.9 * above : 6.0 - 0.7 * above);
   float f = 0.7 / uCell, a = 0.5, s = 0.0, limit = uScale / 5.0;
   vec3 q = TURN * d;
   // An Hängen läuft das Wasser bergab und schneidet Rinnen ein. Dazwischen bleiben Grate stehen, die in Fallrichtung ziehen:
@@ -314,11 +315,16 @@ void main() {
     // Schlingen im flachen Land, im Gebirge folgt der Lauf geradewegs seinem Tal
     float loops = 1.0 - 0.75 * smoothstep(250.0, 1400.0, above);
     vec3 rd = TURN * d * (0.62 / uCell);
-    vec4 rv = texture(uRiver, bend(d, wildness(d)) + (noise(rd * 1.7 + 11.0).yzw * 0.08 + noise(rd * 4.6).yzw * 0.028) * uCell * loops);
+    vec3 rw = bend(d, wildness(d)) + (noise(rd * 1.7 + 11.0).yzw * 0.08 + noise(rd * 4.6).yzw * 0.028) * uCell * loops;
+    // Wo die Verbiegung das Bild streckt, würde auch der Fluss breiter. Die Streckung wird deshalb herausgerechnet.
+    float stretch = clamp(min(length(dFdx(rw)), length(dFdy(rw))) / px, 0.3, 1.4);
+    vec4 rv = texture(uRiver, rw);
     if (rv.a > 0.02) {
       float big = rv.b * 3.0, away = 1.0 - rv.a, exact = length((rv.rg * 255.0 - 128.0) / 127.0);
-      // Mitten zwischen zwei Flüssen heben sich die Richtungen auf. Dort zählt die bloße Entfernung, ebenso am Pol ohne Himmelsrichtungen.
-      float dist = (away > min(0.42, 8000.0 / float(textureSize(uRiver, 0).x) / uRiverKm) || abs(d.y) > 0.996 ? away : min(exact, away)) * uRiverKm / (6371.0 * px);
+      // Wo zwei Flüsse zusammenkommen, heben sich die Richtungen auf. Weiter als einen Texel darf der genaue Abstand deshalb nicht vom groben abweichen,
+      // sonst schwillt dort ein Klecks an. Am Pol fehlen die Himmelsrichtungen ganz.
+      float texel = 10007.0 / float(textureSize(uRiver, 0).x) / uRiverKm;
+      float dist = (abs(d.y) > 0.996 ? away : clamp(exact, away - 0.8 * texel, away)) * uRiverKm / (6371.0 * px * stretch);
       float wide = max(0.45 + 0.75 * big, (1.2 + 2.6 * big * big) / (6371.0 * px) * 0.5);
       float show = smoothstep(-0.25, 0.25, big - 0.9 + 0.75 * log2(max(uScale, 60.0) / 420.0));
       float a = (1.0 - smoothstep(wide - 0.6, wide + 0.6, dist)) * show * uDetail;
