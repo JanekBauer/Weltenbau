@@ -227,10 +227,19 @@ export class StoryMap {
       }
     });
     if (o.trip) this.drawTrip(o.trip); else if (o.from >= 0) this.flag(cam.toScreen(S.at(o.from)));
+    const fights: { x: number; y: number; colors: string[]; war: number }[] = [];
     // Schlachten der letzten zehn Jahre, nach dem Frieden verblassen sie bald
     for (const w of A.wars) if ((w.end ?? A.year) > A.year - 4) for (const b of w.battles) if (b.year > A.year - 10) {
       const p = cam.toScreen(S.at(b.cell));
       if (!on(p)) continue;
+      if (this.models && cam.mode === 'relief' && w.end === undefined && b === w.battles[w.battles.length - 1] && b.year > A.year - 3 && near < 6) {
+        // Der Krieg tobt noch: Zwei Heerhaufen in den Farben der Reiche stehen sich vor der Stadt gegenüber
+        const f = this.s.world.f, land = [...S.nb.slice(S.off[b.cell], S.off[b.cell + 1])].filter((c) => f.height[c] > this.s.world.sea).map((c) => cam.toScreen(S.at(c))).filter((q) => !!q).map((q) => Math.atan2(q[1] - p[1], q[0] - p[0]));
+        // Auf festem Boden, am liebsten schräg vor der Stadt, damit weder sie noch ihr Name verdeckt wird
+        const way = land.sort((q, r) => Math.sin(r) - 0.5 * Math.cos(r) - Math.sin(q) + 0.5 * Math.cos(q))[0] ?? 0.6;
+        fights.push({ x: p[0] + 52 * Math.cos(way), y: p[1] + 34 * Math.sin(way) + 4, colors: [0, 1].map((side) => A.realms[b.told?.who[side] ?? w.sides[side][0]]?.color ?? '#7d93a0'), war: w.id });
+        continue;
+      }
       const [x, y] = [p[0] + 11, p[1] - 11];
       this.signs.push({ to: { kind: 'krieg', id: w.id }, box: [x - 6, y - 6, x + 6, y + 6] });
       for (const [lw, c] of [[5, PAPER], [2.2, RED]] as const) { g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x + 5, y - 5); g.lineTo(x - 5, y + 5); g.stroke(); }
@@ -287,6 +296,17 @@ export class StoryMap {
       let art = this.art.get(key);
       if (!art) { if (this.art.size > 400) this.art.clear(); this.art.set(key, art = townModel(t.kind, lookOf(style, color), t.c.id % 5, fine)); }
       g.drawImage(art, t.x - (MODEL / 2) * k, t.y - (FOOT - 2) * k, MODEL * k, MODEL * k);
+    }
+    for (const f of fights) {
+      const size = 1.15 * Math.min(1.2, Math.max(0.7, (3 / near) ** 0.35));
+      this.signs.push({ to: { kind: 'krieg', id: f.war }, box: [f.x - 26 * size, f.y - 20 * size, f.x + 26 * size, f.y + 6 * size] });
+      boxes.push([f.x - 28 * size, f.y - 22 * size, f.x + 28 * size, f.y + 6 * size]);
+      g.save(); g.translate(f.x, f.y); g.scale(size, size);
+      g.fillStyle = 'rgba(92,64,42,.28)'; g.beginPath(); g.ellipse(0, 0, 25, 7.5, 0, 0, 7); g.fill();
+      for (const [x, y, k, flag] of [[20, -4, 3, false], [11, -2.5, 0, true], [16, 1.5, 0, false], [8, 3, 1, false]] as const) for (const side of [0, 1]) {
+        g.save(); g.translate(side ? x : -x, y); if (side) g.scale(-1, 1); figure(g, k, f.colors[side], { back: true, flag }); g.restore();
+      }
+      g.restore();
     }
     if (o.rider) this.drawRider(o.rider);
     const free = (b: [number, number, number, number]) => boxes.every((q) => b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]);
