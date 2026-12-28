@@ -173,7 +173,7 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
       for (let i = 0; i < rounds; i++) if (i % 2) for (let c = n - 1; c >= 0; c--) cell(c); else for (let c = 0; c < n; c++) cell(c);
     };
     const rounds = Math.round(26 * (92 / dx));
-    const ocean = new Float32Array(n).fill(0.5), toSea = 1 - Math.exp(-dx / 350), toLand = Math.exp(-dx / 2200);
+    const ocean = new Float32Array(n).fill(0.5), toSea = 1 - Math.exp(-dx / 350), toLand = Math.exp(-dx / 2500);
     carry(rounds, (c) => {
       let s = 0;
       for (let q = off[c]; q < off[c + 1]; q++) s += weight[q] * ocean[nb[q]];
@@ -193,7 +193,7 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
     for (let c = 0; c < n; c++) {
       const a = Math.abs(lat[c]), o = ocean[c];
       // Seeluft macht Winter mild, trockenes Land wird in den Subtropen besonders heiß
-      const mean = zonalTemp(a) + front[c] + params.warm * (0.8 + 0.5 * smooth(30, 80, a)) + (isLand[c] ? 9 * (o - 0.42) * smooth(36, 56, a) + 9 * (1 - o) * smooth(9, 20, a) * (1 - smooth(28, 40, a)) : 0) + drift[c]
+      const mean = zonalTemp(a) + front[c] + params.warm * (0.8 + 0.5 * smooth(30, 80, a)) + (isLand[c] ? 9 * (o - 0.42) * smooth(36, 56, a) + 4.4 * (1 - o) * smooth(9, 20, a) * (1 - smooth(28, 40, a)) : 0) + drift[c]
         // Hochebenen heizen sich in trockener Luft stärker auf als freie Luft in derselben Höhe
         + 3.2 * Math.min(1.6, h[c] / 1000) * (1 - o) * smooth(18, 28, a) * (1 - smooth(42, 50, a));
       const swing = (o * 0.1 + (1 - o) * 0.4) * Math.min(a, 62) * (1 - 0.25 * smooth(68, 88, a));
@@ -203,17 +203,17 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
     }
     const water = cap.slice(), lost = new Float32Array(n), rain = new Float32Array(n), slope = new Float32Array(n), wet = 1 - Math.exp(-dx / 900);
     carry(rounds, (c) => {
-      let w = 0, l = 0;
-      for (let q = off[c]; q < off[c + 1]; q++) { const m = nb[q]; w += weight[q] * water[m]; l += weight[q] * lost[m]; }
+      let w = 0, l = 0, up = 0;
+      for (let q = off[c]; q < off[c + 1]; q++) { const m = nb[q]; w += weight[q] * water[m]; l += weight[q] * lost[m]; up += weight[q] * Math.max(0, h[c] - h[m]); }
       if (!isLand[c]) { w += Math.max(0, 0.8 * cap[c] - w) * wet; l *= 1 - wet; }
-      const hang = Math.max(0, w - 0.8 * cap[c]) * 0.55, fall = (w - hang) * (1 - Math.exp((-dx * rise[c]) / 1500));
-      rain[c] = 0.3 * hang + fall; slope[c] = 0.3 * hang;
+      const hang = Math.max(0, w - 0.8 * cap[c]) * 0.55, squeeze = isLand[c] ? w * Math.min(0.3, up / CLIMB) * smooth(28, 42, Math.abs(lat[c])) : 0, fall = (w - hang - squeeze) * (1 - Math.exp((-dx * rise[c]) / 1500));
+      rain[c] = 0.3 * hang + fall + squeeze; slope[c] = 0.3 * hang + squeeze;
       // Ein großer Teil des Regens verdunstet über Land wieder und zieht weiter
-      water[c] = w - hang * 0.85 - fall * (isLand[c] ? 0.22 : 0.6);
-      lost[c] = Math.min(1, l + (hang / (w + 1e-6)) * (1 - l));
+      water[c] = w - squeeze * 0.85 - hang * 0.85 - fall * (isLand[c] ? 0.22 : 0.6);
+      lost[c] = Math.min(1, l + ((hang + squeeze) / (w + 1e-6)) * (1 - l));
     });
     for (let c = 0; c < n; c++) {
-      rain[c] *= (RAIN / dx) * params.wet * (0.55 + 0.45 * Math.min(1.2, Math.hypot(u[c], v[c])));
+      rain[c] *= (RAIN / dx) * params.wet * (0.55 + 0.45 * Math.min(1.2, Math.hypot(u[c], v[c]))) * (lat[c] * north > 0 ? 1 : 1 + GALES * ocean[c] * smooth(36, 48, Math.abs(lat[c])) * (1 - smooth(66, 80, Math.abs(lat[c]))));
       out.shadow[c] += lost[c] / 2;
       out.uplift[c] += slope[c] * (RAIN / dx) * params.wet;
     }
@@ -235,3 +235,7 @@ const CALM = 4;
 const STORMS = 0.35;
 /** Rechnet Wasser der Luft in mm Regen im Jahr um, an der Erde geeicht */
 const RAIN = 1500000;
+/** Steigt der Wind an einer Küste um so viele Meter, regnet er sich ganz aus. Darum ist es in Westnorwegen und Patagonien so nass. */
+const CLIMB = 10000;
+/** Winterstürme bringen den Küsten der mittleren Breiten zusätzlichen Regen */
+const GALES = 0.4;

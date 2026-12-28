@@ -91,7 +91,9 @@ describe('Verwaltung', () => {
     if (w.length) { const [c, p] = Object.entries(booksOf(x.P).wards)[0], other = x.own.find((t) => String(t.id) !== c)!; set.ward(x, other.id, p); expect(Object.values(booksOf(x.P).wards).filter((v) => v === p).length).toBeLessThanOrEqual(1); }
   });
   it('lagert Waren ein und verkauft sie wieder', () => {
-    const A = reign(); A.realms[king.id].gold = 1e8; manage(A, G, (x) => set.order(x, 0, 1)); year(A, 3);
+    const A = reign(); A.realms[king.id].gold = 1e8; manage(A, G, (x) => set.order(x, 0, 1));
+    // Manchmal bietet ein Händler an, das ganze Lager zu kaufen, und der Test nimmt an. Dann füllt es sich im nächsten Jahr neu.
+    for (let i = 0; i < 6 && !A.play!.over && (i < 2 || !stored(A.play!)); i++) year(A);
     if (A.play!.over) return;
     expect(stored(A.play!)).toBeGreaterThan(0); const had = booksOf(A.play!).stock[0]; manage(A, G, (x) => set.order(x, 0, 2)); year(A, 2); if (!A.play!.over) expect(booksOf(A.play!).stock[0]).toBeLessThan(had);
     expect(GOODS[0]).toBeDefined();
