@@ -14,6 +14,8 @@ import { STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, paintFrag, copyFrag
 
 const DATA_W = 512;
 export const SPACE = '#153243';
+/** Hintergrund des Reliefs bei gezeichneten Karten und Nachtkarte: Farbe und Anteil statt Himmel */
+const BLANK: Record<number, number[]> = { 1: [0.90, 0.82, 0.65, 1], 2: [0.95, 0.95, 0.93, 1], 4: [0.05, 0.10, 0.15, 1] };
 /** Stand der Sonne nach rechts, oben und zum Betrachter hin: Tag, Abend, Nacht */
 const SUNS = [[-0.56, 0.42, 0.78], [-0.9, 0.3, 0.05], [-0.72, 0.42, -0.62]];
 
@@ -372,7 +374,7 @@ export class WorldRenderer {
       uFan: [high, Math.max(near, -0.8 * high), Math.max(top, near + 0.1 * r.dist), (Math.max(c.cx, c.w - c.cx) / r.focal) * (1.35 + 1.6 * Math.min(1, high))], uMesh: this.netSize, uDist: r.dist,
       uLight3: norm(add(add(scale(e, -0.6), scale(n, 0.65)), scale(r.c, 0.5))), uLift: lift, uFocal: r.focal, uNear: r.dist * 0.05, uFar: r.dist + 2, uScale: c.scale * k, uGlobe: 0,
       // Der Lichtstrahl steigt gegenüber dem Gelände umso langsamer, je stärker es überhöht ist
-      uDusk: [this.eve, this.dark], uShade: (3500 * (1 - 0.5 * this.eve)) / Math.max(6, c.exaggeration), uSun: r.c,
+      uDusk: [this.eve, this.dark], uPuffs: BLANK[this.style] ? 0 : 1, uBlank: BLANK[this.style] ?? [0, 0, 0, 0], uShade: (3500 * (1 - 0.5 * this.eve)) / Math.max(6, c.exaggeration), uSun: r.c,
     });
     this.pass(this.prog.sky, frame, w, h);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
