@@ -419,7 +419,7 @@ function tick(now: number) {
   target.layer = layer ? 1 : 0;
   // Sonne, Nacht und Wolken gibt es nur beim bloßen Ansehen der Landschaft, sonst verdecken sie, worum es geht
   const space = STYLES[view.style].key === 'satellit' && st.tool === 'ansehen' && (st.layer === 'landschaft' || st.layer === 'gelaende');
-  target.season = season.value && s.nature && still && (st.layer === 'landschaft' || st.layer === 'temperatur') ? 1 : 0;
+  target.season = season.value && s.nature && still && (st.layer === 'landschaft' || st.layer === 'wanderungen' || st.layer === 'temperatur') ? 1 : 0;
   hourButton.hidden = !hourly(); target.eve = hourly() && view.hour === 1 ? 1 : 0; target.dark = hourly() && view.hour === 2 ? 1 : 0;
   target.sun = space ? 1 : 0; target.cloud = space && cloudy.checked && still && s.nature ? 1 : 0;
   for (const [key, goal] of [['paintMix', target.paint], ['paintTint', target.tint], ['layerMix', target.layer], ['plateMix', target.plates], ['detail', target.detail], ['sunMix', target.sun], ['cloudMix', target.cloud], ['seasonMix', target.season], ['eve', target.eve], ['dark', target.dark]] as const) {
@@ -442,7 +442,7 @@ function tick(now: number) {
   view.swift = drew = movingUntil > 0;
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
-  overlay.draw({ vents: drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
+  overlay.draw({ vents: drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', herds: st.layer === 'wanderungen' ? (target.season ? view.season : null) : undefined, ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
   storyMap.dark = view.dark > 0.5;
   const air = s.nature?.climate, tilt = -Math.cos(2 * Math.PI * view.season);
   storyMap.frost = air && view.seasonMix > 0.5 && natural() ? (c) => air.sea[c] - 0.006 * Math.max(0, s.world.f.height[c] - s.world.sea) + air.swing[c] * Math.max(-1, Math.min(1, s.sphere.pos[3 * c + 1] * 6)) * tilt < -1 : null;
@@ -520,7 +520,7 @@ function refresh() {
   // Solange im Blatt gedrückt oder mit der Tastatur gewählt wird, bleibt es stehen, sonst ginge der Klick ins Leere
   const still = s.busy === 'nein' || s.busy === 'erzählt', resting = s.busy === 'erzählt' && samePage();
   panel.canBack = !!st.page && trail.length > 0;
-  if (st.panel && !resting) panel.update({ over: st.over, story: people, page: st.page, place: st.place, trip: st.trip, plateTool: st.tool === 'platten', selected: st.selected, anchor: overlay.centerOf(st.selected), painting: st.paintPlate });
+  if (st.panel && !resting) panel.update({ over: st.over, herds: st.layer === 'wanderungen', story: people, page: st.page, place: st.place, trip: st.trip, plateTool: st.tool === 'platten', selected: st.selected, anchor: overlay.centerOf(st.selected), painting: st.paintPlate });
   panel.plate.updateForm(st.draft, s.busy === 'nein');
   target.plates = st.tool === 'platten' ? 1 : 0;
   target.detail = still ? 1 : 0;
@@ -597,7 +597,7 @@ function layout() {
   panel.el.hidden = !st.panel;
   drawer.el.hidden = !st.open || (isPhone && st.panel);
   const fateful = st.tool === 'schicksal', info = toolInfo(st.tool);
-  season.el.hidden = yearRun.hidden = st.layer !== 'landschaft' && st.layer !== 'temperatur';
+  season.el.hidden = yearRun.hidden = st.layer !== 'landschaft' && st.layer !== 'wanderungen' && st.layer !== 'temperatur';
   options.hidden = !info && !platePaint();
   drawer.el.classList.toggle('editing', !options.hidden && st.tool !== 'reise');
   omen.hidden = omenText.hidden = omenEarth.hidden = omenHere.hidden = !fateful;

@@ -17,6 +17,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Plattenränder wie auf Karten der Geologen: Farbe und Zeichen zeigen, wo Platten abtauchen, sich auffalten, auseinanderreißen oder aneinander vorbeigleiten
 - Seiten von Völkern und Reichen zeigen ihr Land: Landschaften, Lebensweise, Schätze, Vulkane und Gefahren. Städte erzählen von Erz, Beben und Stürmen vor ihrer Tür
 - Ansichten Wirbelstürme und Regenzeiten: Bahnen eines Jahres nach Windstärke, Häufigkeit an jedem Ort, Monsun und Winterregen
+- Ansicht Tierwanderungen: Wege von Zugvögeln, Walen, Herden und Lachsen, die mit der Jahreszeit über die Karte ziehen, mit Erklärung an jedem Ort
 - Rund 20 Arten von Lagerstätten, vom Bändererz bis zur Goldseife: wie sie entstanden, woran man sie erkannte und wie man sie abbaute, mit eigenen Zeichen auf der Karte
 - Vulkane nach Bauart: flache Schilde, steile Kegel und Calderen mit Kratersee, mit eigenem Aussehen, Ausbrüchen, Gefahren und Vergleich mit der Erde
 - Korallenriffe mit Lagunen, Atolle, Sandmeere und Kieswüsten, Savannen mit Bauminseln

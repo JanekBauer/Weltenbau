@@ -1,4 +1,5 @@
 import { COAST_NAMES } from '../core/coasts';
+import { MOVE_COLORS, MOVE_NAMES } from './movetexts';
 import { COAST_COLORS } from './coasttexts';
 import { BIOME_NAMES, ORE_NAMES } from '../core/land';
 import { GRADES } from '../core/history/sites';
@@ -35,7 +36,7 @@ export const isSeaTinted = (l: string) => l === 'meeresalter' || l === 'beben' |
 export const isStory = (l: string): l is StoryLayer => STORY_LAYERS.some(([k]) => k === l);
 export const LAYERS = [
   // Schlüssel, Name, Nummer im Shader
-  ['landschaft', 'Landschaft', 4], ['tierwelt', 'Tierreiche', 4], ['vielfalt', 'Artenvielfalt', 4], ['gelaende', 'Höhen', 0], ['meeresalter', 'Alter des Meeresbodens', 0], ['beben', 'Erdbeben', 0], ['kuesten', 'Küsten', 0], ['boden', 'Boden und Schätze', 5], ['bodenart', 'Bodenarten', 4], ['gestein', 'Gestein', 4], ['lagen', 'Lagen für Städte', 4], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['regenzeit', 'Regenzeiten', 4], ['klima', 'Klimazonen', 3], ['stroemung', 'Meeresströmungen', 1], ['stuerme', 'Wirbelstürme', 0],
+  ['landschaft', 'Landschaft', 4], ['tierwelt', 'Tierreiche', 4], ['vielfalt', 'Artenvielfalt', 4], ['wanderungen', 'Tierwanderungen', 4], ['gelaende', 'Höhen', 0], ['meeresalter', 'Alter des Meeresbodens', 0], ['beben', 'Erdbeben', 0], ['kuesten', 'Küsten', 0], ['boden', 'Boden und Schätze', 5], ['bodenart', 'Bodenarten', 4], ['gestein', 'Gestein', 4], ['lagen', 'Lagen für Städte', 4], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['regenzeit', 'Regenzeiten', 4], ['klima', 'Klimazonen', 3], ['stroemung', 'Meeresströmungen', 1], ['stuerme', 'Wirbelstürme', 0],
 ] as const;
 export type EarthLayer = (typeof LAYERS)[number][0];
 export type Layer = EarthLayer | StoryLayer;
@@ -73,6 +74,7 @@ export function legend(l: Layer, A?: Age, act?: LegendActions, fauna?: Row[]): H
     case 'landschaft': return swatches('Landschaften', BIOME_NAMES.slice(2).map((n, i) => [BIOME_COLORS[i + 2], n]));
     case 'tierwelt': return fauna?.length ? h('figure', { class: 'legend' }, h('figcaption', {}, 'Tierreiche'), rows(fauna), h('p', { class: 'hint' }, 'In jedem Reich leben eigene Tiere und Pflanzen, weil Meere, Gebirge und Wüsten sie lange getrennt haben. Tippe auf eine Stelle, um zu lesen, was dort lebt.')) : null;
     case 'vielfalt': return scale('Artenvielfalt an Land, links wenige Arten, rechts viele', RICH_TINTS, (v) => (v === 0 ? 'wenige' : v === 1 ? 'viele' : ''));
+    case 'wanderungen': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Tierwanderungen'), rows(MOVE_NAMES.map((n, i) => [MOVE_COLORS[i], n])), h('p', { class: 'hint' }, 'Stell eine Jahreszeit ein oder lass das Jahr ablaufen, dann ziehen die Tiere mit. Tippe auf einen Weg, um mehr zu lesen.'));
     case 'lagen': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Wie gut sich der Ort für eine Stadt eignet'), rows(GRADES.map(([, c, n]) => [c, n[0].toUpperCase() + n.slice(1)])), h('p', { class: 'hint' }, 'Es zählen Trinkwasser, Flüsse, geschützte Küsten, Erz und guter Boden. In Wüste, Tundra und Hochgebirge braucht es einen triftigen Grund. Handelswege machen später weitere Orte wertvoll. Tippe auf eine Stelle, um die Gründe zu lesen.'));
     case 'meeresalter': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Alter in Mio. Jahren'), rows([...AGE_STOPS.map(([v, c], i): Row => [c, i === AGE_STOPS.length - 1 ? `${v} und älter` : `${v}`]), [LAND_GREY, 'Kontinent, viel älter']]), h('p', { class: 'hint' }, 'An den Rücken entsteht neuer Boden und wandert nach beiden Seiten weg. Älter als etwa 200 Mio. Jahre wird er selten, dann ist er wieder abgetaucht.'));
     case 'beben': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Gefahr durch Erdbeben'), rows([[RISK_STOPS[0][1], 'selten und leicht'], [RISK_STOPS[2][1], 'spürbar'], [RISK_STOPS[3][1], 'stark'], [RISK_STOPS[4][1], 'schwer'], [RISK_STOPS[5][1], 'am schwersten']]), h('p', { class: 'hint' }, 'Neun von zehn Beben entstehen an den Rändern der Platten. Tippe auf eine Stelle, um zu lesen, was dort geschieht.'));

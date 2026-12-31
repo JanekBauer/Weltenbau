@@ -3,6 +3,7 @@ import { plateHearts } from '../core/plates';
 import { velocityAt } from '../core/tectonics';
 import { Cause } from '../core/world';
 import { cross, dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
+import { MOVE_COLORS, MOVE_SIGNS, migrationsOf, whereNow } from './movetexts';
 import { Rim } from '../core/quakes';
 import { rimsOf } from '../core/rims';
 import { RIM_COLORS } from '../view/shaders';
@@ -33,6 +34,8 @@ export interface OverlayState {
   streams?: boolean;
   /** Bahnen von Wirbelstürmen zeigen */
   storms?: boolean;
+  /** Tierwanderungen zeigen, dazu der Stand des Jahres von 0 bis 1 oder null für das ganze Jahr */
+  herds?: number | null;
   /** Bodenschätze zeigen */
   ores?: boolean;
   /** Vulkane zeigen: 1 bei Tag, 2 bei Nacht, sonst mit der Feder in diesen Farben */
@@ -148,6 +151,7 @@ export class Overlay {
     if (st.wind) this.drawWind();
     if (st.streams) this.drawStreams();
     if (st.storms) this.drawStorms();
+    if (st.herds !== undefined) this.drawHerds(st.herds);
     if (st.ores) this.drawOres();
     if (st.plates) this.drawPlates(st);
     this.drawNotes(st.note ?? -1);
@@ -277,6 +281,29 @@ export class Overlay {
     }
     g.restore();
   }
+  /** Wege der Tiere als gestrichelte Linien, darauf ihr Zeichen dort, wo sie gerade sind */
+  drawHerds(year: number | null) {
+    const { cam, g } = this, big = Math.min(1.35, 0.82 + 6 / cam.kmPerPx);
+    g.save(); g.lineCap = g.lineJoin = 'round';
+    const all = migrationsOf(this.s).map((m) => ({ m, p: m.at.map((d) => cam.toScreen(d)) })).filter(({ p }) => p.some((q) => q && q[0] > -40 && q[1] > -40 && q[0] < cam.w + 40 && q[1] < cam.h + 40));
+    for (const { m, p } of all) for (const pass of [0, 1]) {
+      g.beginPath(); let pen = false;
+      p.forEach((b, i) => { const a = i ? p[i - 1] : null; if (!b) { pen = false; return; } if (!a || !pen || Math.hypot(a[0] - b[0], a[1] - b[1]) > cam.w * 0.4) g.moveTo(b[0], b[1]); else g.lineTo(b[0], b[1]); pen = true; });
+      g.setLineDash(pass ? [7, 5] : []); g.lineWidth = pass ? 2.3 : 5; g.strokeStyle = pass ? MOVE_COLORS[m.kind] : 'rgba(250,251,250,.62)'; g.stroke();
+    }
+    g.setLineDash([]);
+    for (const { m, p } of all) {
+      const at = whereNow(m, year), i = Math.min(p.length - 2, Math.floor(at)), a = p[i], b = p[i + 1];
+      for (const e of [p[0], p[p.length - 1]]) if (e) { g.beginPath(); g.arc(e[0], e[1], 3.6, 0, 7); g.fillStyle = PAPER; g.fill(); g.lineWidth = 2; g.strokeStyle = MOVE_COLORS[m.kind]; g.stroke(); }
+      if (!a || !b || Math.hypot(a[0] - b[0], a[1] - b[1]) > cam.w * 0.4) continue;
+      const t = at - i, sign = (this.moveSigns ??= MOVE_SIGNS.map((d) => new Path2D(d)))[m.kind];
+      g.save(); g.translate(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); g.scale(big, big);
+      g.beginPath(); g.arc(0, 0, 12.5, 0, 7); g.fillStyle = PAPER; g.fill(); g.lineWidth = 2; g.strokeStyle = MOVE_COLORS[m.kind]; g.stroke();
+      g.scale(0.92, 0.92); g.lineWidth = m.kind === 0 ? 1.9 : 1.1; if (m.kind) { g.fillStyle = MOVE_COLORS[m.kind]; g.fill(sign); } g.stroke(sign); g.restore();
+    }
+    g.restore();
+  }
+  private moveSigns?: Path2D[];
   /** Zeichen am Plattenrand wie auf Karten der Geologen: Zähne auf der oberen Platte, Pfeile weg vom Rand oder an ihm entlang */
   private drawRims() {
     const { cam, g } = this, S = this.s.sphere, r = 5.5, gap = Math.max(S.spacingKm * 1.2, 26 * 2 ** (Math.round(Math.log2(cam.kmPerPx) * 2) / 2)), view = fromLonLat(cam.lon, cam.lat);
