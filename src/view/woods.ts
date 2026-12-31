@@ -1,6 +1,6 @@
 /** Bäume für das Relief: bunte Vorlagen, die der Shader als aufrechte Karten ins Gelände stellt */
 import { mulberry32 } from '../core/random';
-import { GROUND, HEAD, LAKE_REACH, PLACE } from './shaders';
+import { GROUND, HEAD, LAKE_REACH, LOWER, PLACE } from './shaders';
 
 /** Vorlagen je Reihe und Reihen des Bogens: Nadelbaum, Laubbaum, Urwaldriese, Schirmakazie */
 const COLS = 4, ROWS = 4, CELL = 96;
@@ -32,7 +32,7 @@ export const woodVert = `${HEAD}
 in vec3 position;
 uniform samplerCube uHeight, uPlate, uRiver, uLake, uLight; uniform float uFields; uniform sampler3D uNoise;
 uniform float uSea, uDetail, uCell, uLift, uFocal, uNear, uFar, uMesh, uGlyphStep, uRiverKm, uDist, uReach, uTall; uniform int uFirst, uAcross; uniform float uLon;
-uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp, uSeason; uniform vec2 uView, uMid; uniform vec4 uFan;
+uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp, uSeason, uSun, uBeyond; uniform vec2 uView, uMid; uniform vec4 uFan;
 out vec2 vUv; out float vUp; flat out vec4 vMood; flat out float vAir, vBare;
 ${GROUND}
 float lot(uint u, uint k) { u = (u ^ 61u) * k; u = (u ^ (u >> 15)) * 2246822519u; u = (u ^ (u >> 13)) * 3266489917u; u ^= u >> 16; return float(u >> 8) / 16777216.0; }
@@ -60,9 +60,11 @@ void main() {
   // So fein wie das Gitter an dieser Stelle, sonst schwebt der Baum über dem Boden oder steckt darin
   float along = dot(d, uFoot), arc = acos(clamp(along, -1.0, 1.0)), ahead = arc * dot(normalize(d - along * uFoot), uAhead), g = ahead + uFan.x;
   gScale = uMesh / max(2.0 * min(uFan.w * length(vec2(ahead, uFan.x)), 1.5), (1.0 / (uFan.y + uFan.x) - 1.0 / (uFan.z + uFan.x)) * g * g);
-  v = d * (1.0 + max(ground(d), uSea) * uLift) - uEye;
-  // Etwas zum Auge geneigt, sonst sähe man von oben nur Striche. Am Rand der Sichtweite werden die Bäume kleiner und verschwinden.
-  float tall = uTall * 1.2 * size * (0.8 + 0.45 * r2) * smoothstep(uReach, uReach * 0.72, far); vec3 up = normalize(d + uUp * 0.7);
+  v = d * (1.0 + max(ground(d), uSea) * uLift * ${LOWER}) - uEye;
+  // Auf Vulkanen wächst nur am Fuß etwas
+  vec4 vent = coneAt(d); if (vent.w > 0.10 + 0.12 * r2) return;
+  // Etwas zum Auge geneigt, sonst sähe man von oben nur Striche. Am Rand der Sichtweite und wo der Blick das Land nur streift, werden die Bäume kleiner und verschwinden.
+  float tall = uTall * 1.2 * size * (0.8 + 0.45 * r2) * smoothstep(uReach, uReach * 0.6, far) * smoothstep(0.03, 0.20, -dot(normalize(v), d)); vec3 up = normalize(d + uUp * 0.7);
   v += (uRight * position.x * 0.5 + up * (position.y * 0.5 + 0.45)) * tall - normalize(v) * tall * 0.35;
   z = dot(v, uLook);
   vUv = (vec2(floor(r3 * ${COLS}.0), row) + vec2(position.x * 0.5 + 0.5, 0.5 - position.y * 0.5)) / vec2(${COLS}.0, ${ROWS}.0); vUp = position.y * 0.5 + 0.5;

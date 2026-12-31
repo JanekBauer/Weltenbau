@@ -1,3 +1,4 @@
+import { CONE_CODE } from './cones';
 import { GLYPH_COLS, GLYPH_ROWS } from './glyphs';
 
 /** Alle Farben der Karte: Höhenstufen eines physischen Schulatlas. Höhe in Metern über dem Meer, Farbe als RGB 0 bis 255. */
@@ -168,6 +169,7 @@ export const GROUND = `// Bildpunkte oder Gitterpunkte je Radiant an dieser Stel
 float gScale = 1.0;
 uniform float uSwift;
 ${NOISE}
+${CONE_CODE}
 // Mal glatte Strandküste, mal zerklüftete Fjorde, wie auf der Erde je nach Gegend verschieden
 float wildness(vec3 d) { return 0.45 + 1.1 * smoothstep(-0.25, 0.45, noise(TURN * d * 2.3 + 3.0).x); }
 // Verbiegt die geraden Kanten der Zellen. Flüsse folgen nur dieser groben Stufe, die feine zerrisse sie.
@@ -207,6 +209,10 @@ void findFall(vec3 d) {
 float ground(vec3 d) {
   float h = texture(uHeight, warp(d)).r * 1000.0;
   if (uDetail < 0.01) return h;
+  // Vulkane wachsen nur an Land in die Höhe, die Küste bleibt, wo sie ist
+  vec4 vent = h > uSea ? coneAt(d) * smoothstep(0.0, 200.0, h - uSea) * uDetail : vec4(0.0); float calm = 1.0 - 0.85 * vent.y;
+  // Der Krater liegt waagrecht, auch wenn der Berg an einem Hang steht
+  if (vent.w > 0.0) h = mix(h, texture(uHeight, uCone[gVent].xyz).r * 1000.0, smoothstep(0.0, 0.8, vent.w) * smoothstep(0.0, 200.0, h - uSea));
   float above = h - uSea, rough = above > 0.0 ? 70.0 + 0.42 * above : 90.0 + min(-above, 3000.0) * 0.05;
   // Knapp über und unter dem Meeresspiegel bleibt es flach, sonst stünden in jeder Flussaue Pfützen
   rough = min(rough, above > 0.0 ? 0.9 * above : 6.0 - 0.7 * above);
@@ -238,16 +244,21 @@ float ground(vec3 d) {
   gRidge = s;
 #ifdef RELIEF
   // Im Relief sieht man Berge von der Seite. Zwei Netze aus Graten kreuzen sich, an den Kreuzungen stehen Gipfel, dazwischen liegen Täler.
-  float high = smoothstep(650.0, 1900.0, above);
+  // Was feiner ist als das Gitter an dieser Stelle, fällt weg. Sonst träfe es bei jeder Bewegung andere Punkte, und die Berge flackern.
+  float g = 1.15 / uCell, wide_ = 1.0 - smoothstep(0.16, 0.42, g / gScale), fine_ = 1.0 - smoothstep(0.20, 0.50, g * 2.3 / gScale), high = smoothstep(650.0, 1900.0, above) * wide_ * calm;
   if (high > 0.0) {
-    vec3 at = TURN * d; float g = 1.15 / uCell;
-    vec4 v = noise(at * g + 11.0); vec2 r = 1.0 - min(abs(v.xy) * 2.3, 1.0);
-    vec4 w = noise(TURN * (at + v.yzw * 0.10 / g) * g * 2.3 + 5.0); vec2 t = 1.0 - min(abs(w.xy) * 2.2, 1.0);
-    float big = max(r.x, r.y) * 0.62 + r.x * r.y * 0.58, fine = max(t.x, t.y) * 0.55 + t.x * t.y * 0.6, peak = big * 0.75 + fine * (0.25 + 0.55 * big);
+    vec3 at = TURN * d;
+    // Grate sind oben so rund, wie das Gitter sie zeichnen kann
+    float e1 = 0.01 + 0.35 * g / gScale, e2 = 0.01 + 0.5 * g / gScale;
+    vec4 v = noise(at * g + 11.0); vec2 r = 1.0 - min(sqrt(v.xy * v.xy + e1 * e1) * 2.3, 1.0);
+    float big = max(r.x, r.y) * 0.62 + r.x * r.y * 0.58, fine = 0.42;
+    if (fine_ > 0.0) { vec4 w = noise(TURN * (at + v.yzw * 0.10 / g) * g * 2.3 + 5.0); vec2 t = 1.0 - min(sqrt(w.xy * w.xy + e2 * e2) * 2.2, 1.0); fine = mix(fine, max(t.x, t.y) * 0.55 + t.x * t.y * 0.6, fine_); }
+    float peak = big * 0.75 + fine * (0.25 + 0.55 * big);
     h += high * min(above, 3800.0) * (0.86 * peak - 0.44) * uDetail; gRidge += high * (peak - 0.5);
   }
 #endif
-  return h + rough * s * uDetail;
+  gRidge *= calm;
+  return h + rough * s * uDetail * calm + vent.x;
 }`;
 
 /** Himmel in Blickrichtung `way`: unten dunstig hell, oben tiefblau, um die Sonne ein Schein */
@@ -609,6 +620,20 @@ void main() {
     snow *= 1.0 - uLayerMix * (uLayer == 4 || (uLayer >= 3 && above <= 0.0) ? 0.0 : 1.0);
     col = mix(col, lay, uLayerMix);
   }
+  // Vulkane: junge Lava ist dunkel, alte Hänge sind verwittert und bewachsen. Im Krater liegt Asche, Glut oder ein See.
+  vec4 vent = uCones > 0 && above > 0.0 && uDetail > 0.0 ? coneAt(d) * smoothstep(0.0, 200.0, texture(uHeight, wd).r * 1000.0 - uSea) : vec4(0.0);
+  if (vent.y > 0.0) {
+    vec4 how = uConeHow[gVent], a = noise(TURN * d * 900.0), b = noise(TURN * d * 260.0 + 4.0); float light = clamp(0.30 + 0.70 * shade, 0.34, 1.28), live = step(0.5, how.z);
+    vec3 lava = mix(vec3(0.52, 0.49, 0.43), vec3(0.45, 0.40, 0.37), live) * (1.0 + 0.16 * a.x + 0.14 * b.x); lava = mix(lava, vec3(0.50, 0.36, 0.28), 0.45 * smoothstep(0.0, 0.5, b.y) * vent.w);
+    float bare = vent.y * mix(smoothstep(0.35, 0.8, vent.w + 0.3 * b.z), smoothstep(0.02, 0.45, vent.w + 0.2 * b.z), live);
+    col = mix(col, lava * light, bare);
+    if (vent.z > 0.0) {
+      bool pool = how.y > 1.5 && how.z < 1.9; float in_ = smoothstep(0.0, 0.35, vent.z);
+      col = mix(col, pool ? mix(vec3(0.60, 0.56, 0.50) * light, vec3(0.20, 0.47, 0.55), smoothstep(0.45, 0.55, vent.z)) : vec3(0.27, 0.23, 0.21) * (0.6 + 0.4 * light), 0.85 * in_);
+      if (how.z > 1.9) col = mix(col, vec3(0.90, 0.38, 0.14), 0.8 * smoothstep(0.75, 1.0, vent.z)); else if (how.z > 1.4 && !pool) col = mix(col, vec3(0.62, 0.24, 0.12), 0.5 * smoothstep(0.6, 1.0, vent.z));
+      snow *= 1.0 - in_;
+    }
+  }
   // Firn im Schatten schimmert bläulich, so bleiben Grate auch im Schnee lesbar
   float firn = smoothstep(700.0, 1800.0, above) * smoothstep(700.0, 1600.0, uScale);
   col = mix(col, vec3(0.97, 0.985, 0.99) * mix(vec3(clamp(0.55 + 0.45 * shade, 0.6, 1.05)), mix(vec3(0.70, 0.79, 0.87), vec3(1.02), smoothstep(0.45, 1.12, shade + 0.25 * ridge_)), firn) * glaze, snow);
@@ -922,6 +947,9 @@ export const screenFrag = screenCode(false);
 /** Dieselbe Karte, Bildpunkt für Bildpunkt auf dem angehobenen Gelände */
 export const reliefFrag = screenCode(true);
 
+/** Hinter der Bildmitte wird weniger überhöht, sonst stünden am Horizont übergroße Zacken. Wie `Camera.lower`. */
+export const LOWER = '(1.0 - 0.6 * smoothstep(0.25, 1.0, dot(d - uSun, uBeyond)))';
+
 /**
  * Relief: Ein Fächer vor dem Auge wird angehoben. Seine Reihen stehen nah dicht und fern weit, im Bild also überall gleich eng.
  * `uFan` = Augenhöhe, nächste und fernste Reihe, halbe Breite je Entfernung.
@@ -930,7 +958,7 @@ export const reliefVert = `${HEAD}
 #define RELIEF
 in vec3 position;
 uniform samplerCube uHeight; uniform sampler3D uNoise; uniform float uMesh, uSea, uDetail, uCell, uLift, uFocal, uNear, uFar;
-uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp; uniform vec2 uView, uMid; uniform vec4 uFan;
+uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp, uSun, uBeyond; uniform vec2 uView, uMid; uniform vec4 uFan;
 out vec3 vWorld;
 invariant gl_Position;
 ${GROUND}
@@ -939,7 +967,7 @@ void main() {
   gScale = uMesh / max(2.0 * wide, (a - b) / (g * g));
   float far = length(vec2(x, y));
   vec3 d = normalize(cos(far) * uFoot + sin(far) * (x * uRight + y * uAhead) / max(far, 1e-6));
-  vWorld = d * (1.0 + max(ground(d), uSea) * uLift);
+  vWorld = d * (1.0 + max(ground(d), uSea) * uLift * ${LOWER});
   vec3 v = vWorld - uEye;
   float z = dot(v, uLook);
   gl_Position = vec4((uMid.x * 2.0 / uView.x - 1.0) * z + uFocal * dot(v, uRight) * 2.0 / uView.x, (1.0 - uMid.y * 2.0 / uView.y) * z + uFocal * dot(v, uUp) * 2.0 / uView.y,

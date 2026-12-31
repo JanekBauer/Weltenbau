@@ -1,5 +1,6 @@
 /** Kleine Stadtmodelle für das Relief und die gezeichneten Karten: Weiler, Marktstadt, Stadt mit Mauer, Hauptstadt mit Burg */
 import { mulberry32 } from '../core/random';
+import { plume } from './cones';
 
 export interface ModelLook { ink: string; /** Wände und Mauern, Licht- und Schattenseite */ wall: string; shade: string; stone: string; dark: string; roofs: string[]; flag: string; /** Licht in Türen und Fenstern */ lamp?: string }
 type G = CanvasRenderingContext2D;
@@ -62,52 +63,10 @@ export function drawShip(g: G, pennant: string, dark = false) {
   if (dark) { g.fillStyle = '#ffc862'; g.beginPath(); g.arc(-6.6, -5.4, 1.1, 0, 7); g.fill(); }
 }
 
-/** Nicht jeder tätige Vulkan bricht gerade aus: 0 ruht, 0.5 dampft, 1 raucht kräftig */
-const plume = (dice: number) => { const r = (dice * 7.31) % 1; return r < 0.42 ? 0 : r < 0.76 ? 0.5 : 1; };
-/** Je Bauart (Schild, Kegel, eingestürzt): halbe Breite, Höhe tätig und erloschen, Krater als Anteil der Breite, wie hohl der Hang ist */
-const SHAPES = [[34, 9, 7, 0.09, 1.25], [23, 18, 11, 0.12, 1.75], [29, 11, 8, 0.4, 1.5]];
-const FINE = 3, LEAN = 0.44, bergs = new Map<string, HTMLCanvasElement>();
-/** Der Berg selbst: ein kleines Höhenfeld mit Rinnen und Krater, schräg von Süden gesehen und von links oben beleuchtet. Sein Fuß läuft in die Karte aus. */
-function berg(live: boolean, night: boolean, form: number, white: boolean, cone: number): HTMLCanvasElement {
-  const key = [live, night, form, white, cone].join(), old = bergs.get(key);
-  if (old) return old;
-  const [wide, high, low, hole, hollow] = SHAPES[cone], tall = live ? high : low, W = Math.ceil(wide * 2 * FINE), up = Math.ceil((tall + wide * LEAN + 3) * FINE), H = up + Math.ceil(wide * LEAN * FINE), c = document.createElement('canvas'), g = c.getContext('2d')!;
-  c.width = W; c.height = H;
-  const img = g.createImageData(W, H), px = img.data, r = mulberry32(form * 97 + cone * 13 + 3), waves = Array.from({ length: 7 }, (_, i) => [3 + i * 2 + Math.floor(r() * 3), r() * 6.28, 1 / (1.4 + i * 0.55)]);
-  // Rinnen laufen vom Gipfel nach unten und werden dabei zahlreicher
-  const cuts = (a: number, q: number) => { let v = 0; waves.forEach(([n, p, w], i) => { v += w * Math.sin(a * n + p + q * (i % 2 ? 1.6 : -1.2)) * Math.min(1, q * (2.2 + i * 0.4)); }); return 0.7 - Math.abs(v) * 0.75; };
-  const lake = cone === 2 ? tall * 0.5 : -1;
-  const z = (x: number, y: number) => {
-    const q = Math.hypot(x, y), a = Math.atan2(y, x), jag = hole * (1 + 0.13 * Math.sin(a * 3 + form) + 0.08 * Math.sin(a * 7 + 2 * form)), brim = tall * (1 + 0.05 * Math.sin(a * 2 + form * 1.7) + 0.03 * Math.sin(a * 9 + form));
-    if (q >= 1) return 0;
-    if (q < jag) return Math.max(lake, brim - (cone === 2 ? tall * 0.75 : tall * 0.22) * (1 - (q / jag) ** 2));
-    const t = (q - jag) / (1 - jag); return Math.max(0, brim * (1 - t) ** hollow + cuts(a, q) * tall * 0.10 * Math.sin(Math.PI * Math.min(1, t * 1.15)) * (live ? 1 : 1.35));
-  };
-  const rock = night ? [66, 72, 94] : live ? [146, 126, 111] : [150, 143, 116], snow = night ? [138, 148, 172] : [246, 249, 252], sea = night ? [34, 60, 88] : [70, 128, 156], e = 0.6 / (wide * FINE);
-  for (let i = 0; i < W; i++) {
-    const x = (i + 0.5) / (W / 2) - 1; let last = -1;
-    for (let k = 0, n = Math.ceil(wide * FINE * 1.6); k <= n; k++) {
-      const y = (2 * k) / n - 1, q = Math.hypot(x, y);
-      if (q >= 1) { last = -1; continue; }
-      const v = z(x, y), row = Math.round(up + (y * wide * LEAN - v) * FINE), dx = (z(x + e, y) - z(x - e, y)) / (2 * e * wide), dy = (z(x, y + e) - z(x, y - e)) / (2 * e * wide), d = Math.hypot(dx, dy, 1), pool = lake > 0 && v <= lake + 0.01 && q < hole;
-      const light = pool ? 0.95 : Math.max(0, (0.85 * dx + 0.30 * dy + 0.62) / d), grain = (white ? 0.97 : 0.93) + (white ? 0.05 : 0.14) * ((Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1), cover = white && !pool ? Math.max(0, Math.min(1, (v / tall - 0.06 + 0.10 * Math.sin(Math.atan2(y, x) * 9 + form)) * 4)) * (d > 1.75 ? 0.6 : 1) : 0;
-      const ash = !pool && q < hole * 0.92 ? 0.55 : 1, tone = (0.42 + 0.78 * light) * grain * ash, edge = 1 - Math.max(0, Math.min(1, (q - 0.62 - 0.08 * Math.sin(Math.atan2(y, x) * 5 + form)) / 0.34)), base = pool ? sea : rock;
-      for (let m = last < 0 ? row : Math.min(row, last); m <= Math.max(row, last); m++) { if (m < 0 || m >= H) continue; const o = (m * W + i) * 4; for (let h = 0; h < 3; h++) px[o + h] = Math.min(255, (base[h] + (snow[h] - base[h]) * cover) * tone); px[o + 3] = 255 * edge; }
-      last = row;
-    }
-  }
-  g.putImageData(img, 0, 0); bergs.set(key, c);
-  return c;
-}
-/** Vulkan mit Krater. Der Fuß liegt etwas unter null, die Mitte bei null. Tätige dampfen, und nachts glüht ihr Krater. */
-export function volcano(g: G, live: boolean, night: boolean, dice: number, white = false, cone = 1) {
-  const [wide, high, , hole] = SHAPES[cone], c = berg(live, night, Math.floor(dice * 5), white, cone), foot = c.height - Math.ceil(wide * LEAN * FINE);
-  g.drawImage(c, -wide, -foot / FINE, c.width / FINE, c.height / FINE);
-  const smoke = live ? (cone === 2 ? Math.min(0.5, plume(dice)) : plume(dice)) : 0; if (!smoke) return;
-  const top = -high * (cone === 2 ? 0.55 : 0.86), wideHole = wide * hole;
-  if (night || smoke === 1) { const s = night ? 20 : 5, glow = g.createRadialGradient(0, top, 0, 0, top, s); glow.addColorStop(0, `rgba(255,140,60,${night ? 0.8 : 0.75})`); glow.addColorStop(0.35, `rgba(225,75,30,${night ? 0.35 : 0.3})`); glow.addColorStop(1, 'rgba(210,60,20,0)'); g.fillStyle = glow; g.save(); if (!night) g.scale(1, 1); g.beginPath(); g.ellipse(0, top, s, night ? s : Math.min(s, wideHole * 0.5), 0, 0, 7); g.fill(); g.restore(); }
-  // Aus Schildvulkanen läuft dünne Lava in langen Strömen den Hang hinab
-  if (cone === 0 && smoke === 1) { const flow = g.createLinearGradient(2, 0, 20, 0); flow.addColorStop(0, night ? '#ff9a45' : 'rgba(205,85,35,.85)'); flow.addColorStop(1, 'rgba(120,45,25,0)'); g.strokeStyle = flow; g.lineWidth = 0.9; g.lineCap = 'round'; g.beginPath(); g.moveTo(2, top + 1); g.bezierCurveTo(7, top + 2, 10, top + 4, 19 + 3 * dice, top + 9); g.stroke(); }
+/** Glut und Dampf über dem Krater eines tätigen Vulkans, der Krater liegt bei null. Der Berg selbst steckt im Gelände (`cones.ts`). */
+export function fume(g: G, night: boolean, dice: number, cone = 1) {
+  const smoke = cone === 2 ? Math.min(0.5, plume(dice)) : plume(dice), top = 0; if (!smoke) return;
+  if (night) { const s = 20, glow = g.createRadialGradient(0, 0, 0, 0, 0, s); glow.addColorStop(0, 'rgba(255,140,60,.8)'); glow.addColorStop(0.35, 'rgba(225,75,30,.35)'); glow.addColorStop(1, 'rgba(210,60,20,0)'); g.fillStyle = glow; g.fillRect(-s, -s, 2 * s, 2 * s); }
   // Dampf: ein schmaler Schleier, der aufsteigt, breiter und blasser wird und mit dem Wind abdriftet
   const n = 26, long = smoke === 1 ? 34 : 17;
   for (let i = 0; i < n; i++) {

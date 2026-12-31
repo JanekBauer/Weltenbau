@@ -144,7 +144,7 @@ Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazona
 
 `ui/openland.ts` macht dasselbe für Eis, Grasland, Tundra und Riffe (`PlaceKind` 20 bis 23). Sie stehen wie die Hartlaubwälder ganz am Ende von `findPlaces`, damit ältere Namen gleich bleiben. `isMark` nennt die Arten, die nur ein Zeichen und keine Fläche haben. Die Eisdicke folgt aus der Breite (Nye), der Dauerfrost aus der Mitteltemperatur mit 25 °C je Kilometer Tiefe.
 
-Im Relief gelten eigene Regeln (`#define RELIEF` in `view/shaders.ts`): `ground` setzt über 650 m Grate und Gipfel auf, an steilen Wänden bleibt kein Schnee liegen, und `Camera.exaggeration` überhöht das Land. Karte und Globus zeigen dieses Gelände nicht. Vulkane rechnet `berg` in `view/model.ts` einmal je Form als beleuchtetes Höhenfeld und merkt sich das Bild.
+Im Relief gelten eigene Regeln (`#define RELIEF` in `view/shaders.ts`): `ground` setzt über 650 m Grate und Gipfel auf, an steilen Wänden bleibt kein Schnee liegen, und `Camera.exaggeration` überhöht das Land. Grate, die feiner sind als das Gitter (`gScale`), fallen weg, sonst flackern Berge in Bewegung. Zum Horizont hin nimmt die Überhöhung ab, `LOWER` im Shader und `Camera.lower` müssen gleich rechnen. Vulkane sind auf Karte, Globus und Relief Teil des Geländes: `view/cones.ts` gibt die 48 nächsten an den Shader, `coneAt` formt Kegel, Rinnen und Krater. `ui/vents.ts` sucht sie heraus, `fume` zeichnet nur Glut und Dampf darüber. Pergament und Tusche behalten ihre Federzeichnung.
 
 ## Geschichte
 
