@@ -105,7 +105,7 @@ function decline(A: Age, T: Teller, k: Culture, town: number, meet: Set<number>)
   if (lost === undefined || ARTS[lost].at < 0.2 || T.r() > 0.012) return;
   setArt(k, lost, false, A.year);
   const c = A.cities.reduce<(typeof A.cities)[number] | undefined>((b, c) => (alive(c) && c.culture === k.id && (!b || c.pop > b.pop) ? c : b), undefined);
-  if (c) T.tell('wissen', c.cell, 2, `Mit dem Verfall ihrer Städte vergessen die {k:${k.id}} ${ARTS[lost].what}.`, [c.realm]);
+  if (c) T.tell('wissen', c.cell, 2, `Mit dem Verfall ihrer Städte vergessen die {k:${k.id}} {w:${lost}|${ARTS[lost].what}}.`, [c.realm]);
 }
 
 export function loreYear(A: Age, T: Teller) {
@@ -140,6 +140,6 @@ export function loreYear(A: Age, T: Teller) {
     const c = A.cities.reduce<(typeof A.cities)[number] | undefined>((b, c) => (alive(c) && c.culture === k.id && (!b || c.pop > b.pop) ? c : b), undefined)!;
     const news = first[id];
     first[id] = false;
-    T.tell('wissen', c.cell, news ? 3 : 1, news ? `In {c:${c.id}} ${ARTS[id].branch === 'magie' ? 'entdecken' : 'erfinden'} die {k:${k.id}} ${ARTS[id].what}.` : `Auch die {k:${k.id}} beherrschen jetzt ${ARTS[id].what}.`, [c.realm]);
+    T.tell('wissen', c.cell, news ? 3 : 1, news ? `In {c:${c.id}} ${ARTS[id].branch === 'magie' ? 'entdecken' : 'erfinden'} die {k:${k.id}} {w:${id}|${ARTS[id].what}}.` : `Auch die {k:${k.id}} beherrschen jetzt {w:${id}|${ARTS[id].what}}.`, [c.realm]);
   }
 }

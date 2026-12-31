@@ -8,6 +8,7 @@ import { armsSvg } from './arms';
 import { short } from './chart';
 import { dialog } from './dialogs';
 import { GOODS } from '../core/history/trade';
+import { ARTS, knows, magicOf } from '../core/history/lore';
 import { RELICS } from '../core/history/relics';
 import { mainGood, wayId, wayName } from './ways';
 import { relicWhere, relicWord } from './relics';
@@ -41,6 +42,7 @@ export function searchList(s: Session): Hit[] {
   for (const f of A.faiths) out.push({ title: f.name, info: f.gone === undefined ? `Glaube${f.holy === undefined ? '' : `, heilige Stadt ${A.cities[f.holy].name}`}` : `Glaube bis zum Jahr ${f.gone}`, ref: { kind: 'glaube', id: f.id }, rank: f.gone === undefined ? 9 : 1, mark: dot(f.color) });
   GOODS.forEach((g, id) => out.push({ title: g.name, info: 'Ware', ref: { kind: 'ware', id }, rank: 8.5, mark: dot(g.color) }));
   for (const x of A.relics ?? []) out.push({ title: x.name, info: `${relicWord(x)}, ${relicWhere(A, x)}`, ref: { kind: 'schatz', id: x.id }, rank: 9.5, mark: dot(RELICS[x.kind].icon) });
+  ARTS.forEach((a, id) => { const n = A.cultures.filter((k) => k.gone === undefined && knows(k, id)).length; if (a.branch !== 'magie' || n || magicOf(A)) out.push({ title: a.name, info: `${a.branch === 'magie' ? 'Magie' : 'Erfindung'}, ${n ? `bei ${n === 1 ? 'einem Volk' : `${n} Völkern`} bekannt` : 'noch unbekannt'}`, ref: { kind: 'kunst', id }, rank: n ? 7 : 0.5 }); });
   // Nur die wichtigsten Wege, die übrigen findet man über ihre Städte
   for (const w of [...A.routes].sort((a, b) => b.worth - a.worth).slice(0, 60)) if (alive(A.cities[w.a]) && alive(A.cities[w.b])) out.push({ title: wayName(w), info: `Handelsweg von ${A.cities[w.a].name} nach ${A.cities[w.b].name}`, ref: { kind: 'weg', id: wayId(w) }, rank: 4 + Math.min(0.9, w.worth / 1e5), mark: dot(GOODS[Math.max(0, mainGood(w))].color) });
   for (const k of A.cultures) out.push({ title: k.name, info: k.gone === undefined ? `Volk, ${A.races[k.race].name}` : `Volk bis zum Jahr ${k.gone}`, ref: { kind: 'volk', id: k.id }, rank: k.gone === undefined ? 9 : 1, mark: dot(k.color) });

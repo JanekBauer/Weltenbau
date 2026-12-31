@@ -131,6 +131,8 @@ In Texten der Chronik stehen Verweise wie `{c:12}` statt Namen, damit Umbenennen
 
 Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern den Stand über dieselben Größen wie die Simulation (Einwohner, Unruhe, Herrscher), damit die Folgen von selbst weiterlaufen. `travel.ts` sucht Reisewege auf denselben Reisetagen (`Ground.days`), aus denen auch Umland und Handelswege entstehen.
 
+Erfindungen haben eine Seite (`ui/arts.ts`, Verweis `kunst`, in der Chronik `{w:Nummer|Text}`). Solange sie offen ist, färbt die Karte die Völker danach, ob sie die Erfindung kennen. `ui/arttexts.ts` hat für jeden Eintrag in `ARTS` einen Text in derselben Reihenfolge.
+
 Handelswege haben keine eigene Nummer in der Datei, weil die Liste mit jedem Umbau neu entsteht. Verweise nutzen beide Städte (`wayId` in `ui/ways.ts`), der Name folgt der wertvollsten Ladung. Aussehen und Spur eines Schatzes (`ui/relictexts.ts`) werden aus Herkunft, Ständen und Chronik abgeleitet und nicht gespeichert. Texte zu Waren stehen in `ui/goodtexts.ts`, in der Reihenfolge von `GOODS`.
 
 ### Balance

@@ -2,6 +2,8 @@ import { BIOME_NAMES, ORE_NAMES } from '../core/land';
 import { GOODS } from '../core/history/trade';
 import { rulerOf } from '../core/history/persons';
 import { alive, type Age } from '../core/history/types';
+import { ARTS, knows } from '../core/history/lore';
+import { LORE_STEPS, meanLore } from './arts';
 import { h } from './dom';
 import { DENSITY } from './storymap';
 import { BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, ZONE_COLORS } from '../view/shaders';
@@ -11,7 +13,7 @@ import type { Ref } from './storytext';
 import { ZONE_NAMES } from './describe';
 
 /** Ebenen der Geschichte: Schlüssel und Name. Sie färben Flächen über der Landschaft. */
-export const STORY_LAYERS = [['reiche', 'Reiche'], ['provinzen', 'Provinzen'], ['haeuser', 'Herrscherhäuser'], ['voelker', 'Völker'], ['rassen', 'Rassen'], ['glaube', 'Glauben'], ['menschen', 'Bevölkerung'], ['preise', 'Brotpreis'], ['handel', 'Handelswege']] as const;
+export const STORY_LAYERS = [['reiche', 'Reiche'], ['provinzen', 'Provinzen'], ['haeuser', 'Herrscherhäuser'], ['voelker', 'Völker'], ['rassen', 'Rassen'], ['glaube', 'Glauben'], ['wissen', 'Wissen'], ['menschen', 'Bevölkerung'], ['preise', 'Brotpreis'], ['handel', 'Handelswege']] as const;
 export type StoryLayer = (typeof STORY_LAYERS)[number][0];
 export const isStory = (l: string): l is StoryLayer => STORY_LAYERS.some(([k]) => k === l);
 export const LAYERS = [
@@ -56,6 +58,10 @@ export function legend(l: Layer, A?: Age, act?: LegendActions): HTMLElement | nu
     }
     case 'rassen': return A ? h('figure', { class: 'legend' }, h('figcaption', {}, 'Rassen auf dem Land'), rows(A.races.filter((r) => A.cultures.some((k) => k.race === r.id && k.gone === undefined)).map((r) => [r.color, r.name])), h('p', { class: 'hint' }, FOLK_OR_RACE)) : null;
     case 'glaube': return A ? swatches('Glauben', A.faiths.filter((f) => f.gone === undefined).map((f) => [f.color, f.name, open('glaube', f.id)])) : null;
+    case 'wissen': {
+      const age = (a: { at: number }) => a.at, list = A ? ARTS.map((a, i) => ({ a, i })).filter(({ i }) => A.cultures.some((k) => knows(k, i))).sort((x, y) => age(y.a) - age(x.a)) : [];
+      return A ? h('figure', { class: 'legend' }, h('figcaption', {}, `Wie weit die Völker sind. Im Durchschnitt kennen sie ${Math.round(meanLore(A))} von ${ARTS.length} Erfindungen`), rows(LORE_STEPS.map(([, c, n]) => [c, n])), ...(list.length ? [h('h3', {}, 'Bekannte Erfindungen'), h('div', { class: 'swatches' }, ...list.map(({ a, i }) => h('button', { type: 'button', onclick: open('kunst', i) || (() => {}) }, a.name)))] : [])) : null;
+    }
     case 'menschen': return scale('Menschen je km² auf dem Land', DENSITY, (v) => String(v).replace('.', ','));
     case 'preise': return swatches('Brotpreis im Vergleich zum üblichen Preis', [['#3f8f6b', 'sehr billig'], ['#9fc08a', 'billig'], ['#ece2b0', 'üblich'], ['#dd9a57', 'teuer'], ['#b23f3a', 'Hungerpreis']]);
     default: return null;
