@@ -8,6 +8,7 @@ import { relicsIn } from '../core/history/relics';
 import { short } from './chart';
 import { curve } from './citytexts';
 import { RULE_EARTH, creedOf } from './faithtexts';
+import { realmsWith } from './mixture';
 import { pointsOf } from './storytext';
 import type { StoryPanel } from './storypanel';
 
@@ -30,7 +31,7 @@ export function faithSection(A: Age, open: boolean, toggled: (open: boolean) => 
 
 /** Seite eines Glaubens: Gebot, Herkunft, wo er gilt und was mit ihm geschah */
 export function faithPage(P: StoryPanel, A: Age, f: Faith): HTMLElement[] {
-  const s = P.s, free = s.busy === 'nein', towns = A.cities.filter((c) => alive(c) && c.faith === f.id).sort((a, b) => b.pop - a.pop), realms = A.realms.filter((r) => alive(r) && r.faith === f.id).sort((a, b) => b.pop - a.pop), folk = A.cultures.filter((k) => k.gone === undefined && k.faith === f.id);
+  const s = P.s, free = s.busy === 'nein', towns = A.cities.filter((c) => alive(c) && c.faith === f.id).sort((a, b) => b.pop - a.pop), folk = A.cultures.filter((k) => k.gone === undefined && k.faith === f.id);
   let souls = 0, all = 0;
   for (let c = 0; c < A.pop.length; c++) if (A.pop[c] > 0) { all += A.pop[c]; if ((A.home[c] === NO_CITY ? A.cultures[A.folk[c]].faith : A.cities[A.home[c]].faith) === f.id) souls += A.pop[c]; }
   for (const c of A.cities) if (alive(c)) { all += c.pop; if (c.faith === f.id) souls += c.pop; }
@@ -48,7 +49,7 @@ export function faithPage(P: StoryPanel, A: Age, f: Faith): HTMLElement[] {
       f.gone === undefined ? P.edit('glaube', 'Gebot ändern', P.pick('gl-gebot', 'Wichtigstes Gebot', RULES.map((x, i) => [i, x.name]), f.rule ?? 0, (v) => s.editStory((B) => { B.faiths[f.id].rule = v; }))) : ''),
     ...((C) => (C ? [h('section', {}, h('h2', {}, 'Lehre und Bräuche'), h('p', {}, C.text), h('p', {}, C.feast), h('p', { class: 'hint' }, `Auf der Erde: ${C.earth}`))] : []))(creedOf(f.name)),
     ...((C) => (C ? [h('section', {}, h('h2', {}, 'Gläubige im Lauf der Zeit'), C)] : []))(curve(pointsOf(s.story!.series, `glaube.${f.id}`, A))),
-    ...(realms.length ? [h('section', {}, h('h2', {}, 'Reiche'), ...P.long('gl-reiche', realms.map((r) => place('reich', r, r.color))))] : []),
+    ...realmsWith(P, A, 'faith', f.id, 'gl-reiche', 'Reiche, in denen er gilt'),
     ...(towns.length ? [h('section', {}, h('h2', {}, 'Städte'), ...P.long('gl-staedte', towns.map((c) => place('stadt', c))))] : []),
     ...(up || below.length ? [h('section', {}, h('h2', {}, 'Verwandte'), h('div', { class: 'list' }, ...(up ? [row(up, 'Davon hat er sich abgespalten')] : []), ...below.map((x) => row(x, `abgespalten im Jahr ${x.since}${x.gone !== undefined ? `, erloschen ${x.gone}` : ''}`))))] : []),
     h('section', {}, h('h2', {}, 'Chronik'), P.log(log, A, 'Keine Einträge.')),

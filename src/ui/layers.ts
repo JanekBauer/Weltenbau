@@ -13,6 +13,7 @@ import { BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, ZONE_COLORS } from '.
 import { ORE_MARKS } from './overlay';
 import { FOLK_OR_RACE } from './folkpage';
 import type { Ref } from './storytext';
+import type { Stripe } from './blend';
 import { ZONE_NAMES } from './describe';
 
 /** Ebenen der Geschichte: Schlüssel und Name. Sie färben Flächen über der Landschaft. */
@@ -40,9 +41,12 @@ const rows = (list: Row[]) => h('div', { class: 'swatches' }, ...list.map(([c, n
 const swatches = (title: string, list: Row[]) => h('figure', { class: 'legend' }, h('figcaption', {}, title),
   rows(list));
 
-/** Farberklärung der Ansicht, darunter die des Untergrunds, wenn er durchscheint */
-export function legends(l: Layer, ground: Layer, A?: Age, act?: LegendActions, fauna?: Row[]): HTMLElement | null {
-  const list = [legend(l, A, act, fauna), ground !== l && legend(ground, A, act)].filter((x) => !!x);
+const STRIPE_HINTS: Record<Stripe, string> = { voelker: 'Streifen zeigen, wo ein anderes Volk lebt als das der Herrschenden.', rassen: 'Streifen zeigen, wo eine andere Rasse lebt als die der Herrschenden.', glaube: 'Streifen zeigen, wo ein anderer Glaube gilt als der des Reichs.' };
+/** Farberklärung der Ansicht, darüber die von dem, was darüberliegt, darunter die des Untergrunds, wenn er durchscheint */
+export function legends(l: Layer, ground: Layer, A?: Age, act?: LegendActions, fauna?: Row[], extra?: Stripe | null): HTMLElement | null {
+  const over = extra ? legend(extra, A, act) : null;
+  if (over && isStory(l)) over.querySelector('figcaption')!.after(h('p', { class: 'hint' }, STRIPE_HINTS[extra!]));
+  const list = [over, legend(l, A, act, fauna), ground !== l && legend(ground, A, act)].filter((x) => !!x);
   return list.length > 1 ? h('div', { class: 'legends' }, ...list) : list[0] ?? null;
 }
 /** Erklärt die Farben der gewählten Ebene. Gelände braucht keine Legende. */

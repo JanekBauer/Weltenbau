@@ -33,6 +33,7 @@ import { slider } from './dialogs';
 import { h, icon, nf } from './dom';
 import { court, housePage, past, personPage, titleFor } from './family';
 import { folkPage } from './folkpage';
+import { mixSection } from './mixture';
 import { handSection, writeDialog } from './hand';
 import { kinDialog } from './kin';
 import { playPage, role } from './play';
@@ -50,7 +51,7 @@ import { dearText, govName, names, plain, rich, stateOf, type Ref } from './stor
 export interface StoryActions {
   open(r: Ref | null): void;
   look(at: Vec3): void;
-  charts(realm?: number): void;
+  charts(realm?: number, key?: string): void;
   peoples(): void;
   plan?(city: number): void;
   /** Springt zu diesem Jahr */
@@ -312,6 +313,7 @@ export class StoryPanel {
       h('section', {}, h('h2', {}, 'Über das Reich'), h('p', {}, `${GOVS[r.gov]}: ${govText(r).text} ${govText(r).effect}`), h('p', { class: 'hint' }, `Auf der Erde: ${govText(r).earth}`),
         areaLike(km(r.cells)) ? h('p', {}, `${areaLike(km(r.cells))}. ${r.pop > 0 ? `Auf einem Quadratkilometer leben im Schnitt ${short(r.pop / km(r.cells))} Menschen.` : ''}`) : '', fought ? h('p', {}, fought) : '', curve(life.list) ?? '', high),
       ...(lately.length ? [h('section', {}, h('h2', {}, 'Zuletzt'), h('ol', { class: 'events chron' }, ...lately.map((e) => h('li', { class: `w${e.weight}` }, h('button', { type: 'button', class: 'when', title: 'Dort hinsehen', onclick: () => this.act.look(s.sphere.at(e.cell)) }, String(e.year)), h('p', {}, ...rich(A, e.text, this.act.open))))))] : []),
+      ...mixSection(this, A, r),
       ...court(this, A, r),
       h('section', {}, h('h2', {}, 'Nachbarn'), ...(ties.some((x) => x.t.pact) ? [h('p', { class: 'hint' }, 'Ein Vertrag senkt den Zoll zwischen zwei Reichen von 15 auf 4 %. Verbündete helfen einander außerdem im Krieg.')] : []), ...(ties.length ? ties.map(relation) : [h('p', { class: 'hint' }, 'Noch kein Kontakt zu anderen Reichen.')]), ...(ties.length ? [h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => spyDialog(s, r.id, ties.map((t) => t.o.id), (t) => this.act.said?.(t)) }, 'Spion aussenden')] : [])),
       h('section', {}, h('h2', {}, 'Städte'), ...this.long('mehr-staedte', C.map((c) => h('button', { type: 'button', class: 'realmrow', onclick: () => this.act.open({ kind: 'stadt', id: c.id }) }, h('span', {}, c.name + (c.id === r.capital ? ' (Hauptstadt)' : '')), h('b', {}, people(c.pop)))))),

@@ -14,6 +14,7 @@ import type { Table } from './chart';
 import { ZONE_NAMES } from './describe';
 import { age } from './dom';
 import { ORE_MARKS } from './overlay';
+import { makeups } from './mixture';
 import { STRATA_COLORS } from './storypanel';
 import { lastEntry, line } from './storytext';
 
@@ -56,6 +57,13 @@ function fromSeries(s: Session, title: string, unit: string, rows: [string, stri
   const A = s.age!, series = s.story!.series, to = lastEntry(A), from = Math.min(to, ...rows.map(([, , k]) => series[k]?.from ?? to)), lines = rows.map(([, , k]) => line(series, k, from, to));
   return { title, unit, whole, timeText: inYear, times: Array.from({ length: to - from + 1 }, (_, i) => Math.max(1, (from + i) * STEP)), lines, parts: rows.map(([name, color], i) => ({ name, color, value: lines[i].at(-1) ?? 0 })) };
 }
+/** Bevölkerung nach Volk oder Glauben. Ältere Weltdateien kennen den Verlauf nur für die ganze Welt, dann bleibt es für ein Reich beim heutigen Stand. */
+function mixTable(s: Session, title: string, pre: string, key: 'volk' | 'glaube', all: { id: number; name: string; color: string }[]): Table {
+  const t = fromSeries(s, title, '', all.map((x) => [x.name, x.color, `${pre}${key}.${x.id}`]));
+  if (!pre || t.parts.some((p) => p.value)) return t;
+  const m = makeups(s.age!).get(+pre.slice(1, -1))?.[key === 'volk' ? 'folk' : 'faith'];
+  return { title, unit: '', parts: all.map((x) => ({ name: x.name, color: x.color, value: m?.get(x.id) ?? 0 })) };
+}
 function storyTopics(): Topic[] {
   const of = (s: Session, r?: number) => (r === undefined ? ['', ''] : [`r${r}.`, ` in ${s.age!.realms[r].name}`]);
   const topic = (key: string, group: string, name: string, scoped: boolean, table: (s: Session, A: Age, pre: string, where: string) => Table): Topic => ({ key, group, name, scoped, story: true, table: (s, r) => table(s, s.age!, ...(of(s, scoped ? r : undefined) as [string, string])) });
@@ -65,8 +73,8 @@ function storyTopics(): Topic[] {
   return [
     topic('rasse', 'Bevölkerung', 'Rassen', true, (s, A, p, w) => fromSeries(s, `Bevölkerung${w} nach Rasse`, '', A.races.map((r) => [r.name, r.color, `${p}rasse.${r.id}`]))),
     topic('schicht', 'Bevölkerung', 'Schichten', true, (s, A, p, w) => fromSeries(s, `Bevölkerung${w} nach Schicht`, '', A.strata.map((n, i) => [n, STRATA_COLORS[i], `${p}schicht.${i}`]))),
-    topic('volk', 'Bevölkerung', 'Völker', false, (s, A) => fromSeries(s, 'Bevölkerung nach Volk', '', A.cultures.map((k) => [k.name, k.color, `volk.${k.id}`]))),
-    topic('glaube', 'Bevölkerung', 'Glauben', false, (s, A) => fromSeries(s, 'Bevölkerung nach Glauben', '', A.faiths.map((f) => [f.name, f.color, `glaube.${f.id}`]))),
+    topic('volk', 'Bevölkerung', 'Völker', true, (s, A, p, w) => mixTable(s, `Bevölkerung${w} nach Volk`, p, 'volk', A.cultures)),
+    topic('glaube', 'Bevölkerung', 'Glauben', true, (s, A, p, w) => mixTable(s, `Bevölkerung${w} nach Glauben`, p, 'glaube', A.faiths)),
     single('wohnen', 'Bevölkerung', 'Stadt und Land', 'Menschen in Stadt und Land', [['Land', '#008a17', 'landvolk'], ['Stadt', '#257de0', 'stadtvolk']], true),
     realms('leute', 'Bevölkerung der Reiche', 'Bevölkerung der Reiche', ''), realms('land', 'Fläche der Reiche', 'Fläche der Reiche', 'km²'), realms('staedte', 'Städte der Reiche', 'Städte der Reiche', ''),
     realms('gold', 'Staatsschatz', 'Staatsschatz der Reiche', ''), realms('heer', 'Heere', 'Größe der Heere', ''), single('truppe', 'Reiche', 'Truppenarten', 'Truppenarten aller Heere', TROOPS.map((t, i): [string, string, string] => [t.name, t.color, `truppe.${i}`]), true), realms('handel', 'Handel der Reiche', 'Handel der Reiche', ''),

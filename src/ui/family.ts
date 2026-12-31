@@ -4,6 +4,8 @@ import { makeArms, type Arms } from '../core/history/arms';
 import { view } from '../core/history/dynasty';
 import { bear, crownPerson, endLife, foundHouse, marry, shape } from '../core/history/edit';
 import { HEROES, LAWS, LINES, STATS, TRAITS, addTrait, ageOf, bonus, by, dropTrait, fullName, calledOf, grown, heirs, inherits, kinWord, lifeOf, living, mateOf, person, rulerOf, score, seatOf, signed, type House, type Person } from '../core/history/persons';
+import type { Envoy } from '../core/history/envoys';
+import { POSTS } from '../core/history/me';
 import { holdings, lordTitle, lordsOf } from '../core/history/fiefs';
 import { TITLES } from '../core/history/politics';
 import { alive, type Age, type Realm } from '../core/history/types';
@@ -12,6 +14,7 @@ import { curve } from './citytexts';
 import { h, nf } from './dom';
 import { LAW_TEXTS, houseRise, inLaws, lifeStory, mottoOf, traitText } from './lifetexts';
 import { portrait } from './portrait';
+import { makeups, percent } from './mixture';
 import type { StoryPanel } from './storypanel';
 import { names, plain, renameIn, rich } from './storytext';
 import { treeDialog } from './tree';
@@ -29,8 +32,24 @@ export function station(A: Age, p: Person): string {
   if (fief) return `${fief}, ${court!.name}`;
   if (R && last) return `${titleFor(R, p)} von ${R.name}, ${last[1]} bis ${last[2]}`;
   if (living(p) && court?.ruler.regent === p.id) return `${by(p, 'Regent', 'Regentin')} von ${court.name}`;
+  const post = living(p) && court ? envoyOf(court, p) : undefined;
+  if (post) return `${officeName(A, post, p)} am Hof von ${court!.name}`;
   if (p.hero !== undefined) return `${HEROES[p.hero][p.sex]}${court ? ` aus ${court.name}` : ''}`;
   return court ? `Am Hof von ${court.name}` : living(p) ? 'Ohne Hof' : '';
+}
+const envoyOf = (r: Realm, p: Person) => r.envoys?.find((e) => e.who === p.id);
+/** „Kanzlerin, spricht für die Calasi“ */
+const officeName = (A: Age, e: Envoy, p: Person) => `${by(p, ...POSTS[e.post ?? 0])} und Stimme der ${A.cultures[e.folk].name}`;
+/** Völker, die im Reich zahlreich sind: wer für sie am Hof spricht und welches Amt sie haben */
+function voices(P: StoryPanel, A: Age, r: Realm): HTMLElement[] {
+  const list = r.envoys ?? [], mix = makeups(A).get(r.id);
+  if (!list.length) return [];
+  const row = (e: Envoy) => {
+    const p = person(A, e.who), k = A.cultures[e.folk], part = mix ? `${percent((mix.folk.get(e.folk) ?? 0) / mix.all)} im Reich` : '';
+    if (living(p)) return personRow(P, A, p, `${by(p, ...POSTS[e.post ?? 0])} seit dem Jahr ${e.since}, spricht für die ${k.name} (${part})`);
+    return h('button', { type: 'button', class: 'realmrow who', onclick: () => P.act.open({ kind: 'volk', id: k.id }) }, h('i', { style: `background:${k.color}` }), h('span', {}, k.name, h('small', {}, `${part}, ohne Stimme am Hof seit dem Jahr ${e.since}`)));
+  };
+  return [h('h3', {}, 'Völker am Hof'), h('p', { class: 'hint' }, 'Stellt ein Volk ein Zehntel des Reichs, verlangt es ein Amt am Hof. Bekommt es eines, bleiben seine Städte ruhiger. Kluge und gütige Herrscher stimmen eher zu.'), h('div', { class: 'list' }, ...list.map(row))];
 }
 /** Zeile mit Bild, die zur Person führt */
 export function personRow(P: StoryPanel, A: Age, p: Person, info: string) {
@@ -66,6 +85,7 @@ export function court(P: StoryPanel, A: Age, r: Realm): HTMLElement[] {
   return [h('section', { class: 'court' }, h('div', { class: 'between' }, h('h2', {}, 'Am Hof'), h('button', { type: 'button', class: 'toggle', onclick: () => open(P, A, { person: king.id }) }, 'Stammbaum')),
     h('p', { class: 'hint' }, inherits(r.gov) ? `${LAWS[law]}${law === 0 || law === 3 ? `, ${LINES[r.line ?? 0]}` : ''}.${line.length ? '' : ' Es gibt niemanden, der erben könnte.'}` : `${r.gov === 3 ? 'Der Rat wählt, wer folgt.' : 'Die Priester wählen, wer folgt.'}`), inherits(r.gov) && LAW_TEXTS[law] ? h('p', { class: 'hint' }, LAW_TEXTS[law]) : '',
     h('div', { class: 'list' }, ...rows),
+    ...voices(P, A, r),
     ...(lords.length ? [P.edit(`lehen${r.id}`, lords.length === 1 ? 'Ein Lehnsmann' : `${lords.length} Lehnsleute`, h('div', { class: 'list' }, ...lords.map(({ p, l }) => personRow(P, A, p, `${lordTitle(A, p, l)}, ${l.length === 1 ? 'eine Stadt' : `${l.length} Städte`}`))))] : []),
     ...(past.length > 1 ? [P.edit(`throne${r.id}`, `Alle ${past.length} Herrscher seit ${past[0].from < 1 ? 'Beginn' : `dem Jahr ${past[0].from}`}`, reignList(P, [...past].reverse(), (x) => (inherits(r.gov) || A.houses![x.p.house].fame > 5 ? `, Haus ${A.houses![x.p.house].name}` : '')))] : []),
     ...(inherits(r.gov) ? [P.edit(`erbe${r.id}`, 'Erbrecht ändern',
@@ -98,7 +118,7 @@ export function personPage(P: StoryPanel, A: Age, p: Person): HTMLElement[] {
   const meta = h('p', { class: 'meta' }), fiefs = live && !seat ? holdings(A, p.id).sort((a, b) => b.pop - a.pop) : [];
   if (seat) meta.append(`${titleFor(seat, p)} von `, P.ref('reich', seat.id, seat.name), ` seit dem Jahr ${p.sits!.at(-1)![1]}`);
   else if (live && court && fiefs.length) meta.append(`${lordTitle(A, p, fiefs)}, Lehen von `, P.ref('reich', court.id, court.name));
-  else if (live && court) meta.append(court.ruler.regent === p.id ? `${by(p, 'Regent', 'Regentin')} von ` : 'Am Hof von ', P.ref('reich', court.id, court.name));
+  else if (live && court) meta.append(court.ruler.regent === p.id ? `${by(p, 'Regent', 'Regentin')} von ` : envoyOf(court, p) ? `${officeName(A, envoyOf(court, p)!, p)} am Hof von ` : 'Am Hof von ', P.ref('reich', court.id, court.name));
   else meta.append(live ? 'Ohne Hof' : `Lebte ${span(A, p).includes('vor') ? '' : 'vom Jahr '}${p.born < 1 ? 'bis zum Jahr' : `${p.born} bis`} ${p.died}`);
   const reigns = (p.sits ?? []).filter((q) => q[2] !== undefined || q[0] !== seat?.id);
   const set = (job: (q: Person) => void) => s.editStory((B) => shape(B, p.id, job));

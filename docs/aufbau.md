@@ -45,7 +45,7 @@ Die linke Leiste besteht aus Bereichen, alle in `ui/areas.ts`. Ein Bereich nennt
 - Ein Bereich zeigt beim Öffnen nur. Geändert wird erst mit einem eingeschalteten Werkzeug (`st.tool`), und beim Wechsel des Bereichs ist es wieder aus.
 - Neues Werkzeug: Eintrag in `TOOLS`, Kürzel in `tools` des Bereichs. Was es an Einstellungen braucht, kommt in `options` in `main.ts` und wird in `layout()` ein- und ausgeblendet. Was ein Bereich immer zeigt, kommt in `drawer.extra`.
 - Legenden und Einblendungen hängen an der Ansicht (`st.layer`). So verschwinden sie von selbst, wenn man den Bereich verlässt.
-- Land und Reiche mischt `ui/blend.ts`. `blend` sagt je Ansicht, was die Flächen färbt (`fill`), welches Land darunter liegt (`ground`), wie deckend die Farbe ist (`tint`) und ob Reichsgrenzen dazukommen (`bounds`). `Mixer` (`ui/mixer.ts`) ist die Bedienung dazu, im Feld neben der Leiste und im Dialog „Karte als Bild“. Es gibt nur eine Farbe je Zelle: Grenzen über anderen Flächen laufen als Gruppe (`realmKin`) in `view.paint` mit. Eine Zelle mit Gruppe, aber ohne Farbe zeigt nur die Grenze. Ansichten der Erde mit eigener Flächenfarbe (`isTinted`, etwa Gestein) nehmen deshalb nur Grenzen an und stehen nicht unter „Untergrund“.
+- Karten übereinander mischt `ui/blend.ts`. `blend` sagt je Ansicht, was die Flächen färbt (`fill`), welches Land darunter liegt (`ground`), wie deckend die Farbe ist (`tint`), wessen Grenzen kräftig verlaufen (`bounds`), was als Streifen darüberliegt (`stripes`) und was die Farberklärung zusätzlich nennt (`extra`). `Mixer` (`ui/mixer.ts`) ist die Bedienung dazu, im Feld neben der Leiste und im Dialog „Karte als Bild“. Über Ansichten der Erde liegen Reiche, Völker, Rassen oder Glauben als Saum oder zarte Fläche. Über Reichen liegen Völker, Rassen oder Glauben als Streifen, und zwar nur dort, wo sie anders sind als bei den Herrschenden (`stripeColors`). Je Zelle gibt es eine Flächenfarbe, eine Gruppe für kräftige Grenzen (`kinOf`) und eine zweite Farbe für Streifen, alle drei nimmt `view.paint`. Eine Zelle mit Gruppe, aber ohne Farbe zeigt nur die Grenze. Ansichten der Erde mit eigener Flächenfarbe (`isTinted`, etwa Gestein) nehmen deshalb nur Grenzen an und stehen nicht unter „Untergrund“. Die Streifen hängen an Länge und Breite, damit sie beim Verschieben am Land bleiben.
 - Neuer Menüpunkt: eine Zeile in der passenden `group` in `main.ts`.
 - Die rechte Seitenleiste erscheint nur, wenn sie etwas zu zeigen hat (`settle`). Die Übersicht der Welt gibt es auf Knopfdruck (`st.over`).
 
@@ -153,6 +153,12 @@ Zielwerte, gemessen an 24 Welten mit 8000 Zellen über je 1500 Jahre. `test/bala
 - Zu jeder Truppenart gibt es für denselben Sold eine bessere Mischung (`blend`).
 
 Der Herrscher-Modus wurde mit rund 250 simulierten Leben über je 100 Jahre gemessen. Vom Ritter oder Baron zum Grafen dauert es im Mittel 6 bis 12 Jahre, zum Herzog 13 bis 20. Wer dann das eigene Land vom Hof löst, trägt im Mittel nach 15 bis 40 Jahren eine Krone. Wer sich mit einer einzigen Stadt lossagt, bleibt klein oder verliert alles. Ein Umsturz gelingt im Mittel nach 13 bis 16 Jahren und kann den Kopf kosten. Der Wurf hängt an der Größe des Reichs und am eigenen Rang.
+
+### Reiche aus mehreren Völkern
+
+Eine Eroberung ändert weder das Volk einer Stadt noch das ihres Umlands. So entstehen Reiche mit mehreren Völkern und Rassen von selbst. Städte gleichen sich erst nach 40 Jahren unter derselben Herrschaft langsam an, das Landvolk an der Sprachgrenze ebenso. `makeup.ts` zählt die Anteile (`makeupOf`), `record` trägt sie als `r{Reich}.rasse`, `.volk` und `.glaube` in die Reihen ein, `ui/mixture.ts` zeigt sie. Kontrolle in drei Welten mit 8000 Zellen: Im Jahr 900 stellt in etwa der Hälfte der Reiche ab drei Städten das herrschende Volk weniger als 90 % der Leute.
+
+`envoys.ts` gibt diesen Völkern eine Stimme: Ab einem Zehntel der Bevölkerung (`VOICE`) will ein Volk ein Amt am Hof, höchstens drei Völker zugleich. Ob es eines bekommt, hängt von Klugheit, Charme und Wesen des Herrschers ab. Die Ämter sind die `POSTS` aus `me.ts`. In Städten eines Volks mit Stimme wächst die Unruhe langsamer, ohne Stimme schneller (`voice`). `Realm.envoys` fehlt in älteren Dateien und entsteht beim Weiterrechnen.
 
 ## Herrscherhäuser
 
