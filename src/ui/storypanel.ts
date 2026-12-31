@@ -9,6 +9,7 @@ import { grip, citiesOf, reasonName, warOf } from '../core/history/politics';
 import { GOODS } from '../core/history/trade';
 import { crewText, pirateSection, smokeOut, spyDialog } from './shadow';
 import { ARTS } from '../core/history/lore';
+import { WONDER_TEXTS, cityStory, curve, popCurve } from './citytexts';
 import { artPage } from './arts';
 import { loreDialog } from './lore';
 import { goodPage } from './goods';
@@ -306,7 +307,7 @@ export class StoryPanel {
   private city(A: Age, c: City) {
     this.last = { kind: 'stadt', id: c.id };
     const s = this.s, free = s.busy === 'nein', r = A.realms[c.realm], k = A.cultures[c.culture], log = s.story!.log.filter((e) => e.year <= A.year && e.text.includes(`{c:${c.id}}`));
-    if (!alive(c)) return [h('section', { class: 'place' }, this.head(h('h2', {}, c.name)), h('p', { class: 'meta' }, `${c.end ? 'Ruinen einer Stadt, bewohnt' : 'Stadt, bewohnt'} vom Jahr ${c.founded} bis ${c.gone!}`), c.end ? h('p', {}, plain(A, c.end)) : '', this.facts([['Volk', this.ref('volk', k.id, `${k.name} (${A.races[k.race].name})`)], ['Einst lebten hier', c.peak ? `bis zu ${people(c.peak)} Menschen` : null], ['Wunderwerk', c.wonder], ['Herrscher', names([...new Set(c.under.map(([, q]) => A.realms[q]?.name).filter(Boolean))].slice(-4))]])), h('section', {}, h('h2', {}, 'Chronik'), this.log(log, A, 'Keine Einträge.'))];
+    if (!alive(c)) return [h('section', { class: 'place' }, this.head(h('h2', {}, c.name)), h('p', { class: 'meta' }, `${c.end ? 'Ruinen einer Stadt, bewohnt' : 'Stadt, bewohnt'} vom Jahr ${c.founded} bis ${c.gone!}`), c.end ? h('p', {}, plain(A, c.end)) : '', this.facts([['Volk', this.ref('volk', k.id, `${k.name} (${A.races[k.race].name})`)], ['Einst lebten hier', c.peak ? `bis zu ${people(c.peak)} Menschen` : null], ['Wunderwerk', c.wonder], ['Herrscher', names([...new Set(c.under.map(([, q]) => A.realms[q]?.name).filter(Boolean))].slice(-4))]]), curve(popCurve(s.story!.frames, A, c.id)) ?? ''), h('section', {}, h('h2', {}, 'Chronik'), this.log(log, A, 'Keine Einträge.'))];
     const dear = GOODS.map((g, i) => ({ n: `{g:${i}}`, f: c.price[i] / g.base })), rare = dear.filter((x) => x.f > 2).sort((a, b) => b.f - a.f).slice(0, 3), rich_ = GOODS.map((g, i) => ({ n: `{g:${i}}`, v: c.made[i] * g.base, f: c.price[i] / g.base })).filter((x) => x.f < 1 && x.v > 1).sort((a, b) => b.v - a.v).slice(0, 3);
     const mates = A.routes.filter((w) => (w.a === c.id || w.b === c.id) && w.worth > 1).sort((a, b) => b.worth - a.worth).slice(0, 5).map((w) => ({ w, to: A.cities[w.a === c.id ? w.b : w.a] }));
     const owner = h('select', { id: 'st-reich', disabled: !free, onchange: () => { const v = +owner.value; owner.blur(); s.editStory((B) => giveCity(B, c.id, v)); } }, ...A.realms.filter(alive).sort((a, b) => a.name.localeCompare(b.name)).map((x) => h('option', { value: x.id }, x.name)), h('option', { value: -1 }, 'Eigenes Reich gründen'));
@@ -320,6 +321,8 @@ export class StoryPanel {
         this.act.plan && h('button', { type: 'button', class: 'primary', onclick: () => this.act.plan!(c.id) }, 'Stadtplan öffnen'),
         this.mine(c) && h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.desk?.('bauen', c.id) }, 'Hier bauen und verwalten'),
         h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.trip?.(c.id) }, 'Reise von hier planen')),
+      h('section', {}, h('h2', {}, 'Über die Stadt'), ...cityStory(A, s.ground, c).map((t) => h('p', {}, t)), curve(popCurve(s.story!.frames, A, c.id)) ?? ''),
+      ...(c.wonder && WONDER_TEXTS[c.wonder] ? [h('section', {}, h('h2', {}, c.wonder), h('p', {}, WONDER_TEXTS[c.wonder].text), h('p', { class: 'hint' }, `Auf der Erde: ${WONDER_TEXTS[c.wonder].earth}`))] : []),
       ...(c.works ? [h('section', {}, h('h2', {}, 'Bauten'), h('ul', { class: 'built' }, ...worksOf(c).map(([k, n]) => h('li', {}, WORKS[k].name, pips(n, WORKS[k].most, 'Stufe')))))] : []),
       h('section', {}, h('h2', {}, 'Markt'),
         h('p', {}, ...rich(A, `${rich_.length ? `Liefert vor allem ${names(rich_.map((x) => x.n))}. ` : ''}${rare.length ? `Knapp und teuer: ${dearText(rare)}.` : 'Es fehlt an nichts.'}`, this.act.open)),
