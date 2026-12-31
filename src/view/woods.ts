@@ -26,6 +26,7 @@ void main() {
   if (kind == 10) row = 0.0; else if (kind == 9) row = r4 < 0.5 ? 0.0 : 1.0; else if (kind == 8) row = 1.0;
   else if (kind == 2) { row = 2.0; size = 1.15; } else if (kind == 3) { row = r4 < 0.6 ? 1.0 : 3.0; share = 0.5; } else if (kind == 7) { row = 1.0; share = 0.35; size = 0.8; }
   else if (kind == 4) { row = 3.0; share = 0.16; } else if (kind == 14) { row = 0.0; share = 0.14; size = 0.7; } else if (kind == 15) { row = 1.0; share = 0.05; } else return;
+  if (row > 2.5) size *= 0.8;
   if (lot(u, 3266489917u) > share) return;
   float mean = air.g * 10.0 - 0.006 * above, half_ = clamp(d.y * 6.0, -1.0, 1.0), now = mean + air.a * 10.0 * half_ * uSeason.x * uSeason.z, warmest = mean + air.a * 10.0;
   if (warmest < 7.0) return;
@@ -81,7 +82,7 @@ void main() {
   vec3 n = wood ? normalize(vec3(p.xy, 0.01)) : normalize(vec3(crown(p + e.xyy), crown(p + e.yxy), crown(p + e.yyx)) - c0 + 1e-5);
   // Licht vom Himmel und von der Sonne, unten in der Krone ist es dunkler
   float light = (0.74 + 0.16 * n.z + 0.36 * max(dot(n, vSunny), 0.0)) * mix(0.74, 1.06, smoothstep(0.05, 0.85, up));
-  vec3 c = wood ? vec3(0.50, 0.40, 0.30) : vKind < 0.5 ? vec3(0.24, 0.47, 0.35) : vKind < 1.5 ? vec3(0.43, 0.61, 0.30) : vKind < 2.5 ? vec3(0.24, 0.52, 0.28) : vec3(0.52, 0.60, 0.29);
+  vec3 c = wood ? vec3(0.50, 0.40, 0.30) : vKind < 0.5 ? vec3(0.24, 0.47, 0.35) : vKind < 1.5 ? vec3(0.43, 0.61, 0.30) : vKind < 2.5 ? vec3(0.24, 0.52, 0.28) : vec3(0.45, 0.49, 0.25);
   if (!wood) {
     c = mix(c, mix(vec3(0.80, 0.52, 0.17), vec3(0.74, 0.33, 0.15), vMood.w), vMood.x);
     c = mix(c, vec3(0.50, 0.43, 0.36), vBare * 0.85);
