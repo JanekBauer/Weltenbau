@@ -12,13 +12,14 @@ import { choice, dialog } from './dialogs';
 import { h, nf } from './dom';
 import { LAYERS, STORY_LAYERS, isStory, layerNumber, type Layer } from './layers';
 import { drawPin } from './notes';
+import { drawKey, keyOf, paperText, type Key } from './mapkey';
 import { ornament } from './ornament';
 import { Overlay, ventsFor } from './overlay';
 import { PlaceMap } from './placemap';
 import { placesOf } from './places';
 import { StoryMap, paintStory, townLights } from './storymap';
 
-interface Order extends Cut { layer: Layer; style: number; names: boolean; notes: boolean; frame: boolean }
+interface Order extends Cut { layer: Layer; style: number; names: boolean; notes: boolean; frame: boolean; key: Key | null }
 const TILE = 2048;
 class Painter {
   private gl = document.createElement('canvas');
@@ -35,7 +36,9 @@ class Painter {
   /** Malt das Blatt in `out`. `part` unter 1 verkleinert es für die Vorschau. Liefert false, wenn abgebrochen wurde. */
   async paint(out: HTMLCanvasElement, o: Order, p: Sheet, part: number, A: Age | undefined, go: () => boolean, done: (share: number) => void): Promise<boolean> {
     const { s, cam, view } = this, k = p.zoom * part, W = Math.round(p.w * part), H = Math.round(p.h * part), g = out.getContext('2d')!;
-    out.width = W; out.height = H;
+    // Die Farberklärung steht unter der Karte, damit sie nichts verdeckt
+    const band = o.key ? drawKey(g, o.key, W, H, STYLES[o.style], false) : 0;
+    out.width = W; out.height = H + band;
     Object.assign(cam, { lon: p.lon, lat: p.lat, scale: p.scale / p.zoom, wide: p.w / p.zoom });
     const story = isStory(o.layer) && !!A;
     view.style = o.style; view.glyphs = setting('zeichen') !== 'aus';
@@ -78,6 +81,7 @@ class Painter {
       const calm = (x: number, y: number, bw: number, bh: number) => { let sea = 0; for (let i = 0; i < 64; i++) { const d = cam.toDir((x + bw * ((i % 8) + 0.5) / 8) / k, (y + bh * ((i >> 3) + 0.5) / 8) / k); if (d && s.world.f.height[s.sphere.locate(...d)] < s.world.sea) sea++; } return sea / 64; };
       ornament(g, W, H, STYLES[o.style], { title: s.world.name, under: A ? `im Jahr ${nf.format(A.year)}` : 'Karte der Welt', lon: cam.lon, lat: cam.lat, scale: cam.scale * k }, calm);
     }
+    if (o.key) drawKey(g, o.key, W, H, STYLES[o.style], true);
     return true;
   }
   dispose() { this.view.dispose(); }
@@ -94,23 +98,23 @@ export function posterDialog(s: Session, view: Camera, now: Layer, small: boolea
   const layer = pick('bd-ebene', [...LAYERS.map(([k, n]): [string, string] => [k, n]), ...(A ? STORY_LAYERS.map(([k, n]): [string, string] => [k, n]) : [])], isStory(now) && !A ? 'landschaft' : now), width = pick('bd-breite', [[2048, 'Klein, 2048 breit'], [4096, 'Groß, 4096 breit'], [8192, 'Riesig, 8192 breit']], 4096);
   const style = pick('bd-stil', STYLES.map((x, i): [number, string] => [i, x.name]), styleNow);
   const cell = pick('bd-feld', [[50, '50 Bildpunkte'], [70, '70 Bildpunkte, üblich bei Roll20'], [100, '100 Bildpunkte, üblich bei Foundry'], [140, '140 Bildpunkte']], 100), cells = field(cell, 'Größe eines Felds');
-  const names = check('Städte, Namen und Zeichen', true), notes = check('Meine Notizen', false), frame = check('Zierrahmen mit Titel, Windrose und Maßstab', !!STYLES[styleNow].drawn);
+  const names = check('Städte, Namen und Zeichen', true), notes = check('Meine Notizen', false), key = check('Farberklärung unter der Karte', false), frame = check('Zierrahmen mit Titel, Windrose und Maßstab', !!STYLES[styleNow].drawn);
   const go = h('button', { type: 'button', class: 'primary', onclick: () => void save() }, 'Bild sichern');
-  const order = (): Order => ({ part, layer: layer.value as Layer, style: +style.value, width: +width.value, grid, cell: +cell.value, names: names.box.checked, notes: notes.box.checked, frame: frame.box.checked });
+  const order = (): Order => ({ part, layer: layer.value as Layer, style: +style.value, width: +width.value, grid, cell: +cell.value, names: names.box.checked, notes: notes.box.checked, frame: frame.box.checked, key: key.box.checked ? keyOf(layer.value as Layer, A) : null });
   const d = dialog('Karte als Bild', h('div', { class: 'poster' }, shown, info,
     choice<Order['part']>('Was soll aufs Bild?', [['welt', 'Ganze Welt'], ['ausschnitt', 'Gezeigter Ausschnitt']], part, (v) => { part = v; void preview(); }).el,
     h('div', { class: 'pick' }, field(layer, 'Karte zeigt'), field(style, 'Kartenstil'), field(width, 'Größe')),
     choice<Grid>('Spielraster', [['keins', 'Keins'], ['quadrate', 'Quadrate'], ['sechsecke', 'Sechsecke']], grid, (v) => { grid = v; void preview(); }).el, cells,
-    h('div', {}, (A || !!placesOf(s)?.names.size) && names.el, s.world.notes.length > 0 && notes.el, frame.el),
+    h('div', {}, (A || !!placesOf(s)?.names.size) && names.el, s.world.notes.length > 0 && notes.el, key.el, frame.el),
     choice<'png' | 'jpg'>('Dateiart', [['png', 'PNG, beste Qualität'], ['jpg', 'JPEG, kleinere Datei']], format, (v) => { format = v; }).el), h('footer', {}, go));
   d.classList.add('wide');
   const make = () => (painter ??= new Painter(s, small));
   async function preview() {
     if (busy) return;
     const mine = ++round, o = order(), p = sheet(o, eye, make().seam);
-    cells.hidden = grid === 'keins';
+    cells.hidden = grid === 'keins'; key.el.hidden = !keyOf(o.layer, A);
     const km = (RADIUS_KM / p.scale) * o.cell, wide = km < 20 ? Math.round(km * 10) / 10 : km < 200 ? Math.round(km) : Math.round(km / 10) * 10;
-    info.textContent = `${nf.format(p.w)} mal ${nf.format(p.h)} Bildpunkte.${grid === 'keins' ? '' : ` Das sind ${p.w / o.cell} mal ${grid === 'quadrate' ? p.h / o.cell : Math.ceil(p.h / (o.cell * Math.sqrt(3) / 2))} Felder, eins ist in der Bildmitte etwa ${nf.format(wide)} km breit.`}`;
+    info.textContent = `${nf.format(p.w)} mal ${nf.format(p.h)} Bildpunkte. ${paperText(p.w, p.h)}${grid === 'keins' ? '' : ` Das sind ${p.w / o.cell} mal ${grid === 'quadrate' ? p.h / o.cell : Math.ceil(p.h / (o.cell * Math.sqrt(3) / 2))} Felder, eins ist in der Bildmitte etwa ${nf.format(wide)} km breit.`}`;
     try { await make().paint(shown, o, p, Math.min(1, 1000 / p.w), A, () => open && mine === round, () => {}); } catch (e) { tell(e); }
   }
   async function save() {
@@ -124,7 +128,7 @@ export function posterDialog(s: Session, view: Camera, now: Layer, small: boolea
       const blob = await new Promise<Blob | null>((ok) => out.toBlob(ok, kind === 'png' ? 'image/png' : 'image/jpeg', 0.9));
       if (!blob) throw new Error(TOO_BIG);
       await download(fileName(`${s.world.name} Karte`, `.${kind}`), blob);
-      info.textContent = `Gesichert: ${nf.format(p.w)} mal ${nf.format(p.h)} Bildpunkte, ${nf.format(Math.max(0.1, Math.round(blob.size / 1e5) / 10))} MB.${grid === 'keins' ? '' : ` Stell die Feldgröße in deinem Spieltisch auf ${o.cell} Bildpunkte.`}`;
+      info.textContent = `Gesichert: ${nf.format(out.width)} mal ${nf.format(out.height)} Bildpunkte, ${nf.format(Math.max(0.1, Math.round(blob.size / 1e5) / 10))} MB.${grid === 'keins' ? '' : ` Stell die Feldgröße in deinem Spieltisch auf ${o.cell} Bildpunkte.`}`;
     } catch (e) { tell(e); } finally { out.width = out.height = 0; busy = false; go.disabled = false; go.textContent = 'Bild sichern'; }
   }
   d.addEventListener('close', () => { open = false; painter?.dispose(); painter = null; });

@@ -3,7 +3,8 @@ import { STEP, alive, type Story } from '../core/history/types';
 import { chart, short, type Table } from './chart';
 import { dialog } from './dialogs';
 import { h, nf } from './dom';
-import { line, plain } from './storytext';
+import { line, plain, rich, type Open } from './storytext';
+import { compare, turningPoints } from './whatiftexts';
 
 /** Eine Farbe je Zeile der Liste, dieselbe im Diagramm und in der Tabelle */
 const COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600'];
@@ -26,7 +27,7 @@ function biggest(s: Story, at: number): string {
   return R?.v ? R.n : 'keines';
 }
 
-export function branchDialog(s: Session, say: (t: string, ms?: number) => void, moved: () => void) {
+export function branchDialog(s: Session, say: (t: string, ms?: number) => void, moved: () => void, open: Open) {
   const body = h('div', { class: 'whatif' }), d = dialog('Was wäre wenn', body);
   d.classList.add('wide');
   let topic = 3;
@@ -40,6 +41,7 @@ export function branchDialog(s: Session, say: (t: string, ms?: number) => void, 
     };
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); begin(); } });
     const start = h('section', {}, h('h3', {}, `Ab Jahr ${year} anders`), h('p', {}, 'Die Geschichte teilt sich im gezeigten Jahr. Der bisherige Verlauf bleibt vollständig erhalten. Für ein anderes Jahr zieh vorher den Regler auf der Zeitleiste.'),
+      h('p', {}, 'Ein paar Wendepunkte zum Ausprobieren:'), h('ul', { class: 'turns' }, ...turningPoints(cur.now).map((t) => h('li', {}, ...rich(cur.now, t, (r) => { d.close(); open(r); })))),
       ...(s.others.length >= MAX_OTHERS ? [h('p', { class: 'hint' }, `Mehr als ${MAX_OTHERS + 1} Verläufe passen nicht in eine Welt. Lösche zuerst einen.`)] : [
         h('div', { class: 'field' }, h('label', { for: 'vl-name' }, 'Name des neuen Verlaufs'), name),
         h('label', { class: 'check' }, luck, h('span', {}, 'Neuer Zufall', h('small', {}, 'Ohne Häkchen ändert sich nur, was du selbst veränderst und was daraus folgt.'))),
@@ -63,7 +65,7 @@ export function branchDialog(s: Session, say: (t: string, ms?: number) => void, 
     body.replaceChildren(
       h('section', {}, h('h3', {}, 'Deine Verläufe'), ...all.map(row)),
       ...(far ? [
-        h('section', {}, h('h3', {}, `Vergleich bis Jahr ${to * STEP}`), h('div', { class: 'field' }, h('label', { for: 'vl-was' }, 'Was'), pick), plot,
+        h('section', {}, h('h3', {}, `Vergleich bis Jahr ${to * STEP}`), ...all.slice(1).map((x, i) => h('p', {}, compare(cur, x, [names[0], names[i + 1]], to, Math.max(cur.split ?? 0, x.split ?? 0)).join(' '))), h('div', { class: 'field' }, h('label', { for: 'vl-was' }, 'Was'), pick), plot,
           h('div', { class: 'scroll' }, h('table', { class: 'versus' }, h('thead', {}, h('tr', {}, h('th', {}), ...names.map((n, i) => h('th', { scope: 'col' }, h('i', { class: 'dot', style: `background:${COLORS[i]}` }), n)))), h('tbody', {}, ...lines.map(([n, f]) => h('tr', {}, h('th', { scope: 'row' }, n), ...all.map((x) => h('td', {}, f(x))))))))),
         h('section', {}, h('h3', {}, 'Was nur dort geschah'), h('div', { class: 'only' }, ...all.map((x, i) => { const L = onlyIn(x, all.filter((o) => o !== x), until, 7); return h('div', {}, h('h4', {}, h('i', { class: 'dot', style: `background:${COLORS[i]}` }), names[i]), L.length ? h('ol', { class: 'events chron' }, ...L.map((e) => h('li', {}, h('span', { class: 'when' }, String(e.year)), h('p', {}, e.text)))) : h('p', { class: 'hint' }, 'Kein Weltereignis, das es nicht auch im anderen Verlauf gibt.')); }))),
       ] : [h('p', { class: 'hint' }, 'Zum Vergleichen müssen alle Verläufe ein paar Jahrzehnte über die Trennung hinaus erzählt sein. Schließ das Fenster und lass die Geschichte weiterlaufen.')]),

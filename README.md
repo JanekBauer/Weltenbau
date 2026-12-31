@@ -36,6 +36,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Städte, Namen und Schlachten auf der Karte antippen, zweimal tippen fährt näher heran
 - Flüsse, Gebirge, Meere, Seen, Wüsten, Wälder, Inseln und Vulkane tragen Namen aus der Sprache der Völker, die zuerst dort lebten. Jeder Ort hat eine Seite mit Länge oder Fläche, einem Vergleich mit der Erde und einer Erklärung, und jeder Name lässt sich ändern
 - Jede Erfindung hat eine Seite: was dahintersteckt, wer sie zuerst hatte, wie sie sich verbreitet hat und wie es auf der Erde war. Dazu die Ansicht Wissen auf der Karte
+- Kartenbilder mit Farberklärung, Zeitraffer je Zeitalter, Höhen für Blender, Unreal und Unity, Tabellen für Natur, Kriege und Chronik, Verläufe werden in Worten verglichen
 - Neue Welten nach Vorbild (Erde, Urkontinent, Eiszeit, Treibhaus, Inselmeer, Wüstenwelt), jede Platte erklärt, was an ihren Rändern geschieht
 - Diagramme erklären sich in Worten und lassen sich als Tabelle sichern, die Suche verzeiht Tippfehler, der Kalender blättert durch alle Jahre
 - Reisen mit Tagebuch, Proviant und Vergleich der Fortbewegung, Ideen für Notizen passend zum Ort, Vorschau beim Schicksal

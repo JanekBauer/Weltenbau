@@ -1,6 +1,7 @@
 import type { Session } from '../app/session';
 import { download, fileName } from '../app/storage';
 import type { Age } from '../core/history/types';
+import { epochAt, epochsOf } from '../core/history/epochs';
 import { Atlas } from './atlas';
 import { short } from './chart';
 import { dialog } from './dialogs';
@@ -13,19 +14,24 @@ import { STEP } from '../core/history/types';
 const INK = '#14303f', PAPER = '#f7fafa', RED = '#a3195b';
 
 export function timelapseDialog(s: Session, small: boolean, tell: (e: unknown) => void) {
-  const story = s.story!, frames = story.frames.length > 1 ? story.frames : [story.now], W = small ? 960 : 1280, MAP = W / 2, BAR = small ? 92 : 104, zoom = small ? 1.4 : 1.35;
+  const story = s.story!, every = story.frames.length > 1 ? story.frames : [story.now], eras = epochsOf(story), W = small ? 960 : 1280, MAP = W / 2, BAR = small ? 92 : 104, zoom = small ? 1.4 : 1.35;
   const film = h('canvas', { class: 'film', width: W, height: MAP + BAR, role: 'img', 'aria-label': 'Zeitraffer der Geschichte' }), g = film.getContext('2d')!;
   const wait = h('p', { class: 'hint' }, 'Die Karten werden gezeichnet.');
   const layer = h('select', { id: 'zr-ebene', onchange: () => void prepare() }, ...STORY_LAYERS.filter(([k]) => k !== 'handel' && k !== 'preise').map(([k, n]) => h('option', { value: k }, n)));
+  let frames = every;
+  /** Ganze Geschichte oder ein Zeitalter. Der Stand davor gehört dazu, sonst fehlt der Anfang. */
+  const span = h('select', { id: 'zr-zeit', onchange: () => { const e = eras[+span.value]; frames = e ? every.filter((f, i) => (f.year >= e.from || (every[i + 1]?.year ?? 0) > e.from) && f.year <= e.to) : every; if (!frames.length) frames = every; retime(); at = 0; void prepare(); } }, h('option', { value: -1 }, 'Ganze Geschichte'), ...eras.map((e, i) => h('option', { value: i, disabled: every.filter((f) => f.year >= e.from && f.year <= e.to).length < 2 }, `${e.name}, ${e.from} bis ${e.to}`)));
   const long = h('select', { id: 'zr-dauer', onchange: () => { long.blur(); texts = captions(+long.value); if (maps.length) draw(); } }, ...[15, 30, 60].map((v) => h('option', { value: v }, `${v} Sekunden`)));
   const play = h('button', { type: 'button', class: 'icon', 'aria-label': 'Abspielen', onclick: () => (running ? stop() : start()) }, icon('start'));
   const track = h('input', { type: 'range', min: 0, max: 1000, value: 0, 'aria-label': 'Stelle im Film' }), rec = h('button', { type: 'button', class: 'primary', onclick: () => (recorder ? cancel() : record()) }, 'Video aufnehmen');
   const ready = h('div', { class: 'buttons', hidden: true });
-  const d = dialog('Zeitraffer', h('div', { class: 'lapse' }, film, h('div', { class: 'reel' }, play, track), h('div', { class: 'pick' }, h('div', { class: 'field' }, h('label', { for: 'zr-ebene' }, 'Karte zeigt'), layer), h('div', { class: 'field' }, h('label', { for: 'zr-dauer' }, 'Länge'), long)), wait, rec, ready));
+  const d = dialog('Zeitraffer', h('div', { class: 'lapse' }, film, h('div', { class: 'reel' }, play, track), h('div', { class: 'pick' }, h('div', { class: 'field' }, h('label', { for: 'zr-ebene' }, 'Karte zeigt'), layer), eras.length > 1 && h('div', { class: 'field' }, h('label', { for: 'zr-zeit' }, 'Zeit'), span), h('div', { class: 'field' }, h('label', { for: 'zr-dauer' }, 'Länge'), long)), wait, rec, ready));
   d.classList.add('wide');
-  const years = frames.length > 1 ? frames.map((f) => f.year) : [frames[0].year, frames[0].year];
+  let years: number[] = [], until = 0;
+  const nowAge: Age = every[every.length - 1];
+  const retime = () => { years = frames.length > 1 ? frames.map((f) => f.year) : [frames[0].year, frames[0].year]; until = years[years.length - 1]; };
+  retime();
   let atlas: Atlas | null = null, maps: HTMLCanvasElement[] = [], at = 0, running = false, last = 0, tick = 0, recorder: MediaRecorder | null = null, round = 0, open = true;
-  const until = years[years.length - 1], nowAge: Age = frames[frames.length - 1];
   /** Je Abschnitt von gut drei Sekunden ein Ereignis, das wichtigste. So bleibt Zeit zum Lesen. */
   const captions = (seconds: number) => {
     const n = Math.max(1, Math.round(seconds / 3.4)), from = years[0], wide = (until - from) / n || 1;
@@ -43,9 +49,12 @@ export function timelapseDialog(s: Session, small: boolean, tell: (e: unknown) =
     if (b && mix > 0) { g.globalAlpha = mix; g.drawImage(b, 0, 0); g.globalAlpha = 1; }
     g.textBaseline = 'middle'; g.fillStyle = PAPER; g.textAlign = 'left';
     g.font = `italic 700 ${34 * u}px "Alegreya", Georgia, serif`; g.fillText(`Jahr ${m.year}`, 20 * u, MAP + BAR / 2);
+    const era = epochAt(eras, m.year);
     const x = 190 * u, k = Math.floor(m.year / STEP), sum = (key: string) => line(story.series, key, k, k)[0];
     g.font = `500 ${17 * u}px "Alegreya Sans", sans-serif`; g.globalAlpha = 0.85;
-    g.fillText(`${nf.format(sum('reiche'))} Reiche, ${nf.format(sum('staedte'))} Städte, ${short(sum('landvolk') + sum('stadtvolk'))} Menschen`, x, MAP + BAR * 0.3); g.globalAlpha = 1;
+    g.fillText(`${nf.format(sum('reiche'))} Reiche, ${nf.format(sum('staedte'))} Städte, ${short(sum('landvolk') + sum('stadtvolk'))} Menschen`, x, MAP + BAR * 0.3);
+    if (era) { g.textAlign = 'right'; g.font = `italic 500 ${18 * u}px "Alegreya", Georgia, serif`; g.fillText(era.name, W - 20 * u, MAP + BAR * 0.3); g.textAlign = 'left'; }
+    g.globalAlpha = 1;
     const e = texts[Math.min(texts.length - 1, Math.floor(at * texts.length))];
     if (e) { g.font = `500 ${19 * u}px "Alegreya Sans", sans-serif`; g.fillText(fit(e, W - x - 20 * u), x, MAP + BAR * 0.68); }
     g.fillStyle = RED; g.fillRect(0, MAP, W * at, 4 * u);
@@ -63,10 +72,10 @@ export function timelapseDialog(s: Session, small: boolean, tell: (e: unknown) =
   const stop = () => { running = false; cancelAnimationFrame(tick); setIcon(play, 'start'); play.setAttribute('aria-label', 'Abspielen'); };
   track.addEventListener('input', () => { if (recorder) return; stop(); at = +track.value / 1000; draw(); });
 
-  const lock = (on: boolean) => { for (const x of [play, track, layer, long]) x.disabled = on; };
+  const lock = (on: boolean) => { for (const x of [play, track, layer, long, span]) x.disabled = on; };
   async function prepare() {
     const mine = ++round, list: HTMLCanvasElement[] = [];
-    layer.blur(); stop(); maps = []; lock(true); rec.disabled = true; wait.hidden = false; ready.hidden = true;
+    layer.blur(); span.blur(); texts = captions(+long.value); stop(); maps = []; lock(true); rec.disabled = true; wait.hidden = false; ready.hidden = true;
     try {
       await document.fonts.ready;
       atlas ??= new Atlas(s, W, MAP, zoom);

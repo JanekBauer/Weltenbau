@@ -29,8 +29,8 @@ export function heightRange(W: World): HeightRange {
   return { lo: Math.floor(lo / 500) * 500, hi: Math.max(500, Math.ceil(hi / 500) * 500) };
 }
 /** Eine Zeile der Höhenkarte in 16 Bit, dunkelste Stelle = `lo`, hellste = `hi` */
-export function heightRow(S: Sphere, W: World, R: HeightRange, y: number, w: number, out: Uint16Array) {
-  const lat = (0.5 - (y + 0.5) / (w / 2)) * Math.PI;
+export function heightRow(S: Sphere, W: World, R: HeightRange, y: number, w: number, out: Uint16Array, h = w / 2) {
+  const lat = (0.5 - (y + 0.5) / h) * Math.PI;
   for (let x = 0; x < w; x++) out[x] = Math.round(Math.min(1, Math.max(0, (heightAt(S, W, fromLonLat(((x + 0.5) / w - 0.5) * 2 * Math.PI, lat)) - R.lo) / (R.hi - R.lo))) * 65535);
 }
 
@@ -161,8 +161,8 @@ function line(S: Sphere, cells: ArrayLike<number>): { type: string; coordinates:
   const good = parts.filter((l) => l.length > 1);
   return good.length === 1 ? { type: 'LineString', coordinates: good[0] } : { type: 'MultiLineString', coordinates: good };
 }
-/** Alles, was auf der Karte steht, als GeoJSON. Jedes Teil trägt in `art`, was es ist. */
-export function geoData(S: Sphere, W: World, A?: Age, N?: Nature, L?: { places: Places; names: Map<number, string> }): { type: 'FeatureCollection'; name: string; features: Feature[] } {
+/** Alles, was auf der Karte steht, als GeoJSON. Jedes Teil trägt in `art`, was es ist. `say` setzt Namen in Texte mit Platzhaltern ein, Kriege heißen zum Beispiel „Krieg um {c:12}“. */
+export function geoData(S: Sphere, W: World, A?: Age, N?: Nature, L?: { places: Places; names: Map<number, string> }, say: (t: string) => string = (t) => t): { type: 'FeatureCollection'; name: string; features: Feature[] } {
   const w = 1440, h = 720, cell = new Int32Array(w * h), f: Feature[] = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const v = fromLonLat(((x + 0.5) / w - 0.5) * 2 * Math.PI, (0.5 - (y + 0.5) / h) * Math.PI), c = S.locate(v[0], v[1], v[2]);
@@ -194,7 +194,7 @@ export function geoData(S: Sphere, W: World, A?: Age, N?: Nature, L?: { places: 
     if (A.provinces) area('Provinz', (c) => countyOf(A, c), (id) => { const p = A.provinces![id]; return { name: p.name, reich: realmOf(A, p).name, hauptort: A.cities[p.seat].name, seit: p.since }; });
     for (const c of A.cities) if (alive(c)) point('Stadt', c.cell, townRow(A, c.id));
     for (const r of A.routes) if (r.cells.length > 1) f.push({ type: 'Feature', properties: { art: 'Handelsweg', von: A.cities[r.a].name, nach: A.cities[r.b].name, tage: Math.round(r.days), see: r.sea, wert: Math.round(r.worth) }, geometry: line(S, r.cells) });
-    for (const k of A.wars) for (const b of k.battles) point('Schlacht', b.cell, { krieg: k.name, jahr: b.year });
+    for (const k of A.wars) for (const b of k.battles) point('Schlacht', b.cell, { krieg: say(k.name), jahr: b.year });
     for (const n of A.nests ?? []) if (alive(n)) point('Piratennest', n.cell, { name: n.name, anfuehrer: n.captain });
   }
   for (const n of W.notes) { const [a, b] = toLonLat(n.at); point('Notiz', 0, { name: n.title, text: n.text }, [+((a * 180) / Math.PI).toFixed(3), +((b * 180) / Math.PI).toFixed(3)]); }
@@ -216,6 +216,18 @@ export function table(rows: Record<string, unknown>[]): string {
 }
 export function townTable(S: Sphere, A: Age): string {
   return table(A.cities.filter(alive).sort((a, b) => b.pop - a.pop).map((c) => { const [lon, lat] = deg(S, c.cell); return { ...townRow(A, c.id), laenge: lon, breite: lat }; }));
+}
+/** Benannte Berge, Flüsse, Meere und Wälder mit Größe und Lage */
+export function natureTable(S: Sphere, L: { places: Places; names: Map<number, string> }): string {
+  return table(L.places.list.filter((p) => L.names.has(p.id)).sort((a, b) => a.kind - b.kind || b.area - a.area).map((p) => { const [lon, lat] = deg(S, p.cell); return { name: L.names.get(p.id), art: PLACE_WORDS[p.kind], flaeche_km2: Math.round(p.area), laenge_km: Math.round(p.length), laenge: lon, breite: lat }; }));
+}
+export function warTable(A: Age, say: (t: string) => string): string {
+  const side = (l: number[]) => l.map((r) => A.realms[r]?.name ?? '').join(', ');
+  return table(A.wars.map((k) => ({ name: say(k.name), beginn: k.start, ende: k.end ?? '', angreifer: side(k.sides[0]), verteidiger: side(k.sides[1]), schlachten: k.battles.length, tote: Math.round(k.dead) })));
+}
+/** `say` macht aus dem Text mit Platzhaltern einen Satz */
+export function chronicleTable(log: { year: number; text: string; weight: number }[], say: (t: string) => string): string {
+  return table(log.map((e) => ({ jahr: e.year, bedeutung: e.weight >= 3 ? 'Weltereignis' : e.weight === 2 ? 'wichtig' : 'Randnotiz', ereignis: say(e.text) })));
 }
 export function realmTable(A: Age): string {
   return table(A.realms.filter(alive).map((r) => {
