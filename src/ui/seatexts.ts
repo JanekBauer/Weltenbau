@@ -4,7 +4,10 @@ import { seaFlow, type SeaFlow } from '../core/flow';
 import type { Nature } from '../core/nature';
 import { R2D, add, eastNorth, norm, scale, toLonLat, type Vec3 } from '../core/vec';
 import { Cause } from '../core/world';
+import { PlaceKind } from '../core/places';
 import { nf } from './dom';
+import { openSalt, waterOf } from './groundtexts';
+import { placesOf } from './places';
 
 const made = new WeakMap<Nature, { sea: number; flow: SeaFlow; lines?: Stream[] }>();
 function entry(s: Session) {
@@ -64,7 +67,7 @@ export function depthText(s: Session, c: number): string {
   const zone = deep < 200 ? 'Hier liegt der Schelf, der überflutete Rand des Kontinents. In der letzten Eiszeit war solcher Boden trockenes Land.' : deep < 3000 && w.f.crust[c] ? 'Hier fällt der Rand des Kontinents steil zur Tiefsee ab. An solchen Hängen rutschen manchmal gewaltige Mengen Schlamm in die Tiefe.' : cause === Cause.Graben || deep > 7000 ? 'Hier liegt eine Tiefseerinne. Sie entsteht, wo eine Platte unter eine andere taucht.' : deep < 3200 ? 'Der Boden ist hier noch jung und warm und ragt deshalb als Rücken auf.' : 'Hier liegt die Tiefsee-Ebene. Feiner Schlamm deckt den Boden zu, in tausend Jahren wächst er nur wenige Millimeter bis Zentimeter.';
   const dark = deep > 1000 ? ` Ab etwa 1.000 m ist es völlig dunkel. Am Grund drückt das Wasser mit etwa ${nf.format(Math.round(deep / 100) * 10)} bar.` : deep > 200 ? ' Unterhalb von 200 m reicht das Licht nicht mehr für Pflanzen.' : '';
   // Verdunstung gegen Regen, dazu Süßwasser aus Flüssen: 33 bis 37 Gramm sind im offenen Meer üblich
-  const salt = Math.min(41, Math.max(28, 34.8 + (900 + 0.6 * Math.max(0, k.sea[c] - 10) * 20 - k.rain[c]) / 900 - mouth(s, c))), brine = salt > 36.6 ? 'viel, weil mehr verdunstet, als regnet' : salt < 33.4 ? 'wenig, weil Regen und Flüsse es verdünnen' : 'so viel wie im Mittel aller Meere';
+  const home = placesOf(s)?.places.of(c).find((p) => p.kind === PlaceKind.Meer), pool = home && waterOf(s.sphere, w, N, home), salt = Math.min(41, Math.max(pool?.shut ? 5 : 28, (pool?.shut ? pool.salt : openSalt(k.sea[c], k.rain[c])) - mouth(s, c))), brine = salt > 36.6 ? 'viel, weil mehr verdunstet, als regnet' : salt < 33.4 ? 'wenig, weil Regen und Flüsse es verdünnen' : 'so viel wie im Mittel aller Meere';
   return `${zone}${dark} In einem Liter Wasser sind etwa ${nf.format(Math.round(salt))} Gramm Salz, das ist ${brine}.`;
 }
 /** So viel Süßwasser bringen Flüsse in der Nähe */
