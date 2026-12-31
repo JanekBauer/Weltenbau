@@ -241,9 +241,12 @@ dialog.wide { width: min(820px, calc(100vw - 20px)); }
 .eras [aria-pressed=true] { background: var(--ink); color: var(--paper); }
 .eras button:focus-visible { outline-offset: -4px; }
 .pace { font: inherit; font-weight: 500; color: inherit; min-height: 44px; padding: 0 6px; border: 1.5px solid var(--line); border-radius: 4px; background: #fff; order: 9; }
+.tempo { order: 8; flex: 0 0 158px; min-width: 0; display: grid; } .tempo[hidden] { display: none; }
+.tempo label { display: flex; justify-content: space-between; gap: 6px; font-size: 15px; line-height: 1.2; white-space: nowrap; } .tempo label span { color: var(--soft); } .tempo output { font-weight: 500; font-variant-numeric: tabular-nums; } .tempo input { height: 28px; }
 .phone .dock { flex-wrap: wrap; gap: 5px 10px; padding: 5px 10px 2px; }
-.phone .eras { flex: 1 1 60%; }
-.phone .eras button { flex: 1; min-height: 40px; }
+.phone .eras { flex: 1 1 auto; }
+.phone .eras button { flex: 1; min-height: 40px; padding: 0 8px; }
+.phone .tempo { order: 0; flex: 1 1 104px; } .phone .tempo label span { display: none; }
 .phone .pace { order: 0; min-height: 43px; }
 .phone .play { order: 1; } .phone .clock { order: 2; } .phone .track { order: 3; flex-basis: 120px; }
 .phone .panel { bottom: calc(162px + env(safe-area-inset-bottom)); }

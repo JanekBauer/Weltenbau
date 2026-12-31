@@ -1,19 +1,7 @@
 import type { Session } from '../app/session';
 import { MAX_FOLK, addFolk, note } from '../core/history/edit';
 import { dialog } from './dialogs';
-import { h, nf } from './dom';
-
-export const STRIDES = [1, 5, 10, 25];
-export const strideName = (n: number) => (n === 1 ? 'Ein Jahr' : `${nf.format(n)} Jahre`);
-
-/** Abschnitt der Seitenleiste bei den Völkern, wenn die Zeit von Hand läuft: wie weit ein Schritt geht. */
-export function handSection(s: Session): HTMLElement[] {
-  if (!s.world.self) return [];
-  const stride = h('select', { id: 'hb-schritt', disabled: s.busy !== 'nein' && !s.single, onchange: () => { s.stride = +stride.value; stride.blur(); s.onChange(); } }, ...STRIDES.map((n) => h('option', { value: n }, strideName(n))));
-  stride.value = String(s.stride);
-  return [h('section', {}, h('h2', {}, 'Von Hand'), h('p', {}, 'Die Zeit rückt nur weiter, wenn du es sagst.'),
-    h('div', { class: 'field' }, h('label', { for: 'hb-schritt' }, 'Ein Schritt ist'), stride))];
-}
+import { h } from './dom';
 
 /** Ein eigenes Volk erfinden. Danach wird sein Land gemalt. */
 export function folkDialog(s: Session, done: (id: number) => void, say: (t: string) => void) {
