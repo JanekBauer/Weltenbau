@@ -652,3 +652,4 @@ dd .stack { display: grid; justify-items: end; gap: 2px; }
 .popcurve { margin: 4px 0 0; } .popcurve svg { display: block; width: 100%; height: 68px; } .popcurve .fill { fill: var(--wash); } .popcurve .edge { fill: none; stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke; } .popcurve figcaption span { white-space: nowrap; } .popcurve figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--soft); }
 .tie small { grid-column: 2 / -1; margin: -6px 0 8px; color: var(--soft); font-size: 15px; line-height: 1.35; }
 .words { border-collapse: collapse; width: 100%; } .words th { text-align: left; font-weight: 400; color: var(--soft); padding: 3px 8px 3px 0; } .words td { padding: 3px 8px 3px 0; font-style: italic; } .words tbody tr { border-top: 1px solid var(--line); }
+.motto { font-style: italic; }

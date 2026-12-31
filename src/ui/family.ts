@@ -8,10 +8,12 @@ import { holdings, lordTitle, lordsOf } from '../core/history/fiefs';
 import { TITLES } from '../core/history/politics';
 import { alive, type Age, type Realm } from '../core/history/types';
 import { armsDialog, armsSvg } from './arms';
+import { curve } from './citytexts';
 import { h, nf } from './dom';
+import { LAW_TEXTS, houseRise, inLaws, lifeStory, mottoOf, traitText } from './lifetexts';
 import { portrait } from './portrait';
 import type { StoryPanel } from './storypanel';
-import { names, plain, renameIn } from './storytext';
+import { names, plain, renameIn, rich } from './storytext';
 import { treeDialog } from './tree';
 
 export const houseArms = (A: Age, x: House, seed: string): Arms => x.arms ?? makeArms(`${seed}:haus:${x.id}`, x.color, A.cultures[x.folk].race);
@@ -62,7 +64,7 @@ export function court(P: StoryPanel, A: Age, r: Realm): HTMLElement[] {
   const lords = lordsOf(A, r.id);
   for (const p of A.people ?? []) if (p.at === r.id && p.hero !== undefined && living(p)) row(p, HEROES[p.hero][p.sex]);
   return [h('section', { class: 'court' }, h('div', { class: 'between' }, h('h2', {}, 'Am Hof'), h('button', { type: 'button', class: 'toggle', onclick: () => open(P, A, { person: king.id }) }, 'Stammbaum')),
-    h('p', { class: 'hint' }, inherits(r.gov) ? `${LAWS[law]}${law === 0 || law === 3 ? `, ${LINES[r.line ?? 0]}` : ''}.${line.length ? '' : ' Es gibt niemanden, der erben könnte.'}` : `${r.gov === 3 ? 'Der Rat wählt, wer folgt.' : 'Die Priester wählen, wer folgt.'}`),
+    h('p', { class: 'hint' }, inherits(r.gov) ? `${LAWS[law]}${law === 0 || law === 3 ? `, ${LINES[r.line ?? 0]}` : ''}.${line.length ? '' : ' Es gibt niemanden, der erben könnte.'}` : `${r.gov === 3 ? 'Der Rat wählt, wer folgt.' : 'Die Priester wählen, wer folgt.'}`), inherits(r.gov) && LAW_TEXTS[law] ? h('p', { class: 'hint' }, LAW_TEXTS[law]) : '',
     h('div', { class: 'list' }, ...rows),
     ...(lords.length ? [P.edit(`lehen${r.id}`, lords.length === 1 ? 'Ein Lehnsmann' : `${lords.length} Lehnsleute`, h('div', { class: 'list' }, ...lords.map(({ p, l }) => personRow(P, A, p, `${lordTitle(A, p, l)}, ${l.length === 1 ? 'eine Stadt' : `${l.length} Städte`}`))))] : []),
     ...(past.length > 1 ? [P.edit(`throne${r.id}`, `Alle ${past.length} Herrscher seit ${past[0].from < 1 ? 'Beginn' : `dem Jahr ${past[0].from}`}`, reignList(P, [...past].reverse(), (x) => (inherits(r.gov) || A.houses![x.p.house].fame > 5 ? `, Haus ${A.houses![x.p.house].name}` : '')))] : []),
@@ -104,9 +106,11 @@ export function personPage(P: StoryPanel, A: Age, p: Person): HTMLElement[] {
     h('section', { class: 'place' }, P.head(rename), meta,
       h('div', { class: 'withshield bust' }, portrait(A, p, 92), h('p', {}, ...(p.nick ? [h('b', {}, fullName(p)), h('br')] : []), `${live ? `${years(ageOf(A, p))} alt` : `Starb mit ${years(ageOf(A, p)).replace(/e$/, 'en')}${p.end ? ` ${plain(A, p.end)}` : ''}`}, Haus `, P.ref('haus', x.id, x.name), `. ${p.hero !== undefined ? `${HEROES[p.hero][p.sex]}. ` : ''}${quirks.length ? `${by(p, 'Er', 'Sie')} ${live ? 'ist' : 'war'} ${names(quirks)}.` : ''}`)),
       values(p),
+      p.traits.length ? h('dl', { class: 'facts' }, ...p.traits.flatMap((i) => [h('dt', {}, TRAITS[i].name), h('dd', {}, traitText(i))])) : '',
       P.facts([['Volk', `${k.name} (${A.races[k.race].name})`], ['Geboren', p.born < 1 ? 'vor Jahr 1' : `Jahr ${p.born}`], ['Außer der Ehe geboren', p.bast ? 'ja' : null]]),
       h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'primary', onclick: () => open(P, A, { person: p.id }) }, 'Stammbaum öffnen'),
         live && P.act.begin && (A.play?.who === p.id && !A.play.over ? h('button', { type: 'button', class: 'toggle', onclick: () => P.act.open({ kind: 'spiel', id: 0 }) }, 'Zu deiner Rolle') : h('button', { type: 'button', class: 'toggle', disabled: !free || !s.ground, onclick: () => P.act.begin!(p.id) }, 'Als diese Person spielen')))),
+    h('section', {}, h('h2', {}, 'Lebenslauf'), ...lifeStory(A, N, s.story!.series, p).map((t) => h('p', {}, ...rich(A, t, P.act.open)))),
     ...(reigns.length ? [h('section', {}, h('h2', {}, live && seat ? 'Frühere Throne' : 'Throne'), h('div', { class: 'list' }, ...reigns.map(([realm, from, to]) => P.ref('reich', realm, `${titleFor(A.realms[realm], p)} von ${A.realms[realm].name}, Jahr ${from} bis ${to}`))))] : []),
     h('section', {}, h('h2', {}, 'Familie'),
       ...rowsOf(P, A, mate && !living(mate) && live ? 'Verwitwet' : 'Verheiratet', mate ? [mate] : [], (q) => `Haus ${A.houses![q.house].name}`),
@@ -139,12 +143,14 @@ export function housePage(P: StoryPanel, A: Age, x: House): HTMLElement[] {
   const color = h('input', { type: 'color', value: x.color, 'aria-label': 'Farbe des Hauses', disabled: !free, onchange: () => { color.blur(); s.editStory((B) => { B.houses![x.id].color = color.value; }); } });
   return [
     h('section', { class: 'place' }, P.head(P.name(x.name, 'Name des Hauses', (v) => s.editStory((B) => { B.houses![x.id].name = v; for (const r of B.realms) if (alive(r)) view(B, r); }))),
-      h('p', { class: 'meta' }, `Haus der ${k.name} (${A.races[k.race].name}), ${x.since < 1 ? 'uralt' : `bekannt seit dem Jahr ${x.since}`}${x.gone !== undefined ? `, erloschen im Jahr ${x.gone}` : ''}`),
+      h('p', { class: 'meta' }, `Haus der ${k.name} (${A.races[k.race].name}), ${x.since < 1 ? 'uralt' : `bekannt seit dem Jahr ${x.since}`}${x.gone !== undefined ? `, erloschen im Jahr ${x.gone}` : ''}`), h('p', { class: 'motto' }, `„${mottoOf(x, s.world.seed)}“`),
       h('div', { class: 'withshield' }, h('button', { type: 'button', class: 'shield', disabled: !free, title: 'Wappen ändern', 'aria-label': `Wappen des Hauses ${x.name} ändern`, onclick: () => armsDialog(`Haus ${x.name}`, arms, k.race, (a) => s.editStory((B) => { if (a) B.houses![x.id].arms = a; else delete B.houses![x.id].arms; })) }, armsSvg(arms, 64)),
         h('p', {}, now.length ? `Das Haus regiert ${names(now.map((t) => A.realms[t.realm].name))}. ` : x.gone !== undefined ? '' : 'Das Haus sitzt auf keinem Thron. ', ...(first ? ['Es beginnt mit ', P.ref('person', first.id, fullName(first)), '. '] : []), ...(from ? ['Es stammt vom Haus ', P.ref('haus', from.id, from.name), ' ab.'] : []))),
       P.facts([['Ansehen', x.gone === undefined ? fameWord(x.fame) : null], ['Lebende Mitglieder', nf.format(here.length)], ['Bekannte Mitglieder', nf.format(all.length)], ['Herrscher', thrones.length ? `${thrones.length} auf ${realms.size === 1 ? 'einem Thron' : `${realms.size} Thronen`}` : null]]),
       h('div', { class: 'between' }, h('span', {}, 'Farbe des Hauses'), color),
       h('button', { type: 'button', class: 'primary', disabled: !all.length, onclick: () => open(P, A, { house: x.id }) }, 'Stammbaum öffnen')),
+    ...((C) => (C ? [h('section', {}, h('h2', {}, 'Aufstieg und Fall'), h('p', { class: 'hint' }, 'So viele Menschen lebten in den Reichen, die das Haus regierte.'), C)] : []))(curve(houseRise(A, N, s.story!.series, x.id))),
+    ...((L) => (L.length ? [h('section', {}, h('h2', {}, 'Verschwägerte Häuser'), h('div', { class: 'list' }, ...L.map(([id, n]) => h('button', { type: 'button', class: 'realmrow', onclick: () => P.act.open({ kind: 'haus', id }) }, h('i', { style: `background:${A.houses![id].color}` }), h('span', {}, A.houses![id].name), h('b', {}, n === 1 ? 'eine Ehe' : `${n} Ehen`)))), h('p', { class: 'hint' }, 'Auch auf der Erde wurden Reiche oft geheiratet statt erobert. Die Habsburger kamen so an Burgund, Spanien, Böhmen und Ungarn.'))] : []))(inLaws(N, x.id).slice(0, 6)),
     ...(here.length ? [h('section', {}, h('h2', {}, 'Lebende Mitglieder'), h('div', { class: 'list' }, ...here.sort((a, b) => order(a) - order(b)).slice(0, 24).map((p) => personRow(P, A, p, station(A, p)))))] : []),
     ...(thrones.length ? [h('section', {}, h('h2', {}, 'Herrscher aus diesem Haus'), reignList(P, [...thrones].reverse().slice(0, 60), (t) => `, ${A.realms[t.realm].name}`))] : []),
     h('section', {}, h('h2', {}, 'Chronik'), P.log(log, A, 'Keine Einträge.')),

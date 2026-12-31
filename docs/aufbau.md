@@ -244,6 +244,8 @@ Wie eine Rasse baut, steht in `townstyle.ts`: Größe der Grundstücke, Gassen, 
 
 `cityplan.ts` erzeugt den Plan jedes Mal neu aus dem, was die Welt über die Stadt weiß (`planInput` in `ui/cityview.ts`): Einwohner, Richtung von Küste, Fluss und Straßen, Mauer, Hauptstadt, Wunderwerk. Gespeichert werden nur Änderungen von Hand (`City.plan`). Die Punkte der Viertel hängen allein am Startwert, eine größere Stadt nimmt von innen nach außen mehr davon ein. Deshalb wächst derselbe Plan über die Jahrhunderte. Burg und Tempel meiden den Fluss, und liegt die Stadt an beiden Ufern, führt nahe am Markt eine Brücke hinüber. Die Nummern in `WARDS`, `WAYS` und `THINGS` stehen in Weltdateien.
 
+`ui/lifetexts.ts` schreibt Lebensläufe aus dem, was Personen, Kriege und Reihen (`Story.series`) schon wissen. Es kommt nichts Erfundenes dazu, nur der Wahlspruch eines Hauses hängt am Startwert. Texte zum Erbrecht folgen der Reihenfolge von `LAWS`.
+
 `wordbook` (`peoples.ts`) leitet zwölf Wörter ohne Würfel aus den Lauten einer Sprache ab. Weil Tochtersprachen Silben behalten und Laute verschieben, sieht man die Verwandtschaft von selbst. Lehre und Fest eines Glaubens (`ui/faithtexts.ts`) hängen am Ende seines Namens, neue Einträge in `GODS` brauchen dort einen Text. Welche Ansicht die Karte bei offener Seite zeigt, entscheidet `paintedLayer` in `main.ts`.
 
 Das Verhältnis zweier Reiche setzt sich aus den Posten in `tieParts` (`politics.ts`) zusammen. Die Seite eines Reichs nennt dieselben Posten als Gründe. Wer einen neuen Posten braucht, trägt ihn nur dort ein. Texte zu Regierungen und Vergleiche der Fläche stehen in `ui/realmtexts.ts`.
