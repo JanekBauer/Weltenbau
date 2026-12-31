@@ -138,6 +138,8 @@ Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazona
 
 `ui/openland.ts` macht dasselbe für Eis, Grasland, Tundra und Riffe (`PlaceKind` 20 bis 23). Sie stehen wie die Hartlaubwälder ganz am Ende von `findPlaces`, damit ältere Namen gleich bleiben. `isMark` nennt die Arten, die nur ein Zeichen und keine Fläche haben. Die Eisdicke folgt aus der Breite (Nye), der Dauerfrost aus der Mitteltemperatur mit 25 °C je Kilometer Tiefe.
 
+Im Relief gelten eigene Regeln (`#define RELIEF` in `view/shaders.ts`): `ground` setzt über 650 m Grate und Gipfel auf, an steilen Wänden bleibt kein Schnee liegen, und `Camera.exaggeration` überhöht das Land. Karte und Globus zeigen dieses Gelände nicht. Vulkane rechnet `berg` in `view/model.ts` einmal je Form als beleuchtetes Höhenfeld und merkt sich das Bild.
+
 ## Geschichte
 
 Eine Geschichte (`Story`) gehört zu genau einem Weltalter. Läuft die Erde weiter, endet sie. `Age` ist der Stand eines Jahres, `Historian.year()` rechnet das nächste:

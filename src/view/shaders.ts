@@ -236,6 +236,17 @@ float ground(vec3 d) {
     a *= 0.54; f *= 1.93;
   }
   gRidge = s;
+#ifdef RELIEF
+  // Im Relief sieht man Berge von der Seite. Zwei Netze aus Graten kreuzen sich, an den Kreuzungen stehen Gipfel, dazwischen liegen Täler.
+  float high = smoothstep(650.0, 1900.0, above);
+  if (high > 0.0) {
+    vec3 at = TURN * d; float g = 1.15 / uCell;
+    vec4 v = noise(at * g + 11.0); vec2 r = 1.0 - min(abs(v.xy) * 2.3, 1.0);
+    vec4 w = noise(TURN * (at + v.yzw * 0.10 / g) * g * 2.3 + 5.0); vec2 t = 1.0 - min(abs(w.xy) * 2.2, 1.0);
+    float big = max(r.x, r.y) * 0.62 + r.x * r.y * 0.58, fine = max(t.x, t.y) * 0.55 + t.x * t.y * 0.6, peak = big * 0.75 + fine * (0.25 + 0.55 * big);
+    h += high * min(above, 3800.0) * (0.86 * peak - 0.44) * uDetail; gRidge += high * (peak - 0.5);
+  }
+#endif
   return h + rough * s * uDetail;
 }`;
 
@@ -460,6 +471,10 @@ void main() {
   float half_ = clamp(d.y * 6.0, -1.0, 1.0), summer = half_ * uSeason.x, spring = half_ * uSeason.y, now = mean + air.a * 10.0 * summer * uSeason.z;
   bool frozenLand = above > 0.0 || rim > 0.0;
   float snow = frozenLand ? 1.0 - smoothstep(-2.0, 1.5, warmest + rough) : (1.0 - smoothstep(-13.5, -12.0, mean + rough)) * 0.88;
+#ifdef RELIEF
+  // An Steilwänden hält sich kein Schnee, dort steht nackter Fels
+  if (above > 500.0) snow *= 1.0 - 0.85 * smoothstep(0.11, 0.26, length(vec2(hx - h, hy - h)) / (eps * 6371000.0) + 0.02 * rough) * uDetail;
+#endif
   if (uSeason.z > 0.0) snow = mix(snow, frozenLand ? (1.0 - smoothstep(-3.5, 1.0, now + rough)) * smoothstep(0.02, 0.09, air.b) : (1.0 - smoothstep(-13.5, -12.0, mean + 4.5 * summer + rough)) * 0.88, uSeason.z);
   float glaze = 1.0;
   if (!frozenLand && abs(d.y) > 0.5 && uDetail > 0.0 && mean + (uSeason.z > 0.0 ? min(4.5 * summer * uSeason.z, 0.0) : 0.0) + rough < -10.0) {
@@ -908,6 +923,7 @@ export const reliefFrag = screenCode(true);
  * `uFan` = Augenhöhe, nächste und fernste Reihe, halbe Breite je Entfernung.
  */
 export const reliefVert = `${HEAD}
+#define RELIEF
 in vec3 position;
 uniform samplerCube uHeight; uniform sampler3D uNoise; uniform float uMesh, uSea, uDetail, uCell, uLift, uFocal, uNear, uFar;
 uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp; uniform vec2 uView, uMid; uniform vec4 uFan;

@@ -75,7 +75,7 @@ export class Camera {
   get kmPerPx() { return RADIUS_KM / this.scale; }
 
   /** Überhöhung im Relief: Ein hohes Gebirge bleibt in jeder Vergrößerung etwa gleich viele Bildpunkte hoch. */
-  get exaggeration() { return 42 * (this.scale / 1000) ** -0.85; }
+  get exaggeration() { return 70 * (this.scale / 1000) ** -0.68; }
   /** Auge und Achsen der Reliefansicht. Längen in Erdradien. */
   relief() {
     const c = fromLonLat(this.lon, this.lat), [e, n] = eastNorth(c), s = Math.sin(this.yaw), k = Math.cos(this.yaw);
