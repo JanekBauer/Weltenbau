@@ -309,13 +309,13 @@ export class Session {
     this.onChange();
     this.onCommit();
   }
-  /** Gibt einem Fluss, Gebirge oder Meer einen eigenen Namen. Ein leerer Name holt den der Völker zurück. */
-  namePlace(p: Place, name: string, old?: Named) {
+  /** Gibt einem Fluss, Gebirge oder Meer einen eigenen Namen und eine Notiz. Ein leerer Name holt den der Völker zurück. */
+  namePlace(p: Place, name: string, old?: Named, text = old?.text ?? '') {
     if (this.busy !== 'nein') return;
     this.finish();
     this.remember(this.checkpoint());
     const rest = (this.world.named ?? []).filter((x) => x !== old);
-    this.world = { ...this.world, named: name ? [...rest, { kind: p.kind, at: this.sphere.at(p.cell).map((v) => +v.toFixed(6)) as Vec3, name }] : rest };
+    this.world = { ...this.world, named: name || text ? [...rest, { kind: p.kind, at: this.sphere.at(p.cell).map((v) => +v.toFixed(6)) as Vec3, name, ...(text ? { text } : {}) }] : rest };
     this.onChange(); this.onStory();
     this.onCommit();
   }

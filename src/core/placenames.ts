@@ -66,16 +66,18 @@ export function nearestFolk(S: Sphere, A: Age): Uint8Array {
 /** `first`: der früheste Stand mit Völkern. Wer zuerst da war, gab den Bergen und Flüssen ihre Namen, spätere Völker haben sie übernommen. */
 export function namePlaces(P: Places, S: Sphere, seed: number, first?: Age, named?: Named[]): PlaceNames {
   const own = ownNames(P, S, named), names = new Map<number, string>(), from = new Map<number, number>(), taken = new Set<string>();
-  for (const [id, x] of own) { names.set(id, x.name); taken.add(x.name); }
+  for (const [id, x] of own) if (x.name) { names.set(id, x.name); taken.add(x.name); }
   if (!first?.cultures.length) return { names, from, own };
   const folk = nearestFolk(S, first);
   for (const p of P.list) {
-    if (own.has(p.id)) continue;
+    if (names.has(p.id)) continue;
     const k = first.cultures[folk[p.kind === PlaceKind.Fluss ? p.cells[p.cells.length >> 1] : p.cell]];
     if (!k) continue;
     const r = mulberry32((seed ^ Math.imul(p.id + 1, 0x9e3779b1)) | 0);
     let name = '';
     for (let i = 0; i < 12; i++) { name = compose(r, k.speech, p); if (!taken.has(name) && !CLUMSY.test(name) && name.length <= (isWater(p.kind) ? 22 : 24)) break; }
+    // Für die vielen kurzen Flüsse reichen die kurzen Namen nicht
+    for (let i = 0; i < 12 && taken.has(name) && p.kind === PlaceKind.Fluss; i++) name = join(wildName(r, k.speech), pick(r, ['bach', 'ach', 'au', 'fluss']));
     taken.add(name); names.set(p.id, name); from.set(p.id, k.id);
   }
   return { names, from, own };

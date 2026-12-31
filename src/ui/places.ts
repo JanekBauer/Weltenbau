@@ -1,4 +1,5 @@
 /** Seiten für Flüsse, Gebirge, Meere und alles andere, was die Natur hervorbringt und einen Namen trägt. */
+import { courseOf } from '../core/course';
 import { riverCourse } from './basintexts';
 import { ROCK_NAMES } from '../core/rocks';
 import { lifeOf, lifeText } from './wildtexts';
@@ -18,7 +19,7 @@ import { eruptions, volcanoText } from './volcanotexts';
 import { continentHeight, shapeText } from './shapetexts';
 import { climateWhy, coords, why } from './describe';
 import { h, icon, nf } from './dom';
-import { names as listed, type Open } from './storytext';
+import { names as listed, rich, type Open } from './storytext';
 
 export interface Atlasse extends PlaceNames { places: Places }
 const found = new WeakMap<object, { sea: number; places: Places }>(), named = new WeakMap<Places, { first?: Age; own: unknown; seed: string; out: Atlasse }>();
@@ -35,7 +36,8 @@ export function placesOf(s: Session): Atlasse | null {
   return out;
 }
 export const unnamed = (p: Place) => `${PLACE_WORDS[p.kind]} ohne Namen`;
-export const titleOf = (A: Atlasse, p: Place) => A.names.get(p.id) ?? unnamed(p);
+/** Ohne Namen hilft die Größe, einen Ort vom anderen zu unterscheiden */
+export const titleOf = (A: Atlasse, p: Place) => A.names.get(p.id) ?? (p.kind === K.Fluss ? `Fluss, ${about(p.length)} km` : p.area >= 1 ? `${PLACE_WORDS[p.kind]}, ${km2(p.area)}` : unnamed(p));
 export const PLACE_TONES = ['#8a7a55', '#8a7a55', '#2f6f94', '#2f7fa3', '#3d92b3', '#2f7fa3', '#7a4a2a', '#c99a3f', '#3b7a48', '#5a7d5f', '#b4452a', '#8a7a55', '#2f7fa3', '#2f7fa3', '#8a7a55', '#9a6b45', '#8c9a4a', '#8a7a55'];
 
 /* ---------- Vergleiche mit der Erde ---------- */
@@ -81,7 +83,7 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     const a = p.cells[0], b = p.cells[p.cells.length - 1], q = flow[b], i = Math.floor(p.cells.length * 0.66), way = Math.max(1, (p.length * 1000 * (p.cells.length - i)) / p.cells.length), fall = Math.max(0, H(p.cells[i]) - Math.max(0, H(b))) / way, to = L.places.byId.get(p.into);
     facts.push(['Länge', `${about(p.length)} km`]);
     if (alike(RIVERS, p.length, 'lang')) facts.push(['Zum Vergleich', alike(RIVERS, p.length, 'lang')]);
-    facts.push(['Wasser an der Mündung', `${about(q)} m³ je Sekunde`], ['Einzugsgebiet', km2(p.area)], ['Quelle', `${tens(H(a))} m hoch`]);
+    facts.push(['Wasser an der Mündung', `${about(q)} m³ je Sekunde`], ['Einzugsgebiet', km2(p.area)], ['Quelle', `${tens(courseOf(S, w, N, p)[0].up)} m hoch`]);
     facts.push(['Mündung', to ? link(to) : lake[b] === 3 ? 'Salzpfanne' : 'Meer']);
     const tone = waterOf(s), hue = tone[b];
     facts.push(['Farbe des Wassers', WATER_NAMES[hue]]);
@@ -122,7 +124,6 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     if (deep > 7000) text.push('An der tiefsten Stelle taucht eine Platte unter eine andere ab und zieht den Meeresboden mit.');
   } else if (p.kind === K.See) {
     size(LAKES);
-    if (H(p.cell) <= 0) facts.push(['Tiefste Stelle', `${tens(-Math.min(...p.cells.map(H)))} m`]);
     if (into.length) facts.push(['Zuflüsse', stack(longest(into, 5))]);
     const t = lakeText(lakeOf(S, w, N, p)); facts.push(...t.facts); text.push(t.text[0]);
     text.push(p.cells.some((c) => lake[c] === 2 || lake[c] === 3) ? 'Der See hat keinen Abfluss. Alles Wasser verdunstet, das Salz der Flüsse bleibt zurück. Darum ist er salzig, und in trockenen Zeiten schrumpft er.' : 'Es fließt mehr Wasser hinein, als verdunstet. Der See läuft über, das Wasser bleibt frisch und zieht weiter zum Meer.', ...t.text.slice(1));
@@ -173,35 +174,57 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
   return { facts, text: text.filter(Boolean) };
 }
 
-export interface PlaceActions { open: Open; close(): void; look(p: Place): void }
+/** Was in der Chronik an diesem Ort geschah: das Wichtigste, der Reihe nach. Am Ufer zählt mit. */
+function happened(s: Session, p: Place) {
+  const A = s.age, S = s.sphere, mine = new Set(p.cells), shore = isWater(p.kind) && p.kind !== K.Fluss || p.kind === K.Vulkan;
+  if (!A || !s.story) return [];
+  const near = (c: number) => mine.has(c) || (shore && S.nb.subarray(S.off[c], S.off[c + 1]).some((m) => mine.has(m)));
+  return s.story.log.filter((e) => e.year <= A.year && e.cell >= 0 && near(e.cell)).sort((a, b) => b.weight - a.weight || a.year - b.year).slice(0, 8).sort((a, b) => a.year - b.year);
+}
+export interface PlaceActions { open: Open; close(): void; look(p: Place): void; /** Genau diese Stelle zeigen */ spot(d: Vec3): void; /** Punkt auf der Karte markieren */ mark(d: Vec3): void }
 export class PlacePage {
   readonly el = h('div', { class: 'notepage naturepage' });
   private key = '';
   private name = h('input', { type: 'text', class: 'rename', maxlength: 40, enterkeyhint: 'done', 'aria-label': 'Name des Orts', autocomplete: 'off', spellcheck: 'false' });
   private save = () => {};
+  private keep = () => {};
+  private text = h('textarea', { id: 'ort-text', rows: 3, maxlength: 4000, placeholder: 'Was sollte man über diesen Ort wissen?' });
+  /** Stelle, die angetippt wurde. Ein Fluss zeigt dann seine Werte genau dort. */
+  from: Vec3 | null = null;
   constructor(private s: Session, private act: PlaceActions) {
     this.name.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.name.value = this.name.defaultValue; } if (e.key === 'Enter' || e.key === 'Escape') this.name.blur(); });
     this.name.addEventListener('change', () => this.save());
+    this.text.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.text.blur(); } });
+    this.text.addEventListener('change', () => this.keep());
   }
   update(id: number | null) {
     this.el.hidden = id === null;
     if (id === null) { this.el.replaceChildren(); this.key = ''; return; }
     const { s, act } = this, L = placesOf(s), p = L?.places.byId.get(id);
     if (!L || !p) return;
-    const free = s.busy === 'nein', key = [id, L.names.get(id), s.age?.year, free, s.world.t].join('|');
+    const free = s.busy === 'nein', key = [id, L.names.get(id), L.own.get(id)?.text, s.age?.year, free, s.world.t, this.from].join('|');
     if (key === this.key) return;
-    if (document.activeElement === this.name) { if (this.key.startsWith(`${id}|`)) return; this.name.blur(); }
+    const busy = [this.name, this.text].find((x) => x === document.activeElement);
+    if (busy) { if (this.key.startsWith(`${id}|`)) return; busy.blur(); }
     this.key = key;
     const { facts, text } = tell(s, L, p, act.open), own = L.own.get(id), folk = L.from.get(id), first = s.story?.frames.find((f) => f.cultures.length) ?? s.age, k = folk === undefined ? undefined : s.age?.cultures[folk] ?? first?.cultures[folk];
     this.name.disabled = !free; this.name.placeholder = unnamed(p); this.name.value = this.name.defaultValue = L.names.get(id) ?? '';
     this.save = () => s.namePlace(p, this.name.value.trim(), own);
+    this.keep = () => s.namePlace(p, own?.name ?? '', own, this.text.value.trim());
+    this.text.disabled = !free; this.text.value = this.text.defaultValue = own?.text ?? '';
+    const from = this.from, also = from ? L.places.of(s.sphere.locate(...from)).filter((q) => q !== p).slice(0, 4) : [], past = happened(s, p), link = (q: Place) => h('button', { type: 'button', class: 'ref', onclick: () => act.open({ kind: 'natur', id: q.id }) }, titleOf(L, q));
+    const ride = p.kind === K.Fluss ? riverCourse(s, p, from, act.mark) : [];
     this.el.replaceChildren(h('section', { class: 'place' }, h('header', {}, this.name, h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: () => act.close() }, icon('zu'))),
       h('p', { class: 'meta' }, `${PLACE_WORDS[p.kind]}, ${coords(p.at)}`),
+      ...(from ? [h('p', { class: 'around' }, h('button', { type: 'button', class: 'ref', onclick: () => act.spot(from) }, 'Genau diese Stelle ansehen'), ...(also.length ? ['. Auch hier: ', ...also.flatMap((q, i) => [i ? ', ' : '', link(q)])] : []))] : []),
+      ...(p.kind === K.Fluss ? ride.slice(0, 3) : []),
       h('dl', { class: 'facts' }, ...facts.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])),
       ...text.map((t) => h('p', {}, t)),
-      ...(p.kind === K.Fluss ? riverCourse(s, p) : []),
+      ...ride.slice(3),
+      ...(past.length ? [h('h3', {}, 'Was hier geschah'), h('ol', { class: 'events chron' }, ...past.map((e) => h('li', { class: `w${e.weight}` }, h('button', { type: 'button', class: 'when', title: 'Dort hinsehen', onclick: () => act.spot(s.sphere.at(e.cell)) }, String(e.year)), h('p', {}, ...rich(s.age!, e.text, act.open)))))] : []),
+      h('h3', {}, h('label', { for: 'ort-text' }, 'Deine Notizen')), this.text,
       h('h3', {}, 'Woher der Name kommt'),
-      h('p', {}, ...(own ? ['Diesen Namen hast du vergeben. Leere das Feld, dann gilt wieder der Name der Völker.'] : k ? ['Er stammt aus der Sprache der ', s.age ? h('button', { type: 'button', class: 'ref', onclick: () => act.open({ kind: 'volk', id: k.id }) }, k.name) : k.name, ', die als Erste in der Nähe lebten. Namen von Bergen und Flüssen überdauern oft Reiche und Sprachen, weil neue Völker sie übernehmen.'] : ['Noch lebt hier niemand, der ihm einen Namen gibt. Tippe oben in das Feld und vergib selbst einen, oder erschaffe Völker.'])),
+      h('p', {}, ...(own?.name ? ['Diesen Namen hast du vergeben. Leere das Feld, dann gilt wieder der Name der Völker.'] : k ? ['Er stammt aus der Sprache der ', s.age ? h('button', { type: 'button', class: 'ref', onclick: () => act.open({ kind: 'volk', id: k.id }) }, k.name) : k.name, ', die als Erste in der Nähe lebten. Namen von Bergen und Flüssen überdauern oft Reiche und Sprachen, weil neue Völker sie übernehmen.'] : ['Noch lebt hier niemand, der ihm einen Namen gibt. Tippe oben in das Feld und vergib selbst einen, oder erschaffe Völker.'])),
       h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', onclick: () => act.look(p) }, 'Hinsehen'))));
   }
 }

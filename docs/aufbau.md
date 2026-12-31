@@ -128,6 +128,10 @@ Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazona
 
 `ui/placemap.ts` schreibt die Namen nach den Städten auf die Karte und weicht deren Flächen aus (`StoryMap.taken`). In Landschaft und Höhen stehen alle, in den übrigen Ansichten nur die Meere und Seen. `ui/places.ts` baut die Seiten (`Ref` mit `kind: 'natur'`).
 
+`core/course.ts` gehört zum Antippen. `placeUnder` findet den Ort unter dem Finger: Seen und Flüsse in jeder Ansicht, Flächen wie Gebirge und Meere nur in Landschaft und Höhen. Ein zweiter Tipp in dasselbe Gebiet öffnet die genaue Stelle. `courseOf` liefert den Lauf eines Flusses mit Kilometern ab der Mündung, Breite und Tiefe wachsen mit der Wassermenge hoch 0,5 und 0,39 (Leopold und Maddock 1953). Flüsse unter 350 km stehen in `findPlaces` ganz hinten, damit ältere Namen gleich bleiben. Eigene Notizen zu einem Ort stehen als `text` in `World.named`, der Name darf dann leer sein.
+
+`core/basins.ts` teilt das Land in Flussgebiete, `ui/basintexts.ts` färbt sie nach dem Meer, in das sie fließen. Seen im Hochland haben kein eigenes Relief, ihre Tiefe schätzt `lakeOf` aus Fläche (Cael und andere 2017) und Art des Beckens.
+
 ## Geschichte
 
 Eine Geschichte (`Story`) gehört zu genau einem Weltalter. Läuft die Erde weiter, endet sie. `Age` ist der Stand eines Jahres, `Historian.year()` rechnet das nächste:

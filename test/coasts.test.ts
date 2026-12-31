@@ -28,7 +28,7 @@ it('Fjorde liegen in kühlen Breiten, Mangroven in warmen', () => {
 it('Seen haben eine Entstehung, und nur Seen ohne Abfluss sind salzig', () => {
   const lakes = findPlaces(S, w, N).list.filter((p) => p.kind === PlaceKind.See);
   expect(lakes.length).toBeGreaterThan(5);
-  for (const p of lakes) { const L = lakeOf(S, w, N, p), t = lakeText(L); expect(L.salt > 0).toBe(p.cells.some((c) => N.rivers.lake[c] >= 2)); expect(L.salt).toBeLessThanOrEqual(340); expect(L.ice).toBeGreaterThanOrEqual(0); expect(L.ice).toBeLessThanOrEqual(12); expect(t.facts[0][1]).toBe(BASIN_NAMES[L.basin]); }
+  for (const p of lakes) { const L = lakeOf(S, w, N, p), t = lakeText(L); expect(L.salt > 0).toBe(p.cells.some((c) => N.rivers.lake[c] >= 2)); expect(L.salt).toBeLessThanOrEqual(340); expect(L.ice).toBeGreaterThanOrEqual(0); expect(L.ice).toBeLessThanOrEqual(12); expect(t.facts.find(([a]) => a === 'Entstehung')?.[1]).toBe(BASIN_NAMES[L.basin]); }
 });
 it('Keine Art verdrängt alle anderen, und jede hat Text und Farbe', () => {
   const s = coastShares(K);

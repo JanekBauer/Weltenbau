@@ -37,11 +37,12 @@ import { relicPlace } from './ui/relics';
 import { villageAt } from './core/history/villages';
 import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
-import type { Place } from './core/places';
+import { PlaceKind, type Place } from './core/places';
 import { RADIUS_KM } from './core/sphere';
 import { PlaceMap, type Naming } from './ui/placemap';
 import { eonAt } from './core/eons';
 import { eonName, eonsOf } from './ui/eontexts';
+import { placeUnder } from './core/course';
 import { drainRows } from './ui/basintexts';
 import { wonderRows } from './ui/wondertexts';
 import { faunaRows } from './ui/wildtexts';
@@ -90,7 +91,7 @@ const slim = matchMedia('(max-width: 520px)');
 const s = new Session(), cam = new Camera();
 const st = {
   tool: 'ansehen' as Tool, layer: 'landschaft' as Layer, km: 450, strength: 4, paintPlate: false, selected: -1, draft: null as PlateDraft | null, stuff: 2, ore: 2,
-  place: null as Vec3 | null, panel: false,
+  place: null as Vec3 | null, /** Gewählte Stelle an einem Fluss */ pin: null as Vec3 | null, panel: false,
   /** Weltübersicht in der Seitenleiste, nur auf Wunsch */
   over: false,
   /** Bereich der linken Leiste, und ob sein Feld offen ist */
@@ -249,7 +250,7 @@ function openPage(r: Ref | null, keep = true) {
   else if (keep && st.page && !same(st.page, r)) { trail.push({ page: st.page, top: panel.el.scrollTop }); if (trail.length > 30) trail.shift(); }
   // Wer die Übersicht selbst schließt, will sie auch später nicht wieder sehen
   if (!r && !st.page && !st.place) st.over = false;
-  st.page = r; st.place = null; st.moving = -1; st.pinning = null;
+  st.page = r; st.place = null; st.pin = null; naturePage.from = null; st.moving = -1; st.pinning = null;
   settle();
   panel.el.scrollTop = 0;
 }
@@ -287,6 +288,7 @@ const journey = new JourneyPage(s, {
   again: () => { st.trip = null; openPage(null); setTool('reise'); },
   fly: () => (flight ? land() : takeOff()), flying: () => !!flight,
 });
+const naturePage = new PlacePage(s, { open: visit, close: () => { if (trail.length) goBack(); else if (phone.matches) closeSheet(); else openPage(null); }, look: (p) => fly(p.at, scaleFor(p)), spot: (d) => { showDir(d); const at = cam.toScreen(d); if (!at || at[0] < 40 || at[1] < 70 || at[0] > cam.w - 40 || at[1] > cam.h - 70) fly(d); }, mark: (d) => { st.pin = d; redraw(); } });
 const panel = new Panel(s, {
   closePlace: () => { st.place = null; settle(); },
   showPlate: (id) => { setEra('erde'); st.place = null; openArea('platten'); selectPlate(id); },
@@ -308,7 +310,7 @@ const panel = new Panel(s, {
 }, chapters, visit, new NotePage(s, {
   close: () => { if (trail.length) goBack(); else if (phone.matches) closeSheet(); else openPage(null); }, look: (n) => fly(n.at), said: say,
   move: (id) => pinNext(id),
-}), journey, new PlacePage(s, { open: visit, close: () => { if (trail.length) goBack(); else if (phone.matches) closeSheet(); else openPage(null); }, look: (p) => fly(p.at, scaleFor(p)) }));
+}), journey, naturePage);
 const note = h('div', { class: 'note', role: 'status' });
 let noteTimer = 0;
 function say(text: string, ms = 5000) {
@@ -446,7 +448,7 @@ function tick(now: number) {
   view.swift = drew = movingUntil > 0;
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
-  overlay.draw({ vents: drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', wonders: st.layer === 'wunder', herds: st.layer === 'wanderungen' ? (target.season ? view.season : null) : undefined, divides: groundShown() === 'flussgebiete', ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
+  overlay.draw({ vents: drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.page?.kind === 'natur' ? st.pin : st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', wonders: st.layer === 'wunder', herds: st.layer === 'wanderungen' ? (target.season ? view.season : null) : undefined, divides: groundShown() === 'flussgebiete', ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
   storyMap.dark = view.dark > 0.5;
   const air = s.nature?.climate, tilt = -Math.cos(2 * Math.PI * view.season);
   storyMap.frost = air && view.seasonMix > 0.5 && natural() ? (c) => air.sea[c] - 0.006 * Math.max(0, s.world.f.height[c] - s.world.sea) + air.swing[c] * Math.max(-1, Math.min(1, s.sphere.pos[3 * c + 1] * 6)) * tilt < -1 : null;
@@ -1003,6 +1005,18 @@ function endTrip(cell: number) {
   const wide = 2 * Math.max(...pts.map((p) => Math.acos(Math.min(1, p[0] * mid[0] + p[1] * mid[1] + p[2] * mid[2])))), room = Math.min(cam.freeW, cam.freeH - (phone.matches ? panel.el.offsetHeight : 0)) * 0.7;
   fly(mid, Math.min(Math.max(cam.scale, 500), room / Math.max(0.03, wide)));
 }
+/** Fluss, See, Gebirge oder anderer Ort der Natur unter dem Finger. Flächen zählen nur dort, wo die Karte die Natur selbst zeigt. */
+function natureUnder(x: number, y: number, touch: boolean, areas = st.layer === 'landschaft' || st.layer === 'gelaende'): Place | null {
+  const d = cam.toDir(x, y), L = d && s.nature ? placesOf(s) : null;
+  return d && L ? placeUnder(L.places, s.sphere, s.nature!, d, cam.kmPerPx, touch ? 11 : 6, areas) : null;
+}
+/** Öffnet den Ort unter dem Finger. Wer in einem offenen Gebiet noch einmal tippt, meint die Stelle selbst. */
+function tapNature(x: number, y: number, touch: boolean): boolean {
+  const p = natureUnder(x, y, touch), d = cam.toDir(x, y);
+  if (!p || !d || (st.page?.kind === 'natur' && st.page.id === p.id && p.kind !== PlaceKind.Fluss)) return false;
+  openPage({ kind: 'natur', id: p.id }); naturePage.from = st.pin = d; refresh(); keepVisible(d);
+  return true;
+}
 function tapStory(x: number, y: number, touch: boolean) {
   const A = s.age!, d = cam.toDir(x, y);
   if (!d) return;
@@ -1033,6 +1047,7 @@ function tapStory(x: number, y: number, touch: boolean) {
   }
   const way = st.layer === 'handel' && st.tool === 'ansehen' ? storyMap.wayAt(x, y, touch ? 12 : 6) : -1;
   if (way >= 0) { openPage({ kind: 'weg', id: way }); keepVisible(d); return; }
+  if (st.tool === 'ansehen' && tapNature(x, y, touch)) return;
   const r = A.owner[s.sphere.locate(...d)];
   const prov = st.layer === 'provinzen' ? countyOf(A, s.sphere.locate(...d)) : -1;
   if (prov >= 0) { openPage({ kind: 'provinz', id: prov }); keepVisible(d); return; }
@@ -1168,7 +1183,7 @@ const input = new Input(over, {
     if (st.tool !== 'platten') {
       // Wer ein Zeichen antippt, meint diesen Bodenschatz und nicht die Stelle daneben
       const o = st.tool !== 'ansehen' ? -1 : groundShown() === 'boden' ? overlay.oreAt(x, y, touch ? 8 : 2) : overlay.wonderAt(x, y, touch ? 8 : 0);
-      if (o >= 0) showDir(s.sphere.at(o)); else showPlace(x, y);
+      if (o >= 0) showDir(s.sphere.at(o)); else if (st.tool !== 'ansehen' || !tapNature(x, y, touch)) showPlace(x, y);
       return;
     }
     const d = cam.toDir(x, y);
@@ -1179,7 +1194,7 @@ const input = new Input(over, {
   info(x, y) { const w = overlay.wonderAt(x, y, 8); if (w >= 0) showDir(s.sphere.at(w)); else showPlace(x, y); },
   hover(x, y, on) {
     st.hover = on ? { x, y } : null;
-    over.style.cursor = on && st.era === 'voelker' && s.age && st.tool === 'ansehen' && (storyMap.hit(x, y, 9) || (st.layer === 'handel' && storyMap.wayAt(x, y, 6) >= 0)) || on && st.tool === 'ansehen' && (overlay.noteAt(x, y, 2) >= 0 || overlay.wonderAt(x, y, 0) >= 0 || placeMap.hit(x, y, 2) >= 0) ? 'pointer' : '';
+    over.style.cursor = on && st.era === 'voelker' && s.age && st.tool === 'ansehen' && (storyMap.hit(x, y, 9) || (st.layer === 'handel' && storyMap.wayAt(x, y, 6) >= 0)) || on && st.tool === 'ansehen' && (overlay.noteAt(x, y, 2) >= 0 || overlay.wonderAt(x, y, 0) >= 0 || placeMap.hit(x, y, 2) >= 0 || !!natureUnder(x, y, false, false)) ? 'pointer' : '';
     if (painting() || placing() || st.tool === 'schicksal') redraw();
     if (st.tool === 'schicksal') showOmen();
   },

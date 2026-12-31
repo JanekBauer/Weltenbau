@@ -1,6 +1,7 @@
 /** Flussgebiete zum Lesen: Meere, in die das Land entwässert, Wasserscheiden und die Reise eines Flusses */
 import type { Session } from '../app/session';
 import { TONES, findBasins, wayOut, type Basin, type Basins } from '../core/basins';
+import { courseOf, kmAt, spotAt, type Course } from '../core/course';
 import { alive } from '../core/history/types';
 import { BIOME_NAMES, Biome } from '../core/land';
 import type { Nature } from '../core/nature';
@@ -42,7 +43,7 @@ const mix = (hex: string, to: number, t: number) => [1, 3, 5].reduce((a, i) => {
 export function basinColors(s: Session): Uint32Array {
   const D = drainsOf(s), out = new Uint32Array(s.world.cells);
   if (!D) return out;
-  const tint = D.B.list.map((b, i) => { const t = b.tone / (TONES - 1), hex = D.drains[D.to[i]].color; return t < 0.5 ? mix(hex, 20, 0.36 * (0.5 - t) * 2) : mix(hex, 255, 0.5 * (t - 0.5) * 2); });
+  const tint = D.B.list.map((b, i) => { const t = b.size * cellKm(s) < 40000 ? 0.62 : b.tone / (TONES - 1), hex = D.drains[D.to[i]].color; return t < 0.5 ? mix(hex, 20, 0.36 * (0.5 - t) * 2) : mix(hex, 255, 0.5 * (t - 0.5) * 2); });
   D.B.of.forEach((b, c) => { if (b >= 0) out[c] = tint[b]; });
   return out;
 }
@@ -108,15 +109,15 @@ export function reaches(biome: ArrayLike<number>, cells: number[]): { biome: num
 const THROUGH: Partial<Record<number, string>> = { [Biome.Savanne]: 'durch die Savanne', [Biome.Wueste]: 'durch die Wüste', [Biome.Steppe]: 'durch die Steppe', [Biome.Tundra]: 'durch die Tundra', [Biome.Eis]: 'unter dem Eis hindurch', [Biome.Fels]: 'durch das Hochgebirge', [Biome.Sumpf]: 'durch Sümpfe', [Biome.Grasland]: 'durch Grasland' };
 const through = (b: number) => THROUGH[b] ?? `durch ${BIOME_NAMES[b]}`;
 
-/** Die Reise eines Flusses: Höhenlinie mit Landschaften und ein paar Sätze */
-export function riverCourse(s: Session, p: Place): HTMLElement[] {
-  const N = s.nature!, D = drainsOf(s), cells = p.cells, H = (c: number) => Math.max(0, s.world.f.height[c] - s.world.sea), biome = N.land.biome, n = cells.length;
-  if (n < 3) return [];
-  const R = reaches(biome, cells), km = (i: number) => (p.length * i) / n, text: string[] = [], tens = (v: number) => nf.format(Math.round(v / 10) * 10);
-  const parts = R.map((r, i) => `${i && i === R.length - 1 ? 'und zuletzt ' : i ? 'dann ' : ''}rund ${round(km(r.to - r.from))} km ${through(r.biome)}`);
-  text.push(R.length > 1 ? `Von der Quelle in ${tens(H(cells[0]))} m Höhe fließt er ${parts.length > 5 ? `${parts.slice(0, 4).join(', ')} und weiter durch wechselndes Land` : parts.join(', ').replace(', und', ' und')}.` : `Von der Quelle in ${tens(H(cells[0]))} m Höhe bis zum Ende fließt er ${through(R[0].biome)}.`);
-  const half = cells.findIndex((c) => H(c) < H(cells[0]) / 2);
-  if (half > 0 && H(cells[0]) > 400) text.push(half < n * 0.35 ? `Die Hälfte seiner Höhe verliert er schon auf den ersten ${round(Math.max(km(half), 10))} km. Im Oberlauf gräbt er sich ein, danach trägt er den Schutt nur noch fort und lagert ihn im Flachland ab.` : 'Das Gefälle ist bis weit in den Unterlauf ungleich verteilt. Flüsse mit so einer Linie sind meist jung, das Land hat sich unter ihnen gehoben. Mit der Zeit gleichen sie die Stufen aus.');
+/** Die Reise eines Flusses: Höhe und Tiefe an jeder Stelle, dazu die Landschaften und ein paar Sätze */
+export function riverCourse(s: Session, p: Place, from: Vec3 | null, mark: (d: Vec3) => void): HTMLElement[] {
+  const N = s.nature!, D = drainsOf(s), cells = p.cells, run = courseOf(s.sphere, s.world, N, p), n = cells.length, R = reaches(N.land.biome, cells), top = run[0].up, text: string[] = [], out = reader(s, run, R, from, mark);
+  if (n > 2) {
+    const km = (i: number) => (p.length * i) / n, parts = R.map((r, i) => `${i && i === R.length - 1 ? 'und zuletzt ' : i ? 'dann ' : ''}rund ${round(km(r.to - r.from))} km ${through(r.biome)}`);
+    text.push(R.length > 1 ? `Von der Quelle in ${meter(top)} Höhe fließt er ${parts.length > 5 ? `${parts.slice(0, 4).join(', ')} und weiter durch wechselndes Land` : parts.join(', ').replace(', und', ' und')}.` : `Von der Quelle in ${meter(top)} Höhe bis zum Ende fließt er ${through(R[0].biome)}.`);
+    const half = p.length - (run.find((x) => x.up < top / 2)?.km ?? p.length);
+    if (half > 0 && top > 400) text.push(half < p.length * 0.35 ? `Die Hälfte seiner Höhe verliert er schon auf den ersten ${round(Math.max(half, 10))} km. Im Oberlauf gräbt er sich ein, danach trägt er den Schutt nur noch fort und lagert ihn im Flachland ab.` : 'Er fällt nicht gleichmäßig, sondern hat noch weit unten steile Strecken. Solche Flüsse sind meist jung, das Land hat sich unter ihnen gehoben. Mit der Zeit gleichen sie die Stufen aus.');
+  }
   text.push(`Ein Stück Treibholz braucht von der Quelle bis zur Mündung etwa ${days(p.length)}.`);
   const A = s.age, b = D ? D.B.of[p.cell] : -1;
   if (A && D && b >= 0 && D.B.list[b].mouth === p.cell) {
@@ -126,19 +127,37 @@ export function riverCourse(s: Session, p: Place): HTMLElement[] {
     if (big.length > 1) text.push(`${nf.format(big.length)} Reiche teilen sich sein Wasser, den größten Teil hält ${A.realms[big[0][0]].name} mit ${pct(big[0][1] / all)} des Gebiets. Wer oben sitzt, bestimmt mit, was unten ankommt.`);
     else if (big.length && big[0][1] > all * 0.9) text.push(`Fast das ganze Flussgebiet gehört zu ${A.realms[big[0][0]].name}. Auf dem Fluss reisen Waren dort ohne fremden Zoll.`);
   }
-  return [h('h3', {}, 'Von der Quelle zur Mündung'), chart(cells.map(H), R, p.length, tens), ...text.map((t) => h('p', {}, t))];
+  return [h('h3', {}, 'Von der Quelle zur Mündung'), ...out, ...text.map((t) => h('p', {}, t))];
 }
+const meter = (v: number) => `${nf.format(v < 100 ? Math.round(v) : Math.round(v / 10) * 10)} m`;
 const NS = 'http://www.w3.org/2000/svg';
-function chart(up: number[], R: ReturnType<typeof reaches>, length: number, tens: (v: number) => string): HTMLElement {
-  const W = 320, T = 78, el = (tag: string, a: Record<string, string | number>, text?: string) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, String(a[k])); if (text) e.textContent = text; return e; };
-  // Wasser fließt nie bergauf, die Zellen des Rasters sind dafür zu grob
-  const line = up.map((v, i) => Math.min(...up.slice(0, i + 1), v)), top = Math.max(100, line[0]), x = (i: number) => (i / (up.length - 1)) * W, y = (v: number) => 14 + (1 - v / top) * (T - 20), at = (i: number) => `${x(i).toFixed(1)} ${y(line[i]).toFixed(1)}`;
-  const svg = el('svg', { viewBox: `0 0 ${W} ${T + 26}`, role: 'img', 'aria-label': `Höhe des Flusses von ${tens(line[0])} m an der Quelle bis zur Mündung nach ${round(length)} km` });
+/** Bild des Laufs mit Regler. Die Kilometer zählen ab der Mündung. */
+function reader(s: Session, run: Course, R: ReturnType<typeof reaches>, from: Vec3 | null, mark: (d: Vec3) => void): HTMLElement[] {
+  const W = 320, T = 92, B = 34, long = run[0].km, el = (tag: string, a: Record<string, string | number>, text?: string) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, String(a[k])); if (text) e.textContent = text; return e; };
+  const top = Math.max(100, run[0].up), deep = Math.max(...run.map((x) => x.deep)) * 1.25, x = (km: number) => (1 - km / long) * W, y = (v: number) => 12 + (1 - v / top) * (T - 18), z = (v: number) => T + 6 + (v / deep) * B, f = (v: number) => v.toFixed(1);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${T + B + 26}`, 'aria-hidden': 'true' });
   svg.append(el('rect', { width: W, height: T, fill: '#e6f0f3' }));
-  for (const r of R) { const a = r.from, b = Math.min(up.length - 1, r.to), pts = Array.from({ length: b - a + 1 }, (_, i) => at(a + i)); svg.append(el('path', { d: `M${x(a)} ${T}L${pts.join('L')}L${x(b)} ${T}Z`, fill: BIOME_COLORS[r.biome] })); }
-  svg.append(el('path', { d: `M${line.map((_, i) => at(i)).join('L')}`, fill: 'none', stroke: '#1c6ea4', 'stroke-width': 2.4, 'stroke-linejoin': 'round' }));
-  const words = { 'font-size': 12, fill: '#46606d', 'font-family': '"Alegreya Sans", sans-serif' };
-  svg.append(el('text', { x: 0, y: T + 16, ...words }, `Quelle, ${tens(line[0])} m`), el('text', { x: W, y: T + 16, 'text-anchor': 'end', ...words }, `nach ${round(length)} km`));
-  const kinds = [...new Set(R.map((r) => r.biome))], cap = h('figcaption', { class: 'swatches' }, ...kinds.map((b) => h('span', {}, h('i', { style: `background:${BIOME_COLORS[b]}` }), BIOME_NAMES[b])));
-  return h('figure', { class: 'section' }, svg as unknown as HTMLElement, cap);
+  for (const r of R) { const pts = run.slice(r.from, r.to + 1); svg.append(el('path', { d: `M${f(x(pts[0].km))} ${T}L${pts.map((q) => `${f(x(q.km))} ${f(y(q.up))}`).join('L')}L${f(x(pts[pts.length - 1].km))} ${T}Z`, fill: BIOME_COLORS[r.biome] })); }
+  svg.append(el('path', { d: `M${run.map((q) => `${f(x(q.km))} ${f(y(q.up))}`).join('L')}`, fill: 'none', stroke: '#1c6ea4', 'stroke-width': 2.4, 'stroke-linejoin': 'round' }));
+  svg.append(el('path', { d: `M0 ${T + 6}L${run.map((q) => `${f(x(q.km))} ${f(z(q.deep))}`).join('L')}L${W} ${T + 6}Z`, fill: '#3b87b5' }));
+  const words = { 'font-size': 13, 'font-family': '"Alegreya Sans", sans-serif' };
+  svg.append(el('text', { x: W - 5, y: T + 21, 'text-anchor': 'end', ...words, fill: '#fff' }, 'Tiefe'), el('text', { x: 0, y: T + B + 21, ...words, fill: '#46606d' }, `Quelle, km ${nf.format(Math.round(long))}`), el('text', { x: W, y: T + B + 21, 'text-anchor': 'end', ...words, fill: '#46606d' }, 'Mündung, km 0'));
+  const line = el('line', { y1: 0, y2: T + 6 + B, stroke: '#b01657', 'stroke-width': 1.6 }), dot = el('circle', { r: 4.5, fill: '#b01657', stroke: '#fff', 'stroke-width': 1.5 }); svg.append(line, dot);
+  const say = h('p', { class: 'reading', 'aria-live': 'polite' }), L = placesOf(s), biome = s.nature!.land.biome, step = long > 200 ? 10 : 1;
+  const knob = h('input', { type: 'range', min: 0, max: Math.floor(long / step) * step, step, dir: 'rtl', 'aria-label': 'Kilometer bis zur Mündung' });
+  const show = (km: number, move: boolean) => {
+    const q = spotAt(run, km), lake = L?.places.of(q.cell).find((o) => o.kind === K.See);
+    knob.value = String(km); knob.setAttribute('aria-valuetext', `Kilometer ${Math.round(km)}, ${Math.round(q.up)} m hoch`);
+    for (const a of ['x1', 'x2']) line.setAttribute(a, f(x(q.km))); dot.setAttribute('cx', f(x(q.km))); dot.setAttribute('cy', f(y(q.up)));
+    say.replaceChildren(h('b', {}, `Kilometer ${nf.format(Math.round(q.km))}: ${nf.format(Math.round(q.up))} m über dem Meer`), h('span', {}, `Etwa ${nf.format(+q.deep.toFixed(1))} m tief, ${round(q.wide)} m breit, ${round(q.flow)} m³ Wasser je Sekunde. ${BIOME_NAMES[biome[q.cell]] && biome[q.cell] ? `Am Ufer: ${BIOME_NAMES[biome[q.cell]]}${lake && L ? `, hier liegt ${L.names.get(lake.id) ?? 'ein See'}` : ''}.` : ''}`));
+    if (move) mark(q.at);
+  };
+  knob.addEventListener('input', () => show(+knob.value, true));
+  const pick = (e: PointerEvent) => { const b = svg.getBoundingClientRect(); show(Math.max(0, Math.min(long, long * (1 - (e.clientX - b.left) / b.width))), true); };
+  (svg as SVGElement).addEventListener('pointerdown', (e) => { svg.setPointerCapture(e.pointerId); pick(e); });
+  (svg as SVGElement).addEventListener('pointermove', (e) => { if (svg.hasPointerCapture(e.pointerId)) pick(e); });
+  show(from ? kmAt(run, from) : long / 2, false);
+  const kinds = [...new Set(R.map((r) => r.biome))], gap = [10, 20, 50, 100, 200, 250, 500, 1000].find((v) => long / v <= 12) ?? 2000, rows = [long, ...Array.from({ length: Math.ceil(long / gap) }, (_, i) => i * gap).reverse()].map((km) => spotAt(run, km));
+  return [h('figure', { class: 'section course' }, say, svg as unknown as HTMLElement, knob, h('figcaption', { class: 'swatches' }, ...kinds.map((b) => h('span', {}, h('i', { style: `background:${BIOME_COLORS[b]}` }), BIOME_NAMES[b])))),
+    h('details', {}, h('summary', {}, 'Werte als Tabelle'), h('table', { class: 'coursetable' }, h('thead', {}, h('tr', {}, ...['Kilometer', 'Höhe', 'Tiefe', 'Breite'].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...rows.map((q) => h('tr', {}, ...[nf.format(Math.round(q.km)), `${nf.format(Math.round(q.up))} m`, `${nf.format(+q.deep.toFixed(1))} m`, `${round(q.wide)} m`].map((t) => h('td', {}, t)))))))];
 }

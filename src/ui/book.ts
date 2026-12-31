@@ -15,7 +15,8 @@ import { armsSvg } from './arms';
 import { Atlas } from './atlas';
 import { short } from './chart';
 import { coords } from './describe';
-import { placeLines, placesOf } from './places';
+import { placeLines, placesOf, titleOf } from './places';
+import { PLACE_WORDS } from '../core/places';
 import { relicWhere, relicWord } from './relics';
 import { h, icon, nf } from './dom';
 import { houseArms, titleFor } from './family';
@@ -107,6 +108,8 @@ export async function writeBook(s: Session, map: (A: Age | undefined) => string,
   if (towns.length) add('Die größten Städte', h('div', { class: 'cols' }, ...towns.slice(0, 16).map((c) => h('section', { class: 'folk' }, h('h3', {}, c.name), p(`${stateOf(c)} in ${A.realms[c.realm].name}, gegründet im Jahr ${c.founded}, ${short(Math.round(c.pop))} Einwohner.${c.port ? ' Sie hat einen Hafen.' : ''}${c.walls !== undefined ? ` Ihre Mauern stehen seit dem Jahr ${c.walls}.` : ''}${c.wonder ? ` Berühmt für: ${c.wonder}.` : ''} ${likeOnEarth(c.pop)}`)))));
   if (A.relics?.length) add('Schätze und Reliquien', p('Von diesen Dingen erzählt man sich in jedem Wirtshaus.'), h('div', { class: 'cols' }, ...A.relics.map((x) => h('section', { class: 'folk' }, h('h3', {}, x.name), h('p', { class: 'sub' }, `${relicWord(x)}, seit dem Jahr ${x.made}, ${relicWhere(A, x)}`), p(log.filter((e) => e.text.includes(`{s:${x.id}}`)).slice(0, 5).map((e) => `Jahr ${e.year}: ${plain(A, e.text)}`).join(' '))))));
   if (w.notes.length) add('Notizen', ...w.notes.map((n) => h('section', { class: 'folk' }, h('h3', {}, n.title), h('p', { class: 'sub' }, `${NOTE_KINDS[n.kind]?.[0] ?? 'Ort'}, ${coords(n.at)}`), n.text ? h('p', { class: 'free' }, n.text) : '')));
+  const L_ = placesOf(s), told = L_ ? [...L_.own].filter(([, x]) => x.text) : [];
+  if (told.length) add('Notizen zu Orten der Natur', ...told.map(([id, x]) => h('section', { class: 'folk' }, h('h3', {}, titleOf(L_!, L_!.places.byId.get(id)!)), h('p', { class: 'sub' }, `${PLACE_WORDS[x.kind]}, ${coords(x.at)}`), h('p', { class: 'free' }, x.text!))));
   const big = log.filter((e) => e.weight >= 3);
   if (big.length > 20) add('Zeittafel', events(s, A, spread(big, 90)));
   const best = records(S, A, annals(S, A));
