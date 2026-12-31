@@ -1,5 +1,6 @@
 /** Schreibt die Namen der Natur auf die Karte: Flüsse entlang ihres Laufs, Gebirge und Meere weit gesperrt über ihre ganze Länge. */
 import { PlaceKind as K, isWater, type Place } from '../core/places';
+import { signReach } from '../core/course';
 import type { Vec3 } from '../core/vec';
 import type { Camera } from '../view/camera';
 import { STYLES } from '../view/styles';
@@ -28,6 +29,8 @@ const LOOKS: Record<number, Look> = {
   [K.Hochebene]: { size: 13, most: 18, wide: 0.7, tone: ['#6b4524', '#ecd0b0'], weight: 500, rank: 2.4 },
   [K.Tiefebene]: { size: 13, most: 18, wide: 0.7, tone: ['#4b5a28', '#dbe3b4'], weight: 500, rank: 2.1 },
   [K.Inselgruppe]: { size: 13, most: 17, wide: 0.6, tone: ['#3a3224', '#efe7d2'], weight: 700, rank: 2.4 },
+  [K.Gipfel]: { size: 11, most: 13, wide: 0, tone: ['#5b3517', '#f0d2b0'], weight: 700, rank: 0.45 },
+  [K.Pass]: { size: 11, most: 12, wide: 0, tone: ['#5b3517', '#f0d2b0'], weight: 500, rank: 0.4 },
   [K.Vulkan]: { size: 11, most: 13, wide: 0, tone: ['#8a2a14', '#ffb59c'], weight: 700, rank: 0.5 },
 };
 const FACE = 'Alegreya, Georgia, serif';
@@ -42,10 +45,11 @@ export class PlaceMap {
     this.spots = [];
     if (!A) return;
     const { g, cam } = this, near = cam.kmPerPx, look = STYLES[o.style], night = look.key === 'nacht' || !!o.dark, boxes = [...o.taken], chosen = A.places.byId.get(o.chosen ?? -1);
-    if (chosen) this.course(chosen.kind === K.Fluss ? [chosen.path] : chosen.kind === K.Vulkan ? [] : this.rim(A, chosen), look.mark, look.halo, chosen.kind !== K.Fluss);
+    if (chosen) this.course(chosen.kind === K.Fluss ? [chosen.path] : chosen.kind === K.Vulkan || chosen.kind >= K.Gipfel ? [] : this.rim(A, chosen), look.mark, look.halo, chosen.kind !== K.Fluss);
     if (o.show === 'nichts') return;
     g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     const list = this.order(A).filter(({ p, reach }) => reach / near > (p.kind === K.Wald ? 150 : p.kind === K.Fluss ? 90 : 26) && (o.show === 'alles' || (isWater(p.kind) && p.kind !== K.Fluss) || p === chosen));
+    if (o.show === 'alles') for (const { p, reach } of list) if (p.kind >= K.Gipfel) this.sign(p, reach / near, p === chosen ? look.mark : LOOKS[p.kind].tone[night ? 1 : 0], night ? '10,24,35' : look.halo, boxes);
     let left = Math.round((cam.w * cam.h) / 17000 + 10) * (o.more ?? 1);
     for (const { p, reach } of chosen ? [...list.filter((x) => x.p === chosen), ...list.filter((x) => x.p !== chosen)] : list) {
       if (left <= 0) break;
@@ -56,7 +60,7 @@ export class PlaceMap {
       const size = Math.min(L.most, L.size * Math.max(1, (long / 260) ** 0.35)), text = p.kind === K.Kontinent || p.kind === K.Ozean ? name.toUpperCase() : name;
       g.font = `${isWater(p.kind) ? 'italic ' : ''}${L.weight} ${size}px ${FACE}`;
       const letters = [...text], widths = letters.map((c) => g.measureText(c).width), bare = widths.reduce((a, b) => a + b, 0);
-      const small = p.kind === K.Insel || p.kind === K.Vulkan || p.kind === K.See || p.kind === K.Meerenge || p.kind === K.Landenge;
+      const small = p.kind >= K.Gipfel || p.kind === K.Insel || p.kind === K.Vulkan || p.kind === K.See || p.kind === K.Meerenge || p.kind === K.Landenge;
       if (bare > long * (small ? 2.2 : 0.95) && p !== chosen) continue;
       const gap = Math.max(0, Math.min(L.wide * size, (long * 0.72 - bare) / Math.max(1, letters.length - 1))), full = bare + gap * (letters.length - 1);
       // Der gewählte Ort zeigt seinen Namen immer, auch über anderen
@@ -73,11 +77,22 @@ export class PlaceMap {
     }
     g.restore();
   }
+  /** Kleines Dreieck für einen Gipfel, zwei Bögen für einen Pass */
+  private sign(p: Place, long: number, color: string, halo: string, boxes: Box[]) {
+    const { g, cam } = this, q = cam.toScreen(p.at);
+    if (!q || q[0] < -10 || q[1] < -10 || q[0] > cam.w + 10 || q[1] > cam.h + 10) return;
+    const [x, y] = q, r = Math.min(7, 3.4 + long / 40);
+    g.beginPath();
+    if (p.kind === K.Gipfel) { g.moveTo(x - r, y + r * 0.7); g.lineTo(x, y - r); g.lineTo(x + r, y + r * 0.7); g.closePath(); } else for (const k of [-1, 1]) { g.moveTo(x + k * r, y - r * 0.8); g.quadraticCurveTo(x + k * r * 0.1, y, x + k * r, y + r * 0.8); }
+    g.strokeStyle = `rgba(${halo},.85)`; g.lineWidth = 3.6; g.stroke();
+    if (p.kind === K.Gipfel) { g.fillStyle = color; g.fill(); } else { g.strokeStyle = color; g.lineWidth = 1.8; g.stroke(); }
+    boxes.push([x - r, y - r, x + r, y + r]);
+  }
   private sorted?: { of: Atlasse['places']; list: { p: Place; reach: number }[] };
   /** Wichtige Orte zuerst. `reach` ist die Länge in km, die für den Namen da ist. */
   private order(A: Atlasse) {
     if (this.sorted?.of !== A.places) {
-      const reach = (p: Place) => (p.kind === K.Vulkan ? 130 : p.kind === K.Fluss ? p.length * 0.8 : Math.max(p.length, Math.sqrt(p.area)));
+      const reach = (p: Place) => (p.kind === K.Vulkan ? 130 : p.kind >= K.Gipfel ? signReach(p) : p.kind === K.Fluss ? p.length * 0.8 : Math.max(p.length, Math.sqrt(p.area)));
       this.sorted = { of: A.places, list: A.places.list.map((p) => ({ p, reach: reach(p) })).sort((a, b) => b.reach * LOOKS[b.p.kind].rank - a.reach * LOOKS[a.p.kind].rank) };
     }
     return this.sorted.list;

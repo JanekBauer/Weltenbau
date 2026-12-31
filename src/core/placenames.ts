@@ -32,7 +32,7 @@ const pick = <T>(r: Rand, a: readonly T[]): T => a[Math.floor(r() * a.length)];
 /** Hängt ein deutsches Wort an, ohne dass drei gleiche Buchstaben zusammenstoßen */
 const join = (a: string, b: string) => (a + b).replace(/(.)\1\1+/g, '$1$1');
 function compose(r: Rand, s: Speech, p: Place): string {
-  const cold = Math.abs(p.at[1]) > 0.93, w = () => wildName(r, s);
+  const cold = Math.abs(p.at[1]) > 0.93, w = () => wildName(r, s), short = () => w().replace(/([nlrsm])[rl]$/, '$1').replace(/l([aeiou])l$/, 'l$1n');
   switch (p.kind) {
     case PlaceKind.Kontinent: return landName(r, s);
     case PlaceKind.Insel: return r() < 0.6 ? w() : landName(r, s);
@@ -51,6 +51,8 @@ function compose(r: Rand, s: Speech, p: Place): string {
     case PlaceKind.Hochebene: return r() < 0.5 ? `Hochland von ${w()}` : join(w(), pick(r, ['hochebene', 'platte']));
     case PlaceKind.Tiefebene: return r() < 0.4 ? `Tiefland von ${w()}` : join(w(), pick(r, ['ebene', 'niederung']));
     case PlaceKind.Inselgruppe: return `${w()}-Inseln`;
+    case PlaceKind.Gipfel: return join(short(), pick(r, ['spitze', 'horn', 'kogel', 'stein', 'zahn', 'haupt']));
+    case PlaceKind.Pass: return join(short(), pick(r, ['pass', 'pass', 'joch', 'sattel']));
     default: return r() < 0.5 ? w() : join(w(), 'berg');
   }
 }
