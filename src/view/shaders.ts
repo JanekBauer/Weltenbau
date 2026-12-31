@@ -236,6 +236,17 @@ float ground(vec3 d) {
     a *= 0.54; f *= 1.93;
   }
   gRidge = s;
+#ifdef RELIEF
+  // Im Relief sieht man Berge von der Seite. Zwei Netze aus Graten kreuzen sich, an den Kreuzungen stehen Gipfel, dazwischen liegen Täler.
+  float high = smoothstep(650.0, 1900.0, above);
+  if (high > 0.0) {
+    vec3 at = TURN * d; float g = 1.15 / uCell;
+    vec4 v = noise(at * g + 11.0); vec2 r = 1.0 - min(abs(v.xy) * 2.3, 1.0);
+    vec4 w = noise(TURN * (at + v.yzw * 0.10 / g) * g * 2.3 + 5.0); vec2 t = 1.0 - min(abs(w.xy) * 2.2, 1.0);
+    float big = max(r.x, r.y) * 0.62 + r.x * r.y * 0.58, fine = max(t.x, t.y) * 0.55 + t.x * t.y * 0.6, peak = big * 0.75 + fine * (0.25 + 0.55 * big);
+    h += high * min(above, 3800.0) * (0.86 * peak - 0.44) * uDetail; gRidge += high * (peak - 0.5);
+  }
+#endif
   return h + rough * s * uDetail;
 }`;
 
@@ -268,7 +279,7 @@ uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
 ${relief ? `in vec3 vWorld; uniform vec3 uEye; uniform float uShade, uDist;\n${SKY}` : ''}
-uniform vec3 uRim[4]; uniform vec3 uSpace, uSun, uSeason; uniform float uGlyphs, uSunMix, uCloudMix, uFields; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake;
+uniform vec3 uRim[4]; uniform vec3 uSpace, uSun, uSeason; uniform float uGlyphs, uSunMix, uCloudMix, uFields; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake, uFocus; uniform float uFocusMix, uFocusSea;
 out vec4 o;
 const float PI = 3.14159265;
 ${GROUND}
@@ -460,6 +471,10 @@ void main() {
   float half_ = clamp(d.y * 6.0, -1.0, 1.0), summer = half_ * uSeason.x, spring = half_ * uSeason.y, now = mean + air.a * 10.0 * summer * uSeason.z;
   bool frozenLand = above > 0.0 || rim > 0.0;
   float snow = frozenLand ? 1.0 - smoothstep(-2.0, 1.5, warmest + rough) : (1.0 - smoothstep(-13.5, -12.0, mean + rough)) * 0.88;
+#ifdef RELIEF
+  // An Steilwänden hält sich kein Schnee, dort steht nackter Fels
+  if (above > 500.0) snow *= 1.0 - 0.85 * smoothstep(0.11, 0.26, length(vec2(hx - h, hy - h)) / (eps * 6371000.0) + 0.02 * rough) * uDetail;
+#endif
   if (uSeason.z > 0.0) snow = mix(snow, frozenLand ? (1.0 - smoothstep(-3.5, 1.0, now + rough)) * smoothstep(0.02, 0.09, air.b) : (1.0 - smoothstep(-13.5, -12.0, mean + 4.5 * summer + rough)) * 0.88, uSeason.z);
   float glaze = 1.0;
   if (!frozenLand && abs(d.y) > 0.5 && uDetail > 0.0 && mean + (uSeason.z > 0.0 ? min(4.5 * summer * uSeason.z, 0.0) : 0.0) + rough < -10.0) {
@@ -846,6 +861,19 @@ void main() {
     col = mix(col, pc, strong * uPlateMix);
     col = mix(col, tone, min(1.0, border) * uPlateMix);
   }
+  if (uFocusMix > 0.0) {
+    // Aus der Legende hervorgehoben: Alles andere tritt matt zurück, um das Gemeinte läuft eine Linie
+    bool dry = above > 0.0 || rim > 0.0;
+    float hit = dry || uFocusSea > 0.5 ? step(0.5, texture(uFocus, wd).a) : 0.0, ring = 0.0;
+    if (dry || uFocusSea > 0.5) for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.785398;
+      if (abs(step(0.5, texture(uFocus, wd + (cos(a) * e + sin(a) * n) * px * 1.5).a) - hit) > 0.5) ring += 0.34;
+    }
+    vec3 dull = mix(vec3(dot(col, vec3(0.30, 0.55, 0.15))), col, 0.22);
+    dull = uStyle == 4 ? dull * 0.45 : mix(dull, vec3(0.86, 0.89, 0.90), 0.55) * 0.86;
+    col = mix(col, mix(dull, min(col * 1.04, vec3(1.0)), hit), uFocusMix);
+    col = mix(col, vec3(0.64, 0.10, 0.36), min(ring, 1.0) * uFocusMix);
+  }
   float cloud = 0.0;
   if (uCloudMix > 0.0) {
     // Der Schatten fällt von der Sonne weg, deshalb steht die Wolke, die ihn wirft, ein Stück näher an ihr
@@ -908,6 +936,7 @@ export const reliefFrag = screenCode(true);
  * `uFan` = Augenhöhe, nächste und fernste Reihe, halbe Breite je Entfernung.
  */
 export const reliefVert = `${HEAD}
+#define RELIEF
 in vec3 position;
 uniform samplerCube uHeight; uniform sampler3D uNoise; uniform float uMesh, uSea, uDetail, uCell, uLift, uFocal, uNear, uFar;
 uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp; uniform vec2 uView, uMid; uniform vec4 uFan;

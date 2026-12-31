@@ -60,6 +60,7 @@ export class WorldRenderer {
   private cloudCube: CubeTarget;
   private lightCube: CubeTarget;
   private lakeCube: CubeTarget;
+  private focusOn?: CubeTarget;
   private stage?: FlatTarget;
   private data = new Float32Array(0);
   private pos = new Float32Array(0);
@@ -83,6 +84,8 @@ export class WorldRenderer {
   /** Flächenfarbe für Reiche, Völker und Ähnliches; `paintEdge` 1 zeichnet Grenzen */
   paintMix = 0;
   paintEdge = 1;
+  /** Wie stark alles zurücktritt, was `focus` nicht meint */
+  focusMix = 0;
   /** Wie deckend die Flächenfarbe ist: 1 = auf ruhigem Grund, 0.5 = das Land scheint durch, 0 = nur ein Saum an den Grenzen */
   paintTint = 1;
   /** 0 = nur grobe Zellen (während die Platten wandern), 1 = volles Gelände */
@@ -132,7 +135,7 @@ export class WorldRenderer {
     this.u = {
       uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uFields: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uShade: 0, uGlyphs: 0, uLight3: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
       uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uSwift: 0, uStyle: 0,
-      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc), uPlateTurn: (this.turnTex = kit.table(256, 1, this.turns)), uRim: RIM_COLORS.flatMap(rgb),
+      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uFocus: this.paintOn, uFocusMix: 0, uFocusSea: 0, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc), uPlateTurn: (this.turnTex = kit.table(256, 1, this.turns)), uRim: RIM_COLORS.flatMap(rgb),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
       uTemp: TEMP_TINTS.flatMap(([, c]) => rgb(c)), uTempStep: TEMP_TINTS.map(([v]) => v), uRain: RAIN_TINTS.flatMap(([, c]) => rgb(c)), uRainStep: RAIN_TINTS.map(([v]) => v),
       uTint: TINTS.flatMap(([, c]) => rgb(c)), uStep: TINTS.map(([h]) => h),
@@ -174,6 +177,21 @@ export class WorldRenderer {
   paint(colors: Uint32Array, kin?: Uint8Array, stripes?: Uint32Array) {
     if ((this.stripes = !!stripes)) { this.u.uPaintOver = this.paintOver ??= this.kit.cube(this.paintOn.size, false); this.cover(this.paintOver, stripes!); }
     this.cover(this.paintOn, colors, kin);
+    this.stamp++;
+  }
+  /** Hebt Zellen hervor, alles andere tritt mit `focusMix` zurück. `sea`: Auch Meereszellen können gemeint sein, sonst gilt nur Land. */
+  focus(cells: Uint8Array, sea: boolean) {
+    const S = this.sphere!, f = this.pos, kin = this.u.uPaintKin, at = (this.u.uFocus = this.focusOn ??= this.kit.cube(this.paintOn.size, false));
+    for (let c = 0; c < S.n; c++) {
+      let v = cells[c];
+      // Die gezeichnete Küste weicht von den Zellen ab. Wasser übernimmt deshalb das Land daneben, das Meer selbst bleibt matt.
+      if (!v && !sea && this.data[c * 4] <= this.sea) for (let q = S.off[c]; q < S.off[c + 1]; q++) if (this.data[S.nb[q] * 4] > this.sea) { v = cells[S.nb[q]]; break; }
+      f[c * 4 + 3] = v ? 0xffffff : 0;
+    }
+    this.kit.fill(this.posTex!, DATA_W, this.rows, this.pos);
+    this.u.uPaintKin = 0; this.u.uFocusSea = sea ? 1 : 0;
+    this.paintCube(at, this.prog.paint);
+    this.u.uPaintKin = kin;
     this.stamp++;
   }
   private cover(target: CubeTarget, colors: Uint32Array, kin?: Uint8Array) {
@@ -358,7 +376,7 @@ export class WorldRenderer {
     if (!this.net) return;
     const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k));
     if (this.plateMix > 0) { for (const p of this.moving) this.turns.set(velocityScale(p.w), p.id * 4); this.kit.fill(this.turnTex, 256, 1, this.turns); }
-    const looks = [this.plateMix > 0 && this.moving.map((p) => p.w).join(), this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.paintTint, this.swift, this.style, this.cloudMix, this.sunMix, this.eve, this.dark, this.fields, this.hour, this.glyphs, this.seasonMix && [this.season, this.seasonMix]].join();
+    const looks = [this.plateMix > 0 && this.moving.map((p) => p.w).join(), this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.paintTint, this.focusMix, this.swift, this.style, this.cloudMix, this.sunMix, this.eve, this.dark, this.fields, this.hour, this.glyphs, this.seasonMix && [this.season, this.seasonMix]].join();
     const all = [looks, w, h, c.mode, c.cx, c.cy, c.scale, c.lon, c.lat, c.kx, c.yaw, c.tilt, c.w, c.h, c.exaggeration].join();
     if (all === this.drawn && !always) return;
     this.drawn = all;
@@ -370,7 +388,7 @@ export class WorldRenderer {
     if (this.cloudMix > 0 && !this.cloudFresh) { this.cloudCube.faces.forEach((f, face) => { u.uFace = face; this.pass(this.prog.cloud, f, this.cloudCube.size, this.cloudCube.size); }); this.cloudFresh = true; }
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     u.uDetail = this.detail; u.uPlateMix = this.plateMix; u.uSel = this.selected; u.uSwift = this.swift ? 1 : 0;
-    u.uStyle = this.style; u.uSpace = SPACES[this.style] ?? DEEP; u.uFields = this.fields; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge; u.uPaintTint = this.paintTint; u.uStripe = this.stripes ? k : 0; u.uCloudMix = c.mode === 'relief' ? 0 : this.cloudMix; u.uSunMix = this.sunMix;
+    u.uStyle = this.style; u.uSpace = SPACES[this.style] ?? DEEP; u.uFields = this.fields; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge; u.uPaintTint = this.paintTint; u.uFocusMix = this.focusMix; u.uStripe = this.stripes ? k : 0; u.uCloudMix = c.mode === 'relief' ? 0 : this.cloudMix; u.uSunMix = this.sunMix;
     u.uSeason = [-Math.cos(2 * Math.PI * this.season), Math.sin(2 * Math.PI * this.season), this.seasonMix];
     u.uGlyphs = signs ? 1 : 0;
     if (c.mode === 'relief') { this.drawRelief(w, h, k, woods); return; }

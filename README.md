@@ -13,11 +13,12 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Alltag jedes Volks: Essen, Trinken, Häuser, Kleidung, Reisen und Feste folgen aus Landschaft, Klima und Küste
 - Jeder See mit Entstehung, Salzgehalt und Eisdauer, Salzseen mit weißem Ufer
 - Zehn Arten von Küsten, von Steilküste und Fjord über Strand und Watt bis zu Mangroven, mit eigener Ansicht, Erklärung und Zeichnung aus der Nähe
-- Neue Welt mit Vorschau: Das Fenster zeigt vorab genau die Welt, die entsteht, samt Wanderung der Platten. Neun Vorbilder, darunter Steinkohlezeit, ferne Zukunft und Wasserwelt
+- Neue Welt mit Vorschau zum Hineinzoomen: Das Fenster zeigt vorab genau die Welt, die entsteht, samt Wanderung der Platten. Neun Vorbilder, darunter Steinkohlezeit, ferne Zukunft und Wasserwelt
 - Plattenränder wie auf Karten der Geologen: Farbe und Zeichen zeigen, wo Platten abtauchen, sich auffalten, auseinanderreißen oder aneinander vorbeigleiten
 - Seiten von Völkern und Reichen zeigen ihr Land: Landschaften, Lebensweise, Schätze, Vulkane und Gefahren. Städte erzählen von Erz, Beben und Stürmen vor ihrer Tür
 - Ansichten Wirbelstürme und Regenzeiten: Bahnen eines Jahres nach Windstärke, Häufigkeit an jedem Ort, Monsun und Winterregen
 - Ansicht Tierwanderungen: Wege von Zugvögeln, Walen, Herden und Lachsen, die mit der Jahreszeit über die Karte ziehen, mit Erklärung an jedem Ort
+- Legenden zum Antippen: Ein Eintrag hebt auf der Karte alles hervor, was dazugehört, etwa alle Steilküsten. Auch die Zeichen auf der Karte lassen sich anklicken
 - Ansicht Naturwunder: Wasserfälle, Schluchten, Geysire, Riesenhöhlen, Tafelberge, Salzebenen, Felsbögen und mehr, jedes mit Entstehung und Vergleich zur Erde
 - Aus der Nähe sind Naturwunder gezeichnet: stürzendes Wasser, dampfende Geysire, Basaltsäulen am Meer, dazu dieselben mit der Feder auf Pergament und Tusche. Ein Tipp darauf erzählt mehr
 - Völker geben den Naturwundern ihres Lands Namen, erzählen Sagen darüber und pilgern dorthin, wenn ihr Glaube dazu passt
@@ -31,7 +32,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Bodenarten als Ansicht, Klimadiagramm je Ort, Vergleich mit Städten der Erde, Tageslänge und Naturgefahren
 - Pflanzen und Tiere je Landschaft und Erdteil, Karten der Tierreiche und der Artenvielfalt, eigene Arten auf fernen Inseln
 - Halbinseln, Buchten, Meerengen, Landengen, Hoch- und Tiefebenen und Inselgruppen mit Namen, Vergleich mit der Erde und Grenze auf der Karte
-- Gestein an der Oberfläche, von Kalkstein bis Basalt, mit eigener Ansicht, Erklärung je Ort, Erdbebengefahr und Querschnitt durch die Erdkruste
+- Gestein an der Oberfläche, von Kalkstein bis Basalt, mit eigener Ansicht, Erklärung je Ort, Erdbebengefahr und Querschnitt durch die Erdkruste, von 600 bis 12.000 km Breite, zum Ablesen und Hinfahren
 - Klima aus Sonne, Wind und Gebirgen: Temperatur, Regen und Klimazonen als Ebenen, mit Reglern für Wärme und Regen
 - Flüsse, die aus dem Regen entstehen und Täler graben, dazu Landschaften, fruchtbare Böden und Bodenschätze, alles auch selbst zu malen
 - Karten übereinanderlegen: Reiche, Völker, Rassen oder Glauben über Höhen, Landschaft, Boden und Klima, Völker und Glauben als Streifen über den Reichen, oder das Land als Untergrund
