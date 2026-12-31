@@ -4,6 +4,7 @@ import { MAX, dayAt, dayName, dayOf, eraOf, makeCalendar, readCalendar, weekday,
 import { landName } from '../core/history/peoples';
 import { alive, type Happening } from '../core/history/types';
 import { mulberry32 } from '../core/random';
+import { calendarLike } from './calendartexts';
 import { dialog } from './dialogs';
 import { h, icon, nf } from './dom';
 import { plain } from './storytext';
@@ -17,7 +18,9 @@ const dice = () => mulberry32(crypto.getRandomValues(new Uint32Array(1))[0]);
 export function calendarDialog(s: Session, story: boolean, said: (t: string) => void) {
   const A = story ? s.age : undefined, free = s.busy === 'nein', had = !!s.world.calendar;
   let C: Calendar = structuredClone(s.world.calendar) ?? makeCalendar(dice()), shown = 0;
-  const year = A?.year ?? 1, view = h('div', { class: 'calview' }), body = h('div', { class: 'stack' }), num = (value: number, min: number, max: number, label: string, on: (v: number) => void) => {
+  const last = Math.max(1, A?.year ?? 1);
+  let year = last;
+  const view = h('div', { class: 'calview' }), body = h('div', { class: 'stack' }), num = (value: number, min: number, max: number, label: string, on: (v: number) => void) => {
     const x = h('input', { type: 'number', min, max, value, inputmode: 'numeric', 'aria-label': label, disabled: !free, onchange: () => { const v = Math.min(max, Math.max(min, Math.round(+x.value) || min)); x.value = String(v); on(v); month(); } }); return x;
   };
   const word = (value: string, label: string, on: (v: string) => void) => { const x = h('input', { type: 'text', maxlength: MAX.text, value, 'aria-label': label, autocomplete: 'off', disabled: !free, onchange: () => { on(x.value.trim()); month(); } }); return x; };
@@ -27,16 +30,18 @@ export function calendarDialog(s: Session, story: boolean, said: (t: string) => 
   /** Ein Monat als Blatt, mit Wochentagen, Festen und dem, was in diesem Jahr geschah */
   function month() {
     shown = Math.min(shown, C.months.length - 1);
-    const m = C.months[shown], start = C.months.slice(0, shown).reduce((a, x) => a + x.days, 0), n = C.week.length || 7, lead = C.week.length ? weekday(C, year, start) : 0, step = (d: number) => { shown = (shown + d + C.months.length) % C.months.length; month(); };
+    const m = C.months[shown], start = C.months.slice(0, shown).reduce((a, x) => a + x.days, 0), n = C.week.length || 7, lead = C.week.length ? weekday(C, year, start) : 0, step = (d: number) => { shown += d; if (shown < 0) { if (year > 1) { year--; shown = C.months.length - 1; } else shown = 0; } else if (shown >= C.months.length) { if (year < last) { year++; shown = 0; } else shown--; } month(); }, atStart = year <= 1 && shown === 0, atEnd = year >= last && shown === C.months.length - 1;
+    const pick = h('input', { type: 'number', min: 1, max: last, value: year, inputmode: 'numeric', 'aria-label': 'Jahr im Kalender', onchange: () => { year = Math.min(last, Math.max(1, Math.round(+pick.value) || 1)); month(); } });
     const feast = new Map<number, string>(), deeds = new Map<number, string[]>();
     for (const f of C.feasts) if (f.month === shown) feast.set(f.day, [feast.get(f.day), f.name].filter(Boolean).join(', '));
     if (A && s.story) for (const e of s.story.log) if (e.year === year) { const d = dayOf(C, s.story.log, e); if (d.month === shown) deeds.set(d.day, [...(deeds.get(d.day) ?? []), plain(A, e.text)]); }
     const era = eraOf(C, year), notes = [...new Set([...feast.keys(), ...deeds.keys()])].sort((a, b) => a - b);
     view.replaceChildren(
-      h('div', { class: 'between' }, h('button', { type: 'button', class: 'icon', 'aria-label': 'Voriger Monat', onclick: () => step(-1) }, icon('zurueckblatt')), h('div', { class: 'calhead', 'aria-live': 'polite' }, h('h3', {}, `${m.name || 'Ohne Namen'} im Jahr ${year}`), h('p', { class: 'hint' }, era ? `${era.name}, Jahr ${era.year}` : `${shown + 1}. Monat von ${C.months.length}`)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Nächster Monat', onclick: () => step(1) }, icon('vorblatt'))),
+      h('div', { class: 'between' }, h('button', { type: 'button', class: 'icon', 'aria-label': 'Voriger Monat', disabled: atStart, onclick: () => step(-1) }, icon('zurueckblatt')), h('div', { class: 'calhead', 'aria-live': 'polite' }, h('h3', {}, `${m.name || 'Ohne Namen'} im Jahr ${year}`), h('p', { class: 'hint' }, era ? `${era.name}, Jahr ${era.year}` : `${shown + 1}. Monat von ${C.months.length}`)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Nächster Monat', disabled: atEnd, onclick: () => step(1) }, icon('vorblatt'))),
       h('div', { class: 'calgrid', style: `grid-template-columns:repeat(${n},minmax(0,1fr))` }, ...C.week.map((w) => h('b', { title: w }, w.slice(0, n > 8 ? 2 : 3))), ...Array.from({ length: lead }, () => h('span', { class: 'none' })),
         ...Array.from({ length: m.days }, (_, i) => h('span', { class: `${feast.has(i + 1) ? 'feast' : ''}${deeds.has(i + 1) ? ' taten' : ''}`, title: feast.get(i + 1) ?? '' }, String(i + 1)))),
-      h('ul', { class: 'caldays' }, ...notes.flatMap((d) => [...(feast.has(d) ? [h('li', { class: 'feast' }, h('b', {}, `${d}.`), h('span', {}, feast.get(d)!))] : []), ...(deeds.get(d) ?? []).map((t) => h('li', {}, h('b', {}, `${d}.`), h('span', {}, t)))])));
+      h('ul', { class: 'caldays' }, ...notes.flatMap((d) => [...(feast.has(d) ? [h('li', { class: 'feast' }, h('b', {}, `${d}.`), h('span', {}, feast.get(d)!))] : []), ...(deeds.get(d) ?? []).map((t) => h('li', {}, h('b', {}, `${d}.`), h('span', {}, t)))])),
+      ...(last > 1 ? [h('label', { class: 'calyear' }, 'Zum Jahr', pick)] : []), h('p', { class: 'hint' }, calendarLike(C)));
   }
   function draw() {
     // Beim Neuzeichnen bleibt aufgeklappt, was offen war

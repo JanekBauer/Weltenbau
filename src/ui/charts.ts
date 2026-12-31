@@ -2,6 +2,7 @@ import type { Session } from '../app/session';
 import { alive } from '../core/history/types';
 import { download, fileName } from '../app/storage';
 import { KINDS, chart, chartImage, fits, short, type Kind, type Table } from './chart';
+import { chartCsv, chartText } from './charttexts';
 import { choice, dialog } from './dialogs';
 import { h } from './dom';
 import { TOPICS } from './tables';
@@ -18,7 +19,7 @@ export function chartDialog(s: Session, tell: (e: unknown) => void, start: { key
   if (realm !== undefined) where.value = String(realm);
   const place = h('div', { class: 'field' }, h('label', { for: 'dg-wo' }, 'Wo'), where);
   const form = choice<Kind>('Form', KINDS, kind, (k) => { kind = k; draw(); });
-  const title = h('h3'), plot = h('div', { class: 'plot' }), tip = h('div', { class: 'tip', hidden: true }), hint = h('p', { class: 'hint' });
+  const title = h('h3'), plot = h('div', { class: 'plot' }), tip = h('div', { class: 'tip', hidden: true }), hint = h('p', { class: 'hint' }), told = h('div', { class: 'inwords', 'aria-live': 'polite' });
   const rows = h('details', { class: 'numbers' }), kept = h('div', { class: 'kept' });
   const draw = () => {
     const now = topics.find((t) => t.key === topic.value)!;
@@ -30,6 +31,7 @@ export function chartDialog(s: Session, tell: (e: unknown) => void, start: { key
     title.textContent = table.title;
     hint.hidden = !!table.times;
     hint.textContent = table.times ? '' : 'Dieses Thema hat keinen Verlauf, es zeigt den Stand von jetzt.';
+    told.replaceChildren(...chartText(table).map((x) => h('p', {}, x)));
     svg = chart(k, table, Math.max(280, plot.clientWidth), (e, lines, head) => {
       tip.hidden = !e;
       if (!e) return;
@@ -51,10 +53,11 @@ export function chartDialog(s: Session, tell: (e: unknown) => void, start: { key
   };
   const d = dialog('Diagramme', h('div', { class: 'charts' },
     h('div', { class: 'pick' }, h('div', { class: 'field' }, h('label', { for: 'dg-was' }, 'Was'), topic), place, form.el),
-    title, plot, hint, rows,
+    title, plot, hint, told, rows,
     h('div', { class: 'row' },
       h('button', { type: 'button', class: 'toggle', onclick: () => { const r = topics.find((t) => t.key === topic.value)!.scoped ? realm : undefined; if (!s.world.charts.some((c) => c.key === topic.value && c.kind === kind && c.realm === r)) s.keepCharts([...s.world.charts, { key: topic.value, kind, ...(r === undefined ? {} : { realm: r }) }]); listKept(); } }, 'Merken'),
-      h('button', { type: 'button', class: 'toggle', onclick: () => { chartImage(svg, `${table.title}, ${s.world.name}`).then((b) => download(fileName(`${s.world.name} ${table.title}`, '.png'), b)).catch(tell); } }, 'Als Bild sichern')),
+      h('button', { type: 'button', class: 'toggle', onclick: () => { chartImage(svg, `${table.title}, ${s.world.name}`).then((b) => download(fileName(`${s.world.name} ${table.title}`, '.png'), b)).catch(tell); } }, 'Als Bild sichern'),
+      h('button', { type: 'button', class: 'toggle', onclick: () => { download(fileName(`${s.world.name} ${table.title}`, '.csv'), new Blob([chartCsv(table)], { type: 'text/csv' })).catch(tell); } }, 'Als Tabelle sichern')),
     kept));
   d.classList.add('wide');
   draw(); listKept();

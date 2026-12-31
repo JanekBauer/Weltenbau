@@ -244,6 +244,8 @@ Wie eine Rasse baut, steht in `townstyle.ts`: Größe der Grundstücke, Gassen, 
 
 `cityplan.ts` erzeugt den Plan jedes Mal neu aus dem, was die Welt über die Stadt weiß (`planInput` in `ui/cityview.ts`): Einwohner, Richtung von Küste, Fluss und Straßen, Mauer, Hauptstadt, Wunderwerk. Gespeichert werden nur Änderungen von Hand (`City.plan`). Die Punkte der Viertel hängen allein am Startwert, eine größere Stadt nimmt von innen nach außen mehr davon ein. Deshalb wächst derselbe Plan über die Jahrhunderte. Burg und Tempel meiden den Fluss, und liegt die Stadt an beiden Ufern, führt nahe am Markt eine Brücke hinüber. Die Nummern in `WARDS`, `WAYS` und `THINGS` stehen in Weltdateien.
 
+`ui/charttexts.ts` liest jedes Diagramm in Worten vor und braucht dafür nur die `Table`, neue Themen in `tables.ts` bekommen den Text also von selbst. `almost` in `ui/search.ts` findet Namen mit ein oder zwei Tippfehlern, aber erst wenn es keinen genauen Treffer gibt.
+
 `foresee` in `fate.ts` sagt, was ein Schicksal an einer Stelle anrichten würde, ohne zu würfeln. Reichweiten stehen für beide in `REACH`. `ui/triptexts.ts` liest das Reisetagebuch aus dem gefundenen Weg, `ui/ideas.ts` baut Aufhänger für Notizen aus Städten, Kriegen, Ruinen und Schätzen der Umgebung.
 
 `ui/records.ts` sucht Rekorde aus Chronik, Reihen und gemerkten Ständen. Die Weltseite rechnet sie erst beim Aufklappen. Seuchen fehlen, weil `A.plagues` nur die laufenden kennt. Das Weltbuch nutzt dieselben Texte wie die Seiten (`lifeStory`, `warStory`, `creedOf`, `govText`).
