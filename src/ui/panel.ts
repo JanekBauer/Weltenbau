@@ -17,6 +17,7 @@ import { ROCK_NAMES } from '../core/rocks';
 import { lifeOf, lifeText } from './wildtexts';
 import { LAPSE } from '../core/climate';
 import { climateChart, climateTwin, dangers, dayText, soilText, soilsOf } from './climatetexts';
+import { currentText, depthText } from './seatexts';
 import { rockText, section } from './rocktexts';
 import { heightLike } from './earthtexts';
 import { PlatePage, type PlateActions, type PlateState } from './plates';
@@ -142,9 +143,9 @@ export class Panel {
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
       ...(this.s.nature?.land.rock[c] ? [h('h3', {}, `Gestein: ${ROCK_NAMES[this.s.nature.land.rock[c]]}`), h('p', {}, rockText(S, w, this.s.nature, c))] : []),
       ...(this.s.nature ? [section(S, w, this.s.nature, st.place, (p) => plateName(w, p))] : []),
-      ...(nature ? [h('h3', {}, land ? 'Natur' : 'Im Meer'), h('p', {}, nature), ...(land ? [h('p', {}, soilText(soilsOf(S, w, this.s.nature!)[c]))] : [])] : []),
+      ...(this.s.nature && !land && m <= 0 && !this.inland(c) ? [h('h3', {}, 'Im Meer'), ...[depthText(this.s, c), currentText(this.s, c), nature].filter(Boolean).map((t) => h('p', {}, t))] : nature ? [h('h3', {}, land ? 'Natur' : 'Im Meer'), h('p', {}, nature), ...(land ? [h('p', {}, soilText(soilsOf(S, w, this.s.nature!)[c]))] : [])] : []),
       ...this.wild(c),
-      ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), ...(land ? [climateChart(k, w.f.height[c] - w.sea, lat, c)] : []), h('p', {}, [climateWhy(w, k, lat, c), dayText(lat), land ? climateTwin(k.sea[c] - LAPSE * Math.max(0, w.f.height[c] - w.sea), k.swing[c], k.rain[c], k.summer[c]) : ''].filter(Boolean).join(' ')), ...(land ? [h('p', {}, dangers(S, w, this.s.nature!, c))] : [])] : []),
+      ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), ...(land ? [climateChart(k, w.f.height[c] - w.sea, lat, c)] : []), h('p', {}, [climateWhy(w, k, lat, c), dayText(lat), land ? currentText(this.s, c) : '', land ? climateTwin(k.sea[c] - LAPSE * Math.max(0, w.f.height[c] - w.sea), k.swing[c], k.rain[c], k.summer[c]) : ''].filter(Boolean).join(' ')), ...(land ? [h('p', {}, dangers(S, w, this.s.nature!, c))] : [])] : []),
       h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.addNote(st.place!) }, 'Notiz hier setzen'),
       h('button', { type: 'button', class: 'link', onclick: () => this.act.showPlate(id) }, `Platte ${plateName(w, id)} ansehen`));
     const heads = [...this.place.querySelectorAll<HTMLElement>('h3')];
