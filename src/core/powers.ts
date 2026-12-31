@@ -1,28 +1,29 @@
-/** Was im Handbetrieb trotzdem von selbst geschehen darf. Die Kürzel stehen in Weltdateien. */
-export type Power = 'platten' | 'wetter' | 'leute' | 'staedte' | 'wirtschaft' | 'herrscher' | 'politik' | 'kriege' | 'glaube' | 'sprachen' | 'schatten' | 'unglueck' | 'familien' | 'intrigen' | 'helden' | 'provinzen';
+/** Kräfte der Simulation. Neue Regeln brauchen eine, damit Tests sie einzeln laufen lassen können. Die Kürzel stehen in Weltdateien. */
+export type Power = 'platten' | 'wetter' | 'leute' | 'staedte' | 'wirtschaft' | 'herrscher' | 'familien' | 'intrigen' | 'helden' | 'provinzen' | 'politik' | 'kriege' | 'glaube' | 'sprachen' | 'schatten' | 'unglueck';
 
-export const POWERS: { id: Power; earth: boolean; name: string; hint: string }[] = [
-  { id: 'platten', earth: true, name: 'Platten lenken sich selbst', hint: 'Sie ziehen und bremsen einander, brechen und verwachsen. Sonst behalten sie die Richtung, die du ihnen gibst.' },
-  { id: 'wetter', earth: true, name: 'Wind und Wasser formen das Land', hint: 'Gebirge tragen sich ab, Buchten verlanden, neue Vulkane und Binnenmeere entstehen.' },
-  { id: 'leute', earth: false, name: 'Menschen vermehren sich und wandern', hint: 'Land und Städte füllen sich, Siedler ziehen in leere Gegenden.' },
-  { id: 'staedte', earth: false, name: 'Städte entstehen und verfallen', hint: 'Auch Mauern und Wunderwerke werden von selbst gebaut.' },
-  { id: 'wirtschaft', earth: false, name: 'Steuern, Heere und Reichtum', hint: 'Staatsschatz, Heer und Schichten richten sich nach Volk und Handel.' },
-  { id: 'herrscher', earth: false, name: 'Herrscher sterben und werden ersetzt', hint: 'Dabei kann sich auch die Regierungsform ändern.' },
-  { id: 'familien', earth: false, name: 'Familien wachsen', hint: 'An den Höfen wird geheiratet, geboren und gestorben. Sonst bestimmst du das im Stammbaum.' },
-  { id: 'intrigen', earth: false, name: 'Höfe spinnen Intrigen', hint: 'Morde, Umstürze und Skandale geschehen auch ohne dich.' },
-  { id: 'helden', earth: false, name: 'Große Leute treten auf', hint: 'Feldherren, Gelehrte und Ungeheuertöter machen sich einen Namen. Berühmte Schätze entstehen, werden geraubt und wiedergefunden.' },
-  { id: 'provinzen', earth: false, name: 'Reiche ordnen ihre Provinzen', hint: 'Neue und eroberte Städte kommen zur nächsten Provinz. Sonst teilst du sie auf der Seite der Stadt zu.' },
-  { id: 'politik', earth: false, name: 'Reiche handeln selbst', hint: 'Sie schließen Verträge, erklären Kriege, vereinen sich, und unruhige Städte fallen ab.' },
-  { id: 'kriege', earth: false, name: 'Erklärte Kriege werden ausgefochten', hint: 'Sonst entscheidest du auf der Seite des Kriegs, wer siegt.' },
-  { id: 'glaube', earth: false, name: 'Glaube und Wissen breiten sich aus', hint: 'Neue Lehren und Erfindungen entstehen.' },
-  { id: 'sprachen', earth: false, name: 'Völker spalten sich auf', hint: 'Wer lange getrennt lebt, bildet eine eigene Sprache. Kleine Völker gehen in ihren Nachbarn auf.' },
-  { id: 'schatten', earth: false, name: 'Piraten und Spione', hint: 'Piraten lauern Handelsschiffen auf, Reiche schicken einander Spione.' },
-  { id: 'unglueck', earth: false, name: 'Seuchen, Dürren, Vulkane und kalte Zeiten', hint: 'Sonst geschieht nur, was du mit dem Werkzeug Schicksal auslöst.' },
+export const POWERS: { id: Power; earth: boolean }[] = [
+  /** Platten lenken sich selbst */ { id: 'platten', earth: true },
+  /** Wind und Wasser formen das Land */ { id: 'wetter', earth: true },
+  /** Menschen vermehren sich und wandern */ { id: 'leute', earth: false },
+  /** Städte entstehen und verfallen */ { id: 'staedte', earth: false },
+  /** Steuern, Heere und Reichtum */ { id: 'wirtschaft', earth: false },
+  /** Herrscher sterben und werden ersetzt */ { id: 'herrscher', earth: false },
+  /** Familien wachsen */ { id: 'familien', earth: false },
+  /** Höfe spinnen Intrigen */ { id: 'intrigen', earth: false },
+  /** Große Leute treten auf */ { id: 'helden', earth: false },
+  /** Reiche ordnen ihre Provinzen */ { id: 'provinzen', earth: false },
+  /** Reiche handeln selbst */ { id: 'politik', earth: false },
+  /** Erklärte Kriege werden ausgefochten */ { id: 'kriege', earth: false },
+  /** Glaube und Wissen breiten sich aus */ { id: 'glaube', earth: false },
+  /** Völker spalten sich auf */ { id: 'sprachen', earth: false },
+  /** Piraten und Spione */ { id: 'schatten', earth: false },
+  /** Seuchen, Dürren, Vulkane und kalte Zeiten */ { id: 'unglueck', earth: false },
 ];
-const KNOWN = new Set<string>(POWERS.map((p) => p.id));
-/** Liste aus einer Datei: Unbekanntes fällt weg */
-export const readPowers = (x: unknown): Power[] | undefined => (Array.isArray(x) ? x.filter((p): p is Power => KNOWN.has(p)) : undefined);
+/** Handbetrieb: Nur die Zeit wartet auf den Knopf, alle Kräfte wirken. */
+export const everything = (): Power[] => POWERS.map((p) => p.id);
+/** Handbetrieb aus einer Datei. Ältere Dateien nennen nur einen Teil der Kräfte, seit dem Ende der Häkchen gelten immer alle. */
+export const readPowers = (x: unknown): Power[] | undefined => (Array.isArray(x) ? everything() : undefined);
 
-/** Ohne Liste läuft alles von selbst, mit Liste nur, was darin steht. */
+/** Ohne Liste läuft alles, mit Liste nur, was darin steht. */
 export type Runs = (p: Power) => boolean;
 export const runs = (self?: readonly Power[]): Runs => (p) => !self || self.includes(p);

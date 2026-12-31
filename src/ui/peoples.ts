@@ -39,14 +39,14 @@ export function peoplesDialog(s: Session, begin: (o: Start) => void) {
   const homes = choice<'selbst' | 'hand'>('Wo leben die Völker am Anfang?', [['selbst', 'Verteile sie für mich'], ['hand', 'Ich setze sie selbst']], byHand ? 'hand' : 'selbst', () => showWhen());
   // Wie bei einer fertigen Karte: Die Welt hat im gewählten Jahr schon eine Vorgeschichte
   const year = h('input', { type: 'number', id: 'vk-jahr', min: 50, max: 5000, step: 1, value: 1000, inputmode: 'numeric', autocomplete: 'off' });
-  const when = choice<'fertig' | 'anfang'>('Wo soll es losgehen?', [['fertig', 'In einem festen Jahr'], ['anfang', byHand ? 'Im leeren Land' : 'Ganz am Anfang']], byHand ? 'anfang' : 'fertig', () => showWhen());
+  const when = choice<'fertig' | 'anfang'>('Wo soll es losgehen?', [['fertig', 'In einem festen Jahr'], ['anfang', 'Ganz am Anfang']], byHand ? 'anfang' : 'fertig', () => showWhen());
   const yearRow = h('div', { class: 'field' }, h('label', { for: 'vk-jahr' }, 'Ausgangspunkt, Jahr'), year), whenHint = h('p', { class: 'hint' });
   const showWhen = () => {
     const own = homes.value === 'hand', still = own && byHand, ready = when.value === 'fertig' && !still;
     if (!A) go.textContent = own ? 'Völker setzen' : 'Geschichte beginnen';
     cultures.el.hidden = own; when.el.hidden = still;
     yearRow.hidden = !ready; year.disabled = !ready;
-    whenHint.textContent = own && !still ? `Du setzt zuerst alle Völker auf die leere Karte. ${ready ? 'Danach läuft die Zeit bis zu diesem Jahr und hält dort an.' : 'Danach siehst du zu, wie sie sich ausbreiten.'}` : ready ? `Reiche, Städte und Völker sind dann schon da, samt ihrer Vorgeschichte.${byHand ? ' Ab diesem Jahr entscheidest du.' : ' In diesem Jahr hält die Zeit an, und von dort geht alles weiter.'}` : byHand ? 'Du setzt alles selbst, vom Jahr 1 an.' : 'Du siehst zu, wie die ersten Völker sich ausbreiten.';
+    whenHint.textContent = own && !still ? `Du setzt zuerst alle Völker auf die leere Karte. ${ready ? 'Danach läuft die Zeit bis zu diesem Jahr und hält dort an.' : 'Danach siehst du zu, wie sie sich ausbreiten.'}` : ready ? `Reiche, Städte und Völker sind dann schon da, samt ihrer Vorgeschichte.${byHand ? ' Ab diesem Jahr rückt die Zeit nur auf Knopfdruck weiter.' : ' In diesem Jahr hält die Zeit an, und von dort geht alles weiter.'}` : still ? 'Du setzt die Völker selbst auf die leere Karte. Danach rückt die Zeit ab dem Jahr 1 auf Knopfdruck weiter.' : 'Du siehst zu, wie die ersten Völker sich ausbreiten.';
   };
   const cities = slider('Städte höchstens', { min: 40, max: 400, step: 20, value: o.cities, text: String, input: (v) => { o.cities = v; } });
   let magic = A ? magicOf(A) : o.magic ?? 1;

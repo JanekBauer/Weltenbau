@@ -13,7 +13,7 @@ import { tidy } from '../core/history/play';
 import { tidyProvinces } from '../core/history/provinces';
 import { Teller } from '../core/history/teller';
 import { STEP, type Age, type Happening, type Story } from '../core/history/types';
-import type { Power } from '../core/powers';
+import { everything, type Power } from '../core/powers';
 import type { Named, Place } from '../core/places';
 import type { Nature, NatureInput } from '../core/nature';
 import NatureWorker from '../core/nature.worker?worker&inline';
@@ -216,11 +216,11 @@ export class Session {
   single = false;
   /** So viele Jahre geht ein Schritt der Völker */
   stride = 1;
-  /** Schaltet den Handbetrieb ein (Liste dessen, was trotzdem von selbst geschieht) oder aus. Gehört wie der Name nicht zu Rückgängig. */
-  setSelf(self?: Power[]) {
+  /** Schaltet den Handbetrieb ein (die Zeit wartet auf den Knopf) oder aus. Gehört wie der Name nicht zu Rückgängig. */
+  setByHand(on: boolean) {
     if (this.busy !== 'nein') return;
     this.finish();
-    this.world.self = self;
+    this.world.self = on ? everything() : undefined;
     this.onChange(); this.onCommit();
   }
   /** Lässt die Völker genau so viele Jahre erleben. */
