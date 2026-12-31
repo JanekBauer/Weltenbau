@@ -25,6 +25,8 @@ import { coastText } from './coasttexts';
 import { quakeText } from './quaketexts';
 import { currentText, depthText } from './seatexts';
 import { rockText, section } from './rocktexts';
+import { eonAt } from '../core/eons';
+import { eonSection, eonsOf } from './eontexts';
 import { heightLike } from './earthtexts';
 import { PlatePage, type PlateActions, type PlateState } from './plates';
 import { landingAt } from '../core/history/harbors';
@@ -58,6 +60,7 @@ export class Panel {
   private events = h('ol', { class: 'events' });
   private eventKey = '';
   private earth: HTMLElement[];
+  private times = h('section', {});
   private hand = h('div', { class: 'stack' });
   private backBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Eine Seite zurück', onclick: () => this.act.back() }, icon('seite'));
   private grip = h('button', { type: 'button', class: 'grip', 'aria-label': 'Blatt größer oder kleiner' });
@@ -70,7 +73,7 @@ export class Panel {
     this.warm = slider('Wärme', { min: -12, max: 12, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} °C` : 'wie auf der Erde'), input: (v) => act.climate({ warm: v }), change: act.commit });
     this.wet = slider('Regen', { min: 40, max: 200, step: 10, value: 100, text: (v) => (v === 100 ? 'wie auf der Erde' : `${v} %`), input: (v) => act.climate({ wet: v / 100 }), change: act.commit });
     this.earth = [h('section', { class: 'place' }, h('header', {}, h('h2', {}, 'Diese Welt'), h('button', { type: 'button', class: 'icon', 'aria-label': 'Schließen', onclick: () => act.close() }, icon('zu'))), this.facts, this.plates, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')), this.hand,
-      h('section', {}, h('h2', {}, 'Was geschah'), this.events)];
+      this.times, h('section', {}, h('h2', {}, 'Was geschah'), this.events)];
     const bar = h('div', { class: 'sheetbar' }, this.backBtn, this.grip, h('button', { type: 'button', class: 'icon', 'aria-label': 'Blatt schließen', onclick: () => act.close() }, icon('zu')));
     this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, bar, note.el, trip.el, nature.el, this.place, this.plate.el, story.el, ...this.earth);
     this.sheet();
@@ -124,6 +127,10 @@ export class Panel {
     for (const p of w.f.plate) size.set(p, (size.get(p) ?? 0) + 1);
     this.plates.replaceChildren('Die größten Platten: ', ...[...size].sort((a, b) => b[1] - a[1]).slice(0, 5).flatMap(([p, n], i) => [i ? ', ' : '', h('button', { type: 'button', class: 'ref', onclick: () => this.act.showPlate(p) }, plateName(w, p)), ` (${Math.round((n / w.cells) * 100)} %)`]), '.');
     this.drawEvents();
+    if (s.busy !== 'nein') { for (const b of this.times.querySelectorAll('button')) b.disabled = true; return; }
+    const list = eonsOf(s);
+    this.times.hidden = list.length < 2;
+    this.times.replaceChildren(...eonSection(s, list, eonAt(list, w.t), (t) => s.seek(t)));
   }
 
   /** Regler auf den Stand der Welt bringen, auch wenn die Seitenleiste zu ist */

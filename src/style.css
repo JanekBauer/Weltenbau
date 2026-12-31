@@ -650,6 +650,7 @@ p.legend { line-height: 1.25; }
 .epochs summary i { flex: none; width: 11px; height: 11px; border-radius: 2px; background: var(--soft); } .epochs summary small { margin-left: auto; white-space: nowrap; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .epochs .now summary span { font-weight: 700; } .epochs summary:hover { background: var(--wash); }
 :is(.epochs, .bands) i.aufbruch { background: #6f9a4a; } :is(.epochs, .bands) i.sterben { background: #3b3b46; } :is(.epochs, .bands) i.vormacht { background: #7a5bb0; } :is(.epochs, .bands) i.krieg { background: #a8174f; } :is(.epochs, .bands) i.aufruhr { background: #d0702a; } :is(.epochs, .bands) i.kaelte { background: #7fb3cf; } :is(.epochs, .bands) i.frieden { background: #2f8f86; } :is(.epochs, .bands) i.bluete { background: #d9ab2b; }
+:is(.epochs, .bands) i.urkontinent { background: #a5462a; } :is(.epochs, .bands) i.trennung { background: #d9a02b; } :is(.epochs, .bands) i.vielfalt { background: #2f8f86; } :is(.epochs, .bands) i.annaeherung { background: #6a4c93; }
 .phone .epochs summary { min-height: 46px; }
 
 .jump { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0 -6px; } .jump button { min-height: 32px; padding: 0 6px; border-radius: 4px; font-size: 16px; color: var(--blue); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; } .jump button:hover { background: var(--wash); }
