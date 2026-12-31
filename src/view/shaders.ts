@@ -989,6 +989,10 @@ void main() {
   gl_Position = vec4((uMid.x * 2.0 / uView.x - 1.0) * z + uFocal * dot(v, uRight) * 2.0 / uView.x, (1.0 - uMid.y * 2.0 / uView.y) * z + uFocal * dot(v, uUp) * 2.0 / uView.y,
     (z * (uFar + uNear) - 2.0 * uFar * uNear) / (uFar - uNear), z);
 }`;
+/** Die Ecken hat `reliefVert` schon gerechnet und aufgehoben, Tiefe und Bild holen sie nur noch ab. */
+export const liftedVert = `${HEAD}
+in vec3 position; in vec4 side; out vec3 vWorld; invariant gl_Position;
+void main() { vWorld = position; gl_Position = side; }`;
 /** Nur Tiefe: Danach rechnet der teure Teil bloß noch, was wirklich zu sehen ist. */
 export const depthFrag = `${HEAD}
 out vec4 o; void main() { o = vec4(0.0); }`;

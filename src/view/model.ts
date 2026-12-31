@@ -65,6 +65,20 @@ export function drawShip(g: G, pennant: string, dark = false) {
 
 /** Glut und Dampf über dem Krater eines tätigen Vulkans, der Krater liegt bei null. Der Berg selbst steckt im Gelände (`cones.ts`). */
 export function fume(g: G, night: boolean, dice: number, cone = 1, steam = false) {
+  if (!steam && !plume(dice)) return;
+  // Schärfer als nötig, damit man dem Bild das Vergrößern nicht ansieht
+  const m = g.getTransform(), fine = Math.max(2, Math.min(8, 2 ** Math.ceil(Math.log2(Math.hypot(m.a, m.b) || 1)))), key = [night, dice, cone, steam, fine].join();
+  let puff = puffs.get(key);
+  if (!puff) {
+    if (puffs.size > 60) puffs.clear();
+    puff = document.createElement('canvas'); puff.width = puff.height = 70 * fine;
+    const c = puff.getContext('2d')!; c.scale(fine, fine); c.translate(25, 47); paintFume(c, night, dice, cone, steam); puffs.set(key, puff);
+  }
+  g.drawImage(puff, -25, -47, 70, 70);
+}
+/** Fertige Bilder von Dampf und Glut. Jede Fahne besteht aus 26 Farbverläufen, in jedem Bild neu gerechnet bremste das die Bewegung. */
+const puffs = new Map<string, HTMLCanvasElement>();
+function paintFume(g: G, night: boolean, dice: number, cone: number, steam: boolean) {
   const smoke = steam ? 0.5 : cone === 2 ? Math.min(0.5, plume(dice)) : plume(dice), top = 0; if (!smoke) return;
   if (night && !steam) { const s = 20, glow = g.createRadialGradient(0, 0, 0, 0, 0, s); glow.addColorStop(0, 'rgba(255,140,60,.8)'); glow.addColorStop(0.35, 'rgba(225,75,30,.35)'); glow.addColorStop(1, 'rgba(210,60,20,0)'); g.fillStyle = glow; g.fillRect(-s, -s, 2 * s, 2 * s); }
   // Dampf: ein schmaler Schleier, der aufsteigt, breiter und blasser wird und mit dem Wind abdriftet

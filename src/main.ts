@@ -466,13 +466,16 @@ function tick(now: number) {
   const vents = drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0;
   const formed = typeof vents === 'number' && vents > 0;
   view.vents = formed ? ventsOf(s) : []; view.scapes = formed ? scapesOf(s) : [];
-  view.draw();
-  overlay.draw({ only: st.mark, vents, plates: st.tool === 'platten', selected: st.selected, marker: st.page?.kind === 'natur' ? st.pin : st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', wonders: st.layer === 'wunder', herds: st.layer === 'wanderungen' ? (target.season ? view.season : null) : undefined, divides: groundShown() === 'flussgebiete', ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
-  storyMap.dark = view.dark > 0.5;
-  const air = s.nature?.climate, tilt = -Math.cos(2 * Math.PI * view.season);
-  storyMap.frost = air && view.seasonMix > 0.5 && natural() ? (c) => air.sea[c] - 0.006 * Math.max(0, s.world.f.height[c] - s.world.sea) + air.swing[c] * Math.max(-1, Math.min(1, s.sphere.pos[3 * c + 1] * 6)) * tilt < -1 : null;
-  if (A) storyMap.draw({ war: st.page?.kind === 'krieg' ? st.page.id : undefined, layer: mix.names === 'voelker' ? 'voelker' : paintedLayer(), realms: mix.names === 'reiche', city: st.page?.kind === 'stadt' ? st.page.id : -1, village: st.page?.kind === 'dorf' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, good: st.page?.kind === 'ware' ? st.page.id : -1, way: st.page?.kind === 'weg' ? st.page.id : undefined, stops: st.page?.kind === 'schatz' ? relicTrail(s.story!, A, st.page.id).map((t) => A.cities[t.city].cell) : undefined, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
-  placeMap.draw(st.tool === 'platten' ? null : placesOf(s), { show: naming(), style: view.style, dark: view.dark > 0.5, taken: [...(A ? storyMap.taken : []), ...overlay.noteBoxes], chosen: st.page?.kind === 'natur' ? st.page.id : undefined });
+  // Blick und Boden bleiben für das ganze Bild gleich
+  cam.still(() => {
+    view.draw();
+    overlay.draw({ only: st.mark, vents, plates: st.tool === 'platten', selected: st.selected, marker: st.page?.kind === 'natur' ? st.pin : st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', wonders: st.layer === 'wunder', herds: st.layer === 'wanderungen' ? (target.season ? view.season : null) : undefined, divides: groundShown() === 'flussgebiete', ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
+    storyMap.dark = view.dark > 0.5;
+    const air = s.nature?.climate, tilt = -Math.cos(2 * Math.PI * view.season);
+    storyMap.frost = air && view.seasonMix > 0.5 && natural() ? (c) => air.sea[c] - 0.006 * Math.max(0, s.world.f.height[c] - s.world.sea) + air.swing[c] * Math.max(-1, Math.min(1, s.sphere.pos[3 * c + 1] * 6)) * tilt < -1 : null;
+    if (A) storyMap.draw({ war: st.page?.kind === 'krieg' ? st.page.id : undefined, layer: mix.names === 'voelker' ? 'voelker' : paintedLayer(), realms: mix.names === 'reiche', city: st.page?.kind === 'stadt' ? st.page.id : -1, village: st.page?.kind === 'dorf' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, good: st.page?.kind === 'ware' ? st.page.id : -1, way: st.page?.kind === 'weg' ? st.page.id : undefined, stops: st.page?.kind === 'schatz' ? relicTrail(s.story!, A, st.page.id).map((t) => A.cities[t.city].cell) : undefined, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
+    placeMap.draw(st.tool === 'platten' ? null : placesOf(s), { show: naming(), style: view.style, dark: view.dark > 0.5, taken: [...(A ? storyMap.taken : []), ...overlay.noteBoxes], chosen: st.page?.kind === 'natur' ? st.page.id : undefined });
+  });
   if (moving) viewDirty = true;
   if ((viewDirty || movingUntil) && !frame) frame = requestAnimationFrame(tick);
 }

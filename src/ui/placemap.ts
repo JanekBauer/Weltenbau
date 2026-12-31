@@ -42,7 +42,11 @@ const FACE = 'Alegreya, Georgia, serif';
 export class PlaceMap {
   private g: CanvasRenderingContext2D;
   private spots: { id: number; at: [number, number, number][] }[] = [];
-  constructor(canvas: HTMLCanvasElement, private cam: Camera) { this.g = canvas.getContext('2d')!; }
+  constructor(canvas: HTMLCanvasElement, private cam: Camera) {
+    this.g = canvas.getContext('2d')!;
+    // Solange die Schrift noch lädt, gelten die Breiten einer Ersatzschrift
+    document.fonts?.addEventListener?.('loadingdone', () => this.known.clear());
+  }
 
   /** `taken`: Flächen, die schon mit Städten und anderen Namen belegt sind */
   draw(A: Atlasse | null, o: { show: Naming; style: number; dark?: boolean; taken: Box[]; chosen?: number; more?: number }) {
@@ -54,6 +58,7 @@ export class PlaceMap {
     g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     const list = this.order(A).filter(({ p, reach }) => reach / near > (p.kind === K.Wald || p.kind === K.Grasland || p.kind === K.Tundra ? 150 : p.kind === K.Fluss ? 90 : 26) && (o.show === 'alles' || (isWater(p.kind) && p.kind !== K.Fluss) || p === chosen));
     if (o.show === 'alles') for (const { p, reach } of list) if (isMark(p.kind)) this.sign(p, reach / near, p === chosen ? look.mark : LOOKS[p.kind].tone[night ? 1 : 0], night ? '10,24,35' : look.halo, boxes);
+    const m = g.getTransform();
     let left = Math.round((cam.w * cam.h) / 17000 + 10) * (o.more ?? 1);
     for (const { p, reach } of chosen ? [...list.filter((x) => x.p === chosen), ...list.filter((x) => x.p !== chosen)] : list) {
       if (left <= 0) break;
@@ -62,8 +67,7 @@ export class PlaceMap {
       // Ein Name, der größer wäre als sein Gebiet, gehört nicht auf die Karte. Wer nah heran ist, braucht keinen Kontinent mehr.
       if (p.kind === K.Kontinent && long > cam.w * 1.6) continue;
       const size = Math.min(L.most, L.size * Math.max(1, (long / 260) ** 0.35)), text = p.kind === K.Kontinent || p.kind === K.Ozean ? name.toUpperCase() : name;
-      g.font = `${isWater(p.kind) ? 'italic ' : ''}${L.weight} ${size}px ${FACE}`;
-      const letters = [...text], widths = letters.map((c) => g.measureText(c).width), bare = widths.reduce((a, b) => a + b, 0);
+      const font = `${isWater(p.kind) ? 'italic ' : ''}${L.weight} ${size}px ${FACE}`, { letters, widths, bare } = this.measure(font, text);
       const small = isMark(p.kind) || p.kind === K.Insel || p.kind === K.Vulkan || p.kind === K.See || p.kind === K.Meerenge || p.kind === K.Landenge;
       if (bare > long * (small ? 2.2 : 0.95) && p !== chosen) continue;
       const gap = Math.max(0, Math.min(L.wide * size, (long * 0.72 - bare) / Math.max(1, letters.length - 1))), full = bare + gap * (letters.length - 1);
@@ -72,9 +76,11 @@ export class PlaceMap {
       let put = small && bare > long * 0.8 ? null : this.along(p, full, widths, gap, size, busy);
       if (!put && small && mid) put = this.beside(mid, widths, size, p.kind === K.See || p.kind === K.Meerenge || p.kind === K.Landenge ? 0 : Math.min(14, long / 2) + size * 0.7, busy);
       if (!put) continue;
+      g.font = font;
       const tone = p === chosen ? look.mark : L.tone[night ? 1 : 0];
       g.globalAlpha = 1; g.strokeStyle = `rgba(${night ? '10,24,35' : look.halo},${isWater(p.kind) && p.kind !== K.Fluss ? 0.35 : 0.72})`; g.lineWidth = 3; g.fillStyle = tone;
-      for (const fill of [false, true]) put.forEach(([x, y, turn], i) => { g.save(); g.translate(x, y); g.rotate(turn); if (fill) g.fillText(letters[i], 0, 0); else g.strokeText(letters[i], 0, 0); g.restore(); });
+      for (const fill of [false, true]) put.forEach(([x, y, turn], i) => { const c = Math.cos(turn), s = Math.sin(turn); g.setTransform(m.a * c + m.c * s, m.b * c + m.d * s, m.c * c - m.a * s, m.d * c - m.b * s, m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f); if (fill) g.fillText(letters[i], 0, 0); else g.strokeText(letters[i], 0, 0); });
+      g.setTransform(m);
       for (const [x, y] of put) boxes.push([x - size * 0.5, y - size * 0.6, x + size * 0.5, y + size * 0.6]);
       this.spots.push({ id: p.id, at: put.map(([x, y]) => [x, y, size * 0.7]) });
       left--;
@@ -91,6 +97,19 @@ export class PlaceMap {
     g.strokeStyle = `rgba(${halo},.85)`; g.lineWidth = 3.6; g.stroke();
     if (p.kind === K.Gipfel) { g.fillStyle = color; g.fill(); } else { g.strokeStyle = color; g.lineWidth = 1.8; g.stroke(); }
     boxes.push([x - r, y - r, x + r, y + r]);
+  }
+  private known = new Map<string, { letters: string[]; widths: number[]; bare: number }>();
+  /** Breite je Buchstabe. Beim Verschieben bleibt die Schrift gleich, dann muss niemand neu messen. */
+  private measure(font: string, text: string) {
+    const key = `${font}|${text}`;
+    let k = this.known.get(key);
+    if (!k) {
+      if (this.known.size > 1500) this.known.clear();
+      this.g.font = font;
+      const letters = [...text], widths = letters.map((c) => this.g.measureText(c).width);
+      this.known.set(key, (k = { letters, widths, bare: widths.reduce((a, b) => a + b, 0) }));
+    }
+    return k;
   }
   private sorted?: { of: Atlasse['places']; list: { p: Place; reach: number }[] };
   /** Wichtige Orte zuerst. `reach` ist die Länge in km, die für den Namen da ist. */
@@ -122,27 +141,35 @@ export class PlaceMap {
     }
     for (let line of runs) {
       if (line.length < 2) continue;
+      // Liegt der ganze Lauf auf einer Seite außerhalb des Bilds, passt dort auch kein Name hin
+      const pad = size, out = (k: 0 | 1, far: number) => line.every((q) => q[k] < -pad) || line.every((q) => q[k] > far + pad);
+      if (out(0, cam.w) || out(1, cam.h)) continue;
       // Zacken der Zellen glätten, sonst tanzen die Buchstaben
       for (let k = 0; k < (river ? 3 : 1); k++) line = line.map((q, i) => (i && i < line.length - 1 ? [(line[i - 1][0] + 2 * q[0] + line[i + 1][0]) / 4, (line[i - 1][1] + 2 * q[1] + line[i + 1][1]) / 4] : q));
       const at = [0];
       for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
       const total = at[at.length - 1];
       if (total < full) continue;
-      const point = (s: number) => { let i = 1; while (i < at.length - 1 && at[i] < s) i++; const t = (s - at[i - 1]) / (at[i] - at[i - 1] || 1), [a, b] = [line[i - 1], line[i]]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+      const point = (s: number) => { let i = 1, end = at.length - 1; while (i < end) { const half = (i + end) >> 1; if (at[half] < s) i = half + 1; else end = half; } const t = (s - at[i - 1]) / (at[i] - at[i - 1] || 1), [a, b] = [line[i - 1], line[i]]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
       const turnAt = (s: number, w: number) => { const a = point(Math.max(0, s - w)), b = point(Math.min(total, s + w)); return Math.atan2(b[1] - a[1], b[0] - a[0]); };
       for (const share of river ? [0.5, 0.35, 0.65, 0.2, 0.8] : [0.5, 0.42, 0.58]) {
         const from = (total - full) * share, back = point(from)[0] > point(from + full)[0], out: [number, number, number][] = [];
-        let s = 0, bent = false;
-        widths.forEach((w) => {
-          const m = from + (back ? full - s - w / 2 : s + w / 2), [x, y] = point(m), turn = turnAt(m, size * 1.1) + (back ? Math.PI : 0), up = river ? size * 0.75 : 0;
-          const r = Math.atan2(Math.sin(turn), Math.cos(turn)), old = out[out.length - 1]?.[2];
-          if (Math.abs(r) > 1.75 || (old !== undefined && Math.abs(Math.atan2(Math.sin(r - old), Math.cos(r - old))) > 0.5)) bent = true;
-          out.push([x + Math.sin(r) * up, y - Math.cos(r) * up, r]);
+        let s = 0, fits = true;
+        // Sobald ein Buchstabe nicht passt, ist die Stelle verloren, der Rest muss nicht mehr gerechnet werden
+        for (let i = 0; i < widths.length && fits; i++) {
+          const w = widths[i], m = from + (back ? full - s - w / 2 : s + w / 2), [x, y] = point(m), turn = turnAt(m, size * 1.1) + (back ? Math.PI : 0), up = river ? size * 0.75 : 0;
+          const r = Math.atan2(Math.sin(turn), Math.cos(turn)), old = out[i - 1], here: [number, number, number] = [x + Math.sin(r) * up, y - Math.cos(r) * up, r];
+          if (Math.abs(r) > 1.75) fits = false;
+          if (old) {
+            // In engen Schleifen rücken Buchstaben ineinander oder auseinander, dann lieber eine andere Stelle
+            const want = (widths[i - 1] + w) / 2 + gap, is = Math.hypot(here[0] - old[0], here[1] - old[1]), kink = r - old[2];
+            if (Math.abs(Math.atan2(Math.sin(kink), Math.cos(kink))) > 0.5 || is < want * 0.8 || is > want * 1.3) fits = false;
+          }
+          out.push(here);
           s += w + gap;
-        });
-        // In engen Schleifen rücken Buchstaben ineinander oder auseinander, dann lieber eine andere Stelle
-        if (out.some(([x, y], i) => { if (!i) return false; const want = (widths[i - 1] + widths[i]) / 2 + gap, is = Math.hypot(x - out[i - 1][0], y - out[i - 1][1]); return is < want * 0.8 || is > want * 1.3; })) bent = true;
-        if (!bent && this.free(out, size, boxes)) return out;
+          fits &&= this.free([here], size, boxes);
+        }
+        if (fits) return out;
       }
     }
     return null;

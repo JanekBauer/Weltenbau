@@ -109,20 +109,22 @@ export class Overlay {
       const q = cam.mode === 'relief' ? cam.toScreen(ahead(at, eastNorth(at)[0], 0.01)) : null, near = q ? Math.hypot(q[0] - p[0], q[1] - p[1]) / (0.01 * cam.scale) : 1, k = size * big * Math.max(0.5, Math.min(1.15, near));
       seen.push({ y: p[1], draw: () => { g.save(); g.translate(p[0], p[1]); g.scale(k, k); draw(); g.restore(); } });
     };
+    // Rauch reicht gut zwei Bergbreiten weit
+    const inView = (p: [number, number], room: number) => p[0] > -room && p[1] > -room && p[0] < cam.w + room && p[1] < cam.h + room;
     for (const v of vents) {
       if (pen) { const q = cam.toScreen(v.at), k = size * (0.7 + 0.5 * v.dice); if (q) this.sights.push({ x: q[0], y: q[1], r: 12 * k, high: 24 * k, kind: 'vulkan', name: 'Vulkan', at: v.at }); put(v.at, 0.7 + 0.5 * v.dice, () => inkVolcano(g, way.ink, way.paper, v.live, v.dice, v.cone)); continue; }
       // Der Berg selbst gehört zum Gelände (`view/cones.ts`), hier kommen nur Glut und Dampf dazu
       const q = cam.toScreen(v.at), top = cam.toScreen(v.at, coneHigh(v, high, km)), r = (km / RADIUS_KM) * cam.scale;
       if (!q || !top) continue;
       this.sights.push({ x: q[0], y: q[1], r: 0.7 * r, high: Math.max(0, q[1] - top[1]), kind: 'vulkan', name: 'Vulkan', at: v.at });
-      if (v.live) seen.push({ y: q[1], draw: () => { g.save(); g.translate(top[0], top[1]); const k = r / 23; g.scale(k, k); fume(g, way === 2, v.dice, v.cone); g.restore(); } });
+      if (v.live && inView(top, 2.1 * r)) seen.push({ y: q[1], draw: () => { g.save(); g.translate(top[0], top[1]); const k = r / 23; g.scale(k, k); fume(g, way === 2, v.dice, v.cone); g.restore(); } });
     }
     if (!pen) for (const v of scapesOf(this.s)) {
       // Auch das Wunder selbst gehört zum Gelände (`view/scapes.ts`)
       const s = scapeSize(v, cam), q = cam.toScreen(v.at), top = cam.toScreen(v.at, s.high * SCAPE_HIGH[v.kind]), r = (s.km / RADIUS_KM) * cam.scale;
       if (!q || !top) continue;
       this.sights.push({ x: q[0], y: q[1], r: 0.6 * r, high: Math.max(0, q[1] - top[1]), kind: 'wunder', name: WONDERS[v.kind].name, at: v.at });
-      if (v.kind === WonderKind.Geysire) seen.push({ y: q[1], draw: () => { g.save(); g.globalAlpha = s.show; g.translate(q[0], q[1]); const k = r / 34; g.scale(k, k); fume(g, way === 2, v.dice, 1, true); g.restore(); } });
+      if (v.kind === WonderKind.Geysire && inView(q, 1.4 * r)) seen.push({ y: q[1], draw: () => { g.save(); g.globalAlpha = s.show; g.translate(q[0], q[1]); const k = r / 34; g.scale(k, k); fume(g, way === 2, v.dice, 1, true); g.restore(); } });
     } else for (const w of wondersOf(this.s)) {
       const at = this.s.sphere.at(w.cell), q = cam.toScreen(at), k = this.wonderSize();
       if (q) this.sights.push({ x: q[0], y: q[1], r: 12 * k, high: Math.max(0, (WONDER_HIGH[w.kind] - 12) * k), kind: 'wunder', name: WONDERS[w.kind].name, at });
