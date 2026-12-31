@@ -53,6 +53,8 @@ export function buildGround(S: Sphere, w: Pick<World, 'f' | 'sea'>, N: Pick<Natu
   return { S, ...lie(S, wet, coast, h, w.sea, N.land, N.rivers, area), flow: N.rivers.flow, land: Int32Array.from(list), wet, coast, river, fish, volcano, biome: N.land.biome, fertile: N.land.fertile, ore: N.land.ore, height: h, days, area };
 }
 
+/** Fläche in km², auf der sich leben lässt. Danach richtet sich der Abstand der Städte. */
+export const habitableOf = (G: Pick<Ground, 'land' | 'fertile' | 'area'>) => Math.max(1, G.land.reduce((a, c) => a + (G.fertile[c] > 0.12 ? G.area : 0), 0));
 export const isOre = (o: number) => o >= Ore.Eisen;
 export function km(S: Sphere, a: number, b: number): number {
   const p = S.pos, d = p[a * 3] * p[b * 3] + p[a * 3 + 1] * p[b * 3 + 1] + p[a * 3 + 2] * p[b * 3 + 2];

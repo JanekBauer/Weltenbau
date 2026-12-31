@@ -9,6 +9,7 @@ import { yieldOf } from './seasons';
 import { GOODS, harvest } from './trade';
 import { NO_CITY, NO_FOLK, NO_REALM, alive, type Age, type City, type Route } from './types';
 import type { Teller } from './teller';
+import { RIPE } from './villages';
 
 /** Menschen, die eine Zelle ernährt */
 export function room(A: Age, G: Ground, c: number, folk: number): number {
@@ -62,25 +63,28 @@ export function sailYear(A: Age, G: Ground, T: Teller) {
 }
 
 const WOODS = new Set<number>([Biome.Regenwald, Biome.Laubwald, Biome.Mischwald, Biome.Nadelwald]);
-const placeOf = (G: Ground, c: number): Place => ({ coast: G.haven[c] >= HAVEN, river: !!G.river[c], hill: G.height[c] > 600 || G.biome[c] === Biome.Fels, wood: WOODS.has(G.biome[c]) });
+export const placeOf = (G: Ground, c: number): Place => ({ coast: G.haven[c] >= HAVEN, river: !!G.river[c], hill: G.height[c] > 600 || G.biome[c] === Biome.Fels, wood: WOODS.has(G.biome[c]) });
 export function addCity(A: Age, G: Ground, T: Teller, cell: number, culture: number, realm: number, name?: string): City {
-  const k = A.cultures[culture], taken = new Set(A.cities.map((c) => c.name));
+  const k = A.cultures[culture], taken = new Set([...A.cities, ...(A.villages ?? [])].map((c) => c.name)), old = A.villages?.find((v) => v.cell === cell);
   const at = placeOf(G, cell);
-  const n = name ?? freshName(() => cityName(T.r, k.speech, at), A.cities.filter((c) => alive(c) && km(G.S, c.cell, cell) < 1600).map((c) => c.name), taken);
+  const n = old?.name ?? name ?? freshName(() => cityName(T.r, k.speech, at), A.cities.filter((c) => alive(c) && km(G.S, c.cell, cell) < 1600).map((c) => c.name), taken);
   const c: City = {
     id: A.cities.length, name: n, cell, founded: A.year, culture, faith: k.faith, realm, pop: 400 + 0.02 * A.pop[cell], wealth: 100, unrest: 0, port: G.haven[cell] >= HAVEN,
     under: [[A.year, realm]], made: GOODS.map(() => 0), has: GOODS.map(() => 0), price: GOODS.map((g) => g.base), rural: 0, why: reasons(G, cell),
   };
+  if (old) { c.hamlet = old.since; A.villages = A.villages!.filter((v) => v !== old); }
   A.cities.push(c);
   return c;
 }
 
-/** Sucht Plätze für neue Städte. Es muss Wasser, Leute und einen Grund geben (sites.ts). Wo viel für eine Stadt spricht, liegen sie dichter. */
+/** Üblicher Abstand zwischen Städten in km. Er sinkt mit dem Wissen. */
+export const gapOf = (A: Age, most: number, habitable: number) => 0.72 * Math.sqrt(habitable / most) * (1.3 - 0.5 * Math.min(1, Math.max(0, ...A.cultures.map((k) => k.tech)) * 1.4));
+/** Welche Dörfer jetzt zu Städten werden. Es muss Wasser, Leute und einen Grund geben (sites.ts). Wo viel für eine Stadt spricht, liegen sie dichter. */
 export function findSites(A: Age, G: Ground, most: number, habitable: number, traffic?: Float32Array): number[] {
-  const { S } = G, towns = A.cities.filter(alive), tech = Math.max(0, ...A.cultures.map((k) => k.tech));
+  const { S } = G, towns = A.cities.filter(alive);
   if (towns.length >= most) return [];
-  const gap = 0.72 * Math.sqrt(habitable / most) * (1.3 - 0.5 * Math.min(1, tech * 1.4)), list: [number, number, number][] = [];
-  for (const c of G.land) {
+  const gap = gapOf(A, most, habitable), from = A.villages?.filter((v) => A.year - v.since >= RIPE).map((v) => v.cell) ?? G.land, list: [number, number, number][] = [];
+  for (const c of from) {
     const mine = isOre(G.ore[c]);
     if (A.pop[c] < (mine ? 5 : G.area * 0.6)) continue;
     let p = A.pop[c], k = 1;

@@ -5,6 +5,9 @@ import { BUSY, anchorsOf, harborNeeds, harborYear, landingYear, trafficOf } from
 import { Historian, begin, defaultStart } from '../src/core/history/history';
 import { digYear, findSites } from '../src/core/history/settle';
 import { HAVEN, Trait, WHY, WHY_TEXTS, gradeOf, hasWater, lacks, merits, worth } from '../src/core/history/sites';
+import { RIPE, villageYear, villagers } from '../src/core/history/villages';
+import { packAge, ageHead, unpackAge } from '../src/core/history/pack';
+import { villageHope, villageStory } from '../src/ui/villagepage';
 import { Teller } from '../src/core/history/teller';
 import { travel } from '../src/core/history/travel';
 import { NO_FOLK, alive, type Age } from '../src/core/history/types';
@@ -93,5 +96,38 @@ describe('Häfen', () => {
   it('lassen sich auch von Hand gründen', () => {
     const A = structuredClone(base), spot = [...G.land].find((c) => G.haven[c] >= HAVEN && A.folk[c] !== NO_FOLK && !A.cities.some((x) => x.cell === c))!;
     placeCity(A, G, spot); expect(A.cities.at(-1)!.port).toBe(true); expect(A.cities.at(-1)!.why).toContain(WHY.Hafen);
+  });
+});
+describe('Dörfer', () => {
+  it('stehen nur, wo Leute, Wasser und ein Grund zusammenkommen', () => {
+    const list = base.villages!, towns = base.cities.filter(alive);
+    expect(list.length).toBeGreaterThan(20);
+    expect(new Set([...list, ...base.cities].map((x) => x.name)).size).toBe(list.length + base.cities.length);
+    for (const v of list) {
+      expect(hasWater(G, v.cell)).toBe(true); expect(v.why.length).toBeGreaterThan(0); expect(base.folk[v.cell]).not.toBe(NO_FOLK);
+      expect(towns.some((t) => t.cell === v.cell)).toBe(false); expect(villagers(base, v)).toBeLessThanOrEqual(base.pop[v.cell]);
+      expect(villageStory(base, G, v)).toContain(v.name); expect(villageHope(base, G, v)).toBeTruthy();
+    }
+  });
+  it('werden zu Städten und vergeben ihren Namen dabei weiter', () => {
+    expect(base.cities.filter((c) => c.hamlet !== undefined).length).toBeGreaterThan(base.cities.length * 0.6);
+    for (const c of base.cities) if (c.hamlet !== undefined) expect(c.founded).toBeGreaterThanOrEqual(c.hamlet);
+    const A = structuredClone(base), v = A.villages![0], c = placeCity(A, G, v.cell);
+    expect(c.name).toBe(v.name); expect(c.hamlet).toBe(v.since); expect(A.villages!.some((x) => x.cell === v.cell)).toBe(false);
+    for (const x of A.villages!) x.since = A.year - RIPE + 1;
+    expect(findSites(A, G, 999, 1e8)).toEqual([]);
+  });
+  it('vergehen ohne Leute und entstehen in alten Dateien von selbst', () => {
+    const A = structuredClone(base), v = A.villages![0];
+    A.folk[v.cell] = NO_FOLK; A.pop[v.cell] = 0;
+    villageYear(A, G, A.found, 1e8);
+    expect(A.villages!.some((x) => x.cell === v.cell)).toBe(false);
+    delete A.villages; villageYear(A, G, A.found, 1e8);
+    expect(A.villages!.length).toBeGreaterThan(20);
+  });
+  it('bleiben beim Speichern erhalten, Unsinn fällt weg', () => {
+    const head = JSON.parse(JSON.stringify(ageHead(base, true)));
+    head.villages.push({ cell: -4 }, null);
+    expect(unpackAge(head, packAge(base), 99).villages).toEqual(base.villages);
   });
 });

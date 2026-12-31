@@ -34,7 +34,10 @@ describe('Herrscherhäuser', () => {
     const seats = A.realms.filter(alive).map((r) => { const p = rulerOf(A, r)!; expect(living(p)).toBe(true); expect(seatOf(A, p)).toBe(r); expect(p.at).toBe(r.id); expect(r.ruler.name).toBe(calledOf(p)); expect(r.ruler.house).toBe(A.houses![p.house].name); return p.id; });
     expect(new Set(seats).size).toBe(seats.length);
     for (const p of A.people!) if (seatOf(A, p)) expect(seats).toContain(p.id);
-    for (const r of A.realms.filter(alive)) if (!grown(A, rulerOf(A, r)!)) expect(living(person(A, r.ruler.regent))).toBe(true);
+    // Fällt ein Regent erst nach dem Hofjahr in einer Schlacht, rückt im nächsten Hofjahr der nächste nach
+    const B = fresh();
+    B.year++; courtYear(B, G, new Teller(B));
+    for (const r of B.realms.filter(alive)) if (!grown(B, rulerOf(B, r)!)) expect(living(person(B, r.ruler.regent))).toBe(true);
   });
   it('kennen für jeden Thron die Reihe der Herrscher', () => {
     for (const r of A.realms) {

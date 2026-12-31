@@ -62,7 +62,7 @@ export function landingYear(A: Age, G: Ground, traffic: Float32Array): number[] 
   }
   A.landings = out;
   // Einer Stadt im Binnenland darf der Hafen direkt vor der Tür liegen, wie Ostia vor Rom
-  const near = Math.max(130, G.S.spacingKm * 1.6), beside = Math.max(40, G.S.spacingKm * 0.7);
+  const near = Math.max(130, G.S.spacingKm * 2.1), beside = Math.max(40, G.S.spacingKm * 0.7);
   return out.filter((l) => l.use >= BUSY && A.folk[l.cell] !== NO_FOLK && hasWater(G, l.cell) && towns.every((t) => km(G.S, t.cell, l.cell) > (G.coast[t.cell] ? near : beside))).sort((a, b) => b.use - a.use).map((l) => l.cell);
 }
 export const landingAt = (A: Age, cell: number) => A.landings?.find((l) => l.cell === cell);

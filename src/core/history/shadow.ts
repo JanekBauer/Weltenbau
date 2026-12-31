@@ -3,6 +3,7 @@ import { clamp } from '../vec';
 import { km, type Ground } from './ground';
 import { ARTS, gifts, knows, ready, setArt } from './lore';
 import { played } from './me';
+import { WHY, hasWater } from './sites';
 import { personName } from './peoples';
 import { addRealm, citiesOf, cityOf, tie } from './politics';
 import { foundProvince } from './provinces';
@@ -99,9 +100,10 @@ function pirates(A: Age, G: Ground, T: Teller) {
     // Lohnt sich nichts mehr, zerstreuen sie sich
     if (A.year - n.since > 15 && take < 0.3 && r() < 0.08) { n.gone = A.year; T.tell('pirat', n.cell, 1, `„${n.name}“ liegt verlassen da. Hier gibt es nichts mehr zu holen.`); continue; }
     if (A.year - n.since > 45 && r() < 0.03) { const k = A.folk[n.cell] !== NO_FOLK ? A.folk[n.cell] : 0; n.captain = personName(r, A.cultures[k].speech); }
-    if (A.year - n.since > 70 && n.ships > 14 && A.owner[n.cell] === NO_REALM && A.folk[n.cell] !== NO_FOLK && r() < 0.02) {
+    if (A.year - n.since > 70 && n.ships > 14 && A.owner[n.cell] === NO_REALM && A.folk[n.cell] !== NO_FOLK && hasWater(G, n.cell) && r() < 0.02) {
       const c = addCity(A, G, T, n.cell, A.folk[n.cell], 0);
       c.port = true;
+      if (!c.why?.length) c.why = [WHY.Hafen]; // Ein gutes Versteck reicht als Grund
       const y = addRealm(A, T, c);
       c.realm = y.id; c.under = [[A.year, y.id]]; c.pop = 4000; c.wealth = Math.min(1e5, n.loot * 0.2); y.gov = 3; y.gold = Math.min(1e5, n.loot * 0.2); y.army = n.ships * 60;
       n.gone = A.year; A.dirty = true;
