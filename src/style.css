@@ -636,7 +636,7 @@ p.legend { line-height: 1.25; }
 
 .jump { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0 -6px; } .jump button { min-height: 32px; padding: 0 6px; border-radius: 4px; font-size: 16px; color: var(--blue); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; } .jump button:hover { background: var(--wash); }
 .phone .jump { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 10px; } .phone .jump button { flex: none; min-height: 44px; }
-.stack { display: grid; justify-items: end; gap: 2px; }
+dd .stack { display: grid; justify-items: end; gap: 2px; }
 .bands { position: absolute; left: 7px; right: 7px; bottom: -1px; height: 7px; } .bands i { position: absolute; top: 0; height: 5px; border-right: 2px solid var(--paper); background: var(--soft); opacity: .55; cursor: pointer; } .bands i:hover, .bands .now { opacity: 1; height: 7px; }
 .clock small { display: block; font-size: 15px; font-weight: 400; line-height: 1.15; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
 .clock.told { width: 196px; line-height: 1.15; }
@@ -644,3 +644,5 @@ p.legend { line-height: 1.25; }
 @media (max-width: 1100px) { .clock small { display: none; } .clock.told { width: auto; } }
 .phone .tooling:not(.single):not(:has(:nth-child(4))) { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); } .phone .tooling:not(.single):not(:has(:nth-child(4))) button { flex-direction: row; min-height: 44px; gap: 8px; font-size: 16px; }
 .way { display: flex; flex-wrap: wrap; gap: 0 5px; align-items: baseline; } .way b { margin-left: auto; font-weight: 500; } .place h2 .dot { margin-right: 8px; }
+
+.around { margin-top: 0; }

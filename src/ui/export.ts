@@ -1,4 +1,5 @@
 /** Höhenkarte und Kartendaten für andere Programme sichern. */
+import { placesOf } from './places';
 import type { Session } from '../app/session';
 import { download, fileName } from '../app/storage';
 import { geoData, greyPng, heightRange, heightRow, realmTable, townTable } from '../core/export';
@@ -43,7 +44,7 @@ export function exportDialog(s: Session, story: boolean, tell: (e: unknown) => v
     h('div', { class: 'field' }, h('label', { for: 'hk-breite' }, 'Größe'), size), act('Höhenkarte sichern', heights),
     h('h3', {}, 'Kartendaten'),
     h('p', {}, `Land${s.nature ? ', Flüsse' : ''}${A ? ', Reiche, Provinzen, Städte, Handelswege und Schlachten' : ''} und deine Notizen als GeoJSON, zum Beispiel für QGIS.${A ? '' : ' Reiche und Städte kommen dazu, wenn du die Völker zeigst.'}`),
-    act('Kartendaten sichern', text('Kartendaten', window.claude ? '.json' : '.geojson', 'application/geo+json', () => JSON.stringify(geoData(s.sphere, w, A, s.nature ?? undefined)))),
+    act('Kartendaten sichern', text('Kartendaten', window.claude ? '.json' : '.geojson', 'application/geo+json', () => JSON.stringify(geoData(s.sphere, w, A, s.nature ?? undefined, placesOf(s) ?? undefined)))),
     A && h('h3', {}, 'Tabellen'), A && h('p', {}, 'Für Excel, Numbers oder Google Tabellen, Stand des gezeigten Jahres.'),
     A && h('div', { class: 'row' }, act('Städte sichern', text('Städte', '.csv', 'text/csv', () => townTable(s.sphere, A))), act('Reiche sichern', text('Reiche', '.csv', 'text/csv', () => realmTable(A)))),
     info));

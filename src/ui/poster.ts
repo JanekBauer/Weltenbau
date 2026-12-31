@@ -14,6 +14,8 @@ import { LAYERS, STORY_LAYERS, isStory, layerNumber, type Layer } from './layers
 import { drawPin } from './notes';
 import { ornament } from './ornament';
 import { Overlay, ventsFor } from './overlay';
+import { PlaceMap } from './placemap';
+import { placesOf } from './places';
 import { StoryMap, paintStory, townLights } from './storymap';
 
 interface Order extends Cut { layer: Layer; style: number; names: boolean; notes: boolean; frame: boolean }
@@ -61,7 +63,9 @@ class Painter {
     g.setTransform(k, 0, 0, k, 0, 0);
     const vents = view.glyphs ? ventsFor(o.layer, o.style, cam) : 0;
     if (vents) new Overlay(out, cam, s).drawVents(vents);
-    if (A && o.names) { const M = new StoryMap(out, cam, { age: A, sphere: s.sphere, world: s.world } as unknown as Session); M.style = o.style; M.models = setting('zeichen') !== 'aus'; M.draw({ layer: o.layer, city: -1, realm: -1, keep: [], trip: null, from: -1, more: 3 }); }
+    let taken: StoryMap['taken'] = [];
+    if (A && o.names) { const M = new StoryMap(out, cam, { age: A, sphere: s.sphere, world: s.world } as unknown as Session); M.style = o.style; M.models = setting('zeichen') !== 'aus'; M.draw({ layer: o.layer, city: -1, realm: -1, keep: [], trip: null, from: -1, more: 3 }); taken = M.taken; }
+    if (o.names) new PlaceMap(out, cam).draw(placesOf(s), { show: setting('naturnamen') === 'aus' ? 'nichts' : o.layer === 'landschaft' || o.layer === 'gelaende' ? 'alles' : 'wasser', style: o.style, taken, more: 3 });
     if (o.notes) for (const n of s.world.notes) {
       const q = cam.toScreen(n.at);
       if (!q || q[0] < 0 || q[1] < 0 || q[0] > cam.w || q[1] > cam.h) continue;
@@ -97,7 +101,7 @@ export function posterDialog(s: Session, view: Camera, now: Layer, small: boolea
     choice<Order['part']>('Was soll aufs Bild?', [['welt', 'Ganze Welt'], ['ausschnitt', 'Gezeigter Ausschnitt']], part, (v) => { part = v; void preview(); }).el,
     h('div', { class: 'pick' }, field(layer, 'Karte zeigt'), field(style, 'Kartenstil'), field(width, 'Größe')),
     choice<Grid>('Spielraster', [['keins', 'Keins'], ['quadrate', 'Quadrate'], ['sechsecke', 'Sechsecke']], grid, (v) => { grid = v; void preview(); }).el, cells,
-    h('div', {}, A && names.el, s.world.notes.length > 0 && notes.el, frame.el),
+    h('div', {}, (A || !!placesOf(s)?.names.size) && names.el, s.world.notes.length > 0 && notes.el, frame.el),
     choice<'png' | 'jpg'>('Dateiart', [['png', 'PNG, beste Qualität'], ['jpg', 'JPEG, kleinere Datei']], format, (v) => { format = v; }).el), h('footer', {}, go));
   d.classList.add('wide');
   const make = () => (painter ??= new Painter(s, small));

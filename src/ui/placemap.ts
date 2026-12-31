@@ -1,0 +1,141 @@
+/** Schreibt die Namen der Natur auf die Karte: Flüsse entlang ihres Laufs, Gebirge und Meere weit gesperrt über ihre ganze Länge. */
+import { PlaceKind as K, isWater, type Place } from '../core/places';
+import type { Vec3 } from '../core/vec';
+import type { Camera } from '../view/camera';
+import { STYLES } from '../view/styles';
+import type { Atlasse } from './places';
+
+type Box = [number, number, number, number];
+/** Was auf die Karte kommt: alles, nur die Namen des Wassers für die ruhigen Flächenkarten, oder nichts */
+export type Naming = 'alles' | 'wasser' | 'nichts';
+interface Look { size: number; most: number; wide: number; tone: [string, string]; weight: number; rank: number }
+/** Schriftgröße in Bildpunkten, größte Sperrung als Vielfaches der Schrift, Farbe auf hellem und auf dunklem Grund, Vorrang */
+const LOOKS: Record<number, Look> = {
+  [K.Kontinent]: { size: 19, most: 26, wide: 1.5, tone: ['#3a3224', '#efe7d2'], weight: 700, rank: 6 },
+  [K.Ozean]: { size: 17, most: 24, wide: 0.9, tone: ['#1d4f68', '#a9d3e6'], weight: 500, rank: 7 },
+  [K.Meer]: { size: 14, most: 20, wide: 0.6, tone: ['#1d4f68', '#a9d3e6'], weight: 500, rank: 5 },
+  [K.See]: { size: 12, most: 15, wide: 0.15, tone: ['#1d4f68', '#a9d3e6'], weight: 500, rank: 2 },
+  [K.Fluss]: { size: 12, most: 15, wide: 0.12, tone: ['#1b5474', '#a9d3e6'], weight: 500, rank: 2.5 },
+  [K.Gebirge]: { size: 13, most: 19, wide: 0.7, tone: ['#5b3517', '#f0d2b0'], weight: 700, rank: 4 },
+  [K.Wueste]: { size: 13, most: 18, wide: 0.6, tone: ['#7a4a12', '#f3d9a4'], weight: 500, rank: 3 },
+  [K.Wald]: { size: 12, most: 16, wide: 0.4, tone: ['#23482c', '#bfe0b8'], weight: 500, rank: 1.5 },
+  [K.Sumpf]: { size: 12, most: 15, wide: 0.4, tone: ['#2f4b3c', '#bfe0c8'], weight: 500, rank: 1 },
+  [K.Insel]: { size: 12, most: 16, wide: 0.3, tone: ['#3a3224', '#efe7d2'], weight: 700, rank: 2.2 },
+  [K.Vulkan]: { size: 11, most: 13, wide: 0, tone: ['#8a2a14', '#ffb59c'], weight: 700, rank: 0.5 },
+};
+const FACE = 'Alegreya, Georgia, serif';
+
+export class PlaceMap {
+  private g: CanvasRenderingContext2D;
+  private spots: { id: number; at: [number, number, number][] }[] = [];
+  constructor(canvas: HTMLCanvasElement, private cam: Camera) { this.g = canvas.getContext('2d')!; }
+
+  /** `taken`: Flächen, die schon mit Städten und anderen Namen belegt sind */
+  draw(A: Atlasse | null, o: { show: Naming; style: number; dark?: boolean; taken: Box[]; chosen?: number; more?: number }) {
+    this.spots = [];
+    if (!A) return;
+    const { g, cam } = this, near = cam.kmPerPx, look = STYLES[o.style], night = look.key === 'nacht' || !!o.dark, boxes = [...o.taken], chosen = A.places.byId.get(o.chosen ?? -1);
+    if (chosen?.kind === K.Fluss) this.course(chosen, look.mark, look.halo);
+    if (o.show === 'nichts') return;
+    g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const list = this.order(A).filter(({ p, reach }) => reach / near > (p.kind === K.Wald ? 150 : p.kind === K.Fluss ? 90 : 26) && (o.show === 'alles' || (isWater(p.kind) && p.kind !== K.Fluss) || p === chosen));
+    let left = Math.round((cam.w * cam.h) / 17000 + 10) * (o.more ?? 1);
+    for (const { p, reach } of chosen ? [...list.filter((x) => x.p === chosen), ...list.filter((x) => x.p !== chosen)] : list) {
+      if (left <= 0) break;
+      const L = LOOKS[p.kind], mid = cam.toScreen(p.at), name = A.names.get(p.id), long = reach / near;
+      if (!name || (p.kind !== K.Fluss && (!mid || mid[0] < -80 || mid[1] < -40 || mid[0] > cam.w + 80 || mid[1] > cam.h + 40))) continue;
+      // Ein Name, der größer wäre als sein Gebiet, gehört nicht auf die Karte. Wer nah heran ist, braucht keinen Kontinent mehr.
+      if (p.kind === K.Kontinent && long > cam.w * 1.6) continue;
+      const size = Math.min(L.most, L.size * Math.max(1, (long / 260) ** 0.35)), text = p.kind === K.Kontinent || p.kind === K.Ozean ? name.toUpperCase() : name;
+      g.font = `${isWater(p.kind) ? 'italic ' : ''}${L.weight} ${size}px ${FACE}`;
+      const letters = [...text], widths = letters.map((c) => g.measureText(c).width), bare = widths.reduce((a, b) => a + b, 0);
+      const small = p.kind === K.Insel || p.kind === K.Vulkan || p.kind === K.See;
+      if (bare > long * (small ? 2.2 : 0.95) && p !== chosen) continue;
+      const gap = Math.max(0, Math.min(L.wide * size, (long * 0.72 - bare) / Math.max(1, letters.length - 1))), full = bare + gap * (letters.length - 1);
+      // Der gewählte Ort zeigt seinen Namen immer, auch über anderen
+      const busy = p === chosen ? [] : boxes;
+      let put = small && bare > long * 0.8 ? null : this.along(p, full, widths, gap, size, busy);
+      if (!put && small && mid) put = this.beside(mid, widths, size, p.kind === K.See ? 0 : Math.min(14, long / 2) + size * 0.7, busy);
+      if (!put) continue;
+      const tone = p === chosen ? look.mark : L.tone[night ? 1 : 0];
+      g.globalAlpha = 1; g.strokeStyle = `rgba(${night ? '10,24,35' : look.halo},${isWater(p.kind) && p.kind !== K.Fluss ? 0.35 : 0.72})`; g.lineWidth = 3; g.fillStyle = tone;
+      for (const fill of [false, true]) put.forEach(([x, y, turn], i) => { g.save(); g.translate(x, y); g.rotate(turn); if (fill) g.fillText(letters[i], 0, 0); else g.strokeText(letters[i], 0, 0); g.restore(); });
+      for (const [x, y] of put) boxes.push([x - size * 0.5, y - size * 0.6, x + size * 0.5, y + size * 0.6]);
+      this.spots.push({ id: p.id, at: put.map(([x, y]) => [x, y, size * 0.7]) });
+      left--;
+    }
+    g.restore();
+  }
+  private sorted?: { of: Atlasse['places']; list: { p: Place; reach: number }[] };
+  /** Wichtige Orte zuerst. `reach` ist die Länge in km, die für den Namen da ist. */
+  private order(A: Atlasse) {
+    if (this.sorted?.of !== A.places) {
+      const reach = (p: Place) => (p.kind === K.Vulkan ? 130 : p.kind === K.Fluss ? p.length * 0.8 : Math.max(p.length, Math.sqrt(p.area)));
+      this.sorted = { of: A.places, list: A.places.list.map((p) => ({ p, reach: reach(p) })).sort((a, b) => b.reach * LOOKS[b.p.kind].rank - a.reach * LOOKS[a.p.kind].rank) };
+    }
+    return this.sorted.list;
+  }
+  /** Der gewählte Fluss mit seinem ganzen Lauf */
+  private course(p: Place, color: string, halo: string) {
+    const { g, cam } = this;
+    g.save(); g.lineCap = g.lineJoin = 'round'; g.beginPath();
+    let last: [number, number] | null = null;
+    // Weiche Bögen durch die Mitten zwischen den Zellen
+    for (const d of p.path) { const q = cam.toScreen(d); if (q && last && Math.hypot(q[0] - last[0], q[1] - last[1]) < cam.w * 0.5) g.quadraticCurveTo(last[0], last[1], (last[0] + q[0]) / 2, (last[1] + q[1]) / 2); else if (q) g.moveTo(q[0], q[1]); last = q; }
+    if (last) g.lineTo(last[0], last[1]);
+    g.strokeStyle = `rgba(${halo},.75)`; g.lineWidth = 6; g.stroke(); g.strokeStyle = color; g.lineWidth = 2.4; g.stroke(); g.restore();
+  }
+  /** Verteilt die Buchstaben auf der Linie des Orts. Null, wenn kein freies Stück lang und gerade genug ist. */
+  private along(p: Place, full: number, widths: number[], gap: number, size: number, boxes: Box[]): [number, number, number][] | null {
+    const { cam } = this, river = p.kind === K.Fluss, runs: [number, number][][] = [[]];
+    for (const d of p.path as Vec3[]) {
+      const q = cam.toScreen(d), run = runs[runs.length - 1], a = run[run.length - 1];
+      if (!q || (a && Math.hypot(q[0] - a[0], q[1] - a[1]) > cam.w * 0.5)) { if (run.length) runs.push(q ? [q] : []); } else run.push(q);
+    }
+    for (let line of runs) {
+      if (line.length < 2) continue;
+      // Zacken der Zellen glätten, sonst tanzen die Buchstaben
+      for (let k = 0; k < (river ? 3 : 1); k++) line = line.map((q, i) => (i && i < line.length - 1 ? [(line[i - 1][0] + 2 * q[0] + line[i + 1][0]) / 4, (line[i - 1][1] + 2 * q[1] + line[i + 1][1]) / 4] : q));
+      const at = [0];
+      for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+      const total = at[at.length - 1];
+      if (total < full) continue;
+      const point = (s: number) => { let i = 1; while (i < at.length - 1 && at[i] < s) i++; const t = (s - at[i - 1]) / (at[i] - at[i - 1] || 1), [a, b] = [line[i - 1], line[i]]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+      const turnAt = (s: number, w: number) => { const a = point(Math.max(0, s - w)), b = point(Math.min(total, s + w)); return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+      for (const share of river ? [0.5, 0.35, 0.65, 0.2, 0.8] : [0.5, 0.42, 0.58]) {
+        const from = (total - full) * share, back = point(from)[0] > point(from + full)[0], out: [number, number, number][] = [];
+        let s = 0, bent = false;
+        widths.forEach((w) => {
+          const m = from + (back ? full - s - w / 2 : s + w / 2), [x, y] = point(m), turn = turnAt(m, size * 1.1) + (back ? Math.PI : 0), up = river ? size * 0.75 : 0;
+          const r = Math.atan2(Math.sin(turn), Math.cos(turn)), old = out[out.length - 1]?.[2];
+          if (Math.abs(r) > 1.75 || (old !== undefined && Math.abs(Math.atan2(Math.sin(r - old), Math.cos(r - old))) > 0.5)) bent = true;
+          out.push([x + Math.sin(r) * up, y - Math.cos(r) * up, r]);
+          s += w + gap;
+        });
+        // In engen Schleifen rücken Buchstaben ineinander oder auseinander, dann lieber eine andere Stelle
+        if (out.some(([x, y], i) => { if (!i) return false; const want = (widths[i - 1] + widths[i]) / 2 + gap, is = Math.hypot(x - out[i - 1][0], y - out[i - 1][1]); return is < want * 0.8 || is > want * 1.3; })) bent = true;
+        if (!bent && this.free(out, size, boxes)) return out;
+      }
+    }
+    return null;
+  }
+  private beside(mid: [number, number], widths: number[], size: number, down: number, boxes: Box[]): [number, number, number][] | null {
+    const full = widths.reduce((a, b) => a + b, 0);
+    for (const y of down ? [down, -down] : [0]) {
+      let x = mid[0] - full / 2;
+      const out = widths.map((w): [number, number, number] => { x += w; return [x - w / 2, mid[1] + y, 0]; });
+      if (this.free(out, size, boxes)) return out;
+    }
+    return null;
+  }
+  private free(at: [number, number, number][], size: number, boxes: Box[]) {
+    const { w, h } = this.cam, r = size * 0.5;
+    return at.every(([x, y]) => x > 4 && y > 4 && x < w - 4 && y < h - 4 && boxes.every((b) => x + r < b[0] || x - r > b[2] || y + r < b[1] || y - r > b[3]));
+  }
+  /** Ort, dessen Name unter dem Finger liegt, oder -1 */
+  hit(x: number, y: number, reach: number): number {
+    let best = -1, d = reach;
+    for (const s of this.spots) for (const [a, b, r] of s.at) { const e = Math.hypot(a - x, b - y) - r; if (e < d) { d = e; best = s.id; } }
+    return best;
+  }
+}

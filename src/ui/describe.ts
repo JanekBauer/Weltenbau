@@ -65,6 +65,7 @@ export function why(w: World, c: number): string {
     if (a < 12) return 'Hier reißen zwei Platten auseinander. Magma steigt auf und wird zu neuem Meeresboden. Er ist noch heiß und liegt deshalb höher als der Rest.';
     return `Dieser Meeresboden ist etwa ${age(a)} alt. Beim Abkühlen wird er schwerer und sinkt, deshalb ist altes Meer tiefer als junges.`;
   }
+  if (land && f.height[c] - w.sea > 800) return 'Hier stand vor sehr langer Zeit ein hohes Gebirge. Kein Plattenrand hebt es mehr an, und Regen, Frost und Flüsse haben es bis auf diesen Rest abgetragen.';
   return land
     ? 'Das ist alter Kontinent aus leichtem Gestein, das nicht im Erdmantel versinkt. In letzter Zeit war hier kein Plattenrand, deshalb ist das Land flach.'
     : 'Hier ist der Rand eines Kontinents überflutet. Sinkt der Meeresspiegel, wird er zu Land.';

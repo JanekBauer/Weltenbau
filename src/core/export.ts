@@ -3,6 +3,7 @@ import type { Age } from './history/types';
 import { GOVS, alive } from './history/types';
 import { countyOf, realmOf } from './history/provinces';
 import { RIVER } from './rivers';
+import { PLACE_WORDS, PlaceKind, type Place, type Places } from './places';
 import type { Nature } from './nature';
 import type { Sphere } from './sphere';
 import { fromLonLat, toLonLat, type Vec3 } from './vec';
@@ -161,7 +162,7 @@ function line(S: Sphere, cells: ArrayLike<number>): { type: string; coordinates:
   return good.length === 1 ? { type: 'LineString', coordinates: good[0] } : { type: 'MultiLineString', coordinates: good };
 }
 /** Alles, was auf der Karte steht, als GeoJSON. Jedes Teil trägt in `art`, was es ist. */
-export function geoData(S: Sphere, W: World, A?: Age, N?: Nature): { type: 'FeatureCollection'; name: string; features: Feature[] } {
+export function geoData(S: Sphere, W: World, A?: Age, N?: Nature, L?: { places: Places; names: Map<number, string> }): { type: 'FeatureCollection'; name: string; features: Feature[] } {
   const w = 1440, h = 720, cell = new Int32Array(w * h), f: Feature[] = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const v = fromLonLat(((x + 0.5) / w - 0.5) * 2 * Math.PI, (0.5 - (y + 0.5) / h) * Math.PI), c = S.locate(v[0], v[1], v[2]);
@@ -172,14 +173,22 @@ export function geoData(S: Sphere, W: World, A?: Age, N?: Nature): { type: 'Feat
   };
   const point = (art: string, c: number, about: Record<string, unknown>, at?: [number, number]) => f.push({ type: 'Feature', properties: { art, ...about }, geometry: { type: 'Point', coordinates: at ?? deg(S, c) } });
   area('Land', () => 0, () => ({}));
+  const nameOf = (p?: Place) => (p && L?.names.has(p.id) ? { name: L.names.get(p.id) } : {});
   if (N) {
     const { to, flow, order } = N.rivers, seen = new Uint8Array(S.n), wet = (c: number) => flow[c] >= RIVER && W.f.height[c] > W.sea;
+    // Benannte Flüsse als eine Linie von der Quelle bis zur Mündung, danach die kleinen Bäche dazwischen
+    for (const p of L?.places.list ?? []) if (p.kind === PlaceKind.Fluss) {
+      const end = to[p.cell];
+      for (const c of p.cells) seen[c] = 1;
+      f.push({ type: 'Feature', properties: { art: 'Fluss', ...nameOf(p), wasser: Math.round(flow[p.cell]), laenge: Math.round(p.length) }, geometry: line(S, end < 0 ? p.cells : [...p.cells, end]) });
+    }
     for (const s of order) if (wet(s) && !seen[s]) {
       const run = [s]; seen[s] = 1; let most = flow[s];
       for (let c = to[s]; c >= 0; c = to[c]) { run.push(c); most = Math.max(most, flow[c]); if (seen[c] || !wet(c)) break; seen[c] = 1; }
       if (run.length > 1) f.push({ type: 'Feature', properties: { art: 'Fluss', wasser: Math.round(most) }, geometry: line(S, run) });
     }
   }
+  if (L) for (const p of L.places.list) if (p.kind !== PlaceKind.Fluss && L.names.has(p.id)) point(PLACE_WORDS[p.kind], p.cell, { ...nameOf(p), flaeche: Math.round(p.area) });
   if (A) {
     area('Reich', (c) => (A.owner[c] < A.realms.length && alive(A.realms[A.owner[c]]) ? A.owner[c] : -1), (id) => { const r = A.realms[id]; return { name: r.name, farbe: r.color, staatsform: GOVS[r.gov], herrscher: r.ruler.name, hauptstadt: A.cities[r.capital]?.name, volk: A.cultures[r.culture]?.name, heer: Math.round(r.army), seit: r.founded }; });
     if (A.provinces) area('Provinz', (c) => countyOf(A, c), (id) => { const p = A.provinces![id]; return { name: p.name, reich: realmOf(A, p).name, hauptort: A.cities[p.seat].name, seit: p.since }; });

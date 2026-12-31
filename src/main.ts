@@ -35,6 +35,10 @@ import { townsDialog } from './ui/towns';
 import { relicPlace } from './ui/relics';
 import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
+import type { Place } from './core/places';
+import { RADIUS_KM } from './core/sphere';
+import { PlaceMap, type Naming } from './ui/placemap';
+import { PlacePage, placeAt, placesOf } from './ui/places';
 import { StoryMap, townLights, paintStory } from './ui/storymap';
 import { STYLES, styleIndex } from './view/styles';
 import { StoryPanel } from './ui/storypanel';
@@ -94,7 +98,7 @@ const st = {
 
 const map = h('canvas', { class: 'map', 'aria-hidden': 'true' }), over = h('canvas', { class: 'over', tabindex: 0, role: 'application', 'aria-label': 'Karte der Welt. Pfeiltasten schieben, Plus und Minus zoomen, Leertaste zeigt den Ort in der Bildmitte.' });
 const overlay = new Overlay(over, cam, s);
-const storyMap = new StoryMap(over, cam, s);
+const storyMap = new StoryMap(over, cam, s), placeMap = new PlaceMap(over, cam);
 let view: WorldRenderer;
 
 const iconButton = (name: Icon, label: string, on: () => void) => h('button', { type: 'button', class: 'icon', 'aria-label': label, title: label, onclick: on }, icon(name));
@@ -221,6 +225,8 @@ function openPage(r: Ref | null, keep = true) {
   settle();
   panel.el.scrollTop = 0;
 }
+/** Maßstab, bei dem ein Ort der Natur die Karte gut füllt */
+const scaleFor = (p: Place) => Math.min(3000, Math.max(cam.fit(), (Math.min(cam.freeW, cam.freeH) * 0.7 * RADIUS_KM) / Math.max(250, p.length, Math.sqrt(p.area))));
 /** Aus Listen und Texten heraus: Seite aufschlagen und hinsehen */
 function visit(r: Ref | null) {
   // Die Seite kann noch aus einem Jahr stammen, das gerade nicht mehr gezeigt wird
@@ -228,6 +234,8 @@ function visit(r: Ref | null) {
   openPage(r);
   const n = r?.kind === 'notiz' && s.world.notes.find((x) => x.id === r.id);
   if (n) { fly(n.at); return; }
+  const spot = r?.kind === 'natur' ? placeAt(placesOf(s), r.id) : null;
+  if (spot) { fly(spot.at, scaleFor(spot.p)); return; }
   const A = s.age, c = r && A && (r.kind === 'stadt' ? A.cities[r.id] : r.kind === 'reich' ? A.cities[A.realms[r.id].capital] : r.kind === 'nest' ? A.nests?.[r.id] ?? null : r.kind === 'glaube' ? A.cities[A.faiths[r.id].holy ?? -1] ?? null : r.kind === 'schatz' ? relicPlace(A, A.relics![r.id]) : r.kind === 'provinz' ? A.cities[A.provinces![r.id].seat] : r.kind === 'volk' ? A.cities.filter((x) => alive(x) && x.culture === r.id).sort((x, y) => y.pop - x.pop)[0] : null);
   if (c) { const p = cam.toScreen(s.sphere.at(c.cell)), m = 60; if (!p || p[0] < m || p[1] < m || p[0] > cam.w - (phone.matches ? m : 340) || p[1] > cam.h - (phone.matches ? cam.h * 0.66 : 90)) fly(s.sphere.at(c.cell)); }
   redraw();
@@ -270,7 +278,7 @@ const panel = new Panel(s, {
 }, chapters, visit, new NotePage(s, {
   close: () => { if (trail.length) goBack(); else if (phone.matches) closeSheet(); else openPage(null); }, look: (n) => fly(n.at), said: say,
   move: (id) => pinNext(id),
-}), journey);
+}), journey, new PlacePage(s, { open: visit, close: () => { if (trail.length) goBack(); else if (phone.matches) closeSheet(); else openPage(null); }, look: (p) => fly(p.at, scaleFor(p)) }));
 const note = h('div', { class: 'note', role: 'status' });
 let noteTimer = 0;
 function say(text: string, ms = 5000) {
@@ -294,6 +302,13 @@ drawer.extra.natur = drawer.extra.land = [season.el, yearRun];
 drawer.extra.platten = [panel.plate.form];
 drawer.extra.klima = [panel.warm.el, panel.wet.el];
 drawer.extra.gelaende = [panel.sea.el];
+/** Namen von Flüssen, Gebirgen und Meeren auf der Karte, gemeinsam für alle Bereiche mit Landkarte */
+const wildBoxes = ['natur', 'land', 'gelaende'].map((area) => {
+  const box = h('input', { type: 'checkbox', checked: setting('naturnamen') !== 'aus', onchange: () => { setting('naturnamen', box.checked ? 'an' : 'aus'); for (const b of wildBoxes) b.checked = box.checked; redraw(); } });
+  drawer.extra[area] = [...(drawer.extra[area] ?? []), h('label', { class: 'check' }, box, h('span', {}, 'Namen der Natur zeigen'))];
+  return box;
+});
+const naming = (): Naming => (!wildBoxes[0].checked ? 'nichts' : st.layer === 'landschaft' || st.layer === 'gelaende' ? 'alles' : 'wasser');
 const everyTown = h('input', { type: 'checkbox', onchange: () => { st.allTowns = everyTown.checked; redraw(); } });
 drawer.extra.staedte = [h('button', { type: 'button', class: 'toggle', onclick: () => townsDialog(s, visit) }, 'Liste aller Städte'), h('label', { class: 'check' }, everyTown, h('span', {}, 'Alle auf der Karte zeigen'))];
 app.append(map, over, top, menu, rail, drawer.el, bottom, panel.el, note, ticker.el, picker, town.el);
@@ -399,6 +414,7 @@ function tick(now: number) {
   const air = s.nature?.climate, tilt = -Math.cos(2 * Math.PI * view.season);
   storyMap.frost = air && view.seasonMix > 0.5 && natural() ? (c) => air.sea[c] - 0.006 * Math.max(0, s.world.f.height[c] - s.world.sea) + air.swing[c] * Math.max(-1, Math.min(1, s.sphere.pos[3 * c + 1] * 6)) * tilt < -1 : null;
   if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, good: st.page?.kind === 'ware' ? st.page.id : -1, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
+  placeMap.draw(st.tool === 'platten' ? null : placesOf(s), { show: naming(), style: view.style, dark: view.dark > 0.5, taken: [...(A ? storyMap.taken : []), ...overlay.noteBoxes], chosen: st.page?.kind === 'natur' ? st.page.id : undefined });
   if (moving) viewDirty = true;
   if ((viewDirty || movingUntil) && !frame) frame = requestAnimationFrame(tick);
 }
@@ -480,6 +496,7 @@ function refresh() {
 function exists(r: Ref): boolean {
   if (r.kind === 'reise') return st.era === 'voelker' && !!s.age && !!st.trip && st.trip.to >= 0 && Math.max(st.trip.from, st.trip.to) < s.world.cells;
   if (r.kind === 'notiz') return s.world.notes.some((n) => n.id === r.id);
+  if (r.kind === 'natur') return !!placeAt(placesOf(s), r.id);
   const A = st.era === 'voelker' ? s.age : undefined;
   if (r.kind === 'nest') return !!A?.nests?.[r.id];
   if (r.kind === 'ware') return !!A && !!GOODS[r.id];
@@ -760,7 +777,7 @@ function openDesk(tab?: Tab, city?: number) {
 }
 function openSearch() {
   if (!s.world) return;
-  searchDialog(s, (r) => { if (r.kind !== 'notiz') setEra('voelker'); visit(r); }, (y) => { setEra('voelker'); s.seekYear(y); refresh(); });
+  searchDialog(s, (r) => { if (r.kind !== 'notiz' && r.kind !== 'natur') setEra('voelker'); visit(r); }, (y) => { setEra('voelker'); s.seekYear(y); refresh(); });
 }
 function openTowns() { if (!s.age) { say('Städte gibt es erst, wenn Völker die Welt besiedeln.'); return; } setEra('voelker'); townsDialog(s, visit); }
 function openBranches() {
@@ -951,6 +968,8 @@ function tapStory(x: number, y: number, touch: boolean) {
     if (!st.trip || st.trip.to >= 0) startTrip(cell); else if (st.trip.from === cell) say('Tippe auf ein anderes Ziel.'); else endTrip(cell);
     return;
   }
+  const wild = !hit && st.tool === 'ansehen' ? placeMap.hit(x, y, touch ? 6 : 2) : -1;
+  if (wild >= 0) { openPage({ kind: 'natur', id: wild }); keepVisible(d); return; }
   if (hit && (hit.kind === 'stadt' || st.tool !== 'stadt')) { openPage(hit); keepVisible(d); return; }
   if (st.tool === 'stadt' && s.busy === 'nein') {
     const c = landAt(d);
@@ -1090,6 +1109,7 @@ const input = new Input(over, {
       return;
     }
     if (st.tool === 'ansehen' && st.moving < 0) { const n = overlay.noteAt(x, y, touch ? 10 : 2); if (n >= 0) { openPage({ kind: 'notiz', id: n }); if (tapped) keepVisible(tapped); return; } }
+    if (!(st.era === 'voelker' && s.age) && st.tool === 'ansehen') { const id = placeMap.hit(x, y, touch ? 6 : 2); if (id >= 0) { openPage({ kind: 'natur', id }); if (tapped) keepVisible(tapped); return; } }
     if (st.era === 'voelker' && s.age) { tapStory(x, y, touch); return; }
     if (st.tool === 'schatz' && tapped && s.busy === 'nein') { placeOre(tapped); return; }
     if (st.tool !== 'platten') { showPlace(x, y); return; }
@@ -1101,7 +1121,7 @@ const input = new Input(over, {
   info: showPlace,
   hover(x, y, on) {
     st.hover = on ? { x, y } : null;
-    over.style.cursor = on && st.era === 'voelker' && s.age && st.tool === 'ansehen' && storyMap.hit(x, y, 9) || on && st.tool === 'ansehen' && overlay.noteAt(x, y, 2) >= 0 ? 'pointer' : '';
+    over.style.cursor = on && st.era === 'voelker' && s.age && st.tool === 'ansehen' && storyMap.hit(x, y, 9) || on && st.tool === 'ansehen' && (overlay.noteAt(x, y, 2) >= 0 || placeMap.hit(x, y, 2) >= 0) ? 'pointer' : '';
     if (painting() || placing()) redraw();
   },
   undo() { if (s.canUndo) { s.undo(); say('Rückgängig gemacht.', 1600); } },

@@ -34,7 +34,8 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Gelände heben, senken und glätten, Platten lenken, ihre Flächen ummalen, eigene Platten mit oder ohne Kontinent einsetzen oder selbst malen, Meeresspiegel verschieben
 - Bedienung mit Maus, Touchpad, Fingern und Stift, dazu Rückgängig und Wiederherstellen
 - Städte, Namen und Schlachten auf der Karte antippen, zweimal tippen fährt näher heran
-- Städte, Reiche, Personen, Häuser, Kriege, eigene Notizen und Jahre suchen und direkt hinspringen
+- Flüsse, Gebirge, Meere, Seen, Wüsten, Wälder, Inseln und Vulkane tragen Namen aus der Sprache der Völker, die zuerst dort lebten. Jeder Ort hat eine Seite mit Länge oder Fläche, einem Vergleich mit der Erde und einer Erklärung, und jeder Name lässt sich ändern
+- Städte, Reiche, Flüsse, Gebirge, Personen, Häuser, Kriege, eigene Notizen und Jahre suchen und direkt hinspringen
 - Eigene Notizen auf die Karte setzen: Orte, Ruinen, Schätze und Geheimnisse mit Text
 - Schicksal spielen: Vulkane, Beben, Dürren, Seuchen, Aufstände, reiche Jahre, große Herrscher und Erfindungen dort auslösen, wo du hintippst
 - Reisen planen: Weg, Dauer, Stationen und Gefahren zwischen zwei Orten, zu Fuß, zu Pferd oder mit dem Wagen, auf Wunsch mit Schiff

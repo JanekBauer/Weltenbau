@@ -17,6 +17,7 @@
 | `src/core/climate.ts` | Temperatur, Wind, Regen und Klimazonen aus dem Gelände |
 | `src/core/nature.ts` | alles, was sich aus dem Gelände ergibt; `nature.worker.ts` rechnet es im Hintergrund |
 | `src/core/rivers.ts` | Flüsse und ihre Täler |
+| `src/core/places.ts`, `placenames.ts` | Sucht benennbare Orte der Natur und gibt ihnen Namen |
 | `src/core/land.ts` | Landschaften, Fruchtbarkeit und Bodenschätze |
 | `src/core/history/` | Völker, Städte, Handel, Reiche und Kriege, ein Jahr je Schritt |
 | `src/core/edit.ts` | Pinsel |
@@ -102,6 +103,14 @@ Auch sie werden immer neu gerechnet. Gespeichert wird nur, was jemand von Hand g
 5. Bodenschätze liegen dort, wo ihre Entstehung passt: Kupfer und Silber an Vulkanen, Eisen in alten Kernen, Kohle im Vorland alter Gebirge, Gold in abgetragenen Gebirgen und an Vulkanen, Edelsteine bei Kollisionen und in den ältesten Kernen, Salz in Trockengebieten und Gräben.
 
 Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazonas liegt, mit 89.000 m³/s (echt: rund 200.000). In erzeugten Welten fließen 1,1 bis 1,8 Mio. m³/s ins Meer (Erde: rund 1,2 Mio.), 9 bis 14 % des Landes entwässern nicht ins Meer (Erde: rund 18 %).
+
+### Namen der Natur
+
+`places.ts` sucht bei jeder neuen Natur alle Orte, die einen Namen verdienen (`findPlaces`). Gespeichert wird davon nichts. Ein Fluss folgt von der Mündung aufwärts immer dem wasserreicheren Arm, der andere Arm ist ein eigener Nebenfluss. Weltmeere hängen meist zusammen, deshalb zählt jede weite, offene Mitte als eigenes Becken, ab 9 Mio. km² als Ozean. Sehr lange Gebirge und Wälder werden geteilt.
+
+`placenames.ts` leitet die Namen aus Startwert, Ort und Sprache des nächsten Volks im frühesten Stand der Geschichte ab. Die Würfel der Geschichte sind nicht beteiligt, neue Orte oder Endungen ändern also keinen Verlauf. Ohne Völker gibt es keine Namen von selbst. Selbst vergebene Namen stehen in `World.named` mit Art und Stelle und gelten für den Ort derselben Art, der die Stelle enthält. Die Nummern in `PlaceKind` stehen in Weltdateien: nur hinten anfügen.
+
+`ui/placemap.ts` schreibt die Namen nach den Städten auf die Karte und weicht deren Flächen aus (`StoryMap.taken`). In Landschaft und Höhen stehen alle, in den übrigen Ansichten nur die Meere und Seen. `ui/places.ts` baut die Seiten (`Ref` mit `kind: 'natur'`).
 
 ## Geschichte
 

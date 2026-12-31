@@ -5,6 +5,8 @@ import { toLonLat } from '../core/vec';
 import { Camera } from '../view/camera';
 import { WorldRenderer } from '../view/renderer';
 import { layerNumber, type StoryLayer } from './layers';
+import { PlaceMap } from './placemap';
+import { placesOf } from './places';
 import { StoryMap, paintStory } from './storymap';
 
 /** Längengrad mit dem wenigsten Land. Dort wird die Kugel aufgeschnitten, damit kein Kontinent zerreißt. */
@@ -23,6 +25,9 @@ export class Atlas {
   private cam = new Camera();
   private view: WorldRenderer;
   private map: StoryMap;
+  private nature: PlaceMap;
+  /** Karten ohne Reiche tragen die Namen von Flüssen, Gebirgen und Meeren */
+  wild = false;
   /** Der Kartenzeichner fragt immer nach dem gezeigten Stand, hier ist es der bestellte */
   private shown: { age?: Age; sphere: Session['sphere']; world: Session['world'] };
 
@@ -36,6 +41,7 @@ export class Atlas {
     this.shown = { sphere: s.sphere, world: s.world };
     this.view = new WorldRenderer(this.gl, cam, true);
     this.map = new StoryMap(this.over, cam, this.shown as unknown as Session);
+    this.nature = new PlaceMap(this.over, cam);
     this.over.width = w; this.over.height = h;
     this.view.setSphere(s.sphere);
     this.view.upload(s.world, s.nature, true);
@@ -54,6 +60,7 @@ export class Atlas {
     g.setTransform(zoom, 0, 0, zoom, 0, 0);
     g.clearRect(0, 0, this.w, this.h);
     if (A) this.map.draw({ layer, city: -1, realm: -1, keep: [], trip: null, from: -1 });
+    else if (this.wild) this.nature.draw(placesOf(s), { show: 'alles', style: 0, taken: [] });
     o.drawImage(over, 0, 0);
     return out;
   }

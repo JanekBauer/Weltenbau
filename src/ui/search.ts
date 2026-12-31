@@ -10,7 +10,9 @@ import { dialog } from './dialogs';
 import { GOODS } from '../core/history/trade';
 import { RELICS } from '../core/history/relics';
 import { relicWhere, relicWord } from './relics';
-import { h } from './dom';
+import { PLACE_WORDS, PlaceKind } from '../core/places';
+import { PLACE_TONES, placesOf } from './places';
+import { h, nf } from './dom';
 import { houseArms, station } from './family';
 import { NOTE_KINDS } from './notes';
 import { portrait } from './portrait';
@@ -24,6 +26,8 @@ const dot = (color: string) => () => h('i', { class: 'dot', style: `background:$
 /** Alles, was einen Namen hat. */
 export function searchList(s: Session): Hit[] {
   const A = s.age, out: Hit[] = s.world.notes.map((n) => ({ title: n.title, info: `Notiz, ${NOTE_KINDS[n.kind][0]}`, ref: { kind: 'notiz', id: n.id }, rank: 3e9, mark: dot(NOTE_KINDS[n.kind][1]) }));
+  const L = placesOf(s);
+  if (L) for (const p of L.places.list) { const n = L.names.get(p.id); if (n) out.push({ title: n, info: p.kind === PlaceKind.Fluss ? `Fluss, ${nf.format(+p.length.toPrecision(2))} km lang` : PLACE_WORDS[p.kind], ref: { kind: 'natur', id: p.id }, rank: L.own.has(p.id) ? 9.8 : p.kind < PlaceKind.Meer ? 8.4 : 3 + Math.min(1, p.area / 1e7), mark: dot(PLACE_TONES[p.kind]) }); }
   if (!A) return out;
   for (const r of A.realms) out.push({ title: r.name, info: alive(r) ? `${govName(r)}, ${short(r.pop)} Menschen` : `Reich bis zum Jahr ${r.gone}`, ref: { kind: 'reich', id: r.id }, rank: alive(r) ? 1e9 + r.pop : 2, mark: () => armsSvg(armsOf(A, r, s.world.seed), 20) });
   for (const c of A.cities) out.push({ title: c.name, info: alive(c) ? `${stateOf(c)} in ${A.realms[c.realm]?.name ?? 'niemandes Land'}, ${short(c.pop)} Einwohner` : `${c.end ? 'Ruinen' : 'Stadt'}, verlassen im Jahr ${c.gone}`, ref: { kind: 'stadt', id: c.id }, rank: alive(c) ? 10 + c.pop : 1, mark: dot(A.realms[c.realm]?.color ?? '#8b9ba2') });
@@ -48,7 +52,7 @@ export function find(list: Hit[], text: string, most = 40): Hit[] {
 }
 
 export function searchDialog(s: Session, open: (r: Ref) => void, year: (y: number) => void) {
-  const all = searchList(s), A = s.age, input = h('input', { type: 'search', id: 'suche', 'aria-label': 'Suchen', placeholder: A ? 'Stadt, Reich, Person, Haus oder Jahr' : 'Name einer Notiz', enterkeyhint: 'go', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+  const all = searchList(s), A = s.age, input = h('input', { type: 'search', id: 'suche', 'aria-label': 'Suchen', placeholder: A ? 'Stadt, Reich, Person, Fluss oder Jahr' : 'Name eines Orts oder einer Notiz', enterkeyhint: 'go', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   const list = h('div', { class: 'hits' }), go = (x: Hit) => { d.close(); if (x.ref) open(x.ref); else if (x.year !== undefined) year(x.year); };
   const draw = () => {
     const y = /^\s*(?:jahr\s*)?(\d{1,5})\s*$/i.exec(input.value), hits = find(all, input.value), last = s.story?.frames.at(-1)?.year ?? 0;

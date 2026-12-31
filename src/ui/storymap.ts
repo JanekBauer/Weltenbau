@@ -108,6 +108,8 @@ export class StoryMap {
   dark = false;
   /** Liegt an diesem Ort gerade Schnee? Dann sind auch die Dächer weiß. */
   frost: ((cell: number) => boolean) | null = null;
+  /** Belegte Flächen der letzten Zeichnung, damit andere Namen ihnen ausweichen */
+  taken: [number, number, number, number][] = [];
   private art = new Map<string, HTMLCanvasElement>();
   constructor(canvas: HTMLCanvasElement, private cam: Camera, private s: Session) { this.g = canvas.getContext('2d')!; }
   forget() { this.of = undefined; }
@@ -215,7 +217,7 @@ export class StoryMap {
 
   draw(o: { layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; /** Reisender während eines Flugs */ rider?: { at: Vec3; sea: boolean; left: boolean } | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** Nur die Wege dieser Ware, in ihrer Farbe und mit Richtung */ good?: number; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
     const { g, cam } = this, A = this.s.age, S = this.s.sphere;
-    this.spots = []; this.signs = [];
+    this.spots = []; this.signs = []; this.taken = [];
     ({ ink: INK, paper: PAPER, mark: RED, halo: HALO } = STYLES[this.style]);
     if (!A) return;
     if (this.of !== A) this.prepare(A);
@@ -337,6 +339,7 @@ export class StoryMap {
       g.restore();
     }
     if (o.rider) this.drawRider(o.rider);
+    this.taken = boxes;
     const free = (b: [number, number, number, number]) => boxes.every((q) => b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]);
     // Namen der Reiche zuerst, sie dürfen Städte überdecken, aber nicht einander
     g.textBaseline = 'middle'; g.textAlign = 'center';
