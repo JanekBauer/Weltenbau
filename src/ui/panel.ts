@@ -1,5 +1,6 @@
 import { GOODS } from '../core/history/trade';
 import { ORE_NAMES } from '../core/land';
+import { DEPOSITS, depositOf } from './oretexts';
 import { PLACE_WORDS } from '../core/places';
 import { placesOf, titleOf, type PlacePage } from './places';
 import type { Session } from '../app/session';
@@ -173,9 +174,13 @@ export class Panel {
   /** Bodenschatz: wer ihn abbaut, mit Verweis auf die Ware */
   private mine(st: PanelState, c: number): Node[] {
     const ore = this.s.nature?.land.ore[c] ?? 0, A = this.s.age, good = GOODS.findIndex((g) => g.name === ORE_NAMES[ore]);
-    if (ore < 2 || !st.story || !A || good < 0) return [];
-    const t = A.cities[A.home[c]];
-    return [h('h3', {}, 'Bodenschatz'), h('p', {}, 'Hier gibt es Vorkommen von ', h('button', { type: 'button', class: 'ref', onclick: () => this.open({ kind: 'ware', id: good }) }, ORE_NAMES[ore]), ...(t ? ['. Was die Menschen abbauen, geht zuerst nach ',h('button', { type: 'button', class: 'ref', onclick: () => this.open({ kind: 'stadt', id: t.id }) }, t.name), '.'] : ['. Noch baut sie niemand ab, dafür müsste erst eine Stadt in der Nähe entstehen.']))];
+    const kind = this.s.nature ? depositOf(this.s.sphere, this.s.world, this.s.nature, c) : null;
+    if (!kind) return [];
+    const D = DEPOSITS[kind], word = ORE_NAMES[ore], out = [h('h3', {}, D.name.includes(word) || word === 'Sternerz' ? `Bodenschatz: ${D.name}` : `Bodenschatz: ${word}, ${D.name}`),
+      h('p', {}, `${this.s.world.f.ore[c] ? 'Diesen Schatz hast du hier versteckt. ' : ''}${D.how}`), h('p', {}, `${D.sign} ${D.dig}`), h('p', {}, D.earth)];
+    if (!st.story || !A || good < 0) return out;
+    const t = A.cities[A.home[c]], ware = h('button', { type: 'button', class: 'ref', onclick: () => this.open({ kind: 'ware', id: good }) }, GOODS[good].name);
+    return [...out, h('p', {}, ...(t ? ['Was die Menschen hier an ', ware, ' abbauen, geht zuerst nach ', h('button', { type: 'button', class: 'ref', onclick: () => this.open({ kind: 'stadt', id: t.id }) }, t.name), '.'] : ['Noch holt hier niemand ', ware, '. Dafür müsste erst eine Stadt in der Nähe entstehen.']))];
   }
   private dwellers(st: PanelState, c: number): Node[] {
     const A = this.s.age;

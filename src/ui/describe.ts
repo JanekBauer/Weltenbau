@@ -1,7 +1,7 @@
 import { velocityAt } from '../core/tectonics';
 import { LAPSE, Zone, type Climate } from '../core/climate';
 import { RICH, Reef } from '../core/fish';
-import { BIOME_NAMES, Biome, ORE_NAMES } from '../core/land';
+import { BIOME_NAMES, Biome } from '../core/land';
 import type { Nature } from '../core/nature';
 import { RIVER, downstream } from '../core/rivers';
 import { R2D, toLonLat, type Vec3 } from '../core/vec';
@@ -113,7 +113,6 @@ export function natureText(w: World, N: Nature, c: number, name: (d: number) => 
   }
   if (R.lake[c] === 3 && R.flow[c] < RIVER) out.push('In dieser Senke sammelt sich nach seltenem Regen Wasser und verdunstet wieder. Zurück bleibt Salz.');
   if (L.volcano[c]) out.push(`Hier steht ein ${L.volcano[c] === Volcano.Aktiv ? 'aktiver Vulkan, der jederzeit ausbrechen kann' : 'erloschener Vulkan'}.${f > 0.2 ? ' Seine verwitterte Asche macht den Boden ringsum fruchtbar.' : ''}`);
-  if (L.ore[c]) out.push(`Im Boden ${w.f.ore[c] ? 'hast du' : 'liegt'} ${ORE_NAMES[L.ore[c]]}${w.f.ore[c] ? ' versteckt' : ''}. ${ORE_WHY[L.ore[c]]}`);
   return out.join(' ');
 }
 export const ORE_WHY = ['', '', 'Eisen lagert vor allem in sehr alten Kontinenten.', 'Kupfer steigt mit heißem Wasser unter Vulkanketten auf.', 'Silber setzt sich bei Vulkanen und in Rissen von Gebirgen ab.', 'Gold findet sich bei Vulkanen und in alten Gebirgen, die das Wetter tief abgetragen hat.', 'Kohle ist aus Sumpfwäldern entstanden, die vor langer Zeit am Fuß von Gebirgen wuchsen.', 'Salz bleibt zurück, wo Meerwasser verdunstet ist.', 'Edelsteine wachsen unter hohem Druck, tief in Gebirgen und unter den ältesten Kernen der Kontinente.', 'Sternerz kommt aus heißen Stellen tief im Erdmantel.'];

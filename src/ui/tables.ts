@@ -15,7 +15,7 @@ import { plateColor } from '../view/renderer';
 import type { Table } from './chart';
 import { ZONE_NAMES } from './describe';
 import { age } from './dom';
-import { ORE_MARKS } from './overlay';
+import { ORE_COLORS } from './overlay';
 import { makeups } from './mixture';
 import { STRATA_COLORS } from './storypanel';
 import { lastEntry, line } from './storytext';
@@ -119,7 +119,7 @@ export const TOPICS: Topic[] = [
   { key: 'schaetze', group: 'Erde', name: 'Bodenschätze', table: (s) => {
     const n: number[] = [];
     for (const o of s.nature?.land.ore ?? []) if (o) n[o] = (n[o] ?? 0) + 1;
-    return { title: 'Vorkommen von Bodenschätzen', unit: '', parts: ORE_NAMES.slice(2).map((name, i) => ({ name, color: ORE_MARKS[i + 2][1] === '#ffffff' ? '#a9bcc4' : ORE_MARKS[i + 2][1], value: n[i + 2] ?? 0 })) };
+    return { title: 'Vorkommen von Bodenschätzen', unit: '', parts: ORE_NAMES.slice(2).map((name, i) => ({ name, color: ORE_COLORS[i + 2] === '#ffffff' ? '#a9bcc4' : ORE_COLORS[i + 2], value: n[i + 2] ?? 0 })) };
   } },
   { key: 'platten', group: 'Erde', name: 'Platten', table: (s) => {
     const p = pastPlates(s), now = areas(s, s.world.f.plate);

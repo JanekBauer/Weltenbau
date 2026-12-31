@@ -7,6 +7,7 @@ import { STREAM_COLORS, streams } from './seatexts';
 import { drawPin } from './notes';
 import { coneDice, coneOf } from '../core/volcanoes';
 import { inkVolcano, volcano } from '../view/model';
+import { oreMark } from '../view/oremarks';
 import { STYLES } from '../view/styles';
 import { Camera, ahead, heading } from '../view/camera';
 
@@ -14,10 +15,8 @@ const INK = '#14303f', PAPER = '#f7fafa', MAGENTA = '#a3195b';
 /** Pfeillänge in Bildpunkten: Sockel plus Strecke je Zentimeter im Jahr */
 const ARROW0 = 16, ARROW1 = 10;
 
-/** Zeichen der Bodenschätze in der Reihenfolge von `Ore`: Buchstabe, Fläche, Schrift */
-export const ORE_MARKS: [string, string, string][] = [
-  ['', '', ''], ['', '', ''], ['E', '#6d4a3a', '#fff'], ['K', '#b8622f', '#fff'], ['Si', '#c9d3d8', '#14303f'], ['G', '#e0b52e', '#14303f'], ['C', '#2b2f33', '#fff'], ['S', '#ffffff', '#14303f'], ['D', '#8a3fa0', '#fff'], ['✦', '#1d6fb8', '#fff'],
-];
+/** Farben der Bodenschätze in der Reihenfolge von `Ore` */
+export const ORE_COLORS = ['', '', '#6d4a3a', '#b8622f', '#c9d3d8', '#e0b52e', '#2b2f33', '#ffffff', '#8a3fa0', '#1d6fb8'];
 
 export interface OverlayState {
   plates: boolean;
@@ -180,16 +179,21 @@ export class Overlay {
       g.fillStyle = n.id === chosen ? MAGENTA : INK; g.fillText(n.title, p[0], p[1] + 12);
     }
   }
+  /** Zelle des Bodenschatzes unter dem Finger, sonst -1 */
+  oreAt(x: number, y: number, room: number): number {
+    const ore = this.s.nature?.land.ore, S = this.s.sphere; let hit = -1, near = 9 + room;
+    if (ore) for (let c = 0; c < ore.length; c++) if (ore[c]) { const p = this.cam.toScreen(S.at(c)), d = p ? Math.hypot(p[0] - x, p[1] - y) : 99; if (d < near) { near = d; hit = c; } }
+    return hit;
+  }
   private drawOres() {
     const { cam, g } = this, S = this.s.sphere, L = this.s.nature?.land, near = cam.kmPerPx < 14;
     if (!L) return;
-    g.font = '700 11px "Alegreya Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 1.2; g.strokeStyle = 'rgba(20,48,63,.8)';
+    g.lineWidth = 1.2; g.strokeStyle = 'rgba(20,48,63,.8)';
     for (let c = 0; c < L.ore.length; c++) if (L.ore[c]) {
       const p = cam.toScreen(S.at(c));
       if (!p || p[0] < -10 || p[1] < -10 || p[0] > cam.w + 10 || p[1] > cam.h + 10) continue;
-      const [sign, bg, fg] = ORE_MARKS[L.ore[c]];
-      g.beginPath(); g.arc(p[0], p[1], near ? 8.5 : 3.4, 0, 7); g.fillStyle = bg; g.fill(); g.stroke();
-      if (near) { g.fillStyle = fg; g.fillText(sign, p[0], p[1] + 0.5); }
+      if (near) { g.save(); g.translate(p[0], p[1]); oreMark(g, L.ore[c], Math.min(12, 8 + 12 / cam.kmPerPx)); g.restore(); continue; }
+      g.beginPath(); g.arc(p[0], p[1], 3.4, 0, 7); g.fillStyle = ORE_COLORS[L.ore[c]]; g.fill(); g.stroke();
     }
   }
   drawWind() {

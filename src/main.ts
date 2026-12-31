@@ -1157,7 +1157,11 @@ const input = new Input(over, {
     if (!(st.era === 'voelker' && s.age) && st.tool === 'ansehen') { const id = placeMap.hit(x, y, touch ? 6 : 2); if (id >= 0) { openPage({ kind: 'natur', id }); if (tapped) keepVisible(tapped); return; } }
     if (st.era === 'voelker' && s.age) { tapStory(x, y, touch); return; }
     if (st.tool === 'schatz' && tapped && s.busy === 'nein') { placeOre(tapped); return; }
-    if (st.tool !== 'platten') { showPlace(x, y); return; }
+    if (st.tool !== 'platten') {
+      // Wer ein Zeichen antippt, meint diesen Bodenschatz und nicht die Stelle daneben
+      const o = groundShown() === 'boden' && st.tool === 'ansehen' ? overlay.oreAt(x, y, touch ? 8 : 2) : -1, at = o >= 0 ? cam.toScreen(s.sphere.at(o)) : null;
+      showPlace(...(at ? [at[0], at[1]] as const : [x, y] as const)); return;
+    }
     const d = cam.toDir(x, y);
     const plate = placing();
     if (d && plate) { dropPlate(d, plate); return; }
