@@ -30,3 +30,17 @@ export function findVolcanoes(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'c
   }
   return out;
 }
+
+/** Bauart eines Vulkans. Steht nicht in Weltdateien, sie folgt aus Ursache und Kruste. */
+export const Cone = { Schild: 0, Schicht: 1, Caldera: 2 } as const;
+/** Feste Zahl von 0 bis 1 je Zelle, ohne die Würfel der Welt zu benutzen */
+export const coneDice = (c: number) => ((Math.imul(c + 1, 2654435769) >>> 8) & 0xffff) / 65536;
+/**
+ * Über heißen Stellen im Meer fließt dünne Lava weit und baut flache Schilde. Unter einem Kontinent schmilzt dabei zäher Granit mit,
+ * dort bricht öfter der ganze Gipfel ein. Über abtauchendem Boden enthält die Schmelze viel Wasser und Gas, das gibt steile Kegel aus Asche und Lava.
+ */
+export function coneOf(f: Pick<Fields, 'cause' | 'crust'>, c: number): number {
+  const d = (coneDice(c) * 13.7) % 1, land = f.crust[c] > 0;
+  if (f.cause[c] === Cause.Hotspot) return land && d < 0.45 ? Cone.Caldera : Cone.Schild;
+  return d < (land ? 0.16 : 0.1) ? Cone.Caldera : Cone.Schicht;
+}

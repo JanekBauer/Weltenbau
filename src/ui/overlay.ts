@@ -5,6 +5,7 @@ import { Cause } from '../core/world';
 import { dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
 import { STREAM_COLORS, streams } from './seatexts';
 import { drawPin } from './notes';
+import { coneDice, coneOf } from '../core/volcanoes';
 import { inkVolcano, volcano } from '../view/model';
 import { STYLES } from '../view/styles';
 import { Camera, ahead, heading } from '../view/camera';
@@ -60,7 +61,7 @@ export class Overlay {
   }
   forgetCenters() { this.centersOf = undefined; }
 
-  private vents: { at: Vec3; dice: number; live: boolean; white?: boolean }[] = [];
+  private vents: { at: Vec3; dice: number; live: boolean; white?: boolean; cone?: number }[] = [];
   private ventsOf?: Float32Array | Uint8Array;
   private ventsAt = NaN;
   /** Vulkane der Welt. Welten ohne dieses Wissen bekommen sie auf Gipfeln, an denen vor kurzem welche entstanden, nie zwei dicht beieinander. */
@@ -71,7 +72,7 @@ export class Overlay {
       this.ventsOf = known; this.vents = [];
       // Auf dem Gipfel, gut tausend Meter über dem Fuß, bleibt mancherorts auch im Sommer Schnee liegen
       const air = this.s.nature!.climate, white = (c: number) => air.sea[c] + air.swing[c] - 0.006 * (h[c] - w.sea + 1300) < 4;
-      known.forEach((v, c) => { if (v && h[c] > w.sea) this.vents.push({ at: S.at(c), dice: ((Math.imul(c + 1, 2654435769) >>> 8) & 0xffff) / 65536, live: v === 2, white: white(c) }); });
+      known.forEach((v, c) => { if (v && h[c] > w.sea) this.vents.push({ at: S.at(c), dice: coneDice(c), live: v === 2, white: white(c), cone: coneOf(w.f, c) }); });
       return;
     }
     if (this.ventsOf === h && this.ventsAt === w.t) return;
@@ -79,16 +80,16 @@ export class Overlay {
     const gap = Math.cos((2.6 * S.spacingKm) / 6371);
     for (let c = 0; c < S.n; c++) {
       if (h[c] - w.sea < 700 || w.t - causeT[c] > 15 || (cause[c] !== Cause.Vulkanbogen && cause[c] !== Cause.Hotspot && cause[c] !== Cause.Inselbogen)) continue;
-      const dice = ((Math.imul(c + 1, 2654435769) >>> 8) & 0xffff) / 65536;
+      const dice = coneDice(c);
       if (dice > 0.5) continue;
       let top = true; for (let k = S.off[c]; k < S.off[c + 1]; k++) if (h[S.nb[k]] > h[c]) { top = false; break; }
       const at = S.at(c);
-      if (top && this.vents.every((v) => dot(v.at, at) < gap)) this.vents.push({ at, dice: dice * 2, live: dice < 0.38 });
+      if (top && this.vents.every((v) => dot(v.at, at) < gap)) this.vents.push({ at, dice: dice * 2, live: dice < 0.38, cone: coneOf(w.f, c) });
     }
   }
   drawVents(way: 1 | 2 | { ink: string; paper: string }) {
     this.findVents();
-    const { g, cam } = this, pen = typeof way === 'object', size = pen ? Math.min(1.6, cam.scale / 1500) : cam.mode === 'relief' ? Math.min(1.5, Math.max(0.6, cam.scale / 2200)) : Math.min(0.9, cam.scale / 4500), seen: { x: number; y: number; k: number; dice: number; live: boolean; white?: boolean }[] = [];
+    const { g, cam } = this, pen = typeof way === 'object', size = pen ? Math.min(1.6, cam.scale / 1500) : cam.mode === 'relief' ? Math.min(1.5, Math.max(0.6, cam.scale / 2200)) : Math.min(0.9, cam.scale / 4500), seen: { x: number; y: number; k: number; dice: number; live: boolean; white?: boolean; cone?: number }[] = [];
     for (const v of this.vents) {
       const p = cam.toScreen(v.at);
       if (p && p[0] > -60 && p[1] > -20 && p[0] < cam.w + 60 && p[1] < cam.h + 90) {
@@ -97,7 +98,7 @@ export class Overlay {
         seen.push({ ...v, x: p[0], y: p[1], k: size * (0.7 + 0.5 * v.dice) * Math.max(0.5, Math.min(1.15, near)) });
       }
     }
-    for (const v of seen.sort((a, b) => a.y - b.y)) { g.save(); g.translate(v.x, v.y); g.scale(v.k, v.k); if (pen) inkVolcano(g, way.ink, way.paper, v.live, v.dice); else volcano(g, v.live, way === 2, v.dice, v.white); g.restore(); }
+    for (const v of seen.sort((a, b) => a.y - b.y)) { g.save(); g.translate(v.x, v.y); g.scale(v.k, v.k); if (pen) inkVolcano(g, way.ink, way.paper, v.live, v.dice, v.cone); else volcano(g, v.live, way === 2, v.dice, v.white, v.cone); g.restore(); }
   }
 
   private screenDir(at: Vec3, v: Vec3): [number, number] | null {

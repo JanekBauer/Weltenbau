@@ -12,6 +12,7 @@ import { hashStr } from '../core/random';
 import { R2D, toLonLat, type Vec3 } from '../core/vec';
 import { WATER_NAMES, waters } from '../core/waters';
 import { Volcano } from '../core/volcanoes';
+import { eruptions, volcanoText } from './volcanotexts';
 import { continentHeight, shapeText } from './shapetexts';
 import { climateWhy, coords, why } from './describe';
 import { h, icon, nf } from './dom';
@@ -134,8 +135,11 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     text.push('Das Land ist so flach, dass Wasser kaum abfließt. Abgestorbene Pflanzen verrotten unter Wasser nur langsam und werden zu Torf, aus dem in Millionen Jahren Kohle werden kann.');
   } else if (p.kind === K.Vulkan) {
     const on = N.land.volcano[p.cell] === Volcano.Aktiv;
-    facts.push(['Höhe', `${tens(H(p.cell))} m`], ['Zustand', on ? 'aktiv' : 'erloschen']);
-    text.push(why(w, p.cell));
+    const t = volcanoText(s, L.places, p), log = eruptions(s, p.cell);
+    facts.push(['Bauart', t.kind], ['Höhe', `${tens(H(p.cell))} m`], ['Zustand', on ? 'aktiv' : 'erloschen'], ...t.facts);
+    if (log.length) facts.push([log.length > 1 ? 'Ausbrüche in der Chronik' : 'Ausbruch in der Chronik', `${log.slice(0, 5).map((e) => `Jahr ${nf.format(e.year)}`).join(', ')}${log.length > 5 ? ` und ${nf.format(log.length - 5)} weitere` : ''}`]);
+    if (t.next) facts.push(['Nächster Vulkan', link(t.next)]);
+    text.push(t.text[0], why(w, p.cell), ...t.text.slice(1));
   } else if (p.kind >= K.Halbinsel) {
     const t = shapeText(s, L, p);
     for (const [a, b] of t.facts) facts.push([a, typeof b === 'string' ? b : stack(b)]);
