@@ -48,7 +48,7 @@ describe('Lauf eines Flusses', () => {
 });
 describe('Orte antippen', () => {
   it('findet Flüsse, Seen und Gebirge unter dem Finger', () => {
-    for (const p of rivers.filter((x) => x.length > 600).slice(0, 15)) expect([K.Fluss, K.See, K.Vulkan]).toContain(placeUnder(P, S, N, S.at(p.cells[p.cells.length >> 1]), 10, 6, true)?.kind);
+    for (const p of rivers.filter((x) => x.length > 600).slice(0, 15)) expect([K.Fluss, K.See, K.Vulkan]).toContain(placeUnder(P, S, N, p.path[p.path.length >> 1], 10, 6, true)?.kind);
     for (const p of P.list.filter((x) => x.kind === K.See)) expect(placeUnder(P, S, N, S.at(p.cell), 3, 6, false)?.kind).toBe(K.See);
     const sea = P.list.find((p) => p.kind === K.Ozean)!;
     expect(placeUnder(P, S, N, S.at(sea.cell), 20, 6, true)?.id).toBe(sea.id);
@@ -66,6 +66,6 @@ describe('Orte antippen', () => {
     expect(back.world.named).toEqual(named);
     const L = namePlaces(P, S, 7, undefined, back.world.named);
     expect(L.own.get(p.id)?.text).toBe('Hier wohnt ein Drache.');
-    expect(L.names.has(p.id)).toBe(false);
+    expect(L.names.get(p.id)).toBe(namePlaces(P, S, 7).names.get(p.id));
   });
 });

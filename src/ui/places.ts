@@ -95,7 +95,7 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     const tone = waterOf(s), hue = tone[b];
     facts.push(['Farbe des Wassers', WATER_NAMES[hue]]);
     if (into.length) facts.push(['Nebenflüsse', stack(longest(into, 6))]);
-    text.push(lake[b] === 3 ? 'Der Fluss erreicht nie ein Meer. In der trockenen Luft verdunstet sein Wasser in einer Salzpfanne, und das mitgeführte Salz bleibt zurück.' : to?.kind === K.Fluss ? `Er ist ein Nebenfluss. Wo zwei Flüsse sich treffen, behält der wasserreichere seinen Namen.` : '');
+    text.push(lake[b] === 3 ? `Der Fluss erreicht nie ein Meer. In der trockenen Luft verdunstet sein Wasser in ${to?.kind === K.See ? 'einem Salzsee' : 'einer Salzpfanne'}, und das mitgeführte Salz bleibt zurück.` : to?.kind === K.Fluss ? `Er ist ein Nebenfluss. Wo zwei Flüsse sich treffen, behält der wasserreichere seinen Namen.` : '');
     text.push(WATER_TEXTS[hue]);
     const other = into.find((x) => tone[x.cells[x.cells.length - 1]] !== hue && flow[x.cells[x.cells.length - 1]] > q * 0.15 && L.names.has(x.id));
     if (other) text.push(`Der Nebenfluss ${L.names.get(other.id)} bringt anderes Wasser mit: ${WATER_NAMES[tone[other.cells[other.cells.length - 1]]]}. Oft fließen zwei solche Ströme noch viele Kilometer nebeneinander her, ehe sie sich mischen, so wie Rio Negro und Rio Solimões bei Manaus.`);
@@ -245,7 +245,8 @@ export class PlacePage {
       ...(past.length ? [h('h3', {}, 'Was hier geschah'), h('ol', { class: 'events chron' }, ...past.map((e) => h('li', { class: `w${e.weight}` }, h('button', { type: 'button', class: 'when', title: 'Dort hinsehen', onclick: () => act.spot(s.sphere.at(e.cell)) }, String(e.year)), h('p', {}, ...rich(s.age!, e.text, act.open)))))] : []),
       h('h3', {}, h('label', { for: 'ort-text' }, 'Deine Notizen')), this.text,
       h('h3', {}, 'Woher der Name kommt'),
-      h('p', {}, ...(own?.name ? ['Diesen Namen hast du vergeben. Leere das Feld, dann gilt wieder der Name der Völker.'] : k ? ['Er stammt aus der Sprache der ', s.age ? h('button', { type: 'button', class: 'ref', onclick: () => act.open({ kind: 'volk', id: k.id }) }, k.name) : k.name, ', die als Erste in der Nähe lebten. Namen von Bergen und Flüssen überdauern oft Reiche und Sprachen, weil neue Völker sie übernehmen.'] : ['Noch lebt hier niemand, der ihm einen Namen gibt. Tippe oben in das Feld und vergib selbst einen, oder erschaffe Völker.'])),
+      h('p', {}, ...(own?.name ? ['Diesen Namen hast du vergeben. Leere das Feld, dann gilt wieder der Name der Völker.'] : k ? ['Er stammt aus der Sprache der ', s.age ? h('button', { type: 'button', class: 'ref', onclick: () => act.open({ kind: 'volk', id: k.id }) }, k.name) : k.name, ', die als Erste in der Nähe lebten. Namen von Bergen und Flüssen überdauern oft Reiche und Sprachen, weil neue Völker sie übernehmen.'] : ['Der Name ist vorläufig, denn noch lebt hier niemand. Sobald es Völker gibt, benennen sie den Ort in ihrer Sprache.'])),
+      ...(!own?.name && !k && L.names.has(id) ? [h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => s.namePlace(p, L.names.get(id)!, own) }, 'Diesen Namen behalten'))] : []),
       h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', onclick: () => act.look(p) }, 'Hinsehen'))));
   }
 }

@@ -3,6 +3,7 @@ import { RADIUS_KM, type Sphere } from '../core/sphere';
 import { zonalTemp } from '../core/climate';
 import { coastsOf } from '../core/coasts';
 import { RIVER, deltas } from '../core/rivers';
+import { NOISE_SIZE, STEPS, bend, noiseBlock, strandsOf, unbend } from '../core/strands';
 import { Reef } from '../core/fish';
 import { waters } from '../core/waters';
 import type { Nature } from '../core/nature';
@@ -127,15 +128,13 @@ export class WorldRenderer {
     this.plateCube = kit.cube(size, false); this.paintOn = kit.cube(size, false);
     this.landCube = kit.cube(size, true); this.riverCube = kit.cube(small ? size : 1536, true, false, true); this.cloudCube = kit.cube(small ? 512 : 768, true); this.lightCube = kit.cube(small ? 512 : 768, true); this.lakeCube = kit.cube(size, true);
 
-    const r = mulberry32(4711), cells = new Uint8Array(64 ** 3 * 4);
-    for (let i = 0; i < cells.length; i++) cells[i] = r() * 256;
     const pc = new Uint8Array(256 * 4);
     for (let i = 0; i < 256; i++) pc.set([...plateColor(i), 255], i * 4);
     const storms = this.storms();
     this.u = {
       uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uFields: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uShade: 0, uGlyphs: 0, uLight3: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
       uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uSwift: 0, uStyle: 0,
-      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uFocus: this.paintOn, uFocusMix: 0, uFocusSea: 0, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc), uPlateTurn: (this.turnTex = kit.table(256, 1, this.turns)), uRim: RIM_COLORS.flatMap(rgb),
+      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uFocus: this.paintOn, uFocusMix: 0, uFocusSea: 0, uNoise: kit.block(NOISE_SIZE, noiseBlock()), uPlateCol: kit.table(256, 1, pc), uPlateTurn: (this.turnTex = kit.table(256, 1, this.turns)), uRim: RIM_COLORS.flatMap(rgb),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
       uTemp: TEMP_TINTS.flatMap(([, c]) => rgb(c)), uTempStep: TEMP_TINTS.map(([v]) => v), uRain: RAIN_TINTS.flatMap(([, c]) => rgb(c)), uRainStep: RAIN_TINTS.map(([v]) => v),
       uTint: TINTS.flatMap(([, c]) => rgb(c)), uStep: TINTS.map(([h]) => h),
@@ -231,60 +230,50 @@ export class WorldRenderer {
     this.u.uSea = this.sea = W.sea;
     this.paintCube(this.heightCube, this.prog.height);
     this.platesFresh = this.landFresh = this.cloudFresh = false;
-    if (N?.rivers !== this.rivers) this.drawRivers(N?.rivers, fans, (c) => f.height[c] <= W.sea, N ? waters(S, f.height, W.sea, N) : undefined, N?.reef);
+    if (N?.rivers !== this.rivers) this.drawRivers(N?.rivers, fans, f.height, W.sea, N ? waters(S, f.height, W.sea, N) : undefined, N?.reef);
   }
 
   /** Malt jeden Fluss als weiches Band. Im Bild wird daraus eine Linie, die in jeder Vergrößerung scharf bleibt. */
-  private drawRivers(R?: Nature['rivers'], fans = new Map<number, number>(), sea = (_: number) => true, tone?: Uint8Array, reef?: Uint8Array) {
+  private drawRivers(R?: Nature['rivers'], fans = new Map<number, number>(), height: ArrayLike<number> = [], level = 0, tone?: Uint8Array, reef?: Uint8Array) {
     this.rivers = R;
     const S = this.sphere!, km = S.spacingKm * 0.36, reach = km / RADIUS_KM, pos: number[] = [], side: number[] = [], dye: number[] = [], hue: number[] = [], strip = Math.min(1, 14 / km);
     if (R) {
-      const mid = (a: Vec3, b: Vec3) => norm(add(a, b));
-      const curve = (a: Vec3, b: Vec3, c: Vec3, from: number, to: number, kind = 1, then = kind) => {
-        let last: [Vec3, Vec3, number, number, number] | undefined;
-        for (let i = 0; i <= 5; i++) {
-          const t = i / 5, u = 1 - t;
-          const p = norm(add(add(scale(a, u * u), scale(b, 2 * u * t)), scale(c, t * t))), d = add(scale(sub(b, a), u), scale(sub(c, b), t));
-          const over = norm(cross(p, d)), s = scale(over, reach), big = from + (to - from) * t, [e, no] = eastNorth(p), x = dot(over, e), y = dot(over, no);
+      /** Legt ein Band um eine Linie. `look` nennt je Punkt Größe und Wasserfarbe. */
+      const ribbon = (line: Vec3[], look: (i: number) => [number, number]) => {
+        let last: [Vec3, Vec3, number, number, number, number] | undefined;
+        for (let i = 0; i < line.length; i++) {
+          const p = line[i], d = sub(line[Math.min(line.length - 1, i + 1)], line[Math.max(0, i - 1)]), over = norm(cross(p, d)), s = scale(over, reach), [e, no] = eastNorth(p), x = dot(over, e), y = dot(over, no), [big, k1] = look(i);
           if (last) {
-            const [q, r, w, u, v] = last, A = add(q, r), B = sub(q, r), C = add(p, s), D = sub(p, s);
+            const [q, r, w, u, v, k0] = last, A = add(q, r), B = sub(q, r), C = add(p, s), D = sub(p, s);
             pos.push(...A, ...B, ...C, ...C, ...B, ...D);
             const a = add(q, scale(r, strip)), b = sub(q, scale(r, strip)), c = add(p, scale(s, strip)), d = sub(p, scale(s, strip));
-            dye.push(...a, ...b, ...c, ...c, ...b, ...d); const k0 = kind + (then - kind) * (t - 0.2), k1 = kind + (then - kind) * t; for (const k of [k0, k0, k1, k1, k0, k1]) hue.push(k, 0, 0, 0);
+            dye.push(...a, ...b, ...c, ...c, ...b, ...d); for (const k of [k0, k0, k1, k1, k0, k1]) hue.push(k, 0, 0, 0);
             side.push(1, w, u, v, -1, w, u, v, 1, big, x, y, 1, big, x, y, -1, w, u, v, -1, big, x, y);
           }
-          last = [p, s, big, x, y];
+          last = [p, s, big, x, y, k1];
         }
       };
-      const big = (c: number) => Math.min(1, Math.log10(Math.max(1, R.flow[c] / RIVER)) / 3), fed = new Uint8Array(S.n), kind = (c: number) => tone?.[c] ?? 1;
-      // Der wasserreichste Zufluss gibt den Lauf vor, die anderen münden sanft in seinen Bogen ein
-      const main = new Int32Array(S.n).fill(-1);
-      for (const c of R.order) if (R.to[c] >= 0 && (main[R.to[c]] < 0 || R.flow[c] > R.flow[main[R.to[c]]])) main[R.to[c]] = c;
-      for (let c = 0; c < S.n; c++) if (R.flow[c] >= RIVER && R.to[c] >= 0) fed[R.to[c]] = 1;
+      const big = (c: number) => Math.min(1, Math.log10(Math.max(1, R.flow[c] / RIVER)) / 3), kind = (c: number) => tone?.[c] ?? 1, cell = Math.sqrt((4 * Math.PI) / S.n);
       // Der größere Fluss wird später gemalt, denn seine Farbe gilt auch dort, wo ein kleiner einmündet
-      for (const c of Array.from(R.order).sort((a, b) => R.flow[a] - R.flow[b])) if (R.flow[c] >= RIVER && R.to[c] >= 0) {
-        const d = R.to[c], at = S.at(c), next = S.at(d), out = mid(at, next);
-        if (!fed[c]) curve(at, mid(at, out), out, 0, big(c), kind(c));
-        const e = R.to[d];
-        const fan = fans.get(c);
-        if (e >= 0 && main[d] === c) curve(out, next, mid(next, S.at(e)), big(c), big(d), kind(c), kind(d));
-        else if (e >= 0) {
-          const from = mid(S.at(main[d]), next), end = mid(next, S.at(e)), t = 0.55, u = 1 - t;
-          const join = norm(add(add(scale(from, u * u), scale(next, 2 * u * t)), scale(end, t * t))), along = norm(add(scale(sub(next, from), u), scale(sub(end, next), t)));
-          curve(out, norm(sub(join, scale(along, (0.3 * S.spacingKm) / RADIUS_KM))), join, big(c), big(c), kind(c));
+      for (const { cells, line } of [...strandsOf(S, height, level, R)].reverse()) {
+        // Verliert ein Fluss in der Wüste Wasser, bleibt er so breit gezeichnet. Sonst wäre aus der Ferne nur sein Oberlauf zu sehen, und er endete im Nichts.
+        let most = 0; const size = cells.map((c) => (most = Math.max(most, big(c)))), n = cells.length;
+        ribbon(line, (i) => { const x = i / STEPS, k = Math.min(n - 1, Math.floor(x)), l = Math.min(n - 1, k + 1), t = Math.min(1, x - k); return [(size[k] + (size[l] - size[k]) * t) * Math.min(1, x * 2), kind(cells[k]) + (kind(cells[l]) - kind(cells[k])) * t]; });
+        const c = cells[n - 1], fan = fans.get(c);
+        if (!fan) continue;
+        const at = S.at(c), next = S.at(R.to[c]);
+        // Der Strom teilt sich vor der Küste in Arme, die wie Finger auseinanderlaufen. Den mittleren bildet der Lauf selbst.
+        const arms = fan > 0.6 ? 5 : 3, way = sub(next, at), across = cross(at, way), wide = size[n - 1];
+        for (let i = 0; i < arms; i++) {
+          if (2 * i === arms - 1) continue;
+          const x = (i / (arms - 1) - 0.5) * 2, turn = x * (0.45 + 0.25 * fan) + 0.1 * Math.sin(c * 1.7 + i * 2.3), far = 1.9 - 0.3 * x * x;
+          const end = norm(add(at, add(scale(way, far * Math.cos(turn)), scale(across, far * Math.sin(turn)))));
+          // Ein Arm, der wieder an Land enden würde, entfällt
+          if (height[S.locate(...end)] > level) continue;
+          const root = line[(n - 1) * STEPS + (i % 2)], from = bend(root, cell), over = norm(add(at, add(scale(way, 0.75), scale(across, 0.2 * x)))), arm: Vec3[] = [root];
+          for (let j = 1; j <= 10; j++) { const t = j / 10, u = 1 - t; arm.push(unbend(norm(add(add(scale(from, u * u), scale(over, 2 * u * t)), scale(end, t * t))), cell, arm[j - 1])); }
+          ribbon(arm, (j) => [wide * 0.6 + (Math.max(0.12, wide * (0.5 - 0.15 * Math.abs(x))) - wide * 0.6) * (j / 10), kind(c)]);
         }
-        else if (fan) {
-          // Der Strom teilt sich vor der Küste in Arme, die wie Finger auseinanderlaufen
-          const arms = fan > 0.6 ? 5 : 3, way = sub(next, at), across = cross(at, way), size = big(c);
-          for (let i = 0; i < arms; i++) {
-            const x = (i / (arms - 1) - 0.5) * 2, turn = x * (0.45 + 0.25 * fan) + 0.1 * Math.sin(c * 1.7 + i * 2.3), far = 1.9 - 0.3 * x * x;
-            const end = norm(add(at, add(scale(way, far * Math.cos(turn)), scale(across, far * Math.sin(turn)))));
-            // Ein Arm, der wieder an Land enden würde, entfällt. Der mittlere bleibt immer.
-            if (2 * i !== arms - 1 && !sea(S.locate(...end))) continue;
-            const from = norm(add(at, scale(way, 0.1 * (1 + Math.sin(c + i * 1.9)))));
-            curve(from, norm(add(at, add(scale(way, 0.75), scale(across, 0.2 * x)))), end, size * 0.6, Math.max(0.12, size * (0.5 - 0.15 * Math.abs(x))), kind(c));
-          }
-        } else curve(out, mid(out, next), next, big(c), big(c), kind(c));
       }
     }
     const { kit } = this, { gl } = kit, mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined;

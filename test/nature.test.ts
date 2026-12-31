@@ -60,7 +60,7 @@ describe('Flüsse', () => {
     // Auf der Erde gibt es rund 250 Seen über 500 km²
     expect(big).toBeGreaterThan(15); expect(big).toBeLessThan(400);
     for (let c = 0; c < S.n; c++) if (pool[c]) {
-      expect(land(c) && to[c] >= 0).toBe(true);
+      expect(land(c) && (to[c] >= 0 || N.rivers.lake[c] === 3)).toBe(true);
       expect(pool[c]).toBeLessThanOrEqual(S.spacingKm ** 2 * 0.8);
       expect(flow[c]).toBeGreaterThan(0);
     }

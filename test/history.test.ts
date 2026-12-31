@@ -155,10 +155,11 @@ describe('Von Hand', () => {
 });
 
 describe('Schicksal', () => {
-  const at = (A: Age) => A.cities.filter((c) => alive(c) && A.realms[c.realm].capital !== c.id && citiesOf(A, c.realm).length > 3)[0];
+  // Piraten brauchen eine Küste, alles andere geschieht überall
+  const at = (A: Age, id?: string) => A.cities.filter((c) => alive(c) && (id !== 'piraten' || G.coast[c.cell]) && A.realms[c.realm].capital !== c.id && citiesOf(A, c.realm).length > 3)[0];
   it('lässt jedes Ereignis geschehen, wirken und weitererzählen', () => {
     for (const { id } of FATES) {
-      const A = fresh(), c = at(A), before = { pop: sum(A.pop) + sum(A.cities.filter(alive).map((x) => x.pop)), tech: A.cultures[c.culture].tech, realm: c.realm };
+      const A = fresh(), c = at(A, id), before = { pop: sum(A.pop) + sum(A.cities.filter(alive).map((x) => x.pop)), tech: A.cultures[c.culture].tech, realm: c.realm };
       expect(whyNot(A, G, id, c.cell), id).toBeUndefined();
       const log = fate(A, G, id, c.cell), after = sum(A.pop) + sum(A.cities.filter(alive).map((x) => x.pop));
       expect(log.length, id).toBeGreaterThan(0);

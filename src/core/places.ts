@@ -7,6 +7,7 @@ import type { Nature } from './nature';
 import { Reef } from './fish';
 import { RISE, peaksOf } from './peaks';
 import { RIVER } from './rivers';
+import { strandsOf } from './strands';
 import { basins, offshore } from './seas';
 import { findShapes } from './shapes';
 import { RADIUS_KM, type Sphere } from './sphere';
@@ -27,7 +28,7 @@ export interface Place {
   cell: number;
   /** Mitte für Kamera und Namen */
   at: Vec3;
-  /** Linie, der der Name folgt: Flusslauf von der Quelle zur Mündung oder Längsachse */
+  /** Linie, der der Name folgt: Längsachse, oder der gezeichnete Flusslauf von der Quelle zur Mündung mit `STEPS` Punkten je Zelle (core/strands.ts) */
   path: Vec3[];
   /** Fläche in km², bei Flüssen das Einzugsgebiet */
   area: number;
@@ -123,6 +124,7 @@ export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): P
   // Flüsse: An jeder Mündung zweier Arme behält der wasserreichere den Namen, der andere ist ein Nebenfluss
   const { to, flow, order } = N.rivers, main = new Int32Array(n).fill(-1), basin = new Float64Array(n), river = (c: number) => flow[c] >= RIVER && H[c] > sea;
   for (const c of order) { basin[c] += one; const d = to[c]; if (d >= 0) basin[d] += basin[c]; if (d >= 0 && river(c) && (main[d] < 0 || flow[c] > flow[main[d]])) main[d] = c; }
+  const lines = new Map(strandsOf(S, H, sea, N.rivers).map((x) => [x.cells[x.cells.length - 1], x.line.slice(0, x.shore)]));
   const stems: Place[] = [], brooks: (Partial<Place> & { cell: number; cells: number[] })[] = [], stem = new Map<number, Place>();
   for (let i = order.length - 1; i >= 0; i--) {
     const end = order[i], d = to[end];
@@ -134,12 +136,14 @@ export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): P
     const way = [...run, ...(d >= 0 ? [d] : [])].map((c) => S.at(c));
     let length = 0;
     for (let k = 1; k < way.length; k++) length += far(way[k - 1], way[k]);
-    if (length < LEAST.river) { if (length > 0) brooks.push({ cell: end, cells: run, path: way, length, area: basin[end], at: way[way.length >> 1] }); continue; }
-    const p = put(PlaceKind.Fluss, end, run, { path: way, length, area: basin[end], at: way[way.length >> 1] });
+    // Der Lauf, wie ihn die Karte zeichnet, liegt neben den Mitten der Zellen
+    const path = lines.get(end) ?? way, at = path[path.length >> 1];
+    if (length < LEAST.river) { if (length > 0) brooks.push({ cell: end, cells: run, path, length, area: basin[end], at }); continue; }
+    const p = put(PlaceKind.Fluss, end, run, { path, length, area: basin[end], at });
     stems.push(p);
     for (const c of run) stem.set(c, p);
   }
-  const flowsInto = () => { for (const p of stems) { const d = to[p.cell]; const t = d < 0 ? undefined : stem.get(d) ?? mine[d]?.find((x) => isWater(x.kind)); if (t && t !== p) p.into = t.id; } };
+  const flowsInto = () => { for (const p of stems) { const d = to[p.cell]; const t = d < 0 ? mine[p.cell]?.find((x) => x.kind === PlaceKind.See) : stem.get(d) ?? mine[d]?.find((x) => isWater(x.kind)); if (t && t !== p) p.into = t.id; } };
   flowsInto();
 
   for (let c = 0; c < n; c++) if (N.land.volcano[c]) put(PlaceKind.Vulkan, c, [c], { area: 0 });

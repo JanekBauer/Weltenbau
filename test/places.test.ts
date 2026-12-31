@@ -43,12 +43,15 @@ describe('Orte der Natur', () => {
   });
 });
 describe('Namen der Natur', () => {
-  it('sind jedes Mal gleich, kommen nicht doppelt vor und fehlen ohne Völker', () => {
+  it('sind jedes Mal gleich, kommen nicht doppelt vor und sind ohne Völker vorläufig', () => {
     const a = namePlaces(P, S, 7, first).names, b = namePlaces(findPlaces(S, W, N), S, 7, first).names;
     expect(a.size).toBe(P.list.length);
     expect([...b]).toEqual([...a]);
     expect(new Set(a.values()).size).toBeGreaterThan(a.size * 0.99);
-    expect(namePlaces(P, S, 7).names.size).toBe(0);
+    const early = namePlaces(P, S, 7);
+    expect(early.names.size).toBe(P.list.length);
+    expect(early.from.size).toBe(0);
+    expect([...namePlaces(P, S, 7).names]).toEqual([...early.names]);
   });
   it('lassen sich ändern und bleiben in der Datei', async () => {
     const p = of(K.Gebirge)[0], named: Named[] = [{ kind: K.Gebirge, at: S.at(p.cell), name: 'Eigene Berge' }];

@@ -56,7 +56,7 @@ void main() {
   float mean = air.g * 10.0 - 0.006 * above, half_ = clamp(d.y * 6.0, -1.0, 1.0), now = mean + air.a * 10.0 * half_ * uSeason.x * uSeason.z, warmest = mean + air.a * 10.0;
   if (warmest < 7.0) return;
   vec3 b = bend(d, wildness(d));
-  if (uRiverKm > 0.0) { vec4 rv = texture(uRiver, b); if (rv.a > 0.62 && rv.b > 0.15) return; if ((texture(uLake, b).r - 0.5) * ${(2 * LAKE_REACH).toFixed(1)} > -4.0) return; }
+  if (uRiverKm > 0.0) { vec4 rv = texture(uRiver, d); if (rv.a > 0.62 && rv.b > 0.15) return; if ((texture(uLake, b).r - 0.5) * ${(2 * LAKE_REACH).toFixed(1)} > -4.0) return; }
   // So fein wie das Gitter an dieser Stelle, sonst schwebt der Baum über dem Boden oder steckt darin
   float along = dot(d, uFoot), arc = acos(clamp(along, -1.0, 1.0)), ahead = arc * dot(normalize(d - along * uFoot), uAhead), g = ahead + uFan.x;
   gScale = uMesh / max(2.0 * min(uFan.w * length(vec2(ahead, uFan.x)), 1.5), (1.0 / (uFan.y + uFan.x) - 1.0 / (uFan.z + uFan.x)) * g * g);

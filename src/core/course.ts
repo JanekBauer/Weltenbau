@@ -2,6 +2,7 @@
 import type { Nature } from './nature';
 import { PlaceKind, isMark, type Place, type Places } from './places';
 import { RADIUS_KM, type Sphere } from './sphere';
+import { STEPS } from './strands';
 import { dot, norm, type Vec3 } from './vec';
 import type { World } from './world';
 
@@ -12,6 +13,7 @@ export interface Spot {
   /** in m */ wide: number;
   /** in m */ deep: number;
   cell: number; at: Vec3;
+  /** Gezeichnete Linie von hier bis zum nächsten Stützpunkt */ trail: Vec3[];
 }
 /** Breite wächst mit der Wurzel der Wassermenge, die Tiefe etwas langsamer: Leopold und Maddock 1953, Exponenten rund 0,5 und 0,4. */
 export const widthOf = (q: number) => 7.2 * q ** 0.5;
@@ -22,12 +24,14 @@ export type Course = Spot[];
 export function courseOf(S: Sphere, w: Pick<World, 'f' | 'sea'>, N: Nature, p: Place): Course {
   const { to, flow, carve } = N.rivers, H = w.f.height, end = to[p.cell], all = [...p.cells, ...(end >= 0 ? [end] : [])], out: Course = [];
   // Das Bett liegt tiefer als das Land ringsum, und Wasser fließt nie bergauf
-  let low = Infinity, km = 0;
+  let low = Infinity, km = 0, last: Vec3 = S.at(all[0]);
+  const P = p.path, at = (i: number) => P[Math.min(P.length - 1, i * STEPS)];
   all.forEach((c, i) => {
     low = Math.min(low, Math.max(0, H[c] + carve[c] - w.sea));
-    const q = flow[i < p.cells.length ? c : p.cell], at = S.at(c);
-    if (i) km += RADIUS_KM * Math.acos(Math.min(1, dot(out[i - 1].at, at)));
-    out.push({ km, up: low, flow: q, wide: widthOf(q), deep: depthOf(q), cell: c, at });
+    const q = flow[i < p.cells.length ? c : p.cell], mid = S.at(c);
+    if (i) km += RADIUS_KM * Math.acos(Math.min(1, dot(last, mid)));
+    last = mid;
+    out.push({ km, up: low, flow: q, wide: widthOf(q), deep: depthOf(q), cell: c, at: at(i), trail: P.slice(Math.min(P.length - 1, i * STEPS), i * STEPS + STEPS + 1) });
   });
   for (const x of out) x.km = km - x.km;
   return out;
@@ -37,8 +41,8 @@ export function spotAt(run: Course, km: number): Spot {
   let i = run.findIndex((x) => x.km <= km);
   if (i < 0) i = run.length - 1;
   if (!i) return run[0];
-  const a = run[i - 1], b = run[i], t = Math.min(1, Math.max(0, (a.km - km) / (a.km - b.km || 1))), mix = (x: number, y: number) => x + (y - x) * t;
-  return { km: mix(a.km, b.km), up: mix(a.up, b.up), flow: mix(a.flow, b.flow), wide: mix(a.wide, b.wide), deep: mix(a.deep, b.deep), cell: t < 0.5 ? a.cell : b.cell, at: norm([0, 1, 2].map((k) => mix(a.at[k], b.at[k])) as Vec3) };
+  const a = run[i - 1], b = run[i], t = Math.min(1, Math.max(0, (a.km - km) / (a.km - b.km || 1))), mix = (x: number, y: number) => x + (y - x) * t, l = a.trail, s = t * (l.length - 1), k = Math.min(Math.max(0, l.length - 2), Math.floor(s)), from = l[k], to = l[k + 1] ?? from;
+  return { km: mix(a.km, b.km), up: mix(a.up, b.up), flow: mix(a.flow, b.flow), wide: mix(a.wide, b.wide), deep: mix(a.deep, b.deep), cell: t < 0.5 ? a.cell : b.cell, at: norm([0, 1, 2].map((j) => from[j] + (to[j] - from[j]) * (s - k)) as Vec3), trail: [] };
 }
 /** Nächster Punkt der Linie `path` zu `d`: Abstand in km und Lage als Zahl zwischen den Stützpunkten */
 export function nearLine(path: Vec3[], d: Vec3): { km: number; i: number } {
@@ -50,20 +54,12 @@ export function nearLine(path: Vec3[], d: Vec3): { km: number; i: number } {
   }
   return { km, i: at };
 }
-/** Die gezeichneten Bögen laufen durch die Mitten zwischen den Zellen und schneiden die Ecken ab. */
-const bent = new WeakMap<Place, Vec3[]>();
-function drawn(p: Place): Vec3[] {
-  let l = bent.get(p);
-  if (!l) {
-    const P = p.path, n = P.length - 1, m = (a: Vec3, b: Vec3, t = 0.5): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-    l = [P[0]];
-    for (let i = 1; i < n; i++) { const a = m(P[i - 1], P[i]), b = m(P[i], P[i + 1]); l.push(a, m(P[i], m(a, b)), b); }
-    l.push(P[n]); bent.set(p, l);
-  }
-  return l;
-}
 /** Kilometer bis zur Mündung für die Stelle des Flusses, die `d` am nächsten liegt */
-export function kmAt(run: Course, d: Vec3): number { const { i } = nearLine(run.map((x) => x.at), d), k = Math.min(run.length - 2, Math.floor(i)); return k < 0 ? 0 : run[k].km + (run[k + 1].km - run[k].km) * (i - k); }
+export function kmAt(run: Course, d: Vec3): number {
+  let best = Infinity, km = 0;
+  run.forEach((x, k) => { if (x.trail.length < 2) return; const e = nearLine(x.trail, d); if (e.km < best) { best = e.km; km = x.km + (run[k + 1].km - x.km) * (e.i / (x.trail.length - 1)); } });
+  return km;
+}
 
 /** So viele km steht das Zeichen eines Gipfels oder Passes für: hohe Berge sieht man schon von weiter weg */
 export const signReach = (p: Place) => (p.kind === PlaceKind.Pass ? 70 : Math.min(260, 60 + p.width / 20));
@@ -84,7 +80,7 @@ export function placeUnder(P: Places, S: Sphere, N: Nature, d: Vec3, kmPerPx: nu
   let best: Place | null = null, gap = Math.min(km, S.spacingKm * 0.45);
   for (const p of P.list) if (p.kind === PlaceKind.Fluss && p.length / kmPerPx > 45) {
     if (far(p.at) > p.length + 300) continue;
-    const e = nearLine(drawn(p), d).km;
+    const e = nearLine(p.path, d).km;
     if (e > Math.min(km, S.spacingKm * 0.45)) continue;
     // An einer Mündung liegen beide unter dem Finger, dann ist der größere gemeint
     const same = best && Math.abs(e - gap) < km * 0.4;
