@@ -6,7 +6,7 @@ import type { Session } from '../app/session';
 import { landShare } from '../core/tectonics';
 import { R2D, toLonLat, type Vec3 } from '../core/vec';
 import type { ClimateParams, GeoEvent } from '../core/world';
-import { age, h, icon, nf } from './dom';
+import { age, h, icon, nf, jumps } from './dom';
 import type { JourneyPage, Trip } from './journey';
 import type { NotePage } from './notes';
 import type { StoryPanel } from './storypanel';
@@ -15,6 +15,8 @@ import { slider } from './dialogs';
 import { handSection } from './hand';
 import { ROCK_NAMES } from '../core/rocks';
 import { lifeOf, lifeText } from './wildtexts';
+import { LAPSE } from '../core/climate';
+import { climateChart, climateTwin, dangers, dayText, soilText, soilsOf } from './climatetexts';
 import { rockText, section } from './rocktexts';
 import { heightLike } from './earthtexts';
 import { PlatePage, type PlateActions, type PlateState } from './plates';
@@ -129,7 +131,7 @@ export class Panel {
     this.place.hidden = !st.place;
     if (!st.place) return;
     const { world: w, sphere: S } = this.s, c = S.locate(...st.place), m = Math.round((w.f.height[c] - w.sea) / 10) * 10, id = w.f.plate[c];
-    const k = this.s.nature?.climate, land = k && k.zone[c] > 0;
+    const lat = toLonLat(st.place)[1] * R2D, k = this.s.nature?.climate, land = k && k.zone[c] > 0;
     const nature = this.s.nature ? natureText(w, this.s.nature, c, (d) => (this.inland(d) ? 'in ein Binnenmeer' : 'ins Meer')) : '';
     this.place.replaceChildren(
       h('header', {}, h('h2', {}, terrain(w, c)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: this.act.closePlace }, icon('zu'))),
@@ -140,11 +142,13 @@ export class Panel {
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
       ...(this.s.nature?.land.rock[c] ? [h('h3', {}, `Gestein: ${ROCK_NAMES[this.s.nature.land.rock[c]]}`), h('p', {}, rockText(S, w, this.s.nature, c))] : []),
       ...(this.s.nature ? [section(S, w, this.s.nature, st.place, (p) => plateName(w, p))] : []),
-      ...(nature ? [h('h3', {}, land ? 'Natur' : 'Im Meer'), h('p', {}, nature)] : []),
+      ...(nature ? [h('h3', {}, land ? 'Natur' : 'Im Meer'), h('p', {}, nature), ...(land ? [h('p', {}, soilText(soilsOf(S, w, this.s.nature!)[c]))] : [])] : []),
       ...this.wild(c),
-      ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), h('p', {}, climateWhy(w, k, toLonLat(st.place)[1] * R2D, c))] : []),
+      ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), ...(land ? [climateChart(k, w.f.height[c] - w.sea, lat, c)] : []), h('p', {}, [climateWhy(w, k, lat, c), dayText(lat), land ? climateTwin(k.sea[c] - LAPSE * Math.max(0, w.f.height[c] - w.sea), k.swing[c], k.rain[c], k.summer[c]) : ''].filter(Boolean).join(' ')), ...(land ? [h('p', {}, dangers(S, w, this.s.nature!, c))] : [])] : []),
       h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.addNote(st.place!) }, 'Notiz hier setzen'),
       h('button', { type: 'button', class: 'link', onclick: () => this.act.showPlate(id) }, `Platte ${plateName(w, id)} ansehen`));
+    const heads = [...this.place.querySelectorAll<HTMLElement>('h3')];
+    if (heads.length > 3) this.place.querySelector('.meta')!.after(jumps(heads, (t) => (t.startsWith('Warum') ? 'Entstehung' : t.split(':')[0])));
   }
   private wild(c: number): Node[] {
     const L = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? lifeOf(this.s) : null, t = L ? lifeText(this.s, L, placesOf(this.s), c) : [];

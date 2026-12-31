@@ -85,3 +85,9 @@ export function onBack(run: () => void): (() => void) | undefined {
   w.addEventListener('close', run);
   return () => { w.removeEventListener('close', run); w.destroy(); };
 }
+
+/** Sprungmarken zu den Abschnitten einer langen Seite in der Leiste rechts */
+export function jumps(heads: HTMLElement[], short = (t: string) => t): HTMLElement {
+  const jump = (to: HTMLElement) => { const box = to.closest<HTMLElement>('.panel'), bar = box?.querySelector<HTMLElement>('.sheetbar'); if (box) box.scrollTop += to.getBoundingClientRect().top - box.getBoundingClientRect().top - (bar?.offsetHeight ?? 0) - 10; };
+  return h('nav', { class: 'jump', 'aria-label': 'Abschnitte dieser Seite' }, ...heads.map((x) => h('button', { type: 'button', onclick: () => jump(x) }, short(x.textContent!))));
+}
