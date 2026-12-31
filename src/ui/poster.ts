@@ -18,6 +18,7 @@ import { drawKey, keyOf, paperText, type Key } from './mapkey';
 import { ornament } from './ornament';
 import { Overlay, ventsFor } from './overlay';
 import { PlaceMap } from './placemap';
+import { faunaRows } from './wildtexts';
 import { placesOf } from './places';
 import { StoryMap, paintNature, paintStory, townLights } from './storymap';
 
@@ -47,7 +48,7 @@ class Painter {
     view.layer = layerNumber(mix.ground); view.layerMix = s.nature ? 1 : 0; view.paintMix = story || tinted ? 1 : 0; view.paintTint = mix.tint;
     const look = STYLES[o.style]; view.fields = A && o.layer === 'landschaft' && !look.drawn && look.key !== 'nacht' ? 1 : 0;
     if (view.fields && this.lit !== A) { this.lit = A; view.lights(townLights(s, A)); }
-    if (tinted) paintNature(view, s, mix.bounds ? A : undefined);
+    if (tinted) paintNature(view, s, o.layer, mix.bounds ? A : undefined);
     if (story) paintStory(view, s, A, mix.fill as StoryLayer, -1, mix.bounds);
     const across = Math.ceil(W / TILE), down = Math.ceil(H / TILE), size = part < 1 ? [W, H] : [TILE, TILE];
     for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
@@ -104,7 +105,7 @@ export function posterDialog(s: Session, view: Camera, now: Layer, small: boolea
   const mixer = new Mixer('bd-untergrund', () => void preview(), false);
   const names = check('Städte, Namen und Zeichen', true), notes = check('Meine Notizen', false), key = check('Farberklärung unter der Karte', false), frame = check('Zierrahmen mit Titel, Windrose und Maßstab', !!STYLES[styleNow].drawn);
   const go = h('button', { type: 'button', class: 'primary', onclick: () => void save() }, 'Bild sichern');
-  const order = (): Order => ({ part, layer: layer.value as Layer, wish: { ...mixer.wish }, style: +style.value, width: +width.value, grid, cell: +cell.value, names: names.box.checked, notes: notes.box.checked, frame: frame.box.checked, key: key.box.checked ? keyOf(layer.value as Layer, A) : null });
+  const order = (): Order => ({ part, layer: layer.value as Layer, wish: { ...mixer.wish }, style: +style.value, width: +width.value, grid, cell: +cell.value, names: names.box.checked, notes: notes.box.checked, frame: frame.box.checked, key: key.box.checked ? keyOf(layer.value as Layer, A, faunaRows(s)) : null });
   const d = dialog('Karte als Bild', h('div', { class: 'poster' }, shown, info,
     choice<Order['part']>('Was soll aufs Bild?', [['welt', 'Ganze Welt'], ['ausschnitt', 'Gezeigter Ausschnitt']], part, (v) => { part = v; void preview(); }).el,
     h('div', { class: 'pick' }, field(layer, 'Karte zeigt'), field(style, 'Kartenstil'), field(width, 'Größe')), mixer.el,
@@ -116,7 +117,7 @@ export function posterDialog(s: Session, view: Camera, now: Layer, small: boolea
   async function preview() {
     if (busy) return;
     const mine = ++round, o = order(), p = sheet(o, eye, make().seam);
-    mixer.show(o.layer, !!A); cells.hidden = grid === 'keins'; key.el.hidden = !keyOf(o.layer, A);
+    mixer.show(o.layer, !!A); cells.hidden = grid === 'keins'; key.el.hidden = !keyOf(o.layer, A, faunaRows(s));
     const km = (RADIUS_KM / p.scale) * o.cell, wide = km < 20 ? Math.round(km * 10) / 10 : km < 200 ? Math.round(km) : Math.round(km / 10) * 10;
     info.textContent = `${nf.format(p.w)} mal ${nf.format(p.h)} Bildpunkte. ${paperText(p.w, p.h)}${grid === 'keins' ? '' : ` Das sind ${p.w / o.cell} mal ${grid === 'quadrate' ? p.h / o.cell : Math.ceil(p.h / (o.cell * Math.sqrt(3) / 2))} Felder, eins ist in der Bildmitte etwa ${nf.format(wide)} km breit.`}`;
     try { await make().paint(shown, o, p, Math.min(1, 1000 / p.w), A, () => open && mine === round, () => {}); } catch (e) { tell(e); }

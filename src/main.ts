@@ -39,6 +39,7 @@ import { peoplesDialog } from './ui/peoples';
 import type { Place } from './core/places';
 import { RADIUS_KM } from './core/sphere';
 import { PlaceMap, type Naming } from './ui/placemap';
+import { faunaRows } from './ui/wildtexts';
 import { PlacePage, placeAt, placesOf } from './ui/places';
 import { ARTS } from './core/history/lore';
 import { relicTrail } from './ui/relictexts';
@@ -395,7 +396,7 @@ function tick(now: number) {
   if (mix.fill && key !== paintedKey) { paintedKey = key; storyDirty = true; }
   const fill = mix.fill, tinted = !!fill && isTinted(fill) && !!s.nature && still, told = !!A && !!fill && isStory(fill);
   if (storyDirty && told) { paintStory(view, s, A!, fill as StoryLayer, art, mix.bounds); storyDirty = false; }
-  if (storyDirty && tinted) { paintNature(view, s, mix.bounds ? A : undefined); storyDirty = false; }
+  if (storyDirty && tinted) { paintNature(view, s, fill, mix.bounds ? A : undefined); storyDirty = false; }
   target.paint = told || tinted ? 1 : 0;
   // Beim Ausblenden bleibt die Deckkraft, wie sie war, und wo noch nichts zu sehen ist, gilt sie sofort
   if (target.paint) { target.tint = mix.tint; if (view.paintMix <= 0) view.paintTint = mix.tint; }
@@ -562,7 +563,7 @@ function drawLegend() {
   const A = s.age, key = [st.layer, groundShown(), st.area, st.open, isStory(st.layer) && A && [A.year, A.realms.length, A.cultures.length].join(), A && [...A.realms, ...A.races, ...A.cultures, ...A.faiths].map((r) => r.name + r.color).join()].join('|');
   if (key === legendKey) return;
   legendKey = key;
-  drawer.setLegend(!st.open || !areaOf(st.area).views.length || (isStory(st.layer) && !A) ? null : legends(st.layer, groundShown(), A, { open: visit, look: (c) => fly(s.sphere.at(c)) }));
+  drawer.setLegend(!st.open || !areaOf(st.area).views.length || (isStory(st.layer) && !A) ? null : legends(st.layer, groundShown(), A, { open: visit, look: (c) => fly(s.sphere.at(c)) }, st.layer === 'tierwelt' ? faunaRows(s, (c) => fly(s.sphere.at(c))) : undefined));
 }
 function fillWhose() {
   const A = s.age, entry = (value: number, text: string) => h('option', { value }, text);
@@ -594,6 +595,7 @@ function layout() {
   panel.el.hidden = !st.panel;
   drawer.el.hidden = !st.open || (isPhone && st.panel);
   const fateful = st.tool === 'schicksal', info = toolInfo(st.tool);
+  season.el.hidden = yearRun.hidden = isTinted(st.layer);
   options.hidden = !info && !platePaint();
   drawer.el.classList.toggle('editing', !options.hidden && st.tool !== 'reise');
   omen.hidden = omenText.hidden = omenEarth.hidden = omenHere.hidden = !fateful;

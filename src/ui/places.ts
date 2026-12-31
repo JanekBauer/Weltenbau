@@ -1,5 +1,6 @@
 /** Seiten für Flüsse, Gebirge, Meere und alles andere, was die Natur hervorbringt und einen Namen trägt. */
 import { ROCK_NAMES } from '../core/rocks';
+import { lifeOf, lifeText } from './wildtexts';
 import { rockShare } from './rocktexts';
 import type { Session } from '../app/session';
 import { alive, type Age } from '../core/history/types';
@@ -130,6 +131,9 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     if (run.length) facts.push(['Längste Flüsse', stack(run)]);
     text.push(p.kind === K.Insel ? why(w, p.cell) : 'Kontinente bestehen aus leichterem Gestein als der Meeresboden. Sie tauchen nicht ab, sondern treiben mit ihren Platten, zerbrechen und stoßen wieder zusammen.');
   }
+  // Wald, Wüste, Sumpf, Gebirge und Inseln haben eine eigene Tierwelt
+  const wild = [K.Wald, K.Wueste, K.Sumpf, K.Gebirge, K.Insel, K.Hochebene].includes(p.kind as never) ? lifeOf(s) : null;
+  if (wild && wild.realm[p.cell] >= 0) { const t = lifeText(s, wild, L, p.cell); if (t.length) text.push(p.kind === K.Insel ? `${t[0]} ${t[2]}` : t[0]); }
   // Wer hier lebt: Städte am Fluss, an der Küste oder im Gebiet
   const A = s.age;
   if (A) {

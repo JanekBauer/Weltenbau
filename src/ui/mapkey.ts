@@ -1,13 +1,13 @@
 /** Farberklärung als Streifen unter einem gesicherten Kartenbild. Quelle ist dieselbe Legende, die links im Bereich steht. */
 import type { Age } from '../core/history/types';
 import type { MapStyle } from '../view/styles';
-import { legend, type Layer } from './layers';
+import { legend, type Layer, type Row } from './layers';
 
 export interface KeyRow { color: string; text: string }
 export interface Key { title: string; rows: KeyRow[]; more: number }
 const MOST = 24;
-export function keyOf(l: Layer, A?: Age): Key | null {
-  const e = legend(l, A);
+export function keyOf(l: Layer, A?: Age, fauna?: Row[]): Key | null {
+  const e = legend(l, A, undefined, fauna);
   if (!e) return null;
   const rows = [...e.querySelectorAll<HTMLElement>('.swatches > *, .scale > *')].flatMap((x) => {
     const c = x.querySelectorAll<HTMLElement>('i, em'), mark = c[0]?.tagName === 'EM' ? c[0].textContent ?? '' : '', text = (x.textContent ?? '').slice(mark.length).trim();

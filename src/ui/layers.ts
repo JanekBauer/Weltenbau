@@ -1,6 +1,7 @@
 import { BIOME_NAMES, ORE_NAMES } from '../core/land';
 import { ROCK_NAMES } from '../core/rocks';
 import { ROCK_COLORS } from './rocktexts';
+import { RICH_TINTS } from './wildtexts';
 import { GOODS } from '../core/history/trade';
 import { rulerOf } from '../core/history/persons';
 import { alive, type Age } from '../core/history/types';
@@ -18,11 +19,11 @@ import { ZONE_NAMES } from './describe';
 export const STORY_LAYERS = [['reiche', 'Reiche'], ['provinzen', 'Provinzen'], ['haeuser', 'Herrscherhäuser'], ['voelker', 'Völker'], ['rassen', 'Rassen'], ['glaube', 'Glauben'], ['wissen', 'Wissen'], ['menschen', 'Bevölkerung'], ['preise', 'Brotpreis'], ['handel', 'Handelswege']] as const;
 export type StoryLayer = (typeof STORY_LAYERS)[number][0];
 /** Ansichten der Erde, die ihre Farbe je Zelle über die Landschaft legen */
-export const isTinted = (l: string) => l === 'gestein';
+export const isTinted = (l: string): l is 'gestein' | 'tierwelt' | 'vielfalt' => l === 'gestein' || l === 'tierwelt' || l === 'vielfalt';
 export const isStory = (l: string): l is StoryLayer => STORY_LAYERS.some(([k]) => k === l);
 export const LAYERS = [
   // Schlüssel, Name, Nummer im Shader
-  ['landschaft', 'Landschaft', 4], ['gelaende', 'Höhen', 0], ['boden', 'Boden und Schätze', 5], ['gestein', 'Gestein', 4], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['klima', 'Klimazonen', 3],
+  ['landschaft', 'Landschaft', 4], ['tierwelt', 'Tierreiche', 4], ['vielfalt', 'Artenvielfalt', 4], ['gelaende', 'Höhen', 0], ['boden', 'Boden und Schätze', 5], ['gestein', 'Gestein', 4], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['klima', 'Klimazonen', 3],
 ] as const;
 export type EarthLayer = (typeof LAYERS)[number][0];
 export type Layer = EarthLayer | StoryLayer;
@@ -34,24 +35,26 @@ const scale = (title: string, steps: readonly (readonly [number, string])[], tex
 
 /** Wohin ein Eintrag der Legende führt */
 export interface LegendActions { open(r: Ref): void; look(cell: number): void }
-type Row = [color: string, name: string, go?: () => void];
+export type Row = [color: string, name: string, go?: () => void];
 const rows = (list: Row[]) => h('div', { class: 'swatches' }, ...list.map(([c, n, go]) => h(go ? 'button' : 'span', go ? { type: 'button', onclick: go } : {}, h('i', { style: `background:${c}` }), n)));
 const swatches = (title: string, list: Row[]) => h('figure', { class: 'legend' }, h('figcaption', {}, title),
   rows(list));
 
 /** Farberklärung der Ansicht, darunter die des Untergrunds, wenn er durchscheint */
-export function legends(l: Layer, ground: Layer, A?: Age, act?: LegendActions): HTMLElement | null {
-  const list = [legend(l, A, act), ground !== l && legend(ground, A, act)].filter((x) => !!x);
+export function legends(l: Layer, ground: Layer, A?: Age, act?: LegendActions, fauna?: Row[]): HTMLElement | null {
+  const list = [legend(l, A, act, fauna), ground !== l && legend(ground, A, act)].filter((x) => !!x);
   return list.length > 1 ? h('div', { class: 'legends' }, ...list) : list[0] ?? null;
 }
 /** Erklärt die Farben der gewählten Ebene. Gelände braucht keine Legende. */
-export function legend(l: Layer, A?: Age, act?: LegendActions): HTMLElement | null {
+export function legend(l: Layer, A?: Age, act?: LegendActions, fauna?: Row[]): HTMLElement | null {
   const open = (kind: Ref['kind'], id: number) => act && (() => act.open({ kind, id }));
   switch (l) {
     case 'temperatur': return scale('Jahresmittel in °C', TEMP_TINTS, (v) => String(v).replace('-', '−'));
     case 'regen': return scale('Regen in mm im Jahr, Pfeile zeigen den Wind', RAIN_TINTS, String);
     case 'klima': return swatches('Klimazonen', ZONE_NAMES.slice(1).map((n, i) => [ZONE_COLORS[i + 1], n]));
     case 'landschaft': return swatches('Landschaften', BIOME_NAMES.slice(2).map((n, i) => [BIOME_COLORS[i + 2], n]));
+    case 'tierwelt': return fauna?.length ? h('figure', { class: 'legend' }, h('figcaption', {}, 'Tierreiche'), rows(fauna), h('p', { class: 'hint' }, 'In jedem Reich leben eigene Tiere und Pflanzen, weil Meere, Gebirge und Wüsten sie lange getrennt haben. Tippe auf eine Stelle, um zu lesen, was dort lebt.')) : null;
+    case 'vielfalt': return scale('Artenvielfalt an Land, links wenige Arten, rechts viele', RICH_TINTS, (v) => (v === 0 ? 'wenige' : v === 1 ? 'viele' : ''));
     case 'gestein': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Gestein an der Oberfläche'), rows(ROCK_NAMES.slice(1).map((n, i) => [ROCK_COLORS[i + 1], n])), h('p', { class: 'hint' }, 'Tippe auf eine Stelle, um zu lesen, wie das Gestein entstand, und um in die Tiefe zu sehen.'));
     case 'boden': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Boden von karg (hell) bis fruchtbar (grün)'), h('div', { class: 'swatches' },
       h('span', {}, ...SOIL_TINTS.map((c) => h('i', { style: `background:${c}` }))),
