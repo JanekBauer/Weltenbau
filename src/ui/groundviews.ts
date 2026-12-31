@@ -10,12 +10,12 @@ import { DUNE_NAMES, Dune, MARSH_NAMES, Marsh, WOODS, windWay, type Bog, type Wa
 
 const NS = 'http://www.w3.org/2000/svg', W = 320, INK = '#46606d', SANS = '"Alegreya Sans", sans-serif';
 type Attrs = Record<string, string | number>;
-const el = (tag: string, a: Attrs, text?: string) => { const e = document.createElementNS(NS, tag); for (const n in a) e.setAttribute(n, String(a[n])); if (text) e.textContent = text; return e; };
-const word = (x: number, y: number, t: string, a: Attrs = {}) => el('text', { x, y, 'font-size': 13, fill: INK, 'font-family': SANS, ...a }, t);
-const frame = (H: number, label: string) => el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label });
-const figure = (svg: Element, ...under: (Node | string)[]) => h('figure', { class: 'section' }, svg as unknown as HTMLElement, ...(under.length ? [h('figcaption', { class: 'swatches' }, ...under)] : []));
-const swatch = (color: string, t: string) => h('span', {}, h('i', { style: `background:${color}` }), t);
-const f1 = (v: number) => v.toFixed(1);
+export const el = (tag: string, a: Attrs, text?: string) => { const e = document.createElementNS(NS, tag); for (const n in a) e.setAttribute(n, String(a[n])); if (text) e.textContent = text; return e; };
+export const word = (x: number, y: number, t: string, a: Attrs = {}) => el('text', { x, y, 'font-size': 13, fill: INK, 'font-family': SANS, ...a }, t);
+export const frame = (H: number, label: string) => el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label });
+export const figure = (svg: Element, ...under: (Node | string)[]) => h('figure', { class: 'section' }, svg as unknown as HTMLElement, ...(under.length ? [h('figcaption', { class: 'swatches' }, ...under)] : []));
+export const swatch = (color: string, t: string) => h('span', {}, h('i', { style: `background:${color}` }), t);
+export const f1 = (v: number) => v.toFixed(1);
 
 /** Bäume in ihrer wahren Höhe, daneben ein Mensch zum Vergleich */
 export function woodView(biome: number, seed: number): HTMLElement[] {
