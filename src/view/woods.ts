@@ -30,8 +30,8 @@ export function woodSheet(): HTMLCanvasElement {
 export const woodVert = `${HEAD}
 #define RELIEF
 in vec3 position;
-uniform samplerCube uHeight, uPlate, uRiver, uLake, uLight; uniform float uFields; uniform sampler3D uNoise;
-uniform float uSea, uDetail, uCell, uLift, uFocal, uNear, uFar, uMesh, uGlyphStep, uRiverKm, uDist, uReach, uTall; uniform int uFirst, uAcross; uniform float uLon;
+uniform samplerCube uHeight, uPlate, uLake, uLight; uniform float uFields; uniform sampler3D uNoise;
+uniform float uSea, uDetail, uCell, uLift, uFocal, uNear, uFar, uMesh, uGlyphStep, uDist, uReach, uTall; uniform int uFirst, uAcross; uniform float uLon;
 uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp, uSeason, uSun, uBeyond; uniform vec2 uView, uMid; uniform vec4 uFan;
 out vec2 vUv; out float vUp; flat out vec4 vMood; flat out float vAir, vBare;
 ${GROUND}
@@ -63,6 +63,8 @@ void main() {
   v = d * (1.0 + max(ground(d), uSea) * uLift * ${LOWER}) - uEye;
   // Auf Vulkanen wächst nur am Fuß etwas
   vec4 vent = coneAt(d); if (vent.w > 0.10 + 0.12 * r2) return;
+  // Auf Naturwundern auch nicht. Nur die Riesenbäume überragen dort den Wald.
+  vec4 scape = scapeAt(d); if (scape.z > 0.15 + 0.3 * r2) { if (int(uScapeHow[gScape].x + 0.5) != 8) return; size *= 1.0 + 0.9 * scape.z; }
   // Etwas zum Auge geneigt, sonst sähe man von oben nur Striche. Am Rand der Sichtweite und wo der Blick das Land nur streift, werden die Bäume kleiner und verschwinden.
   float tall = uTall * 1.2 * size * (0.8 + 0.45 * r2) * smoothstep(uReach, uReach * 0.6, far) * smoothstep(0.03, 0.20, -dot(normalize(v), d)); vec3 up = normalize(d + uUp * 0.7);
   v += (uRight * position.x * 0.5 + up * (position.y * 0.5 + 0.45)) * tall - normalize(v) * tall * 0.35;

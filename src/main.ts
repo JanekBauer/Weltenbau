@@ -72,6 +72,7 @@ import { folkDialog } from './ui/hand';
 import { readSpeeds, spanName, tempoSlider } from './ui/tempo';
 import { Input, type WheelMode } from './ui/input';
 import { Overlay, ventsFor, type Sight } from './ui/overlay';
+import { scapesOf } from './ui/scapelist';
 import { ventsOf } from './ui/vents';
 import { Panel } from './ui/panel';
 import { cellsOf, isSign, marksSea, type Mark } from './ui/focus';
@@ -460,7 +461,8 @@ function tick(now: number) {
   view.swift = drew = movingUntil > 0;
   view.quality = view.swift ? flow.quality : 1;
   const vents = drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0;
-  view.vents = typeof vents === 'number' && vents ? ventsOf(s) : [];
+  const formed = typeof vents === 'number' && vents > 0;
+  view.vents = formed ? ventsOf(s) : []; view.scapes = formed ? scapesOf(s) : [];
   view.draw();
   overlay.draw({ only: st.mark, vents, plates: st.tool === 'platten', selected: st.selected, marker: st.page?.kind === 'natur' ? st.pin : st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', wonders: st.layer === 'wunder', herds: st.layer === 'wanderungen' ? (target.season ? view.season : null) : undefined, divides: groundShown() === 'flussgebiete', ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
   storyMap.dark = view.dark > 0.5;

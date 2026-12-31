@@ -12,9 +12,10 @@ const WIDE = [1.45, 1, 1.25], HIGH = [0.42, 1, 0.55];
 export const plume = (dice: number) => { const r = (dice * 7.31) % 1; return r < 0.42 ? 0 : r < 0.76 ? 0.5 : 1; };
 
 /** Halber Durchmesser eines Kegels in km und seine Höhe in m. Von weitem ist er größer als in Wirklichkeit, sonst fände man ihn nicht. */
-export function coneSize(cam: Camera): { km: number; high: number } {
+export function coneSize(cam: Camera): { km: number; high: number; /** 0 bis 1: wie weit eingeblendet */ show: number } {
   const relief = cam.mode === 'relief', from = relief ? 1300 : 2200, t = Math.max(0, Math.min(1, (cam.scale / from - 1) / 0.35)), px = RADIUS_KM / cam.scale, km = Math.max(30, Math.min(82, (relief ? 27 : 19) * px));
-  return { km, high: t * t * (3 - 2 * t) * (relief ? (km * 1000 * 0.9) / cam.exaggeration : 450) };
+  const show = t * t * (3 - 2 * t);
+  return { km, show, high: show * (relief ? (km * 1000 * 0.9) / cam.exaggeration : 450) };
 }
 /** Halbmesser in km. An der Küste ist der Berg kleiner, sonst bräche sein Krater ins Meer. */
 const coneWide = (v: Vent, km: number) => Math.min(km * WIDE[v.cone ?? 1] * (0.85 + 0.3 * v.dice), Math.max(18, v.room ?? 1e4));

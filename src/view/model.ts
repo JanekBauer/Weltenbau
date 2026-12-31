@@ -64,13 +64,13 @@ export function drawShip(g: G, pennant: string, dark = false) {
 }
 
 /** Glut und Dampf über dem Krater eines tätigen Vulkans, der Krater liegt bei null. Der Berg selbst steckt im Gelände (`cones.ts`). */
-export function fume(g: G, night: boolean, dice: number, cone = 1) {
-  const smoke = cone === 2 ? Math.min(0.5, plume(dice)) : plume(dice), top = 0; if (!smoke) return;
-  if (night) { const s = 20, glow = g.createRadialGradient(0, 0, 0, 0, 0, s); glow.addColorStop(0, 'rgba(255,140,60,.8)'); glow.addColorStop(0.35, 'rgba(225,75,30,.35)'); glow.addColorStop(1, 'rgba(210,60,20,0)'); g.fillStyle = glow; g.fillRect(-s, -s, 2 * s, 2 * s); }
+export function fume(g: G, night: boolean, dice: number, cone = 1, steam = false) {
+  const smoke = steam ? 0.5 : cone === 2 ? Math.min(0.5, plume(dice)) : plume(dice), top = 0; if (!smoke) return;
+  if (night && !steam) { const s = 20, glow = g.createRadialGradient(0, 0, 0, 0, 0, s); glow.addColorStop(0, 'rgba(255,140,60,.8)'); glow.addColorStop(0.35, 'rgba(225,75,30,.35)'); glow.addColorStop(1, 'rgba(210,60,20,0)'); g.fillStyle = glow; g.fillRect(-s, -s, 2 * s, 2 * s); }
   // Dampf: ein schmaler Schleier, der aufsteigt, breiter und blasser wird und mit dem Wind abdriftet
   const n = 26, long = smoke === 1 ? 34 : 17;
   for (let i = 0; i < n; i++) {
-    const t = i / (n - 1), x = long * 0.75 * t ** 1.6 + (0.6 + 2.2 * t) * Math.sin(i * 1.3 + dice * 20), y = top - long * t ** 0.8, r = (smoke === 1 ? 1.8 : 1.2) + (smoke === 1 ? 7 : 4) * t, tone = night ? 78 + 30 * t : 150 + 70 * t, o = (smoke === 1 ? 0.34 : 0.24) * (1 - t) ** 0.8, puff = g.createRadialGradient(x, y, 0, x, y, r), hue = (a: number) => `rgba(${Math.round(tone)},${Math.round(tone * 0.985)},${Math.round(tone * (night ? 1.15 : 0.98))},${a})`;
+    const t = i / (n - 1), x = long * 0.75 * t ** 1.6 + (0.6 + 2.2 * t) * Math.sin(i * 1.3 + dice * 20), y = top - long * t ** 0.8, r = (smoke === 1 ? 1.8 : 1.2) + (smoke === 1 ? 7 : 4) * t, tone = night ? 78 + 30 * t : steam ? 236 + 15 * t : 150 + 70 * t, o = (smoke === 1 ? 0.34 : 0.24) * (1 - t) ** 0.8, puff = g.createRadialGradient(x, y, 0, x, y, r), hue = (a: number) => `rgba(${Math.round(tone)},${Math.round(tone * 0.985)},${Math.round(tone * (night ? 1.15 : 0.98))},${a})`;
     puff.addColorStop(0, hue(o)); puff.addColorStop(0.5, hue(o * 0.6)); puff.addColorStop(1, hue(0));
     g.fillStyle = puff; g.fillRect(x - r, y - r, 2 * r, 2 * r);
   }

@@ -3,6 +3,7 @@ import { plateHearts } from '../core/plates';
 import { velocityAt } from '../core/tectonics';
 import { cross, dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
 import { divides } from './basintexts';
+import { WonderKind } from '../core/wonders';
 import { WONDERS, WONDER_SIGNS, wondersOf } from './wondertexts';
 import { MOVE_COLORS, MOVE_SIGNS, migrationsOf, moverName, whereNow } from './movetexts';
 import { Rim } from '../core/quakes';
@@ -18,7 +19,9 @@ import { coneHigh, coneSize } from '../view/cones';
 import { fume, inkVolcano } from '../view/model';
 import { RADIUS_KM } from '../core/sphere';
 import { ventsOf } from './vents';
-import { WONDER_HIGH, wonderModel, type WonderLook } from '../view/wondermodel';
+import { SCAPE_HIGH, scapeSize } from '../view/scapes';
+import { WONDER_HIGH, wonderModel, type Pen } from '../view/wondermodel';
+import { scapesOf } from './scapelist';
 import { oreMark } from '../view/oremarks';
 import { STYLES } from '../view/styles';
 import { Camera, ahead, heading } from '../view/camera';
@@ -97,8 +100,8 @@ export class Overlay {
     for (const q of this.sights) { const d = Math.hypot(Math.max(0, Math.abs(q.x - x) - q.r), Math.max(0, y - q.y - q.r, q.y - q.high - q.r - y)) + 0.01 * Math.hypot(q.x - x, q.y - q.high - y); if (d <= near + 0.5) { near = d; hit = q; } }
     return hit;
   }
-  drawVents(way: WonderLook) {
-    const { g, cam } = this, vents = ventsOf(this.s), { km, high } = coneSize(cam), pen = typeof way === 'object', size = this.modelSize(pen), seen: { y: number; draw: () => void }[] = [];
+  drawVents(way: 1 | 2 | Pen) {
+    const { g, cam } = this, vents = ventsOf(this.s), { km, high } = coneSize(cam), pen = typeof way === 'object', size = this.modelSize(), seen: { y: number; draw: () => void }[] = [];
     /** Merkt sich eine Zeichnung an diesem Ort. Im Relief wird sie zum Horizont hin kleiner. */
     const put = (at: Vec3, big: number, draw: () => void) => {
       const p = cam.toScreen(at);
@@ -114,17 +117,22 @@ export class Overlay {
       this.sights.push({ x: q[0], y: q[1], r: 0.7 * r, high: Math.max(0, q[1] - top[1]), kind: 'vulkan', name: 'Vulkan', at: v.at });
       if (v.live) seen.push({ y: q[1], draw: () => { g.save(); g.translate(top[0], top[1]); const k = r / 23; g.scale(k, k); fume(g, way === 2, v.dice, v.cone); g.restore(); } });
     }
-    for (const w of wondersOf(this.s)) {
-      const at = this.s.sphere.at(w.cell), q = cam.toScreen(at), k = this.wonderSize(pen);
+    if (!pen) for (const v of scapesOf(this.s)) {
+      // Auch das Wunder selbst gehört zum Gelände (`view/scapes.ts`)
+      const s = scapeSize(v, cam), q = cam.toScreen(v.at), top = cam.toScreen(v.at, s.high * SCAPE_HIGH[v.kind]), r = (s.km / RADIUS_KM) * cam.scale;
+      if (!q || !top) continue;
+      this.sights.push({ x: q[0], y: q[1], r: 0.6 * r, high: Math.max(0, q[1] - top[1]), kind: 'wunder', name: WONDERS[v.kind].name, at: v.at });
+      if (v.kind === WonderKind.Geysire) seen.push({ y: q[1], draw: () => { g.save(); g.globalAlpha = s.show; g.translate(q[0], q[1]); const k = r / 34; g.scale(k, k); fume(g, way === 2, v.dice, 1, true); g.restore(); } });
+    } else for (const w of wondersOf(this.s)) {
+      const at = this.s.sphere.at(w.cell), q = cam.toScreen(at), k = this.wonderSize();
       if (q) this.sights.push({ x: q[0], y: q[1], r: 12 * k, high: Math.max(0, (WONDER_HIGH[w.kind] - 12) * k), kind: 'wunder', name: WONDERS[w.kind].name, at });
       put(at, k / size, () => wonderModel(g, w.kind, way));
     }
     for (const v of seen.sort((a, b) => a.y - b.y)) v.draw();
   }
-  /** Größe der Zeichnungen: Sie wachsen beim Heranholen, aber nur bis zu einer Grenze */
-  private modelSize(pen: boolean) { const { scale, mode } = this.cam; return pen ? Math.min(1.6, scale / 1500) : mode === 'relief' ? Math.min(1.5, Math.max(0.6, scale / 2200)) : Math.min(0.9, scale / 4500); }
-  /** Naturwunder werden aus der Nähe größer als Vulkane, damit man die Einzelheiten sieht */
-  private wonderSize(pen: boolean) { const { scale, mode } = this.cam; return pen ? Math.min(2, scale / 1700) : mode === 'relief' ? Math.min(2.2, Math.max(0.7, scale / 2200)) : Math.min(2.2, scale / 4000); }
+  /** Größe der Federzeichnungen: Sie wachsen beim Heranholen, aber nur bis zu einer Grenze */
+  private modelSize() { return Math.min(1.6, this.cam.scale / 1500); }
+  private wonderSize() { return Math.min(2, this.cam.scale / 1700); }
 
   private screenDir(at: Vec3, v: Vec3): [number, number] | null {
     const a = this.cam.toScreen(at), b = this.cam.toScreen(ahead(at, v, 0.01));
@@ -329,14 +337,14 @@ export class Overlay {
   private wonderSigns?: Path2D[];
   /** Zeichen aller Wunder. Sind die Wunder selbst gezeichnet, schwebt das Zeichen darüber. */
   drawWonders(vents: OverlayState['vents'] = 0) {
-    const lift = vents ? this.wonderSize(typeof vents === 'object') : 0;
+    const formed = typeof vents === 'number' && vents > 0, all = formed ? scapesOf(this.s).map((v) => ({ kind: v.kind, at: v.at, high: scapeSize(v, this.cam).high * SCAPE_HIGH[v.kind] })) : wondersOf(this.s).map((w) => ({ kind: w.kind, at: this.s.sphere.at(w.cell), high: 0 }));
     const { cam, g } = this, big = Math.min(1.4, 0.8 + 6 / cam.kmPerPx), signs = (this.wonderSigns ??= WONDER_SIGNS.map((d) => new Path2D(d)));
     g.save(); g.lineCap = g.lineJoin = 'round';
-    for (const w of [...wondersOf(this.s)].sort((a, b) => +this.faint('wunder', b.kind) - +this.faint('wunder', a.kind))) {
-      const p = cam.toScreen(this.s.sphere.at(w.cell));
+    for (const w of [...all].sort((a, b) => +this.faint('wunder', b.kind) - +this.faint('wunder', a.kind))) {
+      const p = cam.toScreen(w.at);
       if (!p || p[0] < -20 || p[1] < -20 || p[0] > cam.w + 20 || p[1] > cam.h + 20) continue;
-      const y = p[1] - (lift ? lift * WONDER_HIGH[w.kind] + 16 * big : 0), dim = this.faint('wunder', w.kind);
-      if (!dim) this.sights.push({ x: p[0], y, r: 12 * big, high: 0, kind: 'wunder', name: WONDERS[w.kind].name, at: this.s.sphere.at(w.cell) });
+      const y = (formed ? cam.toScreen(w.at, w.high)?.[1] ?? p[1] : p[1]) - (!vents ? 0 : 16 * big + (formed ? 0 : this.wonderSize() * WONDER_HIGH[w.kind])), dim = this.faint('wunder', w.kind);
+      if (!dim) this.sights.push({ x: p[0], y, r: 12 * big, high: 0, kind: 'wunder', name: WONDERS[w.kind].name, at: w.at });
       g.save(); g.globalAlpha = dim ? FAINT * 1.5 : 1; g.translate(p[0], y); g.scale(big, big);
       g.beginPath(); g.roundRect(-12, -12, 24, 24, 6); g.fillStyle = WONDERS[w.kind].color; g.fill(); g.lineWidth = 1.6; g.strokeStyle = PAPER; g.stroke();
       g.scale(0.92, 0.92); g.lineWidth = 1.7; g.stroke(signs[w.kind]); g.restore();
