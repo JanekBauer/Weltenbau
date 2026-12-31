@@ -72,7 +72,7 @@ class Painter {
     const vents = view.glyphs ? ventsFor(o.layer, o.style, cam) : 0;
     if (vents) new Overlay(out, cam, s).drawVents(vents);
     if (o.layer === 'stroemung') new Overlay(out, cam, s).drawStreams();
-    if (o.layer === 'wunder') new Overlay(out, cam, s).drawWonders();
+    if (o.layer === 'wunder') new Overlay(out, cam, s).drawWonders(vents);
     if (o.layer === 'wanderungen') new Overlay(out, cam, s).drawHerds(null);
     if (o.layer === 'stuerme') new Overlay(out, cam, s).drawStorms();
     if (o.layer === 'regen') new Overlay(out, cam, s).drawWind();

@@ -19,6 +19,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Ansichten Wirbelstürme und Regenzeiten: Bahnen eines Jahres nach Windstärke, Häufigkeit an jedem Ort, Monsun und Winterregen
 - Ansicht Tierwanderungen: Wege von Zugvögeln, Walen, Herden und Lachsen, die mit der Jahreszeit über die Karte ziehen, mit Erklärung an jedem Ort
 - Ansicht Naturwunder: Wasserfälle, Schluchten, Geysire, Riesenhöhlen, Tafelberge, Salzebenen, Felsbögen und mehr, jedes mit Entstehung und Vergleich zur Erde
+- Aus der Nähe sind Naturwunder gezeichnet: stürzendes Wasser, dampfende Geysire, Basaltsäulen am Meer, dazu dieselben mit der Feder auf Pergament und Tusche. Ein Tipp darauf erzählt mehr
 - Völker geben den Naturwundern ihres Lands Namen, erzählen Sagen darüber und pilgern dorthin, wenn ihr Glaube dazu passt
 - Zeitalter der Erde: Urkontinente, Trennung und Annäherung als farbige Streifen an der Zeitleiste, mit Folgen für Klima und Leben und einem Sprung dorthin
 - Rund 20 Arten von Lagerstätten, vom Bändererz bis zur Goldseife: wie sie entstanden, woran man sie erkannte und wie man sie abbaute, mit eigenen Zeichen auf der Karte

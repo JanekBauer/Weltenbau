@@ -1016,7 +1016,7 @@ function tapStory(x: number, y: number, touch: boolean) {
     if (!st.trip || st.trip.to >= 0) startTrip(cell); else if (st.trip.from === cell) say('Tippe auf ein anderes Ziel.'); else endTrip(cell);
     return;
   }
-  const sight = st.layer === 'wunder' && st.tool === 'ansehen' ? overlay.wonderAt(x, y, touch ? 8 : 0) : -1;
+  const sight = (st.layer === 'wunder' || !hit) && st.tool === 'ansehen' ? overlay.wonderAt(x, y, touch ? 8 : 0) : -1;
   if (sight >= 0) { showDir(s.sphere.at(sight)); return; }
   const wild = !hit && st.tool === 'ansehen' ? placeMap.hit(x, y, touch ? 6 : 2) : -1;
   if (wild >= 0) { openPage({ kind: 'natur', id: wild }); keepVisible(d); return; }
@@ -1166,18 +1166,19 @@ const input = new Input(over, {
     if (st.tool === 'schatz' && tapped && s.busy === 'nein') { placeOre(tapped); return; }
     if (st.tool !== 'platten') {
       // Wer ein Zeichen antippt, meint diesen Bodenschatz und nicht die Stelle daneben
-      const o = st.tool !== 'ansehen' ? -1 : groundShown() === 'boden' ? overlay.oreAt(x, y, touch ? 8 : 2) : st.layer === 'wunder' ? overlay.wonderAt(x, y, touch ? 8 : 0) : -1, at = o >= 0 ? cam.toScreen(s.sphere.at(o)) : null;
-      showPlace(...(at ? [at[0], at[1]] as const : [x, y] as const)); return;
+      const o = st.tool !== 'ansehen' ? -1 : groundShown() === 'boden' ? overlay.oreAt(x, y, touch ? 8 : 2) : overlay.wonderAt(x, y, touch ? 8 : 0);
+      if (o >= 0) showDir(s.sphere.at(o)); else showPlace(x, y);
+      return;
     }
     const d = cam.toDir(x, y);
     const plate = placing();
     if (d && plate) { dropPlate(d, plate); return; }
     if (d && s.world && !st.draft) selectPlate(s.world.f.plate[s.sphere.locate(...d)]);
   },
-  info: showPlace,
+  info(x, y) { const w = overlay.wonderAt(x, y, 8); if (w >= 0) showDir(s.sphere.at(w)); else showPlace(x, y); },
   hover(x, y, on) {
     st.hover = on ? { x, y } : null;
-    over.style.cursor = on && st.era === 'voelker' && s.age && st.tool === 'ansehen' && (storyMap.hit(x, y, 9) || (st.layer === 'handel' && storyMap.wayAt(x, y, 6) >= 0)) || on && st.tool === 'ansehen' && (overlay.noteAt(x, y, 2) >= 0 || placeMap.hit(x, y, 2) >= 0) ? 'pointer' : '';
+    over.style.cursor = on && st.era === 'voelker' && s.age && st.tool === 'ansehen' && (storyMap.hit(x, y, 9) || (st.layer === 'handel' && storyMap.wayAt(x, y, 6) >= 0)) || on && st.tool === 'ansehen' && (overlay.noteAt(x, y, 2) >= 0 || overlay.wonderAt(x, y, 0) >= 0 || placeMap.hit(x, y, 2) >= 0) ? 'pointer' : '';
     if (painting() || placing() || st.tool === 'schicksal') redraw();
     if (st.tool === 'schicksal') showOmen();
   },
