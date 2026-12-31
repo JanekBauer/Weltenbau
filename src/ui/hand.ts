@@ -7,6 +7,14 @@ import { h, nf } from './dom';
 export const STRIDES = [1, 5, 10, 25];
 export const strideName = (n: number) => (n === 1 ? 'Ein Jahr' : `${nf.format(n)} Jahre`);
 
+/** Häufige Aufteilungen: was der Spieler selbst entscheidet, alles andere läuft */
+export const ROLES: { name: string; text: string; mine: Power[] }[] = [
+  { name: 'Krieg und Frieden', text: 'Du entscheidest über Verträge, Kriege und ihren Ausgang.', mine: ['politik', 'kriege'] },
+  { name: 'Die Höfe', text: 'Du bestimmst Herrscher, Ehen, Kinder und Intrigen.', mine: ['herrscher', 'familien', 'intrigen'] },
+  { name: 'Die Karte', text: 'Du gründest Städte und teilst Provinzen ein.', mine: ['staedte', 'provinzen'] },
+  { name: 'Das Schicksal', text: 'Unglück und große Leute kommen nur, wenn du es willst.', mine: ['unglueck', 'helden', 'schatten'] },
+];
+
 /** Abschnitt der Seitenleiste im Handbetrieb: was trotzdem von selbst geschieht und wie weit ein Schritt geht. */
 export function handSection(s: Session, earth: boolean): HTMLElement[] {
   const self = s.world.self, off = s.busy !== 'nein' && !s.single;
@@ -19,6 +27,7 @@ export function handSection(s: Session, earth: boolean): HTMLElement[] {
   return [h('section', { class: 'hand' }, h('h2', {}, 'Von Hand'),
     h('p', {}, earth ? 'Die Zeit rückt nur weiter, wenn du es sagst, jedes Mal um 5 Mio. Jahre. Hake an, was dabei von selbst geschehen darf.' : 'Die Zeit rückt nur weiter, wenn du es sagst. Hake an, was dabei von selbst geschehen darf.'),
     ...(earth ? [] : [h('div', { class: 'field' }, h('label', { for: 'hb-schritt' }, 'Ein Schritt ist'), stride)]),
+    ...(earth ? [] : [h('p', {}, 'Das entscheide ich selbst, der Rest läuft:'), h('div', { class: 'groups' }, ...ROLES.map((r) => { const rest = mine.map((p) => p.id).filter((p) => !r.mine.includes(p)), is = rest.length === on.length && rest.every((p) => on.includes(p)); return h('button', { type: 'button', title: r.text, disabled: off, 'aria-pressed': String(is), onclick: () => set(rest) }, r.name); }))]),
     h('div', {}, ...mine.map((p) => {
       const box = h('input', { type: 'checkbox', checked: on.includes(p.id), disabled: off, onchange: () => set(box.checked ? [...on, p.id] : on.filter((x) => x !== p.id)) });
       return h('label', { class: 'check' }, box, h('span', {}, p.name, h('small', {}, p.hint)));

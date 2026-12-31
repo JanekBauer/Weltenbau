@@ -3,10 +3,12 @@ import { makeName, mulberry32 } from '../core/random';
 import type { Power } from '../core/powers';
 import type { Template } from '../core/template';
 import { templateSection } from './template';
-import type { Layout, Params } from '../core/world';
+import type { ClimateParams, Layout, Params } from '../core/world';
+import { LAYOUT_TEXTS, MODELS, platesText, type Model } from './earthtexts';
 import { h, icon } from './dom';
 
-export interface NewWorld { name: string; seed: string; cells: number; params: Params; /** Handbetrieb, sonst läuft alles von selbst */ self?: Power[]; /** Eigenes Bild als Vorlage */ template?: Template }
+export interface NewWorld { name: string; seed: string; cells: number; params: Params; /** Handbetrieb, sonst läuft alles von selbst */ self?: Power[]; /** Eigenes Bild als Vorlage */ template?: Template; /** Klima und Meeresspiegel, mit denen sie beginnt */ begin?: Begin }
+export interface Begin { climate?: ClimateParams; sea?: number }
 
 const SEED_LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const randomSeed = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => SEED_LETTERS[b % SEED_LETTERS.length]).join('');
@@ -62,13 +64,24 @@ export function newWorldDialog(start: NewWorld, done: (n: NewWorld) => void) {
   layout.el.classList.add('many');
   const own = templateSection(() => show()), start1 = h('button', { type: 'submit', class: 'primary' }, 'Welt entstehen lassen');
   const land = slider('Anteil der Kontinente', { min: 10, max: 70, value: Math.round(p.land * 100), text: (v) => `${v} %` });
-  const plates = slider('Zahl der Platten', { min: 4, max: 30, value: p.plates, text: String });
+  const platesHint = h('p', { class: 'hint' }, platesText(p.plates)), layoutHint = h('p', { class: 'hint' });
+  const plates = slider('Zahl der Platten', { min: 4, max: 30, value: p.plates, text: String, input: (v) => { platesHint.textContent = platesText(v); } });
   const mountains = slider('Höhe der Gebirge', { min: 40, max: 180, step: 10, value: p.mountains * 100, text: (v) => (v === 100 ? 'wie auf der Erde' : `${v} %`) });
   const pre = slider('Vorgeschichte', { min: 0, max: 800, step: 50, value: p.prehistory, text: (v) => (v ? `${v} Mio. Jahre` : 'keine') });
   const preHint = h('p', { class: 'hint' }, 'So lange sind die Platten schon gewandert, bevor du die Welt übernimmst. Der Urkontinent zerbricht in den ersten 150 Mio. Jahren. Auf der Zeitleiste kannst du dabei zusehen.'), handHint = h('p', { class: 'hint' });
+  let model: Model | undefined;
+  const modelHint = h('p', { class: 'hint' }, 'Ein Vorbild stellt die Regler darunter. Du kannst danach alles ändern.');
+  const models = h('div', { class: 'groups', role: 'group', 'aria-label': 'Vorbild' }, ...MODELS.map((m) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => {
+    model = model === m ? undefined : m;
+    for (const b of models.children) b.setAttribute('aria-pressed', String(b.textContent === model?.name));
+    modelHint.textContent = model?.text ?? 'Ohne Vorbild beginnt die Welt mit dem Klima der Erde. Die Regler bleiben, wie sie sind.';
+    if (model) { const q = model.params; layout.set(q.layout); land.set(q.land * 100); plates.set(q.plates); mountains.set((q.mountains ?? 1) * 100); pre.set(q.prehistory); platesHint.textContent = platesText(q.plates); }
+    show();
+  } }, m.name)));
   const show = () => {
     const empty = layout.value === 'leer', hand = how.value === 'hand', image = layout.value === 'vorlage';
-    for (const e of [land.el, pre.el, preHint]) e.hidden = empty || image;
+    for (const e of [land.el, pre.el, preHint, layoutHint]) e.hidden = empty || image;
+    layoutHint.textContent = LAYOUT_TEXTS[layout.value];
     mountains.el.hidden = empty || (image && !(own.ready && own.rough));
     own.el.hidden = !image; start1.disabled = image && !own.ready;
     handHint.hidden = !hand && !empty;
@@ -77,7 +90,7 @@ export function newWorldDialog(start: NewWorld, done: (n: NewWorld) => void) {
   const cells = choice('Genauigkeit', [['40000', 'Schnell'], ['60000', 'Normal'], ['120000', 'Fein']], String(start.cells));
   const form = h('form', { method: 'dialog' },
     h('div', { class: 'field' }, h('label', { for: 'nw-name' }, 'Name'), h('div', { class: 'row' }, name, dice(name, randomName, 'Namen würfeln'))),
-    how.el, layout.el, own.el, handHint, land.el, plates.el, mountains.el, pre.el,
+    h('div', { class: 'field' }, h('span', {}, 'Vorbild'), models, modelHint), how.el, layout.el, layoutHint, own.el, handHint, land.el, plates.el, platesHint, mountains.el, pre.el,
     preHint,
     h('details', {}, h('summary', {}, 'Startwert und Genauigkeit'),
       h('div', { class: 'field' }, h('label', { for: 'nw-seed' }, 'Startwert'), h('div', { class: 'row' }, seed, dice(seed, randomSeed, 'Startwert würfeln'))),
@@ -94,6 +107,7 @@ export function newWorldDialog(start: NewWorld, done: (n: NewWorld) => void) {
       name: name.value.trim() || randomName(), seed: seed.value.trim() || randomSeed(), cells: +cells.value,
       params: { layout: layout.value, land: empty ? 0 : land.value / 100, plates: plates.value, mountains: mountains.value / 100, prehistory: empty || template ? 0 : pre.value },
       template,
+      begin: model && { climate: model.climate, sea: model.sea },
       self: how.value === 'hand' ? [] : undefined,
     });
   });

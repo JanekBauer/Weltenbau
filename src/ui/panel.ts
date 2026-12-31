@@ -13,12 +13,12 @@ import type { StoryPanel } from './storypanel';
 import { rich, type Open, type Ref } from './storytext';
 import { slider } from './dialogs';
 import { handSection } from './hand';
+import { heightLike } from './earthtexts';
 import { PlatePage, type PlateActions, type PlateState } from './plates';
 import { ZONE_NAMES, natureText, climateFacts, climateWhy, coords, eventText, plateName, terrain, why } from './describe';
 
 export interface PanelActions extends PlateActions {
   closePlace(): void;
-  showPlate(id: number): void;
   sea(m: number): void;
   climate(c: Partial<ClimateParams>): void;
   goTo(e: GeoEvent): void;
@@ -40,6 +40,7 @@ export class Panel {
   /** Regler für die ganze Welt. Sie stehen links in ihren Bereichen. */
   readonly sea; readonly warm; readonly wet;
   private facts = h('dl', { class: 'facts' });
+  private plates = h('p');
   private events = h('ol', { class: 'events' });
   private eventKey = '';
   private earth: HTMLElement[];
@@ -54,7 +55,7 @@ export class Panel {
     this.sea = slider('Meeresspiegel', { min: -400, max: 400, step: 10, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} m` : 'normal'), input: act.sea, change: act.commit });
     this.warm = slider('Wärme', { min: -12, max: 12, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} °C` : 'wie auf der Erde'), input: (v) => act.climate({ warm: v }), change: act.commit });
     this.wet = slider('Regen', { min: 40, max: 200, step: 10, value: 100, text: (v) => (v === 100 ? 'wie auf der Erde' : `${v} %`), input: (v) => act.climate({ wet: v / 100 }), change: act.commit });
-    this.earth = [h('section', { class: 'place' }, h('header', {}, h('h2', {}, 'Diese Welt'), h('button', { type: 'button', class: 'icon', 'aria-label': 'Schließen', onclick: () => act.close() }, icon('zu'))), this.facts, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')), this.hand,
+    this.earth = [h('section', { class: 'place' }, h('header', {}, h('h2', {}, 'Diese Welt'), h('button', { type: 'button', class: 'icon', 'aria-label': 'Schließen', onclick: () => act.close() }, icon('zu'))), this.facts, this.plates, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')), this.hand,
       h('section', {}, h('h2', {}, 'Was geschah'), this.events)];
     const bar = h('div', { class: 'sheetbar' }, this.backBtn, this.grip, h('button', { type: 'button', class: 'icon', 'aria-label': 'Blatt schließen', onclick: () => act.close() }, icon('zu')));
     this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, bar, note.el, trip.el, nature.el, this.place, this.plate.el, story.el, ...this.earth);
@@ -103,8 +104,11 @@ export class Panel {
     this.plate.update(st);
     this.hand.replaceChildren(...handSection(s, true));
     this.facts.replaceChildren(...([
-      ['Alter', age(w.t)], ['Land', `${Math.round(landShare(w) * 100)} %`], ['Platten', String(w.plates.filter((p) => p.alive).length)],
+      ['Alter', age(w.t)], ['Land', `${Math.round(landShare(w) * 100)} %`], ['Meeresspiegel', w.sea ? `${w.sea > 0 ? '+' : '−'}${nf.format(Math.abs(w.sea))} m` : 'normal'], ['Platten', String(w.plates.filter((p) => p.alive).length)],
     ] as const).flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]));
+    const size = new Map<number, number>();
+    for (const p of w.f.plate) size.set(p, (size.get(p) ?? 0) + 1);
+    this.plates.replaceChildren('Die größten Platten: ', ...[...size].sort((a, b) => b[1] - a[1]).slice(0, 5).flatMap(([p, n], i) => [i ? ', ' : '', h('button', { type: 'button', class: 'ref', onclick: () => this.act.showPlate(p) }, plateName(w, p)), ` (${Math.round((n / w.cells) * 100)} %)`]), '.');
     this.drawEvents();
   }
 
@@ -126,7 +130,7 @@ export class Panel {
     const nature = this.s.nature ? natureText(w, this.s.nature, c, (d) => (this.inland(d) ? 'in ein Binnenmeer' : 'ins Meer')) : '';
     this.place.replaceChildren(
       h('header', {}, h('h2', {}, terrain(w, c)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: this.act.closePlace }, icon('zu'))),
-      h('p', { class: 'meta' }, `${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}`),
+      h('p', { class: 'meta' }, `${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}.${m > 0 ? ` ${heightLike(m)}` : ''}`),
       ...this.around(c),
       ...this.dwellers(st, c),
       ...this.mine(st, c),

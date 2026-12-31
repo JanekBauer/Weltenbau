@@ -2,7 +2,8 @@ import type { Session } from '../app/session';
 import { PLATE_KM, type PlateFill } from '../core/plates';
 import { smallest } from '../core/tectonics';
 import type { Vec3 } from '../core/vec';
-import { motion, motionText } from './describe';
+import { motion, motionText, wind } from './describe';
+import { borderText, borderWhy, borders, side, sizeLike, speedLike } from './earthtexts';
 import { choice, slider } from './dialogs';
 import { h, nf } from './dom';
 
@@ -18,6 +19,7 @@ export interface PlateActions {
   draft(d: PlateDraft | null): void;
   renamePlate(name: string): void;
   dissolvePlate(): void;
+  showPlate(id: number): void;
 }
 export interface PlateState { plateTool: boolean; selected: number; anchor: Vec3 | null; painting: boolean }
 
@@ -26,6 +28,8 @@ export class PlatePage {
   readonly el = h('section', { class: 'plate' });
   private name = h('input', { type: 'text', class: 'rename', maxlength: 30, 'aria-label': 'Name der Platte', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
   private text = h('p');
+  private rims = h('div', { class: 'stack' });
+  private rimKey = '';
   private deg; private speed; private km; private fill; private way;
   private paint = h('button', { type: 'button', class: 'toggle', 'aria-pressed': 'false' }, 'Fläche malen');
   private drop = h('button', { type: 'button', class: 'toggle', onclick: () => this.act.dissolvePlate() }, 'Platte auflösen');
@@ -52,7 +56,15 @@ export class PlatePage {
     this.km = slider('Größe', { min: PLATE_KM.min, max: PLATE_KM.max, step: 100, value: this.last.km, text: (v) => `${nf.format(v * 2)} km`, input: (km) => change({ km }) });
     this.setup = h('div', { class: 'stack' }, this.way.el, this.fill, this.km.el, this.formHint, h('button', { type: 'button', class: 'toggle', onclick: () => act.draft(null) }, 'Abbrechen'));
     this.form = h('div', {}, this.fresh, this.setup);
-    this.el.append(this.name, this.text, this.controls);
+    this.el.append(this.name, this.text, this.controls, this.rims);
+  }
+  /** Was an jedem Rand geschieht. Neu gerechnet wird nur, wenn sich Zeit, Bewegung oder Fläche geändert haben. */
+  private drawRims(id: number, mid: Vec3, cells: number) {
+    const w = this.s.world, key = `${w.seed}/${id}/${w.t}/${cells}/${w.plates.map((q) => `${q.name}${q.w.map((v) => v.toFixed(5))}`)}`;
+    if (key === this.rimKey) return;
+    this.rimKey = key;
+    const told = new Set<string>(), once = (t: string) => { if (!t || told.has(t)) return ''; told.add(t); return ` ${t}`; }, list = borders(this.s.sphere, w, id).slice(0, 6);
+    this.rims.replaceChildren(...(list.length ? [h('h3', {}, 'An ihren Rändern'), ...list.map((b) => h('p', {}, h('button', { type: 'button', class: 'ref', onclick: () => this.act.showPlate(b.other) }, w.plates.find((q) => q.id === b.other)?.name ?? '?'), ` im ${wind(side(mid, b.at))}, rund ${nf.format(+b.km.toPrecision(2))} km. ${borderText(b)}${once(borderWhy(b))}`))] : []));
   }
   private shown = -1;
   private nameNow() { return this.s.world.plates.find((p) => p.id === this.shown)?.name ?? ''; }
@@ -72,7 +84,9 @@ export class PlatePage {
     const m = motion(w, p.id, st.anchor);
     let cells = 0;
     for (const id of w.f.plate) if (id === p.id) cells++;
-    this.text.textContent = `Bedeckt ${nf.format(Math.round((cells / w.cells) * 1000) / 10)} % der Welt und ${motionText(m)}.${cells <= smallest(w.cells) ? ' Sie ist noch so klein, dass ihre Nachbarn sie verschlucken, sobald die Zeit läuft. Male sie größer.' : ''}`;
+    const small = cells <= smallest(w.cells);
+    this.text.textContent = `Bedeckt ${nf.format(Math.round((cells / w.cells) * 1000) / 10)} % der Welt und ${motionText(m)}.${small ? '' : ` ${sizeLike(cells / w.cells)}`} ${speedLike(m.speed)}${cells <= smallest(w.cells) ? ' Sie ist noch so klein, dass ihre Nachbarn sie verschlucken, sobald die Zeit läuft. Male sie größer.' : ''}`;
+    this.drawRims(p.id, st.anchor, cells);
     if (document.activeElement !== this.deg.input) this.deg.set((Math.round(m.deg / 5) * 5) % 360);
     if (document.activeElement !== this.speed.input) this.speed.set(Math.round(m.speed * 10));
     this.paint.setAttribute('aria-pressed', String(st.painting));

@@ -726,7 +726,7 @@ function newWorld() {
     wanted = 0; switchTo = null;
     setEra('erde');
     st.trip = null;
-    s.create(n.name, n.seed, n.cells, n.params, n.self, n.template);
+    s.create(n.name, n.seed, n.cells, n.params, n.self, n.template, n.begin);
     cam.reset();
     layout();
     if (n.params.layout === 'leer') { fresh = true; turnToLand = false; }
