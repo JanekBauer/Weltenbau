@@ -326,7 +326,7 @@ const yearRun = h('button', { type: 'button', class: 'toggle', 'aria-pressed': '
 function runYear(on: boolean) { if (on === yearRuns) return; yearRuns = on; yearRun.setAttribute('aria-pressed', String(on)); yearRun.textContent = on ? 'Jahr anhalten' : 'Jahr ablaufen lassen'; if (on && !season.value) { view.season = 0; season.set(1); } redraw(); }
 drawer.extra.natur = drawer.extra.land = [season.el, yearRun];
 drawer.extra.platten = [panel.plate.form];
-drawer.extra.klima = [panel.warm.el, panel.wet.el];
+drawer.extra.klima = [season.el, yearRun, panel.warm.el, panel.wet.el];
 drawer.extra.gelaende = [panel.sea.el];
 /** Namen von Flüssen, Gebirgen und Meeren auf der Karte, gemeinsam für alle Bereiche mit Landkarte */
 const wildBoxes = ['natur', 'land', 'gelaende'].map((area) => {
@@ -442,7 +442,7 @@ function tick(now: number) {
   view.swift = drew = movingUntil > 0;
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
-  overlay.draw({ vents: drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
+  overlay.draw({ vents: drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
   storyMap.dark = view.dark > 0.5;
   const air = s.nature?.climate, tilt = -Math.cos(2 * Math.PI * view.season);
   storyMap.frost = air && view.seasonMix > 0.5 && natural() ? (c) => air.sea[c] - 0.006 * Math.max(0, s.world.f.height[c] - s.world.sea) + air.swing[c] * Math.max(-1, Math.min(1, s.sphere.pos[3 * c + 1] * 6)) * tilt < -1 : null;
@@ -597,7 +597,7 @@ function layout() {
   panel.el.hidden = !st.panel;
   drawer.el.hidden = !st.open || (isPhone && st.panel);
   const fateful = st.tool === 'schicksal', info = toolInfo(st.tool);
-  season.el.hidden = yearRun.hidden = isTinted(st.layer);
+  season.el.hidden = yearRun.hidden = st.layer !== 'landschaft' && st.layer !== 'temperatur';
   options.hidden = !info && !platePaint();
   drawer.el.classList.toggle('editing', !options.hidden && st.tool !== 'reise');
   omen.hidden = omenText.hidden = omenEarth.hidden = omenHere.hidden = !fateful;

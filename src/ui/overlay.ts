@@ -3,6 +3,8 @@ import { plateHearts } from '../core/plates';
 import { velocityAt } from '../core/tectonics';
 import { Cause } from '../core/world';
 import { dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
+import { HURRICANE } from '../core/storms';
+import { stormsOf, windColor, yearOf } from './stormtexts';
 import { STREAM_COLORS, streams } from './seatexts';
 import { drawPin } from './notes';
 import { coneDice, coneOf } from '../core/volcanoes';
@@ -26,6 +28,8 @@ export interface OverlayState {
   wind?: boolean;
   /** Meeresströmungen zeigen */
   streams?: boolean;
+  /** Bahnen von Wirbelstürmen zeigen */
+  storms?: boolean;
   /** Bodenschätze zeigen */
   ores?: boolean;
   /** Vulkane zeigen: 1 bei Tag, 2 bei Nacht, sonst mit der Feder in diesen Farben */
@@ -140,6 +144,7 @@ export class Overlay {
     if (st.vents) this.drawVents(st.vents);
     if (st.wind) this.drawWind();
     if (st.streams) this.drawStreams();
+    if (st.storms) this.drawStorms();
     if (st.ores) this.drawOres();
     if (st.plates) this.drawPlates(st);
     this.drawNotes(st.note ?? -1);
@@ -239,6 +244,33 @@ export class Overlay {
           g.fillStyle = tone(l.warm[i]); g.beginPath(); g.moveTo(b[0] + x * r, b[1] + y * r); g.lineTo(b[0] - x * r * 0.5 - y * r * 0.75, b[1] - y * r * 0.5 + x * r * 0.75); g.lineTo(b[0] - x * r * 0.5 + y * r * 0.75, b[1] - y * r * 0.5 - x * r * 0.75); g.closePath(); g.fill();
         }
       }
+    }
+    g.restore();
+  }
+  /** Bahnen eines Jahres, gefärbt nach dem Wind. Wo ein Sturm am stärksten ist, steht sein Wirbel. */
+  drawStorms() {
+    const { cam, g } = this, Q = stormsOf(this.s);
+    if (!Q) return;
+    g.save(); g.lineCap = g.lineJoin = 'round';
+    for (const t of yearOf(Q)) {
+      const p = t.at.map((d) => cam.toScreen(d));
+      if (p.every((q) => !q || q[0] < -40 || q[1] < -40 || q[0] > cam.w + 40 || q[1] > cam.h + 40)) continue;
+      for (const pass of [0, 1]) for (let i = 1; i < p.length; i++) {
+        const a = p[i - 1], b = p[i];
+        if (!a || !b || Math.hypot(a[0] - b[0], a[1] - b[1]) > cam.w * 0.4) continue;
+        const wide = 1 + t.wind[i] / 130;
+        g.lineWidth = pass ? wide : wide + 1.8; g.strokeStyle = pass ? windColor(t.wind[i]) : 'rgba(250,251,250,.75)';
+        g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+      }
+      const top = t.wind.indexOf(Math.max(...t.wind)), q = p[top];
+      if (!q || t.wind[top] < HURRICANE) continue;
+      // Zwei Arme, im Norden gegen den Uhrzeigersinn, im Süden andersherum
+      const r = Math.min(9, 3.4 + 26 / cam.kmPerPx), way = t.at[top][1] > 0 ? 1 : -1;
+      g.fillStyle = windColor(t.wind[top]); g.strokeStyle = '#fbfcfb'; g.lineWidth = 1.2;
+      g.beginPath();
+      for (const s of [0, Math.PI]) { for (let j = 0; j <= 8; j++) { const w = s + way * j * 0.25, d = r * (0.75 + 0.1 * j); g[j || s ? 'lineTo' : 'moveTo'](q[0] + Math.cos(w) * d, q[1] + Math.sin(w) * d); } for (let j = 0; j <= 4; j++) { const w = s + way * (2 + (j / 4) * (Math.PI - 2)); g.lineTo(q[0] + Math.cos(w) * r * 0.75, q[1] + Math.sin(w) * r * 0.75); } }
+      g.closePath(); g.stroke(); g.fill();
+      g.beginPath(); g.arc(q[0], q[1], r * 0.28, 0, 7); g.fillStyle = '#fbfcfb'; g.fill();
     }
     g.restore();
   }

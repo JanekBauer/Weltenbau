@@ -6,7 +6,7 @@ import { Volcano } from '../core/volcanoes';
 import { plateName } from './describe';
 import { nf } from './dom';
 
-const mix = (stops: [number, string][], v: number) => {
+export const mixStops = (stops: [number, string][], v: number) => {
   const i = Math.max(1, stops.findIndex(([a]) => a >= v)), last = stops[stops.length - 1];
   if (v >= last[0]) return parseInt(last[1].slice(1), 16);
   const [a, ca] = stops[i - 1], [b, cb] = stops[i], t = Math.max(0, (v - a) / (b - a)), p = (c: string, k: number) => parseInt(c.slice(1 + k * 2, 3 + k * 2), 16);
@@ -16,8 +16,8 @@ const mix = (stops: [number, string][], v: number) => {
 export const AGE_STOPS: [number, string][] = [[0, '#b3202c'], [10, '#e2532f'], [30, '#f2a13c'], [55, '#f3e06a'], [80, '#8ccb6a'], [110, '#3fa79b'], [145, '#3a6fb5'], [180, '#5b3f96']];
 export const RISK_STOPS: [number, string][] = [[0, '#dfe5dd'], [0.12, '#dde3c4'], [0.3, '#f0d77e'], [0.5, '#ee9f4a'], [0.72, '#d6502f'], [1, '#8d1530']];
 export const LAND_GREY = '#d3d0c7';
-export const ageColor = (age: number) => mix(AGE_STOPS, age);
-export const riskColor = (risk: number) => mix(RISK_STOPS, risk);
+export const ageColor = (age: number) => mixStops(AGE_STOPS, age);
+export const riskColor = (risk: number) => mixStops(RISK_STOPS, risk);
 
 const KINDS = ['', 'taucht Meeresboden in die Tiefe', 'schieben sich zwei Kontinente ineinander', 'gleiten zwei Platten aneinander vorbei', 'reißen zwei Platten auseinander'];
 const LIKE = ['', 'So entstehen die stärksten Beben überhaupt, wie 1960 in Chile mit Stärke 9,5.', 'Die Beben verteilen sich über ein breites Gebiet, wie im Himalaja.', 'Die Ränder verhaken sich jahrzehntelang und reißen dann ruckartig los, wie in Kalifornien und im Norden der Türkei.', 'Hier bebt es oft, aber meist nur schwach, weil die junge Kruste dünn und warm ist, wie auf Island.'];
