@@ -45,7 +45,7 @@ export function legend(l: Layer, A?: Age, act?: LegendActions): HTMLElement | nu
       h('span', {}, ...SOIL_TINTS.map((c) => h('i', { style: `background:${c}` }))),
       ...ORE_NAMES.slice(2).map((n, i) => h('span', {}, h('em', { style: `background:${ORE_MARKS[i + 2][1]};color:${ORE_MARKS[i + 2][2]}` }, ORE_MARKS[i + 2][0]), n))));
     case 'reiche': return A ? swatches('Alle Reiche, das größte zuerst', A.realms.filter(alive).sort((a, b) => b.pop - a.pop).map((r) => [r.color, r.name, open('reich', r.id)])) : null;
-    case 'handel': return h('figure', { class: 'legend' }, h('p', {}, 'Je dicker der Weg, desto mehr wird dort gehandelt. Gestrichelt sind Wege über See.'), h('figcaption', {}, 'Waren und ihre Wege'), rows(GOODS.map((g, i) => [g.color, g.name, open('ware', i)])));
+    case 'handel': return h('figure', { class: 'legend' }, h('p', {}, 'Je dicker der Weg, desto mehr wird dort gehandelt. Gestrichelt sind Wege über See. Tippe einen Weg an, um zu sehen, was dort gehandelt wird.'), h('figcaption', {}, 'Waren und ihre Wege'), rows(GOODS.map((g, i) => [g.color, g.name, open('ware', i)])));
     case 'provinzen': return A?.provinces ? null : h('p', { class: 'legend' }, 'Provinzen entstehen, sobald die Geschichte weiterläuft.');
     case 'voelker': return A ? h('figure', { class: 'legend' }, h('figcaption', {}, 'Völker, geordnet nach ihrer Rasse'), ...A.races.flatMap((r) => { const list = A.cultures.filter((k) => k.race === r.id && k.gone === undefined); return list.length ? [h('h3', {}, r.name), rows(list.map((k) => [k.color, k.name, open('volk', k.id)]))] : []; }), h('p', { class: 'hint' }, FOLK_OR_RACE)) : null;
     case 'haeuser': {

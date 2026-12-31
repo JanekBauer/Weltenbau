@@ -23,7 +23,7 @@ const FROM_ORE: Record<number, number> = { [Ore.Eisen]: 5, [Ore.Kupfer]: 6, [Ore
 const DUG: Record<number, number> = { 4: 900, 5: 420, 6: 600, 7: 320, 8: 200, 9: 500, 10: 110, 11: 60 };
 
 /** Was 1.000 Bauern je Landschaft zusätzlich zum Eigenbedarf liefern: [Ware, Menge] */
-const FIELDS: [number, number][][] = [];
+export const FIELDS: [number, number][][] = [];
 FIELDS[Biome.Regenwald] = [[3, 0.6], [14, 0.14]]; FIELDS[Biome.Trockenwald] = [[3, 0.4], [14, 0.08], [0, 0.1]]; FIELDS[Biome.Savanne] = [[2, 0.55], [0, 0.12]];
 FIELDS[Biome.Wueste] = [[2, 0.25], [4, 0.05]]; FIELDS[Biome.Steppe] = [[2, 0.75], [0, 0.12]]; FIELDS[Biome.Hartlaub] = [[13, 0.4], [0, 0.18], [3, 0.2]];
 FIELDS[Biome.Laubwald] = [[3, 0.6], [0, 0.28]]; FIELDS[Biome.Mischwald] = [[3, 0.7], [0, 0.2], [12, 0.03]]; FIELDS[Biome.Nadelwald] = [[3, 0.9], [12, 0.13]];

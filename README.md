@@ -35,6 +35,8 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Bedienung mit Maus, Touchpad, Fingern und Stift, dazu Rückgängig und Wiederherstellen
 - Städte, Namen und Schlachten auf der Karte antippen, zweimal tippen fährt näher heran
 - Flüsse, Gebirge, Meere, Seen, Wüsten, Wälder, Inseln und Vulkane tragen Namen aus der Sprache der Völker, die zuerst dort lebten. Jeder Ort hat eine Seite mit Länge oder Fläche, einem Vergleich mit der Erde und einer Erklärung, und jeder Name lässt sich ändern
+- Handelswege antippen: Jeder heißt nach seiner wertvollsten Ladung, etwa Salzstraße, und zeigt, was in welche Richtung geht und was es am Anfang und am Ziel kostet
+- Berühmte Schätze mit Aussehen, Wirkung und einer Spur auf der Karte, wo sie nacheinander lagen
 - Städte, Reiche, Flüsse, Gebirge, Personen, Häuser, Kriege, eigene Notizen und Jahre suchen und direkt hinspringen
 - Eigene Notizen auf die Karte setzen: Orte, Ruinen, Schätze und Geheimnisse mit Text
 - Schicksal spielen: Vulkane, Beben, Dürren, Seuchen, Aufstände, reiche Jahre, große Herrscher und Erfindungen dort auslösen, wo du hintippst

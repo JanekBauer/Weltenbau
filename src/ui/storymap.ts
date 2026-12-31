@@ -16,6 +16,7 @@ import { drawArms } from './arms';
 import type { Journey } from '../core/history/travel';
 import type { StoryLayer } from './layers';
 import type { Ref } from './storytext';
+import { wayId } from './ways';
 
 let INK = STYLES[0].ink, PAPER = STYLES[0].paper, RED = STYLES[0].mark, HALO = STYLES[0].halo;
 const num = (hex: string) => parseInt(hex.slice(1), 16);
@@ -94,7 +95,7 @@ export class StoryMap {
   private camps = new Set<number>();
   private order: City[] = [];
   private ruins: City[] = [];
-  private ways: { pts: Vec3[]; sea: boolean; worth: number; flow: number[] }[] = [];
+  private ways: { id: number; pts: Vec3[]; sea: boolean; worth: number; flow: number[] }[] = [];
   /** zuletzt gezeichnete Städte für das Antippen */
   private spots: [number, number, number, number][] = [];
   /** gezeichnete Namen und Schlachten, auch sie lassen sich antippen */
@@ -136,7 +137,7 @@ export class StoryMap {
     this.order = A.cities.filter((c) => alive(c) && dry(c.cell)).sort((a, b) => b.pop - a.pop);
     this.ways = A.routes.filter((r) => r.worth > 0.4).map((r) => {
       const p = r.cells.map((c) => S.at(c)), pts = p.map((x, i) => (i && i < p.length - 1 ? norm(add(scale(x, 0.5), scale(add(p[i - 1], p[i + 1]), 0.25))) : x));
-      return { pts, sea: r.sea, worth: r.worth, flow: r.flow };
+      return { id: wayId(r), pts, sea: r.sea, worth: r.worth, flow: r.flow };
     });
   }
   /** Stadt unter dem Bildpunkt */
@@ -195,6 +196,47 @@ export class StoryMap {
     g.restore();
   }
 
+  /** Handelsweg unter dem Bildpunkt, oder -1. Nur sichtbare Wege zählen. */
+  wayAt(x: number, y: number, reach: number): number {
+    let best = -1, d = reach;
+    for (const w of this.ways) {
+      let last: [number, number] | null = null;
+      for (const q of w.pts) {
+        const p = this.cam.toScreen(q);
+        if (p && last && Math.hypot(p[0] - last[0], p[1] - last[1]) < this.cam.w * 0.5) {
+          const a = p[0] - last[0], b = p[1] - last[1], t = Math.max(0, Math.min(1, ((x - last[0]) * a + (y - last[1]) * b) / (a * a + b * b || 1))), e = Math.hypot(last[0] + a * t - x, last[1] + b * t - y);
+          if (e < d) { d = e; best = w.id; }
+        }
+        last = p;
+      }
+    }
+    return best;
+  }
+  private line(pts: Vec3[], dash: number[], color: string, wide: number) {
+    const { g, cam } = this;
+    g.beginPath();
+    let last: [number, number] | null = null;
+    for (const q of pts) { const p = cam.toScreen(q); if (p && last && Math.hypot(p[0] - last[0], p[1] - last[1]) < cam.w * 0.5) g.lineTo(p[0], p[1]); else if (p) g.moveTo(p[0], p[1]); last = p; }
+    g.setLineDash([]); g.strokeStyle = PAPER; g.lineWidth = wide + 3.5; g.stroke(); g.setLineDash(dash); g.strokeStyle = color; g.lineWidth = wide; g.stroke(); g.setLineDash([]);
+  }
+  private oneWay(id: number) { const w = this.ways.find((x) => x.id === id); if (w) this.line(w.pts, w.sea ? [7, 6] : [], RED, 3.4); }
+  /** Verbindet die Orte eines Schatzes der Reihe nach, mit Nummern */
+  private stations(cells: number[]) {
+    const { g } = this, S = this.s.sphere, at = cells.map((c) => S.at(c));
+    for (let i = 1; i < at.length; i++) this.line(Array.from({ length: 17 }, (_, k) => norm(add(scale(at[i - 1], 1 - k / 16), scale(at[i], k / 16)))), [3, 7], RED, 3);
+    g.save(); g.font = '700 14px "Alegreya Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const seen = new Map<number, number>();
+    cells.forEach((c, i) => {
+      const p = this.cam.toScreen(at[i]), k = seen.get(c) ?? 0;
+      seen.set(c, k + 1);
+      if (!p) return;
+      // Kam er mehrmals an denselben Ort, stehen die Nummern nebeneinander
+      const x = p[0] - 16 - 20 * k, y = p[1] - 16;
+      g.beginPath(); g.arc(x, y, 10, 0, 7); g.fillStyle = RED; g.fill(); g.strokeStyle = PAPER; g.lineWidth = 2; g.stroke(); g.fillStyle = PAPER; g.fillText(String(i + 1), x, y + 1);
+    });
+    g.restore();
+  }
+
   /** Wohin eine Ware fließt: je mehr, desto dicker, mit Pfeil in der Mitte */
   private goodWays(good: number, near: number) {
     const { g, cam } = this, list = this.ways.map((w) => ({ w, v: w.flow[good] ?? 0 })).filter((x) => x.v), top = Math.max(1e-6, ...list.map((x) => Math.abs(x.v))), tone = GOODS[good].color;
@@ -215,7 +257,7 @@ export class StoryMap {
     }
   }
 
-  draw(o: { layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; /** Reisender während eines Flugs */ rider?: { at: Vec3; sea: boolean; left: boolean } | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** Nur die Wege dieser Ware, in ihrer Farbe und mit Richtung */ good?: number; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
+  draw(o: { layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; /** Reisender während eines Flugs */ rider?: { at: Vec3; sea: boolean; left: boolean } | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** Nur die Wege dieser Ware, in ihrer Farbe und mit Richtung */ good?: number; /** gewählter Handelsweg */ way?: number; /** Zellen, in denen ein Schatz nacheinander lag */ stops?: number[]; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
     const { g, cam } = this, A = this.s.age, S = this.s.sphere;
     this.spots = []; this.signs = []; this.taken = [];
     ({ ink: INK, paper: PAPER, mark: RED, halo: HALO } = STYLES[this.style]);
@@ -256,6 +298,8 @@ export class StoryMap {
         drawShip(g, RED, this.dark); g.restore();
       }
     });
+    if (o.way !== undefined) this.oneWay(o.way);
+    if ((o.stops?.length ?? 0) > 1) this.stations(o.stops!);
     if (o.trip) this.drawTrip(o.trip); else if (o.from >= 0) this.flag(cam.toScreen(S.at(o.from)));
     const fights: { x: number; y: number; colors: string[]; war: number }[] = [];
     // Schlachten der letzten zehn Jahre, nach dem Frieden verblassen sie bald

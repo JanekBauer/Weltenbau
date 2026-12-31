@@ -7,6 +7,7 @@ import { alive, type Age } from '../src/core/history/types';
 import { buildNature } from '../src/core/nature';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
+import { relicDoes, relicLook, relicTrail } from '../src/ui/relictexts';
 import { plain } from '../src/ui/storytext';
 
 const S = buildSphere(8000), W = createWorld(S, 'Probe', 'schatz', { layout: 'pangaea', land: 0.34, plates: 10, mountains: 1, prehistory: 0 });
@@ -40,6 +41,12 @@ describe('Berühmte Schätze', () => {
     c.gone = A.year; relicYear(A, G, T); expect(x.lost).toBe(A.year); expect(x.at).toBe(c.cell);
     for (let i = 0; i < 3000 && lost(x); i++) { A.year++; relicYear(A, G, T); }
     expect(lost(x)).toBe(false); expect(alive(A.cities[x.city])).toBe(true);
+  });
+  it('haben ein festes Aussehen und eine Spur durch die Städte, in denen sie lagen', () => {
+    const A = copy();
+    for (const x of A.relics!) { expect(relicLook(x)).toBe(relicLook(structuredClone(x))); expect(relicLook(x) + relicDoes(A, x)).not.toMatch(/undefined/); }
+    const x = A.relics![0], other = A.cities.find((c) => c.id !== x.born && alive(c))!, early = structuredClone(A); early.year -= 50; Object.assign(early.relics![0], { city: x.born, lost: undefined }); x.city = other.id; x.lost = undefined;
+    expect(relicTrail({ frames: [early], log: [] }, A, 0).map((t) => t.city)).toEqual([x.born, other.id]);
   });
   it('legt sie auch in Welten aus älteren Dateien an', () => { const A = copy(); delete A.relics; relicYear(A, G, new Teller(A)); expect(Array.isArray(A.relics)).toBe(true); });
 });
