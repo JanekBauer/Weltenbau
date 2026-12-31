@@ -1,4 +1,6 @@
 import { BIOME_NAMES, ORE_NAMES } from '../core/land';
+import { ROCK_NAMES } from '../core/rocks';
+import { ROCK_COLORS } from './rocktexts';
 import { GOODS } from '../core/history/trade';
 import { rulerOf } from '../core/history/persons';
 import { alive, type Age } from '../core/history/types';
@@ -15,10 +17,12 @@ import { ZONE_NAMES } from './describe';
 /** Ebenen der Geschichte: Schlüssel und Name. Sie färben Flächen über der Landschaft. */
 export const STORY_LAYERS = [['reiche', 'Reiche'], ['provinzen', 'Provinzen'], ['haeuser', 'Herrscherhäuser'], ['voelker', 'Völker'], ['rassen', 'Rassen'], ['glaube', 'Glauben'], ['wissen', 'Wissen'], ['menschen', 'Bevölkerung'], ['preise', 'Brotpreis'], ['handel', 'Handelswege']] as const;
 export type StoryLayer = (typeof STORY_LAYERS)[number][0];
+/** Ansichten der Erde, die ihre Farbe je Zelle über die Landschaft legen */
+export const isTinted = (l: string) => l === 'gestein';
 export const isStory = (l: string): l is StoryLayer => STORY_LAYERS.some(([k]) => k === l);
 export const LAYERS = [
   // Schlüssel, Name, Nummer im Shader
-  ['landschaft', 'Landschaft', 4], ['gelaende', 'Höhen', 0], ['boden', 'Boden und Schätze', 5], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['klima', 'Klimazonen', 3],
+  ['landschaft', 'Landschaft', 4], ['gelaende', 'Höhen', 0], ['boden', 'Boden und Schätze', 5], ['gestein', 'Gestein', 4], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['klima', 'Klimazonen', 3],
 ] as const;
 export type EarthLayer = (typeof LAYERS)[number][0];
 export type Layer = EarthLayer | StoryLayer;
@@ -48,6 +52,7 @@ export function legend(l: Layer, A?: Age, act?: LegendActions): HTMLElement | nu
     case 'regen': return scale('Regen in mm im Jahr, Pfeile zeigen den Wind', RAIN_TINTS, String);
     case 'klima': return swatches('Klimazonen', ZONE_NAMES.slice(1).map((n, i) => [ZONE_COLORS[i + 1], n]));
     case 'landschaft': return swatches('Landschaften', BIOME_NAMES.slice(2).map((n, i) => [BIOME_COLORS[i + 2], n]));
+    case 'gestein': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Gestein an der Oberfläche'), rows(ROCK_NAMES.slice(1).map((n, i) => [ROCK_COLORS[i + 1], n])), h('p', { class: 'hint' }, 'Tippe auf eine Stelle, um zu lesen, wie das Gestein entstand, und um in die Tiefe zu sehen.'));
     case 'boden': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Boden von karg (hell) bis fruchtbar (grün)'), h('div', { class: 'swatches' },
       h('span', {}, ...SOIL_TINTS.map((c) => h('i', { style: `background:${c}` }))),
       ...ORE_NAMES.slice(2).map((n, i) => h('span', {}, h('em', { style: `background:${ORE_MARKS[i + 2][1]};color:${ORE_MARKS[i + 2][2]}` }, ORE_MARKS[i + 2][0]), n))));

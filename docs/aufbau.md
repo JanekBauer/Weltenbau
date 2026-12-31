@@ -16,6 +16,7 @@
 | `src/core/tectonics.ts` | Ausgangslage und ein Zeitschritt der Plattentektonik (5 Mio. Jahre) |
 | `src/core/climate.ts` | Temperatur, Wind, Regen und Klimazonen aus dem Gelände |
 | `src/core/nature.ts` | alles, was sich aus dem Gelände ergibt; `nature.worker.ts` rechnet es im Hintergrund |
+| `src/core/rocks.ts` | Gestein an der Oberfläche, Karst, Erdbebengefahr |
 | `src/core/rivers.ts` | Flüsse und ihre Täler |
 | `src/core/places.ts`, `placenames.ts` | Sucht benennbare Orte der Natur und gibt ihnen Namen |
 | `src/core/land.ts` | Landschaften, Fruchtbarkeit und Bodenschätze |
@@ -42,7 +43,7 @@ Die linke Leiste besteht aus Bereichen, alle in `ui/areas.ts`. Ein Bereich nennt
 - Ein Bereich zeigt beim Öffnen nur. Geändert wird erst mit einem eingeschalteten Werkzeug (`st.tool`), und beim Wechsel des Bereichs ist es wieder aus.
 - Neues Werkzeug: Eintrag in `TOOLS`, Kürzel in `tools` des Bereichs. Was es an Einstellungen braucht, kommt in `options` in `main.ts` und wird in `layout()` ein- und ausgeblendet. Was ein Bereich immer zeigt, kommt in `drawer.extra`.
 - Legenden und Einblendungen hängen an der Ansicht (`st.layer`). So verschwinden sie von selbst, wenn man den Bereich verlässt.
-- Land und Reiche mischt `ui/blend.ts`. `blend` sagt je Ansicht, was die Flächen färbt (`fill`), welches Land darunter liegt (`ground`), wie deckend die Farbe ist (`tint`) und ob Reichsgrenzen dazukommen (`bounds`). `Mixer` (`ui/mixer.ts`) ist die Bedienung dazu, im Feld neben der Leiste und im Dialog „Karte als Bild“. Es gibt nur eine Farbe je Zelle: Grenzen über anderen Flächen laufen als Gruppe (`realmKin`) in `view.paint` mit. Eine Zelle mit Gruppe, aber ohne Farbe zeigt nur die Grenze.
+- Land und Reiche mischt `ui/blend.ts`. `blend` sagt je Ansicht, was die Flächen färbt (`fill`), welches Land darunter liegt (`ground`), wie deckend die Farbe ist (`tint`) und ob Reichsgrenzen dazukommen (`bounds`). `Mixer` (`ui/mixer.ts`) ist die Bedienung dazu, im Feld neben der Leiste und im Dialog „Karte als Bild“. Es gibt nur eine Farbe je Zelle: Grenzen über anderen Flächen laufen als Gruppe (`realmKin`) in `view.paint` mit. Eine Zelle mit Gruppe, aber ohne Farbe zeigt nur die Grenze. Ansichten der Erde mit eigener Flächenfarbe (`isTinted`, etwa Gestein) nehmen deshalb nur Grenzen an und stehen nicht unter „Untergrund“.
 - Neuer Menüpunkt: eine Zeile in der passenden `group` in `main.ts`.
 - Die rechte Seitenleiste erscheint nur, wenn sie etwas zu zeigen hat (`settle`). Die Übersicht der Welt gibt es auf Knopfdruck (`st.over`).
 
@@ -238,6 +239,8 @@ Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichs
 `World.self` fehlt, wenn alles von selbst läuft. Steht dort eine Liste, ist der Handbetrieb an, und nur die genannten Kräfte aus `core/powers.ts` wirken bei einem Schritt mit; bei leerer Liste vergeht nur Zeit. Tektonik und Geschichte fragen jede Kraft über `runs(self)` ab. Ohne `self` muss die Rechnung genau dasselbe ergeben wie vorher, der Zufall darf sich also nicht verschieben. Neue Regeln der Simulation brauchen eine Kraft, die sie an- und ausschaltet.
 
 `ROLES` in `ui/hand.ts` sind fertige Aufteilungen für die Völker: Genannt ist, was der Spieler selbst entscheidet, alle übrigen Kräfte laufen.
+
+`core/rocks.ts` leitet das Gestein aus Entstehung, Alter, Höhe und Wasser ab. Es verändert selbst nichts, weder Boden noch Schätze noch Geschichte. Maßstab sind die Anteile der Erde (GLiM, Hartmann und Moosdorf 2012), `test/rocks.test.ts` wacht darüber. `ui/rocktexts.ts` hält Farben, Texte und den Querschnitt (`section`): Höhen auf einem Großkreis von West nach Ost, darunter die Kruste, die unter Bergen dicker ist. Ansichten der Erde mit eigener Farbe je Zelle (`isTinted` in `ui/layers.ts`) malt `paintNature` in `ui/storymap.ts`.
 
 `ui/earthtexts.ts` hält die Texte zur Erde. `borders` ordnet jeden Rand einer Platte ein (zusammen, auseinander, vorbei, gemischt, ruhig), gemittelt je Zelle, weil der Rand in Zacken verläuft. `MODELS` sind die Vorbilder im Dialog „Neue Welt“: Sie stellen nur Regler. Klima und Meeresspiegel eines Vorbilds setzt `Session.receive` erst am Ende der Vorgeschichte, damit die Tektonik dieselbe bleibt.
 

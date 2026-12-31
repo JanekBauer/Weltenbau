@@ -15,7 +15,7 @@ import { chartDialog } from './ui/charts';
 import { choice, defaults, helpDialog, newWorldDialog, slider } from './ui/dialogs';
 import { age, h, icon, nf, onBack, setIcon, type Icon } from './ui/dom';
 import { BIOME_NAMES, ORE_NAMES } from './core/land';
-import { isStory, layerNumber, legends, type Layer } from './ui/layers';
+import { isStory, isTinted, layerNumber, legends, type Layer, type StoryLayer } from './ui/layers';
 import { AREAS, HOME, areaOf, areaWithTool, areaWithView, toolInfo, type Era, type Tool } from './ui/areas';
 import { CityView } from './ui/cityview';
 import { Flight } from './ui/flight';
@@ -43,7 +43,7 @@ import { PlacePage, placeAt, placesOf } from './ui/places';
 import { ARTS } from './core/history/lore';
 import { relicTrail } from './ui/relictexts';
 import { wayOf } from './ui/ways';
-import { StoryMap, townLights, paintStory } from './ui/storymap';
+import { StoryMap, townLights, paintNature, paintStory } from './ui/storymap';
 import { STYLES, styleIndex } from './view/styles';
 import { StoryPanel } from './ui/storypanel';
 import { DeskWindow } from './ui/desk';
@@ -393,8 +393,10 @@ function tick(now: number) {
   // Die Seite einer Erfindung färbt die Karte danach, wer sie kennt
   const art = A && st.page?.kind === 'kunst' ? st.page.id : -1, mix = mixed(), painted = mix.ground, key = [art, mix.fill, mix.bounds].join();
   if (mix.fill && key !== paintedKey) { paintedKey = key; storyDirty = true; }
-  if (storyDirty && A && mix.fill) { paintStory(view, s, A, mix.fill, art, mix.bounds); storyDirty = false; }
-  target.paint = A && mix.fill ? 1 : 0;
+  const fill = mix.fill, tinted = !!fill && isTinted(fill) && !!s.nature && still, told = !!A && !!fill && isStory(fill);
+  if (storyDirty && told) { paintStory(view, s, A!, fill as StoryLayer, art, mix.bounds); storyDirty = false; }
+  if (storyDirty && tinted) { paintNature(view, s, mix.bounds ? A : undefined); storyDirty = false; }
+  target.paint = told || tinted ? 1 : 0;
   // Beim Ausblenden bleibt die Deckkraft, wie sie war, und wo noch nichts zu sehen ist, gilt sie sofort
   if (target.paint) { target.tint = mix.tint; if (view.paintMix <= 0) view.paintTint = mix.tint; }
   view.fields = A && st.layer === 'landschaft' && natural() ? 1 : 0;
@@ -410,7 +412,7 @@ function tick(now: number) {
   }
   // Ebenenwechsel: erst ausblenden, dann die neue Ebene einblenden
   // Landschaft folgt den Platten nicht schnell genug, solange sie wandern, zeigt die Karte deshalb das Gelände
-  const layer = layerNumber(painted === 'landschaft' && (!still || !s.nature) ? 'gelaende' : painted);
+  const layer = layerNumber((painted === 'landschaft' || isTinted(painted)) && (!still || !s.nature) ? 'gelaende' : painted);
   if (view.layer !== layer && (view.layerMix <= 0 || layer > 0)) view.layer = layer || view.layer;
   target.layer = layer ? 1 : 0;
   // Sonne, Nacht und Wolken gibt es nur beim bloßen Ansehen der Landschaft, sonst verdecken sie, worum es geht

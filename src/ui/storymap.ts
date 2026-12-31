@@ -1,4 +1,5 @@
 /** Zeichnet Städte, Wege, Schlachten und Namen der Geschichte über die Karte und liefert die Flächenfarben. */
+import { ROCK_COLORS } from './rocktexts';
 import type { Session } from '../app/session';
 import { GOODS } from '../core/history/trade';
 import { rulerOf } from '../core/history/persons';
@@ -82,6 +83,13 @@ export function storyColors(A: Age, layer: Exclude<StoryLayer, 'provinzen'>, are
 export function townLights(s: Session, A?: Age) {
   const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop));
   return towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }));
+}
+/** Färbt jede Landzelle nach einer Eigenschaft der Natur. Mit `A` laufen die Grenzen der Reiche darüber. */
+export function paintNature(view: WorldRenderer, s: Session, A?: Age) {
+  const { rock } = s.nature!.land, tint = ROCK_COLORS.map((c) => parseInt(c.slice(1), 16)), out = new Uint32Array(rock.length);
+  for (let c = 0; c < out.length; c++) if (rock[c]) out[c] = tint[rock[c]];
+  view.paint(out, A && realmKin(A, s.sphere, (c) => s.world.f.height[c] > s.world.sea));
+  view.paintEdge = 0;
 }
 /** Färbt die Karte eines Zeichners nach der gewählten Ebene. `bounds` legt die Grenzen der Reiche darüber. */
 export function paintStory(view: WorldRenderer, s: Session, A: Age, layer: StoryLayer, art = -1, bounds = false) {

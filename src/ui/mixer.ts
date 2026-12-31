@@ -3,10 +3,10 @@ import { setting } from '../app/storage';
 import { takesBounds, takesGround, type Ground, type Over, type Wish } from './blend';
 import { choice } from './dialogs';
 import { h } from './dom';
-import { LAYERS, isStory, type Layer } from './layers';
+import { LAYERS, isStory, isTinted, type Layer } from './layers';
 
 const OVERS: [Over, string][] = [['aus', 'Aus'], ['grenzen', 'Grenzen'], ['flaechen', 'Flächen']];
-const GROUNDS: [Ground, string][] = [['schlicht', 'Schlicht'], ...LAYERS.map(([k, n]): [Ground, string] => [k, n])];
+const GROUNDS: [Ground, string][] = [['schlicht', 'Schlicht'], ...LAYERS.filter(([k]) => !isTinted(k)).map(([k, n]): [Ground, string] => [k, n])];
 const known = <T extends string>(list: [T, string][], v: string | null, or: T): T => (list.some(([k]) => k === v) ? v as T : or);
 const readWish = (): Wish => ({ over: known(OVERS, setting('reiche-darueber'), 'grenzen'), folk: setting('reichsgrenzen') === 'an', ground: known(GROUNDS, setting('untergrund'), 'schlicht') });
 
@@ -34,13 +34,18 @@ export class Mixer {
   /** `on`: Es gibt Reiche, die man zeigen kann */
   show(l: Layer, on: boolean) {
     this.over.el.hidden = isStory(l); this.under.hidden = !takesGround(l); this.bounds.hidden = !takesBounds(l);
+    // Über Ansichten mit eigener Flächenfarbe gehen nur Grenzen
+    const only = isTinted(l);
+    this.over.el.querySelector<HTMLInputElement>('input[value=flaechen]')!.disabled = only;
+    this.over.set(only && this.wish.over === 'flaechen' ? 'grenzen' : this.wish.over);
     this.el.hidden = !on || (this.over.el.hidden && this.under.hidden && this.bounds.hidden);
   }
   /** Taste O: das, was in dieser Ansicht zu mischen ist, ein und aus. Liefert, was nun gilt. */
   flip(l: Layer): string {
     const { wish: w } = this;
     let text: string;
-    if (!isStory(l)) { this.over.set(w.over = OVERS[(OVERS.findIndex(([k]) => k === w.over) + 1) % OVERS.length][0]); text = `Reiche darüber: ${OVERS.find(([k]) => k === w.over)![1]}`; }
+    if (isTinted(l)) { this.over.set(w.over = w.over === 'aus' ? 'grenzen' : 'aus'); text = `Reiche darüber: ${w.over === 'aus' ? 'Aus' : 'Grenzen'}`; }
+    else if (!isStory(l)) { this.over.set(w.over = OVERS[(OVERS.findIndex(([k]) => k === w.over) + 1) % OVERS.length][0]); text = `Reiche darüber: ${OVERS.find(([k]) => k === w.over)![1]}`; }
     else if (takesBounds(l)) { this.folk.checked = w.folk = !w.folk; text = `Grenzen der Reiche: ${w.folk ? 'An' : 'Aus'}`; }
     else { const i = (GROUNDS.findIndex(([k]) => k === w.ground) + 1) % GROUNDS.length; this.ground.value = w.ground = GROUNDS[i][0]; text = `Untergrund: ${GROUNDS[i][1]}`; }
     this.done();

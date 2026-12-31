@@ -12,14 +12,14 @@ import { Mixer } from './mixer';
 import { quietSeam } from './atlas';
 import { choice, dialog } from './dialogs';
 import { h, nf } from './dom';
-import { LAYERS, STORY_LAYERS, isStory, layerNumber, type Layer } from './layers';
+import { LAYERS, STORY_LAYERS, isStory, isTinted, layerNumber, type Layer, type StoryLayer } from './layers';
 import { drawPin } from './notes';
 import { drawKey, keyOf, paperText, type Key } from './mapkey';
 import { ornament } from './ornament';
 import { Overlay, ventsFor } from './overlay';
 import { PlaceMap } from './placemap';
 import { placesOf } from './places';
-import { StoryMap, paintStory, townLights } from './storymap';
+import { StoryMap, paintNature, paintStory, townLights } from './storymap';
 
 interface Order extends Cut { layer: Layer; wish: Wish; style: number; names: boolean; notes: boolean; frame: boolean; key: Key | null }
 const TILE = 2048;
@@ -42,12 +42,13 @@ class Painter {
     const band = o.key ? drawKey(g, o.key, W, H, STYLES[o.style], false) : 0;
     out.width = W; out.height = H + band;
     Object.assign(cam, { lon: p.lon, lat: p.lat, scale: p.scale / p.zoom, wide: p.w / p.zoom });
-    const mix = blend(o.layer, A ? o.wish : { over: 'aus', folk: false, ground: 'schlicht' }), story = !!mix.fill && !!A;
+    const mix = blend(o.layer, A ? o.wish : { over: 'aus', folk: false, ground: 'schlicht' }), story = !!mix.fill && isStory(mix.fill) && !!A, tinted = isTinted(o.layer) && !!s.nature;
     view.style = o.style; view.glyphs = setting('zeichen') !== 'aus';
-    view.layer = layerNumber(mix.ground); view.layerMix = s.nature ? 1 : 0; view.paintMix = story ? 1 : 0; view.paintTint = mix.tint;
+    view.layer = layerNumber(mix.ground); view.layerMix = s.nature ? 1 : 0; view.paintMix = story || tinted ? 1 : 0; view.paintTint = mix.tint;
     const look = STYLES[o.style]; view.fields = A && o.layer === 'landschaft' && !look.drawn && look.key !== 'nacht' ? 1 : 0;
     if (view.fields && this.lit !== A) { this.lit = A; view.lights(townLights(s, A)); }
-    if (story) paintStory(view, s, A, mix.fill!, -1, mix.bounds);
+    if (tinted) paintNature(view, s, mix.bounds ? A : undefined);
+    if (story) paintStory(view, s, A, mix.fill as StoryLayer, -1, mix.bounds);
     const across = Math.ceil(W / TILE), down = Math.ceil(H / TILE), size = part < 1 ? [W, H] : [TILE, TILE];
     for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
       if (!go()) return false;

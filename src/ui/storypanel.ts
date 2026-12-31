@@ -341,7 +341,7 @@ export class StoryPanel {
         this.act.plan && h('button', { type: 'button', class: 'primary', onclick: () => this.act.plan!(c.id) }, 'Stadtplan öffnen'),
         this.mine(c) && h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.desk?.('bauen', c.id) }, 'Hier bauen und verwalten'),
         h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.trip?.(c.id) }, 'Reise von hier planen')),
-      h('section', {}, h('h2', {}, 'Über die Stadt'), ...cityStory(A, s.ground, c).map((t) => h('p', {}, t)), curve(popCurve(s.story!.frames, A, c.id)) ?? ''),
+      h('section', {}, h('h2', {}, 'Über die Stadt'), ...cityStory(A, s.ground, c, s.nature?.land.rock[c.cell]).map((t) => h('p', {}, t)), curve(popCurve(s.story!.frames, A, c.id)) ?? ''),
       ...(c.wonder && WONDER_TEXTS[c.wonder] ? [h('section', {}, h('h2', {}, c.wonder), h('p', {}, WONDER_TEXTS[c.wonder].text), h('p', { class: 'hint' }, `Auf der Erde: ${WONDER_TEXTS[c.wonder].earth}`))] : []),
       ...(c.works ? [h('section', {}, h('h2', {}, 'Bauten'), h('ul', { class: 'built' }, ...worksOf(c).map(([k, n]) => h('li', {}, WORKS[k].name, pips(n, WORKS[k].most, 'Stufe')))))] : []),
       h('section', {}, h('h2', {}, 'Markt'),
