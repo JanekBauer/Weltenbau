@@ -31,7 +31,7 @@ export class JourneyPage {
   }
   private tale(j: Journey) {
     const G = this.s.ground!, L = placesOf(this.s), legs = diary(G, j, L ? (c) => L.places.of(c).filter((p) => L.names.has(p.id) && p.kind > 2).map((p) => p.id) : undefined);
-    return h('ol', { class: 'events legs' }, ...legs.map((x) => h('li', { class: 'w1' }, h('b', {}, span(x.from, x.to)), h('p', {}, x.text, ...(L && x.seen.length ? [' Auf der Karte steht hier: ', ...x.seen.slice(0, 4).flatMap((id, i) => [i ? ', ' : '', h('button', { type: 'button', class: 'ref', onclick: () => this.act.open({ kind: 'natur', id }) }, titleOf(L, L.places.byId.get(id)!))]), '.'] : [])))));
+    return h('ol', { class: 'events chron legs' }, ...legs.map((x) => h('li', { class: 'w1' }, h('b', {}, span(x.from, x.to)), h('p', {}, x.text, ...(L && x.seen.length ? [' Auf der Karte steht hier: ', ...x.seen.slice(0, 4).flatMap((id, i) => [i ? ', ' : '', h('button', { type: 'button', class: 'ref', onclick: () => this.act.open({ kind: 'natur', id }) }, titleOf(L, L.places.byId.get(id)!))]), '.'] : [])))));
   }
   /** Name eines Ortes: die Stadt selbst oder die nächste */
   place(cell: number, exact = true): string {
