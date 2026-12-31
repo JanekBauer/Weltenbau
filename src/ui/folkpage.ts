@@ -5,7 +5,8 @@ import { styleOf } from '../core/history/townstyle';
 import { alive, type Age, type Culture } from '../core/history/types';
 import { short } from './chart';
 import { h, nf } from './dom';
-import { landSection } from './landtexts';
+import { HABITS, dailyOf } from './dailytexts';
+import { landSection, surveyLand } from './landtexts';
 import { kinDialog } from './kin';
 import { realmsWith } from './mixture';
 import { loreDialog } from './lore';
@@ -23,6 +24,11 @@ function language(P: StoryPanel, A: Age, k: Culture): HTMLElement {
     h('table', { class: 'words' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, languageName(k.name).replace(/^Sprache der /, '')), ...kin.map((x) => h('th', {}, P.ref('volk', x.id, x.name))))), h('tbody', {}, ...MEANINGS.map((m, i) => h('tr', {}, h('th', {}, m), h('td', {}, own[i]), ...other.map((w) => h('td', {}, w[i])))))),
     h('p', { class: 'hint' }, kin.length ? 'Auf der Erde ist es ebenso: Aus lateinisch „pes“ und „tres“ wurde in den germanischen Sprachen f und th, englisch „foot“ und „three“. Jacob Grimm beschrieb diese Regel 1822.' : 'Trennt sich später ein Teil des Volks ab, steht hier daneben, was aus den Wörtern geworden ist.'));
 }
+/** Essen, Häuser, Kleidung und Feste, wie das Land sie vorgibt */
+function daily(P: StoryPanel, A: Age, k: Culture): HTMLElement[] {
+  const L = surveyLand(P.s, (c) => A.folk[c] === k.id, A.pop), d = L && dailyOf(P.s, A, k.id, L.home);
+  return d ? [h('section', {}, h('h2', {}, 'Alltag'), h('dl', { class: 'facts daily' }, ...d.rows.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, `${b}.`)]), ...(HABITS[k.race] && k.race < 6 ? [h('dt', {}, 'Sitten'), h('dd', {}, HABITS[k.race])] : [])), h('p', { class: 'hint' }, d.earth))] : [];
+}
 export function folkPage(P: StoryPanel, A: Age, k: Culture): HTMLElement[] {
   const s = P.s, race = A.races[k.race], towns = A.cities.filter((c) => alive(c) && c.culture === k.id).sort((a, b) => b.pop - a.pop), kids = A.cultures.filter((x) => x.from === k.id), log = s.story!.log.filter((e) => e.year <= A.year && e.text.includes(`{k:${k.id}}`));
   let people = 0, cells = 0;
@@ -38,6 +44,7 @@ export function folkPage(P: StoryPanel, A: Age, k: Culture): HTMLElement[] {
       h('div', { class: 'between' }, h('span', {}, 'Farbe auf der Karte'), color), h('p', { class: 'hint' }, FOLK_OR_RACE)),
     ...(k.gone === undefined ? [h('section', {}, h('h2', {}, 'Lebensart'), h('p', {}, nature(race)), h('p', {}, styleOf(k.race).look), curve(pointsOf(s.story!.series, `volk.${k.id}`, A)) ?? '')] : []),
     ...(cells ? landSection(s, A, (c) => A.folk[c] === k.id, P.act.open) : []),
+    ...(cells && k.gone === undefined ? daily(P, A, k) : []),
     language(P, A, k),
     ...realmsWith(P, A, 'folk', k.id, 'mehr-reiche', 'Reiche, in denen sie leben'),
     ...(k.gone === undefined ? [h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Wissen'), h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => loreDialog(s, (r) => P.act.open(r), k.id) }, 'Alles zeigen')),

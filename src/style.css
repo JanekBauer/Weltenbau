@@ -56,6 +56,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .preview { display: grid; gap: 6px; } .preview canvas { display: block; width: 100%; height: auto; aspect-ratio: 2; border-radius: 6px; background: #4a8ab2; transition: opacity .2s; } .preview.busy canvas { opacity: .8; } .preview .row { align-items: center; } .preview .row p { flex: 1; margin: 0; min-height: 3em; } .preview .row button { flex: none; width: auto; }
 dialog.worlds { width: min(960px, calc(100vw - 20px)); } .newworld > .stack { display: grid; gap: 14px; align-content: start; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 860px) { form.newworld { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 32px; } .newworld footer { grid-column: 1 / -1; } .newworld > .stack:first-child { position: sticky; top: 74px; align-self: start; } }
+.facts.daily { grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; } .facts.daily dd { text-align: left; font-weight: 400; }
 .rimkey { margin-top: 12px; }
 .swatches i.rimsign { width: 30px; height: 16px; box-shadow: none; align-self: start; margin-top: 3px; } .rimsign svg { display: block; width: 30px; height: 16px; stroke: none; }
 .swatches .oreicon { flex: none; margin: -2px; }
