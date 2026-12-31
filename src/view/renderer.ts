@@ -1,6 +1,7 @@
 import { mulberry32 } from '../core/random';
 import { RADIUS_KM, type Sphere } from '../core/sphere';
 import { zonalTemp } from '../core/climate';
+import { coastsOf } from '../core/coasts';
 import { RIVER, deltas } from '../core/rivers';
 import { Reef } from '../core/fish';
 import { waters } from '../core/waters';
@@ -190,7 +191,7 @@ export class WorldRenderer {
   /** Nach jeder Änderung an Höhen, Platten oder Natur aufrufen. Solange das Klima noch rechnet, gilt der Breitengrad. `settled` ist false, während Platten wandern: Dann passen die alten Täler nicht mehr. */
   upload(W: World, N?: Nature, settled = true) {
     this.moving = W.plates;
-    const f = W.f, S = this.sphere!, k = N?.climate, cut = settled ? N?.rivers.carve : undefined, fans = N && settled ? deltas(S, f.height, W.sea, N.rivers) : undefined;
+    const f = W.f, S = this.sphere!, k = N?.climate, cut = settled ? N?.rivers.carve : undefined, edge = N && settled ? coastsOf(S, W, N) : undefined, fans = N && settled ? deltas(S, f.height, W.sea, N.rivers) : undefined;
     for (let c = 0; c < f.height.length; c++) {
       const lat = k ? 0 : Math.asin(S.pos[c * 3 + 1]) * R2D;
       // Meer übernimmt Klimazone und Landschaft der Küste, sonst läge an Land ein blauer Schleier
@@ -199,7 +200,7 @@ export class WorldRenderer {
       this.data[c * 4] = f.height[c] + (cut ? cut[c] : 0);
       this.data[c * 4 + 1] = f.plate[c] + (k ? k.zone[as] * 256 + Math.min(63, Math.round(k.swing[c])) * 4096 + N!.land.biome[as] * 262144 + Math.round(N!.land.fertile[as] * 3) * 4194304 : Math.round(Math.abs(lat) * 0.15) * 4096);
       this.data[c * 4 + 2] = k ? k.sea[c] : zonalTemp(lat) + W.climate.warm;
-      this.data[c * 4 + 3] = k ? k.rain[c] : 0;
+      this.data[c * 4 + 3] = k ? Math.min(16383, Math.round(k.rain[c])) + (settled ? edge![as] * 16384 : 0) : 0;
     }
     // Vor einem Delta ist das Meer seicht, dadurch wölbt sich die Küste dort nach außen
     if (fans) for (const [c, fan] of fans) {
@@ -364,7 +365,7 @@ export class WorldRenderer {
     const signs = this.glyphs && c.mode !== 'relief' && STYLES[this.style].drawn && this.plateMix <= 0 && (this.layer === 0 || this.layer === 4 || this.layerMix <= 0);
     // Bäume im Relief nur dort, wo man die Landschaft selbst sieht
     const woods = this.glyphs && c.mode === 'relief' && this.layer === 4 && this.layerMix > 0.5 && this.paintMix * this.paintTint <= 0 && this.plateMix <= 0 && c.scale > 1500 && (this.style === 0 || STYLES[this.style].key === 'satellit');
-    if ((signs || woods || this.plateMix > 0 || (this.layer === 3 && this.layerMix > 0)) && !this.platesFresh) { this.paintCube(this.plateCube, this.prog.plate); this.platesFresh = true; }
+    if ((signs || woods || (this.style === 0 && this.detail > 0 && c.scale * k > 1700) || this.plateMix > 0 || (this.layer === 3 && this.layerMix > 0)) && !this.platesFresh) { this.paintCube(this.plateCube, this.prog.plate); this.platesFresh = true; }
     if (this.layer >= 4 && this.layerMix > 0 && !this.landFresh) { this.paintCube(this.landCube, this.prog.land); this.landFresh = true; }
     if (this.cloudMix > 0 && !this.cloudFresh) { this.cloudCube.faces.forEach((f, face) => { u.uFace = face; this.pass(this.prog.cloud, f, this.cloudCube.size, this.cloudCube.size); }); this.cloudFresh = true; }
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
