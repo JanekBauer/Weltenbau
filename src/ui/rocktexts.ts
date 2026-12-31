@@ -1,7 +1,7 @@
 /** Geologie zum Lesen: Gestein eines Orts, was daraus folgt, und ein Querschnitt durch die Kruste. */
 import { heightAt } from '../core/export';
 import type { Nature } from '../core/nature';
-import { karst, quakes } from '../core/rocks';
+import { karst } from '../core/rocks';
 import { RADIUS_KM, type Sphere } from '../core/sphere';
 import { velocityAt } from '../core/tectonics';
 import { add, dot, eastNorth, norm, scale, sub, type Vec3 } from '../core/vec';
@@ -23,12 +23,11 @@ export const ROCK_TEXTS: Told[] = [
   { how: 'Lava ist an der Oberfläche erstarrt, Asche hat sich zu Tuff verfestigt.', land: 'Verwittert gibt sie dunklen, sehr fruchtbaren Boden, frisch ist sie kahl.', build: 'Tuff ist leicht und weich. Catania am Ätna ist aus schwarzer Lava gebaut.' },
   { how: 'Ein See oder ein Arm des Meeres ist hier immer wieder ausgetrocknet und hat Salz und Gips zurückgelassen.', land: 'Kaum eine Pflanze verträgt den Boden.', build: 'Zum Bauen taugt der Grund nicht, aber mit Salz lässt sich handeln. Salzburg trägt es im Namen.' },
 ];
-const QUAKES = ['', 'Erdbeben sind selten.', 'Ab und zu bebt die Erde, denn in der Nähe bewegen sich zwei Platten.', 'Schwere Erdbeben sind möglich: Gleich hier verhaken sich zwei Platten und reißen immer wieder los.'];
 
-export function rockText(S: Sphere, w: World, N: Nature, c: number): string {
+export function rockText(N: Nature, c: number): string {
   const r = N.land.rock[c], t = ROCK_TEXTS[r];
   if (!r) return '';
-  return [t.how, t.land, karst(r, N.climate.rain[c]) ? 'Regenwasser löst den Kalk auf. Darum gibt es hier Höhlen, eingestürzte Mulden und Bäche, die plötzlich im Boden verschwinden. Auf der Erde trinkt etwa jeder zehnte Mensch Wasser aus solchem Gestein.' : '', QUAKES[quakes(S, w, c)]].filter(Boolean).join(' ');
+  return [t.how, t.land, karst(r, N.climate.rain[c]) ? 'Regenwasser löst den Kalk auf. Darum gibt es hier Höhlen, eingestürzte Mulden und Bäche, die plötzlich im Boden verschwinden. Auf der Erde trinkt etwa jeder zehnte Mensch Wasser aus solchem Gestein.' : ''].filter(Boolean).join(' ');
 }
 /** Häufigste Gesteine einer Gegend mit ihrem Anteil */
 export function rockShare(rock: Uint8Array, cells: readonly number[], most = 3): { rock: number; share: number }[] {

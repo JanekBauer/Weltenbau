@@ -17,6 +17,7 @@ import { ROCK_NAMES } from '../core/rocks';
 import { lifeOf, lifeText } from './wildtexts';
 import { LAPSE } from '../core/climate';
 import { climateChart, climateTwin, dangers, dayText, soilText, soilsOf } from './climatetexts';
+import { quakeText } from './quaketexts';
 import { currentText, depthText } from './seatexts';
 import { rockText, section } from './rocktexts';
 import { heightLike } from './earthtexts';
@@ -144,7 +145,8 @@ export class Panel {
       ...this.mine(st, c),
       ...this.siting(st, c),
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
-      ...(this.s.nature?.land.rock[c] ? [h('h3', {}, `Gestein: ${ROCK_NAMES[this.s.nature.land.rock[c]]}`), h('p', {}, rockText(S, w, this.s.nature, c))] : []),
+      h('h3', {}, 'Erdbeben'), h('p', {}, quakeText(this.s, c)),
+      ...(this.s.nature?.land.rock[c] ? [h('h3', {}, `Gestein: ${ROCK_NAMES[this.s.nature.land.rock[c]]}`), h('p', {}, rockText(this.s.nature, c))] : []),
       ...(this.s.nature ? [section(S, w, this.s.nature, st.place, (p) => plateName(w, p))] : []),
       ...(this.s.nature && !land && m <= 0 && !this.inland(c) ? [h('h3', {}, 'Im Meer'), ...[depthText(this.s, c), currentText(this.s, c), nature].filter(Boolean).map((t) => h('p', {}, t))] : nature ? [h('h3', {}, land ? 'Natur' : 'Im Meer'), h('p', {}, nature), ...(land ? [h('p', {}, soilText(soilsOf(S, w, this.s.nature!)[c]))] : [])] : []),
       ...this.wild(c),

@@ -4,6 +4,7 @@ import { ROCK_NAMES } from '../core/rocks';
 import { ROCK_COLORS } from './rocktexts';
 import { SOIL_NAMES } from '../core/soils';
 import { SOIL_COLORS } from './climatetexts';
+import { AGE_STOPS, LAND_GREY, RISK_STOPS } from './quaketexts';
 import { STREAM_COLORS } from './seatexts';
 import { RICH_TINTS } from './wildtexts';
 import { GOODS } from '../core/history/trade';
@@ -24,11 +25,14 @@ import { ZONE_NAMES } from './describe';
 export const STORY_LAYERS = [['reiche', 'Reiche'], ['provinzen', 'Provinzen'], ['haeuser', 'Herrscherhäuser'], ['voelker', 'Völker'], ['rassen', 'Rassen'], ['glaube', 'Glauben'], ['wissen', 'Wissen'], ['menschen', 'Bevölkerung'], ['preise', 'Brotpreis'], ['handel', 'Handelswege']] as const;
 export type StoryLayer = (typeof STORY_LAYERS)[number][0];
 /** Ansichten der Erde, die ihre Farbe je Zelle über die Landschaft legen */
-export const isTinted = (l: string): l is 'gestein' | 'bodenart' | 'tierwelt' | 'vielfalt' | 'lagen' => l === 'gestein' || l === 'bodenart' || l === 'tierwelt' || l === 'vielfalt' || l === 'lagen';
+const TINTED = ['gestein', 'bodenart', 'tierwelt', 'vielfalt', 'lagen', 'meeresalter', 'beben'] as const;
+export const isTinted = (l: string): l is (typeof TINTED)[number] => TINTED.includes(l as never);
+/** Ansichten, die auch das Meer einfärben */
+export const isSeaTinted = (l: string) => l === 'meeresalter' || l === 'beben';
 export const isStory = (l: string): l is StoryLayer => STORY_LAYERS.some(([k]) => k === l);
 export const LAYERS = [
   // Schlüssel, Name, Nummer im Shader
-  ['landschaft', 'Landschaft', 4], ['tierwelt', 'Tierreiche', 4], ['vielfalt', 'Artenvielfalt', 4], ['gelaende', 'Höhen', 0], ['boden', 'Boden und Schätze', 5], ['bodenart', 'Bodenarten', 4], ['gestein', 'Gestein', 4], ['lagen', 'Lagen für Städte', 4], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['klima', 'Klimazonen', 3], ['stroemung', 'Meeresströmungen', 1],
+  ['landschaft', 'Landschaft', 4], ['tierwelt', 'Tierreiche', 4], ['vielfalt', 'Artenvielfalt', 4], ['gelaende', 'Höhen', 0], ['meeresalter', 'Alter des Meeresbodens', 0], ['beben', 'Erdbeben', 0], ['boden', 'Boden und Schätze', 5], ['bodenart', 'Bodenarten', 4], ['gestein', 'Gestein', 4], ['lagen', 'Lagen für Städte', 4], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['klima', 'Klimazonen', 3], ['stroemung', 'Meeresströmungen', 1],
 ] as const;
 export type EarthLayer = (typeof LAYERS)[number][0];
 export type Layer = EarthLayer | StoryLayer;
@@ -65,6 +69,8 @@ export function legend(l: Layer, A?: Age, act?: LegendActions, fauna?: Row[]): H
     case 'tierwelt': return fauna?.length ? h('figure', { class: 'legend' }, h('figcaption', {}, 'Tierreiche'), rows(fauna), h('p', { class: 'hint' }, 'In jedem Reich leben eigene Tiere und Pflanzen, weil Meere, Gebirge und Wüsten sie lange getrennt haben. Tippe auf eine Stelle, um zu lesen, was dort lebt.')) : null;
     case 'vielfalt': return scale('Artenvielfalt an Land, links wenige Arten, rechts viele', RICH_TINTS, (v) => (v === 0 ? 'wenige' : v === 1 ? 'viele' : ''));
     case 'lagen': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Wie gut sich der Ort für eine Stadt eignet'), rows(GRADES.map(([, c, n]) => [c, n[0].toUpperCase() + n.slice(1)])), h('p', { class: 'hint' }, 'Es zählen Trinkwasser, Flüsse, geschützte Küsten, Erz und guter Boden. In Wüste, Tundra und Hochgebirge braucht es einen triftigen Grund. Handelswege machen später weitere Orte wertvoll. Tippe auf eine Stelle, um die Gründe zu lesen.'));
+    case 'meeresalter': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Alter in Mio. Jahren'), rows([...AGE_STOPS.map(([v, c], i): Row => [c, i === AGE_STOPS.length - 1 ? `${v} und älter` : `${v}`]), [LAND_GREY, 'Kontinent, viel älter']]), h('p', { class: 'hint' }, 'An den Rücken entsteht neuer Boden und wandert nach beiden Seiten weg. Älter als etwa 200 Mio. Jahre wird er selten, dann ist er wieder abgetaucht.'));
+    case 'beben': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Gefahr durch Erdbeben'), rows([[RISK_STOPS[0][1], 'selten und leicht'], [RISK_STOPS[2][1], 'spürbar'], [RISK_STOPS[3][1], 'stark'], [RISK_STOPS[4][1], 'schwer'], [RISK_STOPS[5][1], 'am schwersten']]), h('p', { class: 'hint' }, 'Neun von zehn Beben entstehen an den Rändern der Platten. Tippe auf eine Stelle, um zu lesen, was dort geschieht.'));
     case 'bodenart': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Bodenarten'), rows(SOIL_NAMES.slice(1).map((n, i) => [SOIL_COLORS[i + 1], n])), h('p', { class: 'hint' }, 'Tippe auf eine Stelle, um zu lesen, wie der Boden entstand und was darauf wächst.'));
     case 'gestein': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Gestein an der Oberfläche'), rows(ROCK_NAMES.slice(1).map((n, i) => [ROCK_COLORS[i + 1], n])), h('p', { class: 'hint' }, 'Tippe auf eine Stelle, um zu lesen, wie das Gestein entstand, und um in die Tiefe zu sehen.'));
     case 'boden': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Boden von karg (hell) bis fruchtbar (grün)'), h('div', { class: 'swatches' },
