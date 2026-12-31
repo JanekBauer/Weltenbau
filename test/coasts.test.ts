@@ -3,6 +3,8 @@ import { COAST_NAMES, Coast, buildCoasts, coastShares } from '../src/core/coasts
 import { buildNature } from '../src/core/nature';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
+import { PlaceKind, findPlaces } from '../src/core/places';
+import { BASIN_NAMES, lakeOf, lakeText } from '../src/ui/laketexts';
 import { COAST_COLORS, COAST_TEXTS } from '../src/ui/coasttexts';
 
 const S = buildSphere(20000), w = createWorld(S, 'K', 'kueste', { layout: 'erde', land: 0.32, plates: 15, mountains: 1, prehistory: 0 });
@@ -22,6 +24,11 @@ it('Fjorde liegen in kühlen Breiten, Mangroven in warmen', () => {
     if (K[c] === Coast.Mangroven) { warm++; expect(N.climate.sea[c] - N.climate.swing[c]).toBeGreaterThan(15); }
   }
   expect(warm).toBeGreaterThan(0);
+});
+it('Seen haben eine Entstehung, und nur Seen ohne Abfluss sind salzig', () => {
+  const lakes = findPlaces(S, w, N).list.filter((p) => p.kind === PlaceKind.See);
+  expect(lakes.length).toBeGreaterThan(5);
+  for (const p of lakes) { const L = lakeOf(S, w, N, p), t = lakeText(L); expect(L.salt > 0).toBe(p.cells.some((c) => N.rivers.lake[c] >= 2)); expect(L.salt).toBeLessThanOrEqual(340); expect(L.ice).toBeGreaterThanOrEqual(0); expect(L.ice).toBeLessThanOrEqual(12); expect(t.facts[0][1]).toBe(BASIN_NAMES[L.basin]); }
 });
 it('Keine Art verdrängt alle anderen, und jede hat Text und Farbe', () => {
   const s = coastShares(K);

@@ -12,6 +12,7 @@ import { hashStr } from '../core/random';
 import { R2D, toLonLat, type Vec3 } from '../core/vec';
 import { WATER_NAMES, waters } from '../core/waters';
 import { Volcano } from '../core/volcanoes';
+import { lakeOf, lakeText } from './laketexts';
 import { eruptions, volcanoText } from './volcanotexts';
 import { continentHeight, shapeText } from './shapetexts';
 import { climateWhy, coords, why } from './describe';
@@ -122,7 +123,8 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     size(LAKES);
     if (H(p.cell) <= 0) facts.push(['Tiefste Stelle', `${tens(-Math.min(...p.cells.map(H)))} m`]);
     if (into.length) facts.push(['Zuflüsse', stack(longest(into, 5))]);
-    text.push(p.cells.some((c) => lake[c] === 2 || lake[c] === 3) ? 'Der See hat keinen Abfluss. Alles Wasser verdunstet, das Salz der Flüsse bleibt zurück. Darum ist er salzig, und in trockenen Zeiten schrumpft er.' : 'Es fließt mehr Wasser hinein, als verdunstet. Der See läuft über, das Wasser bleibt frisch und zieht weiter zum Meer.');
+    const t = lakeText(lakeOf(S, w, N, p)); facts.push(...t.facts); text.push(t.text[0]);
+    text.push(p.cells.some((c) => lake[c] === 2 || lake[c] === 3) ? 'Der See hat keinen Abfluss. Alles Wasser verdunstet, das Salz der Flüsse bleibt zurück. Darum ist er salzig, und in trockenen Zeiten schrumpft er.' : 'Es fließt mehr Wasser hinein, als verdunstet. Der See läuft über, das Wasser bleibt frisch und zieht weiter zum Meer.', ...t.text.slice(1));
   } else if (p.kind === K.Wueste) {
     size(DESERTS);
     facts.push(['Regen im Jahr', `${tens(mean((c) => N.climate.rain[c]))} mm`]);

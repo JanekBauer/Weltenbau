@@ -708,9 +708,11 @@ void main() {
   }
   // Saum der Küste nach ihrer Art: Klippen, Strand, Watt, Mangroven. Breiter gezeichnet, als er ist, sonst sähe man ihn nie.
   if (uStyle == 0 && uDetail > 0.0 && gScale > 1800.0 && rim <= 0.0 && (uLayerMix <= 0.0 || uLayer == 4) && uPaintMix * uPaintTint <= 0.0) {
-    float off = above / perPx, wide = clamp(gScale / 4200.0, 0.8, 2.6), far = off / wide;
+    float off = above / perPx, wide = clamp(gScale / 4200.0, 0.8, 2.6), far = off / wide; int kind = int(texture(uPlate, wd).a * 255.0 + 0.5);
+    // Salzsee: milchig türkis, in der Hitze mit rosa Schlieren
+    if (kind == 11 && above < 0.0) { vec4 c0 = noise(TURN * d / uCell * 1.7), cx = noise(TURN * TURN * d / uCell * 5.0 + c0.yzw); col = mix(col, mix(vec3(0.56, 0.80, 0.76), vec3(0.84, 0.70, 0.68), 0.8 * smoothstep(0.10, 0.60, c0.x + 0.9 * cx.x)), 0.62 * smoothstep(1800.0, 4500.0, gScale)); }
     if (abs(far) < 14.0) {
-      int kind = int(texture(uPlate, wd).a * 255.0 + 0.5); float show = smoothstep(1800.0, 4500.0, gScale) * (1.0 - 0.8 * snow);
+      float show = smoothstep(1800.0, 4500.0, gScale) * (1.0 - 0.8 * snow);
       vec4 c1 = noise(TURN * d * gScale * 0.045 + 5.0), c2 = noise(TURN * TURN * d * gScale * 0.16);
       if (kind == 1 || kind == 2) {
         // Klippen: dunkle Kante mit Schraffur
@@ -727,6 +729,9 @@ void main() {
       } else if (kind == 5) {
         float wood = smoothstep(-5.0, -1.0, far + 4.5 * c1.x + 2.0 * c2.x) * smoothstep(5.5, 3.0, far);
         col = mix(col, vec3(0.13, 0.33, 0.20) * (0.9 + 0.5 * c2.y), show * 0.85 * wood);
+      } else if (kind == 11) {
+        // Salzkruste am Ufer
+        col = mix(col, vec3(0.97, 0.96, 0.93) * (0.96 + 0.08 * c2.x), show * 0.9 * smoothstep(5.5 + 2.5 * c1.x, 2.5, far) * smoothstep(-6.0 + 3.0 * c1.y, -2.0, far));
       } else if (kind == 9) col = mix(col, vec3(0.42, 0.36, 0.31), show * 0.6 * smoothstep(3.0 + c1.x, 1.0, far) * step(0.0, far));
     }
   }
