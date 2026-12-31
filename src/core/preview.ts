@@ -1,15 +1,18 @@
 /** Kleine Weltkarte für das Fenster „Neue Welt“. Gemalt wird aus denselben Feldern wie die große Karte, nur grob und als Rechteck. */
 import { BIOME_COLORS, TINTS } from '../view/shaders';
 import { LAPSE } from './climate';
+import { heightAt } from './export';
 import { BIOME_NAMES, Biome } from './land';
 import type { Nature } from './nature';
 import type { Sphere } from './sphere';
 import type { Params, World, ClimateParams } from './world';
 
 export const MINI_W = 420, MINI_H = 210;
+/** So viel feiner ist das fertige Bild, damit man hineinzoomen kann */
+export const FINE = 3;
 export interface PreviewAsk { cells: number; seed: string; params: Params; climate: ClimateParams; sea: number }
 export interface PreviewFacts { /** Anteil des Landes, 0 bis 1 */ land: number; continents: number; /** °C im Mittel über die ganze Welt, am Boden */ mean: number; /** häufigste Landschaft */ most: string; ice: number }
-export interface PreviewReply { pixels: Uint8ClampedArray<ArrayBuffer>; t: number; facts?: PreviewFacts }
+export interface PreviewReply { pixels: Uint8ClampedArray<ArrayBuffer>; /** Breite in Bildpunkten, die Höhe ist die Hälfte */ width: number; t: number; facts?: PreviewFacts }
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const STEPS = TINTS.map(([v, c]) => [v, rgb(c)] as const), WILD = BIOME_COLORS.map(rgb);
@@ -44,6 +47,29 @@ export function paintMini(grid: Int32Array, height: Float32Array, sea: number, N
     const west = height[grid[x ? i - 1 : i]], north = height[grid[i >= MINI_W ? i - MINI_W : i]], light = 1 + Math.max(-0.22, Math.min(0.22, (height[c] * 2 - west - north) / (land ? 5000 : 14000)));
     for (let k = 0; k < 3; k++) out[i * 4 + k] = t[k] * light;
     out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+/** Das fertige Bild: Höhen verlaufen zwischen den Zellen, so bekommen Küsten und Berge glatte Formen statt Wabenrändern. */
+export function paintFine(S: Sphere, w: World, N: Nature, mid = 0, W = MINI_W * FINE): Uint8ClampedArray<ArrayBuffer> {
+  const H = W / 2, out = new Uint8ClampedArray(W * H * 4), at = (x: number, y: number): [number, number, number] => { const lat = (0.5 - (y + 0.5) / H) * Math.PI, lon = mid + ((x + 0.5) / W - 0.5) * 2 * Math.PI, r = Math.cos(lat); return [r * Math.sin(lon), Math.sin(lat), r * Math.cos(lon)]; };
+  let above = new Float32Array(W);
+  for (let y = 0; y < H; y++) {
+    const row = new Float32Array(W);
+    for (let x = 0; x < W; x++) row[x] = heightAt(S, w, at(x, y));
+    for (let x = 0; x < W; x++) {
+      const h = row[x], i = (y * W + x) * 4; let t: readonly number[];
+      if (h > 0) {
+        // Die Landschaft wechselt an einer leicht verwackelten Grenze. Ragt Wasser hinein, zählt das nächste Land.
+        const c = S.locate(...at(x + ((x * 7 + y * 13) % 5) - 2, y + ((x * 11 + y * 5) % 5) - 2)); let b = N.land.biome[c];
+        if (w.f.height[c] <= w.sea) for (let q = S.off[c]; q < S.off[c + 1]; q++) if (w.f.height[S.nb[q]] > w.sea) { b = N.land.biome[S.nb[q]]; break; }
+        t = WILD[b] ?? tint(h);
+      } else t = tint(Math.min(-1, h));
+      const west = row[x ? x - 1 : x], north = y ? above[x] : h, light = 1 + Math.max(-0.3, Math.min(0.3, ((h * 2 - west - north) * W) / MINI_W / (h > 0 ? 3200 : 12000)));
+      for (let k = 0; k < 3; k++) out[i + k] = t[k] * light;
+      out[i + 3] = 255;
+    }
+    above = row;
   }
   return out;
 }

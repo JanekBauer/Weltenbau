@@ -23,7 +23,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .hint, .meta { color: var(--soft); font-size: 16px; }
 
 /* Leisten liegen wie Kartenlegenden auf dem Blatt */
-.name, .modes, .right, .tools, .dock, .drawer, .panel, .menu, .note { background: var(--paper); border-radius: 5px; box-shadow: 0 0 0 1px rgb(20 48 63 / .25), 0 3px 10px rgb(8 25 35 / .3); }
+.name, .modes, .right, .tools, .dock, .drawer, #app > .legendbox, .panel, .menu, .note { background: var(--paper); border-radius: 5px; box-shadow: 0 0 0 1px rgb(20 48 63 / .25), 0 3px 10px rgb(8 25 35 / .3); }
 .top { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); height: 46px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; }
 .top > * { pointer-events: auto; display: flex; padding: 1px; }
 .name { flex: 0 1 300px; min-width: 0; }
@@ -623,9 +623,17 @@ dialog footer.row { display: flex; gap: 10px; } dialog footer.row .toggle { flex
 .brush select, .menu select, .drawer .field select { font: inherit; font-weight: 500; color: inherit; width: 100%; min-height: 42px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; }
 .more { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
 .mixer { display: grid; gap: 4px; } .mixer .segments span { padding: 0 3px; font-size: 16px; } .mixer .check { align-items: center; min-height: 36px; } .mixer .check input { margin: 0; } .legends { display: grid; gap: 12px; }
-.legendbox { padding-top: 10px; border-top: 1px solid var(--line); }
+.legendbox { display: grid; gap: 10px; align-content: start; }
+.drawer .legendbox { padding-top: 10px; border-top: 1px solid var(--line); }
+#app > .legendbox { position: absolute; left: calc(308px + env(safe-area-inset-left)); top: calc(66px + env(safe-area-inset-top)); width: 236px; max-height: calc(100% - 152px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 12px; }
+#app > .legendbox.wide { width: min(420px, 40vw); } #app > .legendbox.wide .swatches { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+#app > .legendbox.tight { gap: 6px; padding: 8px 12px; } .legendbox.tight .swatches { gap: 0; } .legendbox.tight .swatches button { min-height: 24px; padding-block: 0; font-size: 15px; } .legendbox.tight h3 { margin: 3px 0 0; } .legendbox.tight .hint { display: none; }
+.legend [data-mark][aria-pressed=true] { background: var(--ink); color: var(--paper); text-decoration: none; }
+.scale button { flex: 1; min-width: 0; padding: 0; text-align: left; border-radius: 3px; min-height: 40px; } .scale button:hover i { box-shadow: 0 0 0 2px var(--ink); } .scale button i { height: 18px; }
+.legend .scale button[aria-pressed=true] { background: none; color: inherit; } .legend .scale button[aria-pressed=true] i { position: relative; box-shadow: 0 0 0 3px var(--mark); }
+.phone .scale button { min-height: 44px; } .phone .scale button i { height: 24px; }
 .legend figcaption { line-height: 1.2; }
-@media (max-height: 520px) { .drawer { left: calc(66px + env(safe-area-inset-left)); max-height: calc(100% - 136px); } }
+@media (max-height: 520px) { #app > .legendbox { left: calc(286px + env(safe-area-inset-left)); max-height: calc(100% - 136px); } .drawer { left: calc(66px + env(safe-area-inset-left)); max-height: calc(100% - 136px); } }
 @media (max-height: 400px) and (orientation: landscape) { .drawer { left: calc(114px + env(safe-area-inset-left)); } }
 .phone .drawer { left: 0; right: 0; top: auto; width: auto; bottom: calc(162px + env(safe-area-inset-bottom)); max-height: 38%; border-radius: 10px 10px 0 0; box-shadow: 0 -2px 12px rgb(8 25 35 / .35); padding: 2px 14px 10px; gap: 8px; }
 .phone .views { display: flex; margin: 0 -14px; padding: 0 14px; overflow-x: auto; gap: 6px; scrollbar-width: none; }
@@ -645,7 +653,7 @@ p.legend { line-height: 1.25; }
 .more .toggle { padding: 0 10px; }
 .towns .between { margin: 10px 0 6px; } .towns select { min-height: 42px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; font: inherit; }
 .towns .realmrow { margin: 0; width: 100%; }
-.phone .swatches button { min-height: 42px; }
+.phone .swatches button { min-height: 40px; }
 .epochs { margin: 0 -8px; } .epochs details { border-radius: 4px; padding: 0 8px; } .epochs details[open] { padding-bottom: 14px; }
 .epochs summary { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; list-style: none; cursor: pointer; line-height: 1.2; } .epochs summary::-webkit-details-marker { display: none; }
 .epochs summary i { flex: none; width: 11px; height: 11px; border-radius: 2px; background: var(--soft); } .epochs summary small { margin-left: auto; white-space: nowrap; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
@@ -678,3 +686,9 @@ dd .stack { display: grid; justify-items: end; gap: 2px; }
 .records { margin: 8px 0 0; } .records dt { font-weight: 700; } .records dd { margin: 0 0 10px; }
 .chronfind { width: 100%; height: 44px; margin: 8px 0 10px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 4px; background: #fff; }
 .events.legs li { display: block; margin: 0 0 12px; } .events.legs p { margin: 2px 0 0; }
+
+/* Lupe an der Vorschau und am Querschnitt */
+.lens { position: relative; } .lens canvas { touch-action: pan-y; cursor: zoom-in; } .lens canvas.near { touch-action: none; cursor: grab; } .lensbar { position: absolute; right: 8px; bottom: 8px; display: grid; gap: 4px; } .lensbar .icon { background: var(--paper); box-shadow: 0 0 0 1px rgb(20 48 63 / .25); font-size: 24px; line-height: 1; }
+.lensbar .icon:disabled { opacity: 1; color: var(--line); }
+.cutbar { display: flex; align-items: center; gap: 4px; margin-top: 4px; } .cutbar .icon { font-size: 24px; line-height: 1; box-shadow: inset 0 0 0 1.5px var(--line); } .cutbar output { padding: 0 6px; font-weight: 500; font-variant-numeric: tabular-nums; } .cutbar .link { margin: 0 0 0 auto; }
+.cut svg { cursor: crosshair; touch-action: pan-y; } .section .reading { min-height: 2.8em; margin: 6px 0 0; font-size: 16px; line-height: 1.35; } .bigcut { padding: 0 20px 20px; } .section.large .reading { min-height: 1.4em; }

@@ -268,7 +268,7 @@ uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
 ${relief ? `in vec3 vWorld; uniform vec3 uEye; uniform float uShade, uDist;\n${SKY}` : ''}
-uniform vec3 uRim[4]; uniform vec3 uSpace, uSun, uSeason; uniform float uGlyphs, uSunMix, uCloudMix, uFields; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake;
+uniform vec3 uRim[4]; uniform vec3 uSpace, uSun, uSeason; uniform float uGlyphs, uSunMix, uCloudMix, uFields; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake, uFocus; uniform float uFocusMix, uFocusSea;
 out vec4 o;
 const float PI = 3.14159265;
 ${GROUND}
@@ -845,6 +845,19 @@ void main() {
     float strong = id == uSel ? 0.6 : 0.34;
     col = mix(col, pc, strong * uPlateMix);
     col = mix(col, tone, min(1.0, border) * uPlateMix);
+  }
+  if (uFocusMix > 0.0) {
+    // Aus der Legende hervorgehoben: Alles andere tritt matt zurück, um das Gemeinte läuft eine Linie
+    bool dry = above > 0.0 || rim > 0.0;
+    float hit = dry || uFocusSea > 0.5 ? step(0.5, texture(uFocus, wd).a) : 0.0, ring = 0.0;
+    if (dry || uFocusSea > 0.5) for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.785398;
+      if (abs(step(0.5, texture(uFocus, wd + (cos(a) * e + sin(a) * n) * px * 1.5).a) - hit) > 0.5) ring += 0.34;
+    }
+    vec3 dull = mix(vec3(dot(col, vec3(0.30, 0.55, 0.15))), col, 0.22);
+    dull = uStyle == 4 ? dull * 0.45 : mix(dull, vec3(0.86, 0.89, 0.90), 0.55) * 0.86;
+    col = mix(col, mix(dull, min(col * 1.04, vec3(1.0)), hit), uFocusMix);
+    col = mix(col, vec3(0.64, 0.10, 0.36), min(ring, 1.0) * uFocusMix);
   }
   float cloud = 0.0;
   if (uCloudMix > 0.0) {

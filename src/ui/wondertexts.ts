@@ -54,7 +54,7 @@ export function wonderRows(s: Session, look?: (cell: number) => void): Row[] {
   const list = wondersOf(s);
   return WONDERS.flatMap((k, i): Row[] => {
     const all = list.filter((w) => w.kind === i);
-    return all.length ? [[k.color, `${k.many} (${all.length})`, () => { const n = (turn.get(i) ?? 0) % all.length; turn.set(i, n + 1); look?.(all[n].cell); }]] : [];
+    return all.length ? [[k.color, `${k.many} (${all.length})`, () => { const n = (turn.get(i) ?? 0) % all.length; turn.set(i, n + 1); look?.(all[n].cell); }, i]] : [];
   });
 }
 /** Zeichen in einem Feld von −10 bis 10 */
