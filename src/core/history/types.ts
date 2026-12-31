@@ -33,6 +33,8 @@ export interface City {
   port: boolean;
   /** warum sie hier entstand, Plätze in `WHY`, das Wichtigste zuerst. Fehlt in älteren Dateien. */
   why?: number[];
+  /** seit wann hier das Dorf stand, aus dem die Stadt wuchs */
+  hamlet?: number;
   /** Jahr des Mauerbaus */
   walls?: number;
   wonder?: string;
@@ -63,6 +65,9 @@ export interface PlanEdit { seed?: number; /** Art je Viertel, Nummer in WARDS *
 export interface Ruler { name: string; house: string; born: number; since: number; /** 0 bis 1 */ war: number; wise: number; /** fehlt in Dateien aus der Zeit vor den Dynastien */ id?: number; /** Städte beim Antritt */ got?: number; /** Person, die für ein Kind regiert */ regent?: number }
 export const GOVS = ['Stammesbund', 'Freie Stadt', 'Königreich', 'Republik', 'Kaiserreich', 'Priesterstaat'] as const;
 export const STRATA = ['Adel', 'Klerus', 'Bürger', 'Handwerker', 'Bauern', 'Unfreie'] as const;
+
+/** Ein Dorf. Seine Bewohner zählen zum Landvolk der Zelle. `why`: Plätze in `WHY` (sites.ts), das Wichtigste zuerst */
+export interface Village { cell: number; name: string; since: number; why: number[] }
 
 export interface Realm {
   id: number;
@@ -165,6 +170,8 @@ export interface Age {
   nests?: Nest[];
   /** berühmte Schätze, fehlt in älteren Dateien */
   relics?: Relic[];
+  /** Dörfer, fehlen in älteren Dateien und entstehen dort im nächsten Jahr von selbst */
+  villages?: Village[];
   /** Landeplätze an Küsten ohne Hafen: wie viel dort los ist, ab 1 entsteht eine Hafenstadt */
   landings?: { cell: number; use: number; since: number }[];
   /** größte Stadt der Welt, von der zuletzt erzählt wurde */

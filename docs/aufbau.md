@@ -154,9 +154,15 @@ Handelswege haben keine eigene Nummer in der Datei, weil die Liste mit jedem Umb
 
 `harbors.ts` lässt Häfen wachsen. `Ground.haven` ist der Schutz einer Küste: Buchten und Mündungen sind gut, offene Kaps, Steilküsten und eisige Küsten schlecht, Gewässer unter 60.000 km² haben keinen Seehafen. Boote sammeln sich an der geschütztesten Stelle ihrer Küste. Wie viel dort los ist (`Age.landings`), ergibt sich aus Fischern, Fracht aus Städten ohne Hafen und vorbeifahrenden Schiffen. Ab `HAMLET` zeigt die Karte ein Fischerdorf (Anker), ab `BUSY` wird daraus eine Hafenstadt.
 
+`villages.ts` lässt Dörfer nach denselben Regeln entstehen (`Age.villages`): Wasser, genug Landvolk und ein Grund aus `merits`. An Erz und an belebten Landeplätzen reichen wenige Leute. Zwischen Dörfern liegt knapp die Hälfte des üblichen Stadtabstands (`gapOf`), höchstens gibt es zweieinhalbmal so viele wie Städte, damit Weltdateien klein bleiben. Fehlen die Leute oder steigt das Meer, verschwindet das Dorf. Ihre Bewohner gehören zum Landvolk der Zelle, die Zahl auf der Seite ist nur eine Anzeige.
+
+Städte wachsen aus Dörfern: `findSites` prüft nur Dörfer, die seit `RIPE` Jahren bestehen. Die Stadt behält den Namen, `City.hamlet` merkt sich das Alter des Dorfs. Namen von Dörfern kommen aus einem eigenen Zufall aus Ort und Jahr und verschieben die Würfel der Geschichte nicht. Verweise auf ein Dorf (`dorf`) nutzen seine Zelle.
+
 `City.port` heißt „hat einen Hafen“ und nicht „liegt am Meer“, dafür gibt es `Ground.coast`. In guter Lage hat eine Stadt ihn von Anfang an, sonst baut sie ihn, sobald sie groß genug ist (`harborNeeds`). Schiffe, Siedler, Seehandel und Reisen legen nur dort ab. An Land gehen kann man überall, an offener Küste dauert es länger.
 
 Kontrolle in 16 Welten mit 40000 Zellen: Im Jahr 1000 liegen rund 45 % der Städte an der Küste (vorher 25 %) und 85 % an einem Fluss (vorher 68 %). Je Welt entstehen in 1500 Jahren rund 40 Hafenstädte aus Landeplätzen. Der Abstand zur nächsten Stadt streut um 42 % statt 29 %, sie liegen also nicht mehr wie in einem Raster. Städte je Startvolk: 0,86 bis 1,16. Je 100 Jahre gibt es rund 20 Kriege, die Angreifer gewinnen 63 %.
+
+Mit Dörfern (16 Welten, 40000 Zellen, 1500 Jahre): Im Jahr 500 gibt es rund 410 Dörfer und 130 Städte, ab dem Jahr 1000 die Höchstzahl von 650 und 260. Mindestens 96 % der Städte waren vorher ein Dorf. Städte je Startvolk: 0,88 bis 1,13, die Angreifer gewinnen 64 % der Kriege.
 
 Vorbilder: Azgaars Fantasy Map Generator (MIT) bewertet Küsten ebenfalls nach Schutz und Flüsse nach Zusammenflüssen. Übernommen ist nur die Idee.
 

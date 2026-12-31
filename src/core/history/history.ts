@@ -4,7 +4,7 @@ import { runs, type Power, type Runs } from '../powers';
 import { clamp } from '../vec';
 import type { World } from '../world';
 import { faithYear } from './faith';
-import { km, type Ground } from './ground';
+import { habitableOf, km, type Ground } from './ground';
 import { courtYear, ensure } from './dynasty';
 import { envoyYear } from './envoys';
 import { aid, barriers, hoards, storeYear } from './estate';
@@ -21,6 +21,7 @@ import { addCity, digYear, findSites, growYear, room, sailYear, spread } from '.
 import { ctx } from './me';
 import { fresh, playYear } from './play';
 import { provinceYear } from './provinces';
+import { villageYear } from './villages';
 import { mishapYear, plagueYear, weatherYear } from './seasons';
 import { shadowYear } from './shadow';
 import { splitYear } from './split';
@@ -102,6 +103,7 @@ function foundCities(A: Age, G: Ground, T: Teller, habitable: number): boolean {
   const traffic = trafficOf(A, G), room = A.found - A.cities.filter(alive).length, docks = landingYear(A, G, traffic).slice(0, Math.max(0, Math.min(2, room)));
   digYear(A, G, T);
   for (const cell of docks) found(A, G, T, cell, [WHY.Landeplatz, ...reasons(G, cell, traffic[cell])]);
+  villageYear(A, G, A.found, habitable, traffic);
   const sites = findSites(A, G, A.found, habitable, traffic);
   for (const cell of sites) found(A, G, T, cell, reasons(G, cell, traffic[cell]));
   harborYear(A, G, T);
@@ -116,14 +118,14 @@ function found(A: Age, G: Ground, T: Teller, cell: number, why: number[]) {
     for (const c of A.cities) if (alive(c) && c.culture === folk) { const d = km(G.S, c.cell, cell); if (d < near) { near = d; realm = c.realm; } }
     if (realm !== NO_REALM && T.r() < 0.3) realm = NO_REALM;
   }
-  const c = addCity(A, G, T, cell, folk, 0, newTownName(A, G, cell, folk)), at = whyAt(G, cell, why[0]);
+  const c = addCity(A, G, T, cell, folk, 0, newTownName(A, G, cell, folk)), grown = c.hamlet !== undefined, at = whyAt(G, cell, why[0]);
   c.why = why.slice(0, 3);
   if (dock) { c.port = true; A.landings = A.landings?.filter((l) => l.cell !== cell); }
   if (realm === NO_REALM) {
     const r = addRealm(A, T, c);
     c.realm = r.id; c.under = [[A.year, r.id]];
-    T.tell('reich', cell, 2, dock ? `Von hier stechen so viele Boote in See, dass aus dem Fischerdorf die Hafenstadt {c:${c.id}} wird. Daraus wächst {r:${r.id}}.` : phrase(A, c.id, [`Die {k:${folk}} gründen {c:${c.id}}, ${at}. Daraus wächst {r:${r.id}}.`, `Die {k:${folk}} bauen die Stadt {c:${c.id}}, ${at}. Sie nennen ihr Reich {r:${r.id}}.`, `Mehrere Sippen der {k:${folk}} schließen sich zusammen: {c:${c.id}} wird Hauptstadt von {r:${r.id}}.`, `{r:${r.id}} entsteht. Erste Stadt der {k:${folk}} dort ist {c:${c.id}}, ${at}.`]), [r.id]);
-  } else { c.realm = realm; c.under = [[A.year, realm]]; T.tell('stadt', cell, 1, dock ? `Von hier stechen so viele Boote in See, dass aus dem Fischerdorf die Hafenstadt {c:${c.id}} wird.` : `{r:${realm}} gründet {c:${c.id}}, ${at}.`, [realm]); }
+    T.tell('reich', cell, 2, dock ? `Von hier stechen so viele Boote in See, dass aus dem Fischerdorf die Hafenstadt {c:${c.id}} wird. Daraus wächst {r:${r.id}}.` : grown ? phrase(A, c.id, [`Das Dorf {c:${c.id}} der {k:${folk}}, ${at}, wird zur Stadt. Daraus wächst {r:${r.id}}.`, `Aus dem Dorf {c:${c.id}}, ${at}, ist eine Stadt geworden. Die {k:${folk}} dort nennen ihr Reich {r:${r.id}}.`, `Mehrere Sippen der {k:${folk}} schließen sich zusammen: Ihr Dorf {c:${c.id}}, ${at}, wird Hauptstadt von {r:${r.id}}.`]) : phrase(A, c.id, [`Die {k:${folk}} gründen {c:${c.id}}, ${at}. Daraus wächst {r:${r.id}}.`, `Die {k:${folk}} bauen die Stadt {c:${c.id}}, ${at}. Sie nennen ihr Reich {r:${r.id}}.`, `Mehrere Sippen der {k:${folk}} schließen sich zusammen: {c:${c.id}} wird Hauptstadt von {r:${r.id}}.`, `{r:${r.id}} entsteht. Erste Stadt der {k:${folk}} dort ist {c:${c.id}}, ${at}.`]), [r.id]);
+  } else { c.realm = realm; c.under = [[A.year, realm]]; T.tell('stadt', cell, 1, dock ? `Von hier stechen so viele Boote in See, dass aus dem Fischerdorf die Hafenstadt {c:${c.id}} wird.` : grown ? `Das Dorf {c:${c.id}} in {r:${realm}}, ${at}, wächst zur Stadt heran.` : `{r:${realm}} gründet {c:${c.id}}, ${at}.`, [realm]); }
 }
 
 /** Rechnet Jahr für Jahr weiter. Verändert `A` und meldet, was geschah. */
@@ -137,7 +139,7 @@ export class Historian {
     this.T = new Teller(A);
     this.flood();
     ensure(A);
-    this.habitable = Math.max(1, G.land.reduce((a, c) => a + (G.fertile[c] > 0.12 ? G.area : 0), 0));
+    this.habitable = habitableOf(G);
   }
   /** Das Gelände kann sich seit dem letzten Jahr geändert haben: Was jetzt unter Wasser liegt, ist verloren. */
   private flood() {

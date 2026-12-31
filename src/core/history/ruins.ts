@@ -49,5 +49,5 @@ export function newTownName(A: Age, G: Ground, cell: number, folk: number): stri
   const old = A.cities.find((c) => c.gone !== undefined && akin(A, c.culture, folk) && km(G.S, c.cell, cell) < Math.max(160, G.S.spacingKm * 1.5));
   if (!old || /^Neu-/.test(old.name)) return;
   const name = `Neu-${old.name}`;
-  return A.cities.some((c) => c.name === name) ? undefined : name;
+  return A.cities.some((c) => c.name === name) || A.villages?.some((v) => v.name === name) ? undefined : name;
 }

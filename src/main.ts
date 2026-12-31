@@ -34,6 +34,7 @@ import { timelapseDialog } from './ui/timelapse';
 import { kinDialog } from './ui/kin';
 import { townsDialog } from './ui/towns';
 import { relicPlace } from './ui/relics';
+import { villageAt } from './core/history/villages';
 import { searchDialog } from './ui/search';
 import { peoplesDialog } from './ui/peoples';
 import type { Place } from './core/places';
@@ -261,7 +262,7 @@ function visit(r: Ref | null) {
   if (spot) { fly(spot.at, scaleFor(spot.p)); return; }
   const w = r?.kind === 'weg' && s.age ? wayOf(s.age, r.id) : undefined;
   if (w) { fly(s.sphere.at(w.cells[w.cells.length >> 1]), Math.min(3000, Math.max(cam.fit(), (Math.min(cam.freeW, cam.freeH) * 0.4 * RADIUS_KM) / Math.max(200, w.cells.length * s.sphere.spacingKm * 0.6)))); return; }
-  const A = s.age, c = r && A && (r.kind === 'stadt' ? A.cities[r.id] : r.kind === 'reich' ? A.cities[A.realms[r.id].capital] : r.kind === 'nest' ? A.nests?.[r.id] ?? null : r.kind === 'glaube' ? A.cities[A.faiths[r.id].holy ?? -1] ?? null : r.kind === 'schatz' ? relicPlace(A, A.relics![r.id]) : r.kind === 'provinz' ? A.cities[A.provinces![r.id].seat] : r.kind === 'volk' ? A.cities.filter((x) => alive(x) && x.culture === r.id).sort((x, y) => y.pop - x.pop)[0] : null);
+  const A = s.age, c = r && A && (r.kind === 'stadt' ? A.cities[r.id] : r.kind === 'reich' ? A.cities[A.realms[r.id].capital] : r.kind === 'nest' ? A.nests?.[r.id] ?? null : r.kind === 'dorf' ? { cell: r.id } : r.kind === 'glaube' ? A.cities[A.faiths[r.id].holy ?? -1] ?? null : r.kind === 'schatz' ? relicPlace(A, A.relics![r.id]) : r.kind === 'provinz' ? A.cities[A.provinces![r.id].seat] : r.kind === 'volk' ? A.cities.filter((x) => alive(x) && x.culture === r.id).sort((x, y) => y.pop - x.pop)[0] : null);
   if (c) { const p = cam.toScreen(s.sphere.at(c.cell)), m = 60; if (!p || p[0] < m || p[1] < m || p[0] > cam.w - (phone.matches ? m : 340) || p[1] > cam.h - (phone.matches ? cam.h * 0.66 : 90)) fly(s.sphere.at(c.cell)); }
   redraw();
 }
@@ -445,7 +446,7 @@ function tick(now: number) {
   storyMap.dark = view.dark > 0.5;
   const air = s.nature?.climate, tilt = -Math.cos(2 * Math.PI * view.season);
   storyMap.frost = air && view.seasonMix > 0.5 && natural() ? (c) => air.sea[c] - 0.006 * Math.max(0, s.world.f.height[c] - s.world.sea) + air.swing[c] * Math.max(-1, Math.min(1, s.sphere.pos[3 * c + 1] * 6)) * tilt < -1 : null;
-  if (A) storyMap.draw({ war: st.page?.kind === 'krieg' ? st.page.id : undefined, layer: mix.names === 'voelker' ? 'voelker' : paintedLayer(), realms: mix.names === 'reiche', city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, good: st.page?.kind === 'ware' ? st.page.id : -1, way: st.page?.kind === 'weg' ? st.page.id : undefined, stops: st.page?.kind === 'schatz' ? relicTrail(s.story!, A, st.page.id).map((t) => A.cities[t.city].cell) : undefined, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
+  if (A) storyMap.draw({ war: st.page?.kind === 'krieg' ? st.page.id : undefined, layer: mix.names === 'voelker' ? 'voelker' : paintedLayer(), realms: mix.names === 'reiche', city: st.page?.kind === 'stadt' ? st.page.id : -1, village: st.page?.kind === 'dorf' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, good: st.page?.kind === 'ware' ? st.page.id : -1, way: st.page?.kind === 'weg' ? st.page.id : undefined, stops: st.page?.kind === 'schatz' ? relicTrail(s.story!, A, st.page.id).map((t) => A.cities[t.city].cell) : undefined, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
   placeMap.draw(st.tool === 'platten' ? null : placesOf(s), { show: naming(), style: view.style, dark: view.dark > 0.5, taken: [...(A ? storyMap.taken : []), ...overlay.noteBoxes], chosen: st.page?.kind === 'natur' ? st.page.id : undefined });
   if (moving) viewDirty = true;
   if ((viewDirty || movingUntil) && !frame) frame = requestAnimationFrame(tick);
@@ -533,6 +534,7 @@ function exists(r: Ref): boolean {
   if (r.kind === 'natur') return !!placeAt(placesOf(s), r.id);
   const A = st.era === 'voelker' ? s.age : undefined;
   if (r.kind === 'nest') return !!A?.nests?.[r.id];
+  if (r.kind === 'dorf') return !!A && !!villageAt(A, r.id);
   if (r.kind === 'kunst') return !!A && !!ARTS[r.id];
   if (r.kind === 'weg') return !!A && !!wayOf(A, r.id);
   if (r.kind === 'ware') return !!A && !!GOODS[r.id];

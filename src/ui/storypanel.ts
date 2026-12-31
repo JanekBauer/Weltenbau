@@ -44,6 +44,8 @@ import { look, pips } from './stage';
 import type { Tab } from '../core/history/manage';
 import { relicsIn, relicsOf } from '../core/history/relics';
 import { wayId, wayName, wayOf, wayPage } from './ways';
+import { villageAt } from '../core/history/villages';
+import { villagePage } from './villagepage';
 import { relicPage, relicSection, treasures } from './relics';
 import { rust } from '../core/history/rust';
 import { dearText, govName, names, plain, rich, stateOf, type Ref } from './storytext';
@@ -104,7 +106,7 @@ export class StoryPanel {
   private opened = new Set<string>(['taten-reich', 'taten-familie', 'taten-selbst']);
   private mute = false;
   constructor(readonly s: Session, readonly act: StoryActions) { this.el.addEventListener('change', (e) => { if (this.mute) e.stopPropagation(); }, true); }
-  private known() { const A = this.s.age, l = this.last; return !!A && (!l || !!(l.kind === 'spiel' ? A.play : l.kind === 'nest' ? A.nests?.[l.id] : l.kind === 'schatz' ? A.relics?.[l.id] : l.kind === 'glaube' ? A.faiths[l.id] : l.kind === 'ware' ? GOODS[l.id] : l.kind === 'weg' ? wayOf(A, l.id) : l.kind === 'kunst' ? ARTS[l.id] : l.kind === 'provinz' ? A.provinces?.[l.id] : l.kind === 'volk' ? A.cultures[l.id] : l.kind === 'reich' ? A.realms[l.id] : l.kind === 'stadt' ? A.cities[l.id] : l.kind === 'person' ? annals(this.s.story, A).get(l.id) : l.kind === 'haus' ? A.houses?.[l.id] : A.wars[l.id])); }
+  private known() { const A = this.s.age, l = this.last; return !!A && (!l || !!(l.kind === 'spiel' ? A.play : l.kind === 'nest' ? A.nests?.[l.id] : l.kind === 'dorf' ? villageAt(A, l.id) : l.kind === 'schatz' ? A.relics?.[l.id] : l.kind === 'glaube' ? A.faiths[l.id] : l.kind === 'ware' ? GOODS[l.id] : l.kind === 'weg' ? wayOf(A, l.id) : l.kind === 'kunst' ? ARTS[l.id] : l.kind === 'provinz' ? A.provinces?.[l.id] : l.kind === 'volk' ? A.cultures[l.id] : l.kind === 'reich' ? A.realms[l.id] : l.kind === 'stadt' ? A.cities[l.id] : l.kind === 'person' ? annals(this.s.story, A).get(l.id) : l.kind === 'haus' ? A.houses?.[l.id] : A.wars[l.id])); }
 
   update(page: Ref | null) {
     let A = this.s.age;
@@ -120,6 +122,8 @@ export class StoryPanel {
     if (page?.kind === 'volk' && A.cultures[page.id]) { this.last = page; this.fill(...folkPage(this, A, A.cultures[page.id])); return; }
     const who = page?.kind === 'person' ? annals(this.s.story, A).get(page.id) : undefined, house = page?.kind === 'haus' ? A.houses?.[page.id] : undefined;
     if (who || house) { this.last = page; this.fill(...(who ? personPage(this, A, who) : housePage(this, A, house!))); return; }
+    const village = page?.kind === 'dorf' ? villageAt(A, page.id) : undefined;
+    if (village) { this.last = page; this.fill(...villagePage(this, A, this.s.ground, village)); return; }
     this.fill(...(page?.kind === 'reich' && A.realms[page.id] ? this.realm(A, A.realms[page.id]) : page?.kind === 'stadt' && A.cities[page.id] ? this.city(A, A.cities[page.id]) : page?.kind === 'krieg' && A.wars[page.id] ? this.war(A, A.wars[page.id]) : page?.kind === 'ware' && GOODS[page.id] ? goodPage(this, A, page.id) : page?.kind === 'weg' && wayOf(A, page.id) ? wayPage(this, A, wayOf(A, page.id)!) : page?.kind === 'kunst' && ARTS[page.id] ? artPage(this, A, page.id) : page?.kind === 'glaube' && A.faiths[page.id] ? faithPage(this, A, A.faiths[page.id]) : page?.kind === 'schatz' && A.relics?.[page.id] ? relicPage(this, A, A.relics[page.id]) : page?.kind === 'nest' && A.nests?.[page.id] ? this.nest(A, A.nests[page.id]) : page?.kind === 'provinz' && A.provinces?.[page.id] ? this.province(A, A.provinces[page.id]) : this.world(A)));
   }
 

@@ -4,6 +4,7 @@ import { annals } from '../core/history/annals';
 import { fullName, seatOf } from '../core/history/persons';
 import { realmOf } from '../core/history/provinces';
 import { alive } from '../core/history/types';
+import { villagers } from '../core/history/villages';
 import { armsSvg } from './arms';
 import { short } from './chart';
 import { dialog } from './dialogs';
@@ -21,7 +22,7 @@ import { portrait } from './portrait';
 import { govName, plain, stateOf, type Ref } from './storytext';
 
 /** Gruppen zum Eingrenzen der Suche */
-export const GROUPS: [string, NonNullable<Ref['kind']>[]][] = [['Orte', ['stadt', 'natur', 'provinz', 'nest', 'weg', 'notiz']], ['Reiche', ['reich', 'krieg']], ['Personen', ['person', 'haus', 'volk']], ['Dinge', ['ware', 'schatz', 'kunst', 'glaube']]];
+export const GROUPS: [string, NonNullable<Ref['kind']>[]][] = [['Orte', ['stadt', 'dorf', 'natur', 'provinz', 'nest', 'weg', 'notiz']], ['Reiche', ['reich', 'krieg']], ['Personen', ['person', 'haus', 'volk']], ['Dinge', ['ware', 'schatz', 'kunst', 'glaube']]];
 export interface Hit { title: string; info: string; ref?: Ref; year?: number; rank: number; mark?: () => Node }
 /** Kleinschreibung ohne Akzente und Umlautpunkte, damit „Khazdum“ auch „Khazdûm“ findet */
 export const fold = (t: string) => t.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/\p{M}/gu, '');
@@ -35,6 +36,7 @@ export function searchList(s: Session): Hit[] {
   if (!A) return out;
   for (const r of A.realms) out.push({ title: r.name, info: alive(r) ? `${govName(r)}, ${short(r.pop)} Menschen` : `Reich bis zum Jahr ${r.gone}`, ref: { kind: 'reich', id: r.id }, rank: alive(r) ? 1e9 + r.pop : 2, mark: () => armsSvg(armsOf(A, r, s.world.seed), 20) });
   for (const c of A.cities) out.push({ title: c.name, info: alive(c) ? `${stateOf(c)} in ${A.realms[c.realm]?.name ?? 'niemandes Land'}, ${short(c.pop)} Einwohner` : `${c.end ? 'Ruinen' : 'Stadt'}, verlassen im Jahr ${c.gone}`, ref: { kind: 'stadt', id: c.id }, rank: alive(c) ? 10 + c.pop : 1, mark: dot(A.realms[c.realm]?.color ?? '#8b9ba2') });
+  for (const v of A.villages ?? []) out.push({ title: v.name, info: `Dorf${A.realms[A.owner[v.cell]] ? ` in ${A.realms[A.owner[v.cell]].name}` : ''}, rund ${nf.format(villagers(A, v))} Einwohner`, ref: { kind: 'dorf', id: v.cell }, rank: 1.8, mark: dot(A.realms[A.owner[v.cell]]?.color ?? '#9c8f78') });
   const N = annals(s.story, A);
   for (const x of A.houses ?? []) if (!x.low || N.members(x.id).length) out.push({ title: `Haus ${x.name}`, info: x.gone !== undefined ? `Adelshaus bis zum Jahr ${x.gone}` : `Adelshaus der ${A.cultures[x.folk].name}`, ref: { kind: 'haus', id: x.id }, rank: x.gone === undefined ? 8 + x.fame : 1.5, mark: () => armsSvg(houseArms(A, x, s.world.seed), 20) });
   // Lebende und alle, die einen Thron oder einen Ruf hatten
