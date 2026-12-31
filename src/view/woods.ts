@@ -1,31 +1,5 @@
-/** Bäume für das Relief: bunte Vorlagen, die der Shader als aufrechte Karten ins Gelände stellt */
-import { mulberry32 } from '../core/random';
+/** Bäume für das Relief. Jeder ist ein räumlicher Körper, den der Shader je Bildpunkt abtastet: Er hat Licht- und Schattenseite und sieht von oben anders aus als von der Seite. */
 import { GROUND, HEAD, LAKE_REACH, LOWER, PLACE } from './shaders';
-
-/** Vorlagen je Reihe und Reihen des Bogens: Nadelbaum, Laubbaum, Urwaldriese, Schirmakazie */
-const COLS = 4, ROWS = 4, CELL = 96;
-
-export function woodSheet(): HTMLCanvasElement {
-  const c = document.createElement('canvas'), g = c.getContext('2d')!, r = mulberry32(77);
-  c.width = COLS * CELL; c.height = ROWS * CELL; g.lineCap = g.lineJoin = 'round';
-  const trunk = (high: number, wide: number, color = '#5b4330') => { g.fillStyle = color; g.beginPath(); g.moveTo(-wide, 0); g.lineTo(-wide * 0.5, -high); g.lineTo(wide * 0.5, -high); g.lineTo(wide, 0); g.fill(); };
-  /** Krone aus vielen Büscheln, unten dunkel und oben links hell */
-  const leaves = (cx: number, cy: number, a: number, b: number, n: number, size: number, tone: [number, number, number]) => {
-    const puffs = Array.from({ length: n }, () => { const t = r() * 2 * Math.PI, q = Math.sqrt(r()); return [cx + Math.cos(t) * q * a, cy + Math.sin(t) * q * b] as const; }).sort((p, q) => q[1] - p[1]);
-    for (const [x, y] of puffs) { const light = 0.62 + 0.5 * ((cy + b - y) / (2 * b)) - 0.18 * ((x - cx) / a) + 0.08 * r(); g.fillStyle = `rgb(${tone.map((v) => Math.min(255, Math.round(v * light))).join(',')})`; g.beginPath(); g.arc(x, y, size * (0.75 + 0.5 * r()), 0, 7); g.fill(); }
-  };
-  for (let row = 0; row < ROWS; row++) for (let i = 0; i < COLS; i++) {
-    g.save(); g.beginPath(); g.rect(i * CELL, row * CELL, CELL, CELL); g.clip(); g.translate((i + 0.5) * CELL, (row + 1) * CELL - 5);
-    if (row === 0) {
-      const high = 68 + 14 * r(), wide = 17 + 5 * r(); trunk(16, 3.5);
-      for (let k = 0; k < 6; k++) { const y = -9 - (high * k) / 6.6, w = wide * (1 - k / 6.6) + 2, step = high / 4.2; for (const [s, color] of [[-1, ['#3a7355', '#43825c'][k % 2]], [1, ['#265544', '#2d614b'][k % 2]]] as const) { g.fillStyle = color; g.beginPath(); g.moveTo(0, y - step); g.lineTo(s * w, y + 2 * r()); g.lineTo(s * w * 0.5, y - 2.5); g.lineTo(0, y + 1); g.fill(); } }
-    } else if (row === 1) { trunk(26, 4); leaves(0, -46, 23 + 4 * r(), 23, 95, 6.5, [104, 148, 72]); }
-    else if (row === 2) { trunk(48, 4.5, '#6a5540'); leaves(0, -60, 30, 17, 110, 6.5, [58, 128, 66]); leaves(r() * 20 - 10, -40, 15, 9, 30, 5, [46, 106, 60]); }
-    else { trunk(40, 3.2, '#6d5236'); g.strokeStyle = '#6d5236'; g.lineWidth = 2.6; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, -28); g.lineTo(s * 17, -48); g.stroke(); } leaves(0, -52, 33, 7, 70, 5, [140, 150, 70]); }
-    g.restore();
-  }
-  return c;
-}
 
 export const woodVert = `${HEAD}
 #define RELIEF
@@ -33,11 +7,11 @@ in vec3 position;
 uniform samplerCube uHeight, uPlate, uLake, uLight; uniform float uFields; uniform sampler3D uNoise;
 uniform float uSea, uDetail, uCell, uLift, uFocal, uNear, uFar, uMesh, uGlyphStep, uDist, uReach, uTall; uniform int uFirst, uAcross; uniform float uLon;
 uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp, uSeason, uSun, uBeyond; uniform vec2 uView, uMid; uniform vec4 uFan;
-out vec2 vUv; out float vUp; flat out vec4 vMood; flat out float vAir, vBare;
+out vec3 vAt; flat out vec3 vRay, vSunny; flat out vec4 vMood; flat out float vAir, vBare, vKind;
 ${GROUND}
 float lot(uint u, uint k) { u = (u ^ 61u) * k; u = (u ^ (u >> 15)) * 2246822519u; u = (u ^ (u >> 13)) * 3266489917u; u ^= u >> 16; return float(u >> 8) / 16777216.0; }
 void main() {
-  gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vUv = vec2(0.0); vMood = vec4(0.0); vAir = vBare = 0.0; vUp = 0.0;
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vAt = vRay = vSunny = vec3(0.0); vMood = vec4(0.0); vAir = vBare = vKind = 0.0;
   ${PLACE}
   float r2 = lot(u, 1597334677u), r3 = lot(u, 3812015801u), lon = placeLon;
   lat += (r2 - 0.5) * 1.3 * uGlyphStep; lon += (r3 - 0.5) * 1.3 * uGlyphStep / max(cos(lat), 0.2);
@@ -65,11 +39,17 @@ void main() {
   vec4 vent = coneAt(d); if (vent.w > 0.10 + 0.12 * r2) return;
   // Auf Naturwundern auch nicht. Nur die Riesenbäume überragen dort den Wald.
   vec4 scape = scapeAt(d); if (scape.z > 0.15 + 0.3 * r2) { if (int(uScapeHow[gScape].x + 0.5) != 8) return; size *= 1.0 + 0.9 * scape.z; }
-  // Etwas zum Auge geneigt, sonst sähe man von oben nur Striche. Am Rand der Sichtweite und wo der Blick das Land nur streift, werden die Bäume kleiner und verschwinden.
-  float tall = uTall * 1.2 * size * (0.8 + 0.45 * r2) * smoothstep(uReach, uReach * 0.6, far) * smoothstep(0.03, 0.20, -dot(normalize(v), d)); vec3 up = normalize(d + uUp * 0.7);
-  v += (uRight * position.x * 0.5 + up * (position.y * 0.5 + 0.45)) * tall - normalize(v) * tall * 0.35;
+  // Am Rand der Sichtweite und wo der Blick das Land nur streift, werden die Bäume kleiner und verschwinden
+  float tall = uTall * 1.05 * size * (0.8 + 0.45 * r2) * smoothstep(uReach, uReach * 0.6, far) * smoothstep(0.03, 0.20, -dot(normalize(v), d));
+  // Bäume von wenigen Bildpunkten flimmern in Bewegung nur
+  tall *= smoothstep(3.5, 6.5, tall * uFocal / max(z, 1e-6)); if (tall <= 0.0) return;
+  // Achsen des Baums: zwei am Boden, eine nach oben. In ihnen rechnet der Bildpunkt.
+  vec3 ray = normalize(v), side = normalize(uRight - d * dot(uRight, d)), deep = cross(d, side), out_ = (uRight * position.x + uUp * position.y) * 0.66; mat3 tree = mat3(side, deep, d);
+  vAt = out_ * tree + vec3(0.0, 0.0, 0.5); vRay = ray * tree; vKind = row;
+  vec3 east = normalize(vec3(d.z, 0.0, -d.x)); vSunny = normalize(-0.55 * east + 0.6 * cross(d, east) + 0.75 * d) * tree;
+  // Zum Auge hin versetzt, sonst verschluckt der Hang den Fuß
+  v += (d * 0.5 + out_) * tall - ray * tall * 0.45;
   z = dot(v, uLook);
-  vUv = (vec2(floor(r3 * ${COLS}.0), row) + vec2(position.x * 0.5 + 0.5, 0.5 - position.y * 0.5)) / vec2(${COLS}.0, ${ROWS}.0); vUp = position.y * 0.5 + 0.5;
   // Herbstlaub, Schnee auf den Zweigen, Helligkeit
   float spring = half_ * uSeason.y; bool leafy = row > 0.5 && row < 1.5;
   vMood = vec4(leafy ? exp(-pow((now - 8.5) / 4.0, 2.0)) * max(0.0, -spring) * uSeason.z : 0.0, (1.0 - smoothstep(-4.0, 1.0, now + r4 * 2.0)) * uSeason.z, 0.86 + 0.28 * r4, r2);
@@ -78,16 +58,39 @@ void main() {
   gl_Position = vec4((uMid.x * 2.0 / uView.x - 1.0) * z + uFocal * dot(v, uRight) * 2.0 / uView.x, (1.0 - uMid.y * 2.0 / uView.y) * z + uFocal * dot(v, uUp) * 2.0 / uView.y, (z * (uFar + uNear) - 2.0 * uFar * uNear) / (uFar - uNear), z);
 }`;
 export const woodFrag = `${HEAD}
-in vec2 vUv; in float vUp; flat in vec4 vMood; flat in float vAir, vBare; uniform sampler2D uWoods; uniform vec2 uDusk; uniform int uStyle; out vec4 o;
+in vec3 vAt; flat in vec3 vRay, vSunny; flat in vec4 vMood; flat in float vAir, vBare, vKind; uniform vec2 uDusk; uniform int uStyle; out vec4 o;
+float ball(vec3 p, vec3 c, float wide, float high) { vec3 q = (p - c) / vec3(wide, wide, high); float l = length(q); return (l - 1.0) * min(wide, high) * mix(1.0, l, 0.3); }
+// Abstand zur Krone. Der Baum ist eins hoch und steht bei null.
+float crown(vec3 p) {
+  float r = length(p.xy), turn = vMood.w * 6.2832;
+  if (vKind < 0.5) return max(max((r - 0.27 * (1.02 - p.z) * (0.92 + 0.09 * sin(p.z * 29.0))) * 0.8, p.z - 1.0), 0.09 - p.z);
+  vec3 a = vec3(cos(turn), sin(turn), 0.0), b = vec3(cos(turn + 2.3), sin(turn + 2.3), 0.0), n = sin(p * 23.0 + turn); float lump = 0.018 * (n.x + n.y + n.z), d;
+  if (vKind < 1.5) d = min(ball(p, vec3(0.0, 0.0, 0.62), 0.29, 0.33), min(ball(p, a * 0.15 + vec3(0.0, 0.0, 0.50), 0.22, 0.21), ball(p, b * 0.14 + vec3(0.0, 0.0, 0.72), 0.20, 0.20)));
+  else if (vKind < 2.5) d = min(ball(p, vec3(0.0, 0.0, 0.74), 0.36, 0.22), min(ball(p, a * 0.22 + vec3(0.0, 0.0, 0.62), 0.24, 0.15), ball(p, b * 0.20 + vec3(0.0, 0.0, 0.82), 0.22, 0.15)));
+  else d = min(ball(p, vec3(0.0, 0.0, 0.80), 0.38, 0.09), ball(p, a * 0.20 + vec3(0.0, 0.0, 0.70), 0.22, 0.07));
+  return d + lump * (vKind > 2.5 ? 0.25 : 0.7);
+}
+float stem(vec3 p) { return max(length(p.xy) - 0.045 + 0.02 * p.z, p.z - 0.7); }
 void main() {
-  vec4 t = texture(uWoods, vUv); if (t.a < 0.25) discard;
-  vec3 c = t.rgb / max(t.a, 0.01); float lum = dot(c, vec3(0.3, 0.55, 0.15));
-  c = mix(c, mix(vec3(1.5, 0.95, 0.32), vec3(1.45, 0.62, 0.28), vMood.w) * lum, vMood.x * step(0.32, vUp)) * vMood.z;
-  c = mix(c, vec3(0.95, 0.80, 0.64) * lum, vBare * step(0.32, vUp) * 0.85);
-  c = mix(c, vec3(0.93, 0.96, 0.99) * (0.55 + 0.9 * lum), vMood.y * smoothstep(0.15, 0.5, vUp) * 0.85);
+  vec3 p = vAt - vRay * 0.75, best = p; float t = 0.0, near = 9.0, d = 9.0, px = max(length(fwidth(vAt)) * 0.7, 1e-4);
+  for (int i = 0; i < 9; i++) { d = min(crown(p), stem(p)); if (d < near) { near = d; best = p; } if (d < 0.004 || t > 1.6) break; t += d; p += vRay * d; }
+  // Streift der Strahl nur vorbei, gilt die nächste Stelle
+  p = best;
+  float a = near < 0.004 ? 1.0 : 1.0 - smoothstep(-0.2 * px, 0.8 * px, near); if (a < 0.1 || p.z < -0.05) discard;
+  bool wood = stem(p) < crown(p); float up = clamp(p.z, 0.0, 1.0); vec2 e = vec2(0.03, 0.0); float c0 = crown(p);
+  vec3 n = wood ? normalize(vec3(p.xy, 0.01)) : normalize(vec3(crown(p + e.xyy), crown(p + e.yxy), crown(p + e.yyx)) - c0 + 1e-5);
+  // Licht vom Himmel und von der Sonne, unten in der Krone ist es dunkler
+  float light = (0.74 + 0.16 * n.z + 0.36 * max(dot(n, vSunny), 0.0)) * mix(0.74, 1.06, smoothstep(0.05, 0.85, up));
+  vec3 c = wood ? vec3(0.50, 0.40, 0.30) : vKind < 0.5 ? vec3(0.24, 0.47, 0.35) : vKind < 1.5 ? vec3(0.43, 0.61, 0.30) : vKind < 2.5 ? vec3(0.24, 0.52, 0.28) : vec3(0.52, 0.60, 0.29);
+  if (!wood) {
+    c = mix(c, mix(vec3(0.80, 0.52, 0.17), vec3(0.74, 0.33, 0.15), vMood.w), vMood.x);
+    c = mix(c, vec3(0.50, 0.43, 0.36), vBare * 0.85);
+    c = mix(c, vec3(0.97, 0.99, 1.02), vMood.y * smoothstep(-0.25, 0.40, n.z) * 0.86); light = mix(light, 0.55 + 0.5 * light, vMood.y);
+  }
+  c *= light * vMood.z;
   // Aus dem All ist der Wald dunkler und satter
   if (uStyle == 3) c *= vec3(0.66, 0.80, 0.62);
   c *= mix(vec3(1.0), vec3(1.02, 0.80, 0.68), uDusk.x);
-  c = mix(c, mix(vec3(lum), c, 0.55) * vec3(0.22, 0.30, 0.44), uDusk.y);
-  o = vec4(mix(c, mix(mix(vec3(0.68, 0.79, 0.85), vec3(0.86, 0.64, 0.56), uDusk.x), vec3(0.10, 0.16, 0.26), uDusk.y), vAir), smoothstep(0.25, 0.75, t.a));
+  c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.55) * vec3(0.22, 0.30, 0.44), uDusk.y);
+  o = vec4(mix(c, mix(mix(vec3(0.68, 0.79, 0.85), vec3(0.86, 0.64, 0.56), uDusk.x), vec3(0.10, 0.16, 0.26), uDusk.y), vAir), a);
 }`;
