@@ -1,6 +1,7 @@
 import { clamp } from '../vec';
 import { Heap, isOre, km, type Ground } from './ground';
 import { gifts } from './lore';
+import { HAVEN, WHY, isHarsh, merits, reasons, whyAt, worth } from './sites';
 import { Biome } from '../land';
 import { freshName } from './distinct';
 import { cityName, type Place } from './peoples';
@@ -51,7 +52,7 @@ export function sailYear(A: Age, G: Ground, T: Teller) {
     for (let i = 0; i < 60; i++) {
       const m = G.land[Math.floor(T.r() * G.land.length)];
       if (!G.coast[m] || A.folk[m] !== NO_FOLK || km(G.S, c.cell, m) > far) continue;
-      const v = room(A, G, m, c.culture);
+      const v = room(A, G, m, c.culture) * (0.6 + 0.8 * G.haven[m]);
       if (v > most) { most = v; best = m; }
     }
     if (best < 0) continue;
@@ -61,41 +62,62 @@ export function sailYear(A: Age, G: Ground, T: Teller) {
 }
 
 const WOODS = new Set<number>([Biome.Regenwald, Biome.Laubwald, Biome.Mischwald, Biome.Nadelwald]);
-const placeOf = (G: Ground, c: number): Place => ({ coast: !!G.coast[c], river: !!G.river[c], hill: G.height[c] > 600 || G.biome[c] === Biome.Fels, wood: WOODS.has(G.biome[c]) });
+const placeOf = (G: Ground, c: number): Place => ({ coast: G.haven[c] >= HAVEN, river: !!G.river[c], hill: G.height[c] > 600 || G.biome[c] === Biome.Fels, wood: WOODS.has(G.biome[c]) });
 export function addCity(A: Age, G: Ground, T: Teller, cell: number, culture: number, realm: number, name?: string): City {
   const k = A.cultures[culture], taken = new Set(A.cities.map((c) => c.name));
   const at = placeOf(G, cell);
   const n = name ?? freshName(() => cityName(T.r, k.speech, at), A.cities.filter((c) => alive(c) && km(G.S, c.cell, cell) < 1600).map((c) => c.name), taken);
   const c: City = {
-    id: A.cities.length, name: n, cell, founded: A.year, culture, faith: k.faith, realm, pop: 400 + 0.02 * A.pop[cell], wealth: 100, unrest: 0, port: !!G.coast[cell],
-    under: [[A.year, realm]], made: GOODS.map(() => 0), has: GOODS.map(() => 0), price: GOODS.map((g) => g.base), rural: 0,
+    id: A.cities.length, name: n, cell, founded: A.year, culture, faith: k.faith, realm, pop: 400 + 0.02 * A.pop[cell], wealth: 100, unrest: 0, port: G.haven[cell] >= HAVEN,
+    under: [[A.year, realm]], made: GOODS.map(() => 0), has: GOODS.map(() => 0), price: GOODS.map((g) => g.base), rural: 0, why: reasons(G, cell),
   };
   A.cities.push(c);
   return c;
 }
 
-/** Sucht Plätze für neue Städte: viel Volk, Fluss, Küste oder Erz, und weit genug von der nächsten. */
-export function findSites(A: Age, G: Ground, most: number, habitable: number): number[] {
+/** Sucht Plätze für neue Städte. Es muss Wasser, Leute und einen Grund geben (sites.ts). Wo viel für eine Stadt spricht, liegen sie dichter. */
+export function findSites(A: Age, G: Ground, most: number, habitable: number, traffic?: Float32Array): number[] {
   const { S } = G, towns = A.cities.filter(alive), tech = Math.max(0, ...A.cultures.map((k) => k.tech));
   if (towns.length >= most) return [];
-  const gap = 0.72 * Math.sqrt(habitable / most) * (1.3 - 0.5 * Math.min(1, tech * 1.4)), list: [number, number][] = [];
+  const gap = 0.72 * Math.sqrt(habitable / most) * (1.3 - 0.5 * Math.min(1, tech * 1.4)), list: [number, number, number][] = [];
   for (const c of G.land) {
-    if (A.pop[c] < G.area * 0.6) continue;
+    const mine = isOre(G.ore[c]);
+    if (A.pop[c] < (mine ? 5 : G.area * 0.6)) continue;
     let p = A.pop[c], k = 1;
     for (let q = S.off[c]; q < S.off[c + 1]; q++) { p += A.pop[S.nb[q]]; k++; }
-    const v = (p / k / G.area) * (1 + 0.8 * G.river[c] + 0.5 * G.coast[c] + (isOre(G.ore[c]) ? 0.45 : 0)) * (G.height[c] > 2500 ? 0.6 : 1);
-    if (v > 1.3) list.push([v, c]);
+    const folk = p / k / G.area;
+    if (!mine && folk < 0.4) continue;
+    const good = worth(G, c, merits(G, c, traffic?.[c]));
+    if (!good) continue;
+    // Zum Erz ziehen die Leute, auch wenn dort vorher kaum jemand lebte
+    const v = (mine ? Math.max(1.1, folk) : folk) * (0.55 + 0.7 * good) * (G.height[c] > 2500 ? 0.6 : 1);
+    if (v > 1.3) list.push([v, c, clamp(1.4 - 0.32 * good, 0.65, 1.3)]);
   }
   list.sort((a, b) => b[0] - a[0]);
   const out: number[] = [], spots = towns.map((t) => t.cell), room = Math.max(2, Math.round(most / 30));
   // Ein gutes Viertel der Plätze bleibt dem herrenlosen Land, sonst füllt sich nur die Mitte der Reiche
   const inner = most * 0.72;
-  for (const [, c] of list) {
+  for (const [, c, wide] of list) {
     if (out.length >= room || towns.length + out.length >= most) break;
     if (A.owner[c] !== NO_REALM && spots.length >= inner) continue;
-    if (spots.every((s) => km(S, s, c) > gap)) { out.push(c); spots.push(c); }
+    if (spots.every((s) => km(S, s, c) > gap * wide)) { out.push(c); spots.push(c); }
   }
   return out;
+}
+
+const lodes = new WeakMap<Uint8Array, number[]>();
+/** Schürfer ziehen dem Erz nach, auch an den einzigen See der Wüste. Aber nur, wenn es dort Wasser gibt. */
+export function digYear(A: Age, G: Ground, T: Teller) {
+  let list = lodes.get(G.ore);
+  if (!list) lodes.set(G.ore, (list = [...G.land].filter((c) => isOre(G.ore[c]) && isHarsh(G.biome[c]) && worth(G, c) > 0)));
+  for (const cell of list) {
+    if (A.folk[cell] !== NO_FOLK || T.r() > 0.06) continue;
+    let from: City | undefined, d = Infinity;
+    for (const c of A.cities) if (alive(c)) { const e = km(G.S, c.cell, cell); if (e < d && e < 250 + 1100 * A.cultures[c.culture].tech) { d = e; from = c; } }
+    if (!from) continue;
+    A.folk[cell] = from.culture; A.pop[cell] = Math.max(300, G.area * 0.05);
+    T.tell('stadt', cell, 1, `Schürfer aus {c:${from.id}} lassen sich in der Einöde nieder, ${whyAt(G, cell, WHY.Erz)}.`, [from.realm]);
+  }
 }
 
 /** Verteilt das Land auf die nächste Stadt nach Reisezeit. Grenzen folgen dadurch Gebirgen und Wüsten. Findet nebenbei die Wege zwischen Nachbarstädten. */

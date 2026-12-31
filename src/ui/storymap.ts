@@ -5,6 +5,8 @@ import { faunaColor, lifeOf, richColor } from './wildtexts';
 import { ROCK_COLORS } from './rocktexts';
 import type { Session } from '../app/session';
 import { GOODS } from '../core/history/trade';
+import { HAMLET } from '../core/history/harbors';
+import { GRADES, gradeOf, worth } from '../core/history/sites';
 import { faithAt } from '../core/history/makeup';
 import { rulerOf } from '../core/history/persons';
 import { countyOf } from '../core/history/provinces';
@@ -101,9 +103,10 @@ export function townLights(s: Session, A?: Age) {
 }
 /** Färbt jede Landzelle nach einer Eigenschaft der Natur. `bounds`: wessen Grenzen darüber laufen. */
 export function paintNature(view: WorldRenderer, s: Session, layer: Layer, A?: Age, bounds: Cover | null = null) {
-  const { rock } = s.nature!.land, hex = (c: string) => parseInt(c.slice(1), 16), out = new Uint32Array(rock.length), life = layer === 'tierwelt' || layer === 'vielfalt' ? lifeOf(s) : null, ground = layer === 'bodenart' ? soilsOf(s.sphere, s.world, s.nature!) : rock;
+  const { rock } = s.nature!.land, hex = (c: string) => parseInt(c.slice(1), 16), out = new Uint32Array(rock.length), life = layer === 'tierwelt' || layer === 'vielfalt' ? lifeOf(s) : null, ground = layer === 'bodenart' ? soilsOf(s.sphere, s.world, s.nature!) : rock, G = layer === 'lagen' ? s.ground! : null;
   const tint = !life ? (layer === 'bodenart' ? SOIL_COLORS : ROCK_COLORS).map(hex) : layer === 'tierwelt' ? life.realms.map((r) => hex(faunaColor(life, r.id))) : Array.from({ length: 101 }, (_, i) => hex(richColor(i / 100)));
-  for (let c = 0; c < out.length; c++) if (rock[c]) out[c] = tint[!life ? ground[c] : layer === 'tierwelt' ? life.realm[c] : Math.round(life.rich[c] * 100)];
+  if (G) { const steps = GRADES.map(([, c]) => hex(c)); for (const c of G.land) out[c] = steps[gradeOf(worth(G, c))]; }
+  else for (let c = 0; c < out.length; c++) if (rock[c]) out[c] = tint[!life ? ground[c] : layer === 'tierwelt' ? life.realm[c] : Math.round(life.rich[c] * 100)];
   view.paint(out, A && bounds ? kinOf(A, s.sphere, bounds, (c) => s.world.f.height[c] > s.world.sea) : undefined);
   view.paintEdge = 0;
 }
@@ -378,6 +381,13 @@ export class StoryMap {
       this.signs.push({ to: { kind: 'nest', id: n.id }, box: [x - 3, y - 21, x + 16, y + 3] });
       wave(); g.strokeStyle = PAPER; g.lineWidth = 5; g.stroke(); wave(); g.fillStyle = INK; g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke();
       g.fillStyle = PAPER; g.beginPath(); g.arc(x + 5, y - 15, 2, 0, 7); g.fill();
+    }
+    // Fischerdörfer: ein kleiner Anker, wo viele Boote ablegen und noch keine Stadt steht
+    if (near < 5) for (const l of A.landings ?? []) if (l.use >= HAMLET) {
+      const p = cam.toScreen(S.at(l.cell));
+      if (!on(p)) continue;
+      const [x, y] = p, shape = () => { g.beginPath(); g.arc(x, y - 5, 1.8, 0, 7); g.moveTo(x, y - 3); g.lineTo(x, y + 5); g.moveTo(x - 3, y - 0.8); g.lineTo(x + 3, y - 0.8); g.moveTo(x - 5, y + 1.5); g.quadraticCurveTo(x - 4, y + 5.5, x, y + 5.5); g.quadraticCurveTo(x + 4, y + 5.5, x + 5, y + 1.5); };
+      for (const [lw, col] of [[4.6, PAPER], [1.6, INK]] as const) { shape(); g.strokeStyle = col; g.lineWidth = lw; g.stroke(); }
     }
     // Ruinen: zwei abgebrochene Säulen
     if (near < 14) for (const c of this.ruins) {

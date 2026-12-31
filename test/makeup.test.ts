@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { bury } from '../src/core/history/dynasty';
-import { SILENT, voice } from '../src/core/history/envoys';
+import { SILENT, envoyYear, voice } from '../src/core/history/envoys';
 import { buildGround } from '../src/core/history/ground';
 import { Historian, begin, defaultStart, record } from '../src/core/history/history';
 import { makeupOf, shares } from '../src/core/history/makeup';
 import { POSTS } from '../src/core/history/me';
 import { living, person } from '../src/core/history/persons';
 import { citiesOf } from '../src/core/history/politics';
+import { Teller } from '../src/core/history/teller';
 import { alive, type Realm } from '../src/core/history/types';
 import { buildNature } from '../src/core/nature';
 import { buildSphere } from '../src/core/sphere';
@@ -38,6 +39,8 @@ describe('Reiche aus mehreren Völkern', () => {
     for (const r of realms) { const m = all.get(r.id)!; for (const [k, v] of m.folk) expect(put[`r${r.id}.volk.${k}`]).toBeCloseTo(v, 3); for (const [k, v] of m.faith) expect(put[`r${r.id}.glaube.${k}`]).toBeCloseTo(v, 3); }
   });
   it('gibt zahlreichen Völkern ein Amt am Hof, und jedes Amt nur einmal', () => {
+    // Der Hof prüft alle fünf Jahre. Fällt ein Volk im selben Jahr durch einen Aufstand ab, zählt erst die nächste Prüfung.
+    envoyYear(A, new Teller(A));
     const list = realms.flatMap((r) => (r.envoys ?? []).map((e) => ({ r, e }))), seated = list.filter(({ e }) => e.who !== undefined);
     expect(texts).toBeGreaterThan(0); expect(seated.length).toBeGreaterThan(0);
     for (const { r, e } of list) { expect(e.folk).not.toBe(r.culture); expect(all.get(r.id)!.folk.get(e.folk)! / all.get(r.id)!.all).toBeGreaterThan(SILENT / 2); }

@@ -1,4 +1,5 @@
 /** Eingriffe von Hand in die Geschichte. Alle verändern den Stand `A` direkt. */
+import { HAVEN, reasons } from './sites';
 import { runs, type Power } from '../powers';
 import type { Vec3 } from '../vec';
 import type { Ground } from './ground';
@@ -81,7 +82,7 @@ export function placeCity(A: Age, G: Ground, cell: number, prefer = 0, own = fal
   return c;
 }
 export const removeCity = (A: Age, id: number) => { A.cities[id].gone = A.year; A.dirty = true; };
-export const moveCity = (A: Age, G: Ground, id: number, cell: number) => { A.cities[id].cell = cell; A.cities[id].port = !!G.coast[cell]; A.dirty = true; };
+export const moveCity = (A: Age, G: Ground, id: number, cell: number) => { A.cities[id].cell = cell; A.cities[id].port = G.haven[cell] >= HAVEN; A.cities[id].why = reasons(G, cell); A.dirty = true; };
 export const giveCity = (A: Age, id: number, realm: number) => {
   const c = A.cities[id], T = new Teller(A);
   handOver(A, c, realm < 0 ? addRealm(A, T, c).id : realm);

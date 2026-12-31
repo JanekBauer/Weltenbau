@@ -4,6 +4,7 @@ import { RIVER } from '../rivers';
 import type { Sphere } from '../sphere';
 import { Volcano } from '../volcanoes';
 import type { World } from '../world';
+import { lie } from './sites';
 
 /** Alles am Gelände, was die Geschichte braucht. Einmal je Welt berechnet. */
 export interface Ground {
@@ -22,6 +23,12 @@ export interface Ground {
   volcano: Uint8Array;
   /** Reisetage durch eine Zelle, auf dem Wasser mit gutem Schiff */
   days: Float32Array;
+  /** Wasser in m³ je Sekunde */
+  flow: Float32Array;
+  /** Schutz der Küste, 0 = kein Hafen möglich, ab `HAVEN` von Natur aus gut */
+  haven: Float32Array;
+  /** Zusammenfluss, Mündung, See, Pass: `Trait` in sites.ts */
+  trait: Uint8Array;
   /** km² je Zelle */
   area: number;
 }
@@ -42,7 +49,8 @@ export function buildGround(S: Sphere, w: Pick<World, 'f' | 'sea'>, N: Pick<Natu
     days[c] = (S.spacingKm / 28) * HARD[N.land.biome[c]] * (1 + Math.min(2, steep / 1200)) * (river[c] ? 0.75 : 1);
   }
   for (const c of list) fish[c] *= shores / (caught || 1);
-  return { S, land: Int32Array.from(list), wet, coast, river, fish, volcano, biome: N.land.biome, fertile: N.land.fertile, ore: N.land.ore, height: h, days, area: 510.07e6 / n };
+  const area = 510.07e6 / n;
+  return { S, ...lie(S, wet, coast, h, w.sea, N.land, N.rivers, area), flow: N.rivers.flow, land: Int32Array.from(list), wet, coast, river, fish, volcano, biome: N.land.biome, fertile: N.land.fertile, ore: N.land.ore, height: h, days, area };
 }
 
 export const isOre = (o: number) => o >= Ore.Eisen;

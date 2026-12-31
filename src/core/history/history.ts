@@ -15,7 +15,9 @@ import { freshColor } from './distinct';
 import { faithAt, makeupOf } from './makeup';
 import { newTownName, wane } from './ruins';
 import { addRealm, checkRealm, cityOf, politicsYear, realmYear } from './politics';
-import { addCity, findSites, growYear, room, sailYear, spread } from './settle';
+import { harborYear, landingYear, trafficOf } from './harbors';
+import { WHY, reasons, whyAt } from './sites';
+import { addCity, digYear, findSites, growYear, room, sailYear, spread } from './settle';
 import { ctx } from './me';
 import { fresh, playYear } from './play';
 import { provinceYear } from './provinces';
@@ -97,23 +99,31 @@ function crown(A: Age, T: Teller) {
 }
 
 function foundCities(A: Age, G: Ground, T: Teller, habitable: number): boolean {
-  const sites = findSites(A, G, A.found, habitable);
-  for (const cell of sites) {
-    const folk = A.folk[cell], k = A.cultures[folk], reach = 350 + 1100 * k.tech;
-    let realm = A.owner[cell];
-    if (realm === NO_REALM) {
-      let near = reach;
-      for (const c of A.cities) if (alive(c) && c.culture === folk) { const d = km(G.S, c.cell, cell); if (d < near) { near = d; realm = c.realm; } }
-      if (realm !== NO_REALM && T.r() < 0.3) realm = NO_REALM;
-    }
-    const c = addCity(A, G, T, cell, folk, 0, newTownName(A, G, cell, folk));
-    if (realm === NO_REALM) {
-      const r = addRealm(A, T, c);
-      c.realm = r.id; c.under = [[A.year, r.id]];
-      T.tell('reich', cell, 2, phrase(A, c.id, [`Die {k:${folk}} gründen {c:${c.id}}. Daraus wächst {r:${r.id}}.`, `${c.port ? 'An der Küste' : G.river[cell] ? 'Am Fluss' : 'Mitten im freien Land'} bauen {k:${folk}} die Stadt {c:${c.id}}. Sie nennen ihr Reich {r:${r.id}}.`, `Mehrere Sippen der {k:${folk}} schließen sich zusammen: {c:${c.id}} wird Hauptstadt von {r:${r.id}}.`, `{r:${r.id}} entsteht. Erste Stadt der {k:${folk}} dort ist {c:${c.id}}.`]), [r.id]);
-    } else { c.realm = realm; c.under = [[A.year, realm]]; T.tell('stadt', cell, 1, `{r:${realm}} gründet {c:${c.id}}${c.port ? ' an der Küste' : G.river[cell] ? ' am Fluss' : ''}.`, [realm]); }
+  const traffic = trafficOf(A, G), room = A.found - A.cities.filter(alive).length, docks = landingYear(A, G, traffic).slice(0, Math.max(0, Math.min(2, room)));
+  digYear(A, G, T);
+  for (const cell of docks) found(A, G, T, cell, [WHY.Landeplatz, ...reasons(G, cell, traffic[cell])]);
+  const sites = findSites(A, G, A.found, habitable, traffic);
+  for (const cell of sites) found(A, G, T, cell, reasons(G, cell, traffic[cell]));
+  harborYear(A, G, T);
+  return docks.length + sites.length > 0;
+}
+/** Gründet eine Stadt aus den genannten Gründen, das Wichtigste zuerst. */
+function found(A: Age, G: Ground, T: Teller, cell: number, why: number[]) {
+  const folk = A.folk[cell], k = A.cultures[folk], reach = 350 + 1100 * k.tech, dock = why[0] === WHY.Landeplatz;
+  let realm = A.owner[cell];
+  if (realm === NO_REALM) {
+    let near = reach;
+    for (const c of A.cities) if (alive(c) && c.culture === folk) { const d = km(G.S, c.cell, cell); if (d < near) { near = d; realm = c.realm; } }
+    if (realm !== NO_REALM && T.r() < 0.3) realm = NO_REALM;
   }
-  return sites.length > 0;
+  const c = addCity(A, G, T, cell, folk, 0, newTownName(A, G, cell, folk)), at = whyAt(G, cell, why[0]);
+  c.why = why.slice(0, 3);
+  if (dock) { c.port = true; A.landings = A.landings?.filter((l) => l.cell !== cell); }
+  if (realm === NO_REALM) {
+    const r = addRealm(A, T, c);
+    c.realm = r.id; c.under = [[A.year, r.id]];
+    T.tell('reich', cell, 2, dock ? `Von hier stechen so viele Boote in See, dass aus dem Fischerdorf die Hafenstadt {c:${c.id}} wird. Daraus wächst {r:${r.id}}.` : phrase(A, c.id, [`Die {k:${folk}} gründen {c:${c.id}}, ${at}. Daraus wächst {r:${r.id}}.`, `Die {k:${folk}} bauen die Stadt {c:${c.id}}, ${at}. Sie nennen ihr Reich {r:${r.id}}.`, `Mehrere Sippen der {k:${folk}} schließen sich zusammen: {c:${c.id}} wird Hauptstadt von {r:${r.id}}.`, `{r:${r.id}} entsteht. Erste Stadt der {k:${folk}} dort ist {c:${c.id}}, ${at}.`]), [r.id]);
+  } else { c.realm = realm; c.under = [[A.year, realm]]; T.tell('stadt', cell, 1, dock ? `Von hier stechen so viele Boote in See, dass aus dem Fischerdorf die Hafenstadt {c:${c.id}} wird.` : `{r:${realm}} gründet {c:${c.id}}, ${at}.`, [realm]); }
 }
 
 /** Rechnet Jahr für Jahr weiter. Verändert `A` und meldet, was geschah. */
@@ -133,7 +143,7 @@ export class Historian {
   private flood() {
     const { A, G } = this;
     for (let c = 0; c < A.pop.length; c++) if (G.wet[c] && (A.folk[c] !== NO_FOLK || A.owner[c] !== NO_REALM)) { A.pop[c] = 0; A.folk[c] = NO_FOLK; A.owner[c] = A.claim[c] = NO_REALM; A.dirty = true; }
-    for (const c of A.cities) if (alive(c)) { if (G.wet[c.cell]) { c.gone = A.year; A.dirty = true; this.T.tell('not', c.cell, 3, `Das Meer verschlingt {c:${c.id}}.`, [c.realm]); } else c.port = !!G.coast[c.cell]; }
+    for (const c of A.cities) if (alive(c)) { if (G.wet[c.cell]) { c.gone = A.year; A.dirty = true; this.T.tell('not', c.cell, 3, `Das Meer verschlingt {c:${c.id}}.`, [c.realm]); } else c.port &&= G.haven[c.cell] > 0; }
     // Ältere Weltdateien können Städte enthalten, deren Reich als untergegangen gilt. Dann lebt es noch.
     for (const c of A.cities) if (alive(c) && !alive(A.realms[c.realm])) { A.realms[c.realm].gone = undefined; checkRealm(A, this.T, c.realm); A.dirty = true; }
     this.lost = this.T.log;
