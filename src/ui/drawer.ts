@@ -19,10 +19,10 @@ export class Drawer {
   readonly extra: Record<string, Node[] | undefined> = {};
   readonly el: HTMLElement;
 
-  constructor(private act: DrawerActions, options: HTMLElement) {
+  constructor(private act: DrawerActions, options: HTMLElement, mixer: HTMLElement) {
     this.el = h('aside', { class: 'drawer', id: 'bereich', hidden: true, 'aria-label': 'Bereich' },
       h('header', {}, this.title, h('button', { type: 'button', class: 'icon', 'aria-label': 'Bereich schließen', onclick: () => act.close() }, icon('zu'))),
-      this.about, this.views, this.tools, options, this.more, this.legend);
+      this.about, this.views, mixer, this.tools, options, this.more, this.legend);
   }
   setLegend(l: HTMLElement | null) { this.legend.hidden = !l; this.legend.replaceChildren(...(l ? [l] : [])); }
 
