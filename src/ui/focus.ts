@@ -10,11 +10,12 @@ import { rulerOf } from '../core/history/persons';
 import { gradeOf, worth } from '../core/history/sites';
 import { NO_FOLK, NO_REALM, type Age } from '../core/history/types';
 import { quakesOf } from '../core/quakes';
+import { SOIL_GROUPS } from '../core/soils';
 import { RAIN_TINTS, TEMP_TINTS, TINTS } from '../view/shaders';
 import { LORE_STEPS, loreColor } from './arts';
 import { REST_DRAIN, drainsOf } from './basintexts';
 import { soilsOf } from './climatetexts';
-import { isStory, type Layer } from './layers';
+import { GROUPS_FROM, isStory, type Layer } from './layers';
 import { AGE_STOPS, RISK_STOPS } from './quaketexts';
 import { BREAD, DENSITY, storyColors } from './storymap';
 import { HIT_STOPS, WET_STOPS, stormsOf } from './stormtexts';
@@ -81,5 +82,6 @@ export function entryOf(s: Session, A: Age | undefined, l: Layer): ((c: number) 
 /** Alle Zellen eines Eintrags. null, wenn er keine Flächen meint */
 export function cellsOf(s: Session, A: Age | undefined, m: Mark): Uint8Array | null {
   const of = isSign(m) ? null : entryOf(s, A, m.layer);
-  return of && Uint8Array.from({ length: s.world.cells }, (_, c) => (of(c) === m.id ? 1 : 0));
+  const group = m.layer === 'bodenart' ? SOIL_GROUPS[m.id - GROUPS_FROM]?.soils : undefined;
+  return of && Uint8Array.from({ length: s.world.cells }, (_, c) => ((group ? group.includes(of(c) + 1) : of(c) === m.id) ? 1 : 0));
 }

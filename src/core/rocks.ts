@@ -4,6 +4,7 @@
  * Gesteine, 7 % Granit und Verwandte, 6 % Vulkangestein, der Rest Eis und Wasser.
  */
 import { hashStr, makeNoise, mulberry32 } from './random';
+import { absorb, calm } from './patches';
 import { RIVER, type Rivers } from './rivers';
 import type { Climate } from './climate';
 import type { Sphere } from './sphere';
@@ -21,11 +22,11 @@ export function buildRocks(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'caus
   for (let c = 0; c < n; c++) {
     const h = f.height[c] - sea;
     if (h <= 0) continue;
-    const K = f.cause[c], old = now - f.causeT[c], big = at(c, 2.2, 0), mid = at(c, 7, 11), fine = at(c, 19, 5), dry = k.rain[c] < 300;
+    const K = f.cause[c], old = now - f.causeT[c], big = at(c, 2.2, 0), mid = at(c, 4.5, 11), fine = at(c, 11, 5), dry = k.rain[c] < 300;
     let fire = volcano[c] > 0, wet = r.flow[c] >= RIVER, coast = false;
     for (let q = off[c]; q < off[c + 1]; q++) { const m = nb[q]; if (volcano[m] && fine > 0) fire = true; if (f.height[m] <= sea) coast = true; if (r.flow[m] >= RIVER * 6 && f.height[m] > sea) wet = true; }
     // Ablagerungen eines flachen Landes: Kalk aus warmen Meeren, Sandstein aus Flüssen und Dünen
-    const layers = mid + 0.35 * fine > -0.08 ? Rock.Kalk : Rock.Sandstein;
+    const layers = mid + 0.2 * fine > -0.08 ? Rock.Kalk : Rock.Sandstein;
     let g: number;
     if (r.lake[c] === 3 || ((K === Cause.Riss || K === Cause.Senke) && dry && fine > 0.1)) g = Rock.Salz;
     else if (fire || K === Cause.Hotspot || (!f.crust[c] && K !== Cause.Hand && (old < 60 || mid > 0))) g = Rock.Vulkan;
@@ -38,16 +39,10 @@ export function buildRocks(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'caus
     else g = h < 200 && fine > 0.12 ? Rock.Locker : layers;
     out[c] = g;
   }
-  // Gesteine liegen in Zügen und Becken. Was ganz allein liegt, gehört zum häufigsten Nachbarn.
-  const raw = out.slice(), count = new Uint8Array(ROCK_NAMES.length);
-  for (let c = 0; c < n; c++) {
-    const g = raw[c];
-    if (!g || g === Rock.Salz || volcano[c]) continue;
-    count.fill(0);
-    let best = g;
-    for (let q = off[c]; q < off[c + 1]; q++) { const m = raw[nb[q]]; if (m && m !== Rock.Salz && ++count[m] > count[best]) best = m; }
-    if (count[g] < 2) out[c] = best;
-  }
+  // Gesteine liegen in Zügen und Becken von Hunderten Kilometern. Splitter gehören zum Nachbarn, Vulkane und Salzseen bleiben auch einzeln.
+  const keep = (c: number) => volcano[c] > 0 || r.lake[c] === 3;
+  calm(S, out, Math.round(260 / S.spacingKm), keep);
+  absorb(S, out, 90_000, keep);
   return out;
 }
 

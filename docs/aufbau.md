@@ -32,6 +32,7 @@
 | `src/core/moons.ts` | Monde aus dem Samenwort oder aus `World.moons`, Phasen, Spring- und Nippflut |
 | `src/core/tides.ts` | Tidenhub je Meereszelle, wird nie gespeichert |
 | `src/core/soils.ts` | Bodenarten |
+| `src/core/patches.ts` | Glättet Karten aus Arten je Zelle, löst Splitter auf |
 | `src/core/life.ts` | Tierreiche und Artenvielfalt |
 | `src/core/shapes.ts` | Halbinseln, Buchten, Engen, Ebenen, Inselgruppen |
 | `src/core/rocks.ts` | Gestein an der Oberfläche, Karst, Erdbebengefahr |
@@ -321,11 +322,13 @@ Riffe stehen im Deckkraft-Kanal von `lakeCube` (`reefFrag`): bis 0,5 Küstenriff
 
 `core/flow.ts` rechnet Meeresströmungen nach Stommel: Der Wind dreht das Wasser, die Kugelform drängt die Wirbel an ihren Westrand. Jede Landmasse hat ringsum einen gemeinsamen Wert der Stromfunktion, der sich einstellt, sonst könnte kein Strom um einen Kontinent am Pol kreisen. Das Klima benutzt weiter seine eigene, gröbere Näherung (`Climate.current`), damit sich an Wetter und Geschichte nichts ändert. `streams` in `ui/seatexts.ts` legt gleichmäßig verteilte Linien hinein, `Overlay.drawStreams` zeichnet sie.
 
-`core/soils.ts` ordnet jeder Zelle eine Bodenart zu, aus Klima, Pflanzen, Gestein und Wasser. Die Fruchtbarkeit rechnet weiter allein `land.ts`. `ui/climatetexts.ts` hält Texte und Farben der Böden, das Klimadiagramm nach Walter und Lieth (Monate aus Mittel, Schwankung und Sommeranteil), die Vergleichsstädte (`TOWNS`, gerundete Klimawerte), Tageslänge und Naturgefahren.
+`core/soils.ts` ordnet jeder Zelle eine Bodenart zu, aus Klima, Pflanzen, Gestein und Wasser. `SOIL_GROUPS` fasst sie für die Legende in sechs Gruppen, die beim Antippen aufklappen. Die Fruchtbarkeit rechnet weiter allein `land.ts`. `ui/climatetexts.ts` hält Texte und Farben der Böden, das Klimadiagramm nach Walter und Lieth (Monate aus Mittel, Schwankung und Sommeranteil), die Vergleichsstädte (`TOWNS`, gerundete Klimawerte), Tageslänge und Naturgefahren.
 
 `core/life.ts` teilt das Land in Tierreiche. Landmassen, die in einer Eiszeit zusammenhingen, bilden eine Einheit. Große werden geteilt, wobei Wege über hohe Berge und Wüsten teurer sind, darum liegen die Grenzen dort. Ferne Inseln bekommen eigene Reiche. Jedes Reich folgt einem Vorbild der Erde (`Model`), `ui/wildtable.ts` nennt dazu je Landschaft Pflanzen und Tiere. `rich` ist die Artenvielfalt aus Wärme, Wasser, Relief und Inselgröße. Alles wird erst gerechnet, wenn eine Ansicht oder Seite danach fragt (`lifeOf` in `ui/wildtexts.ts`), und verändert nichts.
 
 `core/shapes.ts` sucht Formen für `places.ts`. Halbinseln und Buchten sind, was beim Schrumpfen und Wachsen des Landes oder des Meeres um 430 oder 210 km verschwindet und nur an einer Stelle hängt. Hängt es an zwei Stellen, ist es eine Enge, und der breiteste Weg hindurch zeigt ihre schmalste Stelle. `Places.rim` liefert die gestrichelte Grenze eines gewählten Orts, Küsten lässt sie aus. Texte dazu stehen in `ui/shapetexts.ts`.
+
+`core/patches.ts` beruhigt Gesteine und Böden (`calm` glättet Ränder, `absorb` löst Splitter auf), beides in km gerechnet und damit gleich für jedes Netz. Vulkane, Salzseen, Auen, Moore und Eis bleiben schmal.
 
 `core/rocks.ts` leitet das Gestein aus Entstehung, Alter, Höhe und Wasser ab. Es verändert selbst nichts, weder Boden noch Schätze noch Geschichte. Maßstab sind die Anteile der Erde (GLiM, Hartmann und Moosdorf 2012), `test/rocks.test.ts` wacht darüber. `ui/rocktexts.ts` hält Farben, Texte und den Querschnitt (`section`, mit Breiten von 600 bis 12.000 km, Ablesen beim Zeigen und großer Fassung im Fenster): Höhen auf einem Großkreis von West nach Ost, darunter die Kruste, die unter Bergen dicker ist. Ansichten der Erde mit eigener Farbe je Zelle (`isTinted` in `ui/layers.ts`) malt `paintNature` in `ui/storymap.ts`.
 
