@@ -291,9 +291,9 @@ Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichs
 
 ## Handbetrieb
 
-`World.self` fehlt, wenn alles von selbst läuft. Steht dort eine Liste, ist der Handbetrieb an, und nur die genannten Kräfte aus `core/powers.ts` wirken bei einem Schritt mit; bei leerer Liste vergeht nur Zeit. Tektonik und Geschichte fragen jede Kraft über `runs(self)` ab. Ohne `self` muss die Rechnung genau dasselbe ergeben wie vorher, der Zufall darf sich also nicht verschieben. Neue Regeln der Simulation brauchen eine Kraft, die sie an- und ausschaltet.
+„Von Hand“ betrifft nur die Zeit: Sie rückt auf Knopfdruck einen Schritt weiter, und dabei geschieht dasselbe wie sonst auch. Häkchen für einzelne Kräfte gibt es auf Janeks Wunsch nicht mehr.
 
-`ROLES` in `ui/hand.ts` sind fertige Aufteilungen für die Völker: Genannt ist, was der Spieler selbst entscheidet, alle übrigen Kräfte laufen.
+`World.self` fehlt, wenn die Zeit von selbst läuft. Steht dort eine Liste, ist der Handbetrieb an. Sie enthält immer alle Kräfte aus `core/powers.ts` (`everything`), auch wenn eine ältere Datei weniger nennt (`readPowers`). Tektonik und Geschichte fragen jede Kraft über `runs(self)` ab, damit Tests Kräfte einzeln laufen lassen können. Mit allen Kräften muss die Rechnung genau dasselbe ergeben wie ohne `self`. Neue Regeln der Simulation brauchen eine Kraft.
 
 Im Gebirge merkt sich `ground` in `gRidge`, ob ein Bildpunkt auf einem Grat oder im Tal liegt. Danach richten sich Fels, Matten, Bergwald und Gletscherzungen in `screenCode`, alles nur gezeichnet.
 

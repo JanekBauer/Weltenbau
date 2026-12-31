@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { POWERS } from '../src/core/powers';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, velocityAt, withVelocity } from '../src/core/tectonics';
 import { eastNorth, fromLonLat, scale } from '../src/core/vec';
 import { MODELS, borderWhy, borders, heightLike, sizeLike, speedLike } from '../src/ui/earthtexts';
-import { ROLES } from '../src/ui/hand';
 
 const S = buildSphere(8000);
 /** Zwei Halbkugeln, die östliche bewegt sich am Rand bei 0° nach `east` und `north` */
@@ -37,4 +35,3 @@ it('Vergleiche mit der Erde passen zur Größenordnung', () => {
 it('Vorbilder bleiben in den Grenzen der Regler', () => {
   for (const m of MODELS) { const p = m.params; expect(p.land).toBeGreaterThanOrEqual(0.1); expect(p.land).toBeLessThanOrEqual(0.7); expect(p.plates).toBeGreaterThanOrEqual(4); expect(p.plates).toBeLessThanOrEqual(30); expect(p.prehistory % 50).toBe(0); expect(Math.abs(m.climate?.warm ?? 0)).toBeLessThanOrEqual(12); expect(Math.abs(m.sea ?? 0)).toBeLessThanOrEqual(400); }
 });
-it('Rollen im Handbetrieb nennen nur Kräfte der Völker', () => { for (const r of ROLES) for (const p of r.mine) expect(POWERS.find((x) => x.id === p)?.earth).toBe(false); });

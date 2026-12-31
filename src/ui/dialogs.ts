@@ -1,6 +1,6 @@
 import { ROLEPLAY } from '../core/features';
 import { makeName, mulberry32 } from '../core/random';
-import type { Power } from '../core/powers';
+import { everything, type Power } from '../core/powers';
 import type { Template } from '../core/template';
 import { templateSection } from './template';
 import type { ClimateParams, Layout, Params } from '../core/world';
@@ -8,7 +8,7 @@ import { LAYOUT_TEXTS, MODELS, platesText, type Model } from './earthtexts';
 import { h, icon } from './dom';
 import { previewBox } from './preview';
 
-export interface NewWorld { name: string; seed: string; cells: number; params: Params; /** Handbetrieb, sonst läuft alles von selbst */ self?: Power[]; /** Eigenes Bild als Vorlage */ template?: Template; /** Klima und Meeresspiegel, mit denen sie beginnt */ begin?: Begin }
+export interface NewWorld { name: string; seed: string; cells: number; params: Params; /** Handbetrieb, sonst läuft die Zeit von selbst */ self?: Power[]; /** Eigenes Bild als Vorlage */ template?: Template; /** Klima und Meeresspiegel, mit denen sie beginnt */ begin?: Begin }
 export interface Begin { climate?: ClimateParams; sea?: number }
 
 const SEED_LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -95,7 +95,7 @@ export function newWorldDialog(start: NewWorld, done: (n: NewWorld) => void) {
     mountains.el.hidden = empty || (image && !(own.ready && own.rough));
     own.el.hidden = !image; start1.disabled = image && !own.ready;
     handHint.hidden = !hand && !empty;
-    handHint.textContent = `${empty ? 'Die Welt beginnt als Ozean. Unter „Gelände“ malst du die Kontinente. ' : ''}${hand ? 'Die Zeit rückt nur auf Knopfdruck weiter, und von selbst geschieht nur, was du erlaubst.' : 'Danach läuft alles von selbst weiter.'}`;
+    handHint.textContent = `${empty ? 'Die Welt beginnt als Ozean. Unter „Gelände“ malst du die Kontinente. ' : ''}${hand ? 'Die Zeit rückt nur auf Knopfdruck weiter.' : 'Danach läuft die Zeit von selbst weiter.'}`;
     mini.ask(empty || image ? null : { cells: +cells.value, seed: seed.value.trim(), params: params(), climate: climate(), sea: sea.value });
   };
   const form = h('form', { method: 'dialog', class: 'newworld' }, h('div', { class: 'stack' }, mini.el,
@@ -120,7 +120,7 @@ export function newWorldDialog(start: NewWorld, done: (n: NewWorld) => void) {
       params: params(),
       template,
       begin: { climate: climate(), sea: sea.value },
-      self: how.value === 'hand' ? [] : undefined,
+      self: how.value === 'hand' ? everything() : undefined,
     });
   });
 }
@@ -132,7 +132,7 @@ export function helpDialog() {
     h('h3', {}, 'Finger'), table([['Ein Finger', 'schiebt die Welt, mit Pinsel malt er'], ['Zweimal tippen', 'fährt näher heran'], ['Zwei Finger', 'schieben und zoomen'], ['Mit zwei Fingern tippen', 'macht rückgängig'], ['Mit drei Fingern tippen', 'stellt wieder her'], ['Lange drücken', 'zeigt, was hier ist und warum']]),
     h('h3', {}, 'Stift'), table([['Stift', 'malt, fester drücken wirkt stärker'], ['Finger', 'schieben nur noch, sobald ein Stift benutzt wurde']]),
     h('h3', {}, 'Maus und Touchpad'), table([['Ziehen', 'schiebt die Welt, mit Pinsel malt es'], ['Rechte Taste oder Leertaste', 'schiebt auch, wenn ein Pinsel gewählt ist'], ['Mausrad', 'zoomt'], ['Zwei Finger auf dem Touchpad', 'schieben, Auf- und Zuziehen zoomt'], ['Rechtsklick', 'zeigt, was hier ist und warum']]),
-    h('h3', {}, 'Von Hand'), h('p', {}, 'Neben dem Startknopf stellst du um, ob die Zeit von selbst läuft oder von Hand. Von Hand rückt sie nur weiter, wenn du es sagst: bei den Völkern Jahr für Jahr, bei der Erde um 5 Mio. Jahre. In der Seitenleiste hakst du an, was dabei trotzdem von selbst geschehen darf. Alles andere malst, setzt und entscheidest du selbst.'),
+    h('h3', {}, 'Von Hand'), h('p', {}, 'Neben dem Startknopf stellst du um, ob die Zeit von selbst läuft oder von Hand. Von Hand rückt sie nur weiter, wenn du es sagst: bei den Völkern Jahr für Jahr, bei der Erde um 5 Mio. Jahre. Bei jedem Schritt geschieht dasselbe wie sonst auch: Platten wandern, Wind und Wetter formen das Land, Reiche handeln. Dazwischen kannst du in Ruhe malen, setzen und entscheiden. Wie viele Jahre ein Schritt bei den Völkern hat, stellst du in der Seitenleiste ein.'),
     h('h3', {}, 'Herrscherhäuser'), h('p', {}, 'Tippe auf den Namen eines Herrschers, um seine Seite zu öffnen. Dort stehen Werte, Familie und Stammbaum, und du kannst jemanden verheiraten, krönen, umbenennen oder ein eigenes Haus gründen lassen. Im Stammbaum klappt der runde Knopf Kinder auf, der Name mit den Ringen führt zur Familie des Ehepartners.'),
     ...(ROLEPLAY ? [
       h('h3', {}, 'Herrscher spielen'), h('p', {}, 'Im Menü unter „Herrscher spielen“ oder auf der Seite einer Person schlüpfst du in eine Rolle. Du kannst auch eine eigene Figur mit eigenem Haus erschaffen. Danach zeigt das Porträt neben der Zeitleiste deine Seite: Dort stehen deine Taten, deine Ziele, dein Rat und deine Kriege.'),

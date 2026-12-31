@@ -14,7 +14,6 @@ import type { NotePage } from './notes';
 import type { StoryPanel } from './storypanel';
 import { rich, type Open, type Ref } from './storytext';
 import { slider } from './dialogs';
-import { handSection } from './hand';
 import { ROCK_NAMES } from '../core/rocks';
 import { lifeOf, lifeText } from './wildtexts';
 import { LAPSE } from '../core/climate';
@@ -63,7 +62,6 @@ export class Panel {
   private eventKey = '';
   private earth: HTMLElement[];
   private times = h('section', {});
-  private hand = h('div', { class: 'stack' });
   private backBtn = h('button', { type: 'button', class: 'icon', 'aria-label': 'Eine Seite zurück', onclick: () => this.act.back() }, icon('seite'));
   private grip = h('button', { type: 'button', class: 'grip', 'aria-label': 'Blatt größer oder kleiner' });
   private tall = false;
@@ -74,7 +72,7 @@ export class Panel {
     this.sea = slider('Meeresspiegel', { min: -400, max: 400, step: 10, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} m` : 'normal'), input: act.sea, change: act.commit });
     this.warm = slider('Wärme', { min: -12, max: 12, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} °C` : 'wie auf der Erde'), input: (v) => act.climate({ warm: v }), change: act.commit });
     this.wet = slider('Regen', { min: 40, max: 200, step: 10, value: 100, text: (v) => (v === 100 ? 'wie auf der Erde' : `${v} %`), input: (v) => act.climate({ wet: v / 100 }), change: act.commit });
-    this.earth = [h('section', { class: 'place' }, h('header', {}, h('h2', {}, 'Diese Welt'), h('button', { type: 'button', class: 'icon', 'aria-label': 'Schließen', onclick: () => act.close() }, icon('zu'))), this.facts, this.plates, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')), this.hand,
+    this.earth = [h('section', { class: 'place' }, h('header', {}, h('h2', {}, 'Diese Welt'), h('button', { type: 'button', class: 'icon', 'aria-label': 'Schließen', onclick: () => act.close() }, icon('zu'))), this.facts, this.plates, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')),
       this.times, h('section', {}, h('h2', {}, 'Was geschah'), this.events)];
     const bar = h('div', { class: 'sheetbar' }, this.backBtn, this.grip, h('button', { type: 'button', class: 'icon', 'aria-label': 'Blatt schließen', onclick: () => act.close() }, icon('zu')));
     this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, bar, note.el, trip.el, nature.el, this.place, this.plate.el, story.el, ...this.earth);
@@ -121,7 +119,6 @@ export class Panel {
     for (const e of this.earth) e.hidden = st.story || !st.over || !!st.place || st.plateTool;
     if (st.story) { this.plate.el.hidden = true; this.story.update(st.page); return; }
     this.plate.update(st);
-    this.hand.replaceChildren(...handSection(s, true));
     this.facts.replaceChildren(...([
       ['Alter', age(w.t)], ['Land', `${Math.round(landShare(w) * 100)} %`], ['Meeresspiegel', w.sea ? `${w.sea > 0 ? '+' : '−'}${nf.format(Math.abs(w.sea))} m` : 'normal'], ['Platten', String(w.plates.filter((p) => p.alive).length)],
     ] as const).flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]));
