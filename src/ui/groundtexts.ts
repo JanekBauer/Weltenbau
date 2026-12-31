@@ -12,11 +12,12 @@ import { nf } from './dom';
 type Fact = [string, string];
 type Ground = Pick<World, 'f' | 'sea'>;
 export interface Told { facts: Fact[]; text: string[] }
-const two = (v: number) => nf.format(+v.toPrecision(2)), pct = (v: number) => `${nf.format(Math.round(v * 100))} %`, deg = (v: number) => `${nf.format(Math.round(v))} °C`;
-const mean = (cells: number[], f: (c: number) => number) => cells.reduce((a, c) => a + f(c), 0) / cells.length;
+export const two = (v: number) => nf.format(+v.toPrecision(2)), pct = (v: number) => `${nf.format(Math.round(v * 100))} %`;
+export const deg = (v: number) => `${nf.format(Math.round(v))} °C`;
+export const mean = (cells: number[], f: (c: number) => number) => cells.reduce((a, c) => a + f(c), 0) / cells.length;
 /** Mittlere Wärme am Boden und wie weit Sommer und Winter davon abweichen */
-const warmth = (w: Ground, N: Nature, cells: number[]) => ({ t: mean(cells, (c) => N.climate.sea[c] - LAPSE * Math.max(0, w.f.height[c] - w.sea)), swing: mean(cells, (c) => N.climate.swing[c]) });
-const big = (v: number) => (v >= 1e9 ? `${two(v / 1e9)} Mrd.` : v >= 1e6 ? `${two(v / 1e6)} Mio.` : two(v));
+export const warmth = (w: Ground, N: Nature, cells: number[]) => ({ t: mean(cells, (c) => N.climate.sea[c] - LAPSE * Math.max(0, w.f.height[c] - w.sea)), swing: mean(cells, (c) => N.climate.swing[c]) });
+export const big = (v: number) => (v >= 1e9 ? `${two(v / 1e9)} Mrd.` : v >= 1e6 ? `${two(v / 1e6)} Mio.` : two(v));
 
 /** Je Waldart: Höhe des Kronendachs und der größten Bäume in m, Bäume und Kohlenstoff in t je Hektar (Bäume, Boden), Licht am Boden */
 export interface Wood { roof: number; top: number; trees: number; wood: number; soil: number; light: number; text: string; lore: string }
