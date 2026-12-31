@@ -811,7 +811,7 @@ function openBranches() {
   if (!s.age) { say('Erschaffe zuerst Völker. Danach kannst du ihre Geschichte ein zweites Mal erzählen.'); return; }
   if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; }
   setEra('voelker');
-  branchDialog(s, say, () => { trail.length = 0; st.page = null; st.trip = null; });
+  branchDialog(s, say, () => { trail.length = 0; st.page = null; st.trip = null; }, openPage);
 }
 /** Buch und Film brauchen eine Geschichte, die gerade stillsteht. */
 function toldStory(): boolean {
