@@ -27,10 +27,6 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Herrscherhäuser wie in echten Chroniken: Geburten, Hochzeiten, Erbfolge und Erbstreit, Regenten für Kinder auf dem Thron, geteilte und geerbte Reiche, Intrigen, Umstürze und große Leute
 - Jede Person hat Werte, Wesenszüge und ein gezeichnetes Porträt, Kinder schlagen nach ihren Eltern
 - Stammbaum zum Schieben, Zoomen und Aufklappen, Seiten für Personen und Häuser, alles von Hand änderbar: verheiraten, krönen, umbenennen, eigenes Haus gründen
-- Herrscher spielen: in eine Person schlüpfen oder eine eigene Figur und ein eigenes Haus erschaffen, vom fremden Hof, aus einer einzigen Stadt oder gleich vom Thron aus
-- Taten und Ereigniskarten mit zwanzigseitigem Würfel: Was deine Figur gut oder schlecht kann, hebt oder senkt jeden Wurf, dazu Rat, Feldzüge, Hochzeiten und Intrigen. Stirbt sie, geht es mit dem Erben weiter
-- Klein anfangen und aufsteigen: als Ritter ohne Land oder Baron mit einer Stadt, dann Graf, Herzog und vielleicht ein eigener Thron. Lehnsleute verwalten Städte, zahlen Abgaben, stellen Truppen und fallen ab, wenn sie dir nicht mehr trauen
-- Das eigene Land verwalten: Steuern je Stand, Zölle, Kredite, Vögte, Erlasse, 38 Gebäudearten mit Baustellen, Vorräte und Ausfuhrverbote, Stände mit eigener Meinung und Gesetze in zwölf Bereichen, die erst durch den Rat müssen
 - Eingreifen, wann du willst: Reiche und Völker malen, Städte gründen, versetzen und umbenennen, Kriege erklären, Verträge schließen
 - Zu jeder Stadt ein Stadtplan mit Vierteln, Straßen, Häusern, Mauer, Hafen und Burg, der mit der Stadt wächst: eigene Straßen, Gassen, Pfade, Kanäle und Mauern malen, Bauwerke setzen, Häuser abreißen, Viertel umbauen, ihre Grenzen ziehen und benennen, Beschriftungen setzen, als Bild sichern
 - Diagramme zu Rassen, Schichten, Waren, Preisen, Reichen und vielem mehr, auch über die Zeit
@@ -52,6 +48,15 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Eigener Kalender mit Monaten, Wochentagen, Festen und Zeitaltern, auf Wunsch in der Sprache eines Volkes. Jedes Ereignis der Chronik bekommt einen Tag
 - Eigene Karte als Vorlage: aus einer gezeichneten Karte oder einer Höhenkarte entsteht eine neue Welt, als ganze Welt oder als Teil davon
 - Für andere Programme: Höhenkarte mit 16 Bit (Blender, Unity, Unreal), Kartendaten als GeoJSON (QGIS), Städte und Reiche als Tabelle (Excel)
+
+## Zurzeit abgeschaltet
+
+Der Herrscher-Modus ist fertig, aber ausgeblendet. Er lässt sich mit `ROLEPLAY` in `src/core/features.ts` wieder einschalten.
+
+- Herrscher spielen: in eine Person schlüpfen oder eine eigene Figur und ein eigenes Haus erschaffen, vom fremden Hof, aus einer einzigen Stadt oder gleich vom Thron aus
+- Taten und Ereigniskarten mit zwanzigseitigem Würfel: Was deine Figur gut oder schlecht kann, hebt oder senkt jeden Wurf, dazu Rat, Feldzüge, Hochzeiten und Intrigen. Stirbt sie, geht es mit dem Erben weiter
+- Klein anfangen und aufsteigen: als Ritter ohne Land oder Baron mit einer Stadt, dann Graf, Herzog und vielleicht ein eigener Thron. Lehnsleute verwalten Städte, zahlen Abgaben, stellen Truppen und fallen ab, wenn sie dir nicht mehr trauen
+- Das eigene Land verwalten: Steuern je Stand, Zölle, Kredite, Vögte, Erlasse, 38 Gebäudearten mit Baustellen, Vorräte und Ausfuhrverbote, Stände mit eigener Meinung und Gesetze in zwölf Bereichen, die erst durch den Rat müssen
 
 ## Auf dem eigenen Rechner starten
 

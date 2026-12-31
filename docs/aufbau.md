@@ -153,6 +153,10 @@ Kontrolle bei 25 Reichen und 1000 Jahren: rund 950 Herrschaften, im Mittel 17 bi
 
 ## Herrscher spielen
 
+Zurzeit abgeschaltet: `ROLEPLAY` in `core/features.ts` steht auf `false`. Dann fehlen alle Einstiege (Menü, Tasten C und M, Übersicht, Seiten von Personen, Bedienung). Der Code bleibt, `test/play.test.ts` und `test/estate.test.ts` prüfen ihn mit eingeschaltetem Modus weiter. Neue Einstiege immer an `ROLEPLAY` hängen.
+
+Hat eine Weltdatei eine Rolle, legt `readPlay` sie beim Öffnen als `Age.idle` still (`rest`), samt Büchern und Lehen. Für die Rechnung gibt es sie dann nicht. Steht `ROLEPLAY` wieder auf `true`, holt `wake` sie beim Öffnen zurück, notfalls mit einem Erben.
+
 `Age.play` fehlt, solange niemand eine Rolle hat, und dann darf sich an der Rechnung nichts ändern. Der Kern liegt in vier Dateien: `me.ts` kennt die Regeln (Zuschläge, Würfe, Preise, Rat, Feldzugspläne), `deeds.ts` die Taten, `cards.ts` die Ereigniskarten, `play.ts` den Ablauf (Beginn, Wahl, Jahreswechsel, Ziele, Erbe).
 
 - Ein Wurf ist W20 plus Zuschläge gegen eine Schwierigkeit, 1 misslingt und 20 gelingt immer. `boni` liefert die Zuschläge einzeln mit Namen, damit die Oberfläche sie zeigen kann. Kein Zuschlag ohne Namen.

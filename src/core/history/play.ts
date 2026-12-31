@@ -1,4 +1,5 @@
 /** Herrscher-Modus, Ablauf: eine Rolle beginnen und ablegen, Karten und Taten auswürfeln, das Jahr der gespielten Person und die Übergabe an die Erben. */
+import { ROLEPLAY } from '../features';
 import { clamp } from '../vec';
 import { AREAS } from './acts';
 import { enthrone, mourn } from './dynasty';
@@ -358,14 +359,36 @@ function scheme(x: Ctx) {
 export const fresh = (A: Age) => { const P = A.play; if (P && !P.over) { P.news = []; P.last = undefined; } };
 
 /** Stände aus einer Datei: Eine unbrauchbare Rolle fällt weg, der Rest der Welt bleibt. */
-export function readPlay(A: Age) {
+export function readPlay(A: Age, on = ROLEPLAY) {
+  const slept = A.play ? undefined : A.idle;
+  delete A.idle;
+  if (slept) { const { fiefs: _, ...role } = slept; A.play = role; }
   const P = A.play as Partial<Play> | undefined;
   if (!P) return;
   const lists = [P.line, P.council, P.cards, P.goals].every(Array.isArray), numbers = [P.who, P.will, P.luck, P.ease, P.tax, P.levy, P.done, P.favor, P.got].every((v) => typeof v === 'number' && Number.isFinite(v));
-  if (!lists || !numbers || !P.wait || !P.fronts || (!P.over && !living(person(A, P.who)))) { delete A.play; return; }
+  if (!lists || !numbers || !P.wait || !P.fronts || (!P.over && !slept && !living(person(A, P.who)))) { delete A.play; return; }
   P.news = Array.isArray(P.news) ? P.news : [];
   P.council = STATS.map((_, i) => P.council![i] ?? null);
   readBooks(A, P as Play);
   const B = P.books as Books | undefined;
   if (B) { B.queue = B.queue.filter((q) => WORKS[q.k]); if (B.bill && !AREAS[B.bill.area]?.acts[B.bill.to]) delete B.bill; }
+  if (slept) wake(A, slept.fiefs, on);
+  if (!on) rest(A);
+}
+/** Legt die Rolle still: Schatz und Städte gehören wieder ganz dem Reich, und die Welt entscheidet selbst. */
+export function rest(A: Age) {
+  if (!A.play) return;
+  unseal(A);
+  A.idle = { ...A.play, fiefs: A.cities.flatMap((c): [number, number, number][] => (c.lord === undefined ? [] : [[c.id, c.lord, c.realm]])) };
+  delete A.play;
+  clearFiefs(A);
+}
+/** Holt eine ruhende Rolle zurück. Ist inzwischen jemand gestorben, geht es mit den Erben weiter. Den Rest ordnet `tidy` im nächsten Jahr. */
+function wake(A: Age, fiefs: unknown, on: boolean) {
+  const P = A.play!;
+  for (const f of Array.isArray(fiefs) ? fiefs : []) { const c = A.cities[f?.[0]]; if (c && alive(c) && c.realm === f[2] && (f[1] === P.who || living(person(A, f[1])))) c.lord = f[1]; }
+  if (!on || P.over || living(person(A, P.who))) return;
+  const old = person(A, P.who), next = old && nextInLine(A, old)[0];
+  P.cards = []; P.open = P.plot = undefined;
+  if (next) become(A, next); else { P.line.at(-1)![2] ??= A.year; P.over = true; clearFiefs(A); }
 }
