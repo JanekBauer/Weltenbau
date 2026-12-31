@@ -19,6 +19,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Ansichten Wirbelstürme und Regenzeiten: Bahnen eines Jahres nach Windstärke, Häufigkeit an jedem Ort, Monsun und Winterregen
 - Ansicht Tierwanderungen: Wege von Zugvögeln, Walen, Herden und Lachsen, die mit der Jahreszeit über die Karte ziehen, mit Erklärung an jedem Ort
 - Ansicht Naturwunder: Wasserfälle, Schluchten, Geysire, Riesenhöhlen, Tafelberge, Salzebenen, Felsbögen und mehr, jedes mit Entstehung und Vergleich zur Erde
+- Aus der Nähe sind Naturwunder gezeichnet: stürzendes Wasser, dampfende Geysire, Basaltsäulen am Meer, dazu dieselben mit der Feder auf Pergament und Tusche. Ein Tipp darauf erzählt mehr
 - Völker geben den Naturwundern ihres Lands Namen, erzählen Sagen darüber und pilgern dorthin, wenn ihr Glaube dazu passt
 - Zeitalter der Erde: Urkontinente, Trennung und Annäherung als farbige Streifen an der Zeitleiste, mit Folgen für Klima und Leben und einem Sprung dorthin
 - Rund 20 Arten von Lagerstätten, vom Bändererz bis zur Goldseife: wie sie entstanden, woran man sie erkannte und wie man sie abbaute, mit eigenen Zeichen auf der Karte
@@ -57,6 +58,9 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Diagramme als Balken, Kreis, Verlauf oder Anteile, zum Merken und als Bild
 - Gelände heben, senken und glätten, Platten lenken, ihre Flächen ummalen, eigene Platten mit oder ohne Kontinent einsetzen oder selbst malen, Meeresspiegel verschieben
 - Bedienung mit Maus, Touchpad, Fingern und Stift, dazu Rückgängig und Wiederherstellen
+- Alles in der Natur antippen: Flüsse, Seen, Gebirge, Wüsten, Wälder, Meere. Jeder Ort hat Fakten, seine Geschichte und Platz für eigene Notizen, auch in selbst gemalten Welten
+- Flüsse von der Quelle bis zur Mündung verfolgen: Höhe über dem Meer, Tiefe und Breite an jedem Kilometer, dazu die Ansicht „Flussgebiete“ mit den großen Wasserscheiden
+- Zu jedem See Tiefe, Wassermenge, Süß- oder Salzwasser und wie er entstanden ist
 - Städte, Namen und Schlachten auf der Karte antippen, zweimal tippen fährt näher heran
 - Flüsse, Gebirge, Meere, Seen, Wüsten, Wälder, Inseln und Vulkane tragen Namen aus der Sprache der Völker, die zuerst dort lebten. Jeder Ort hat eine Seite mit Länge oder Fläche, einem Vergleich mit der Erde und einer Erklärung, und jeder Name lässt sich ändern
 - Jede Erfindung hat eine Seite: was dahintersteckt, wer sie zuerst hatte, wie sie sich verbreitet hat und wie es auf der Erde war. Dazu die Ansicht Wissen auf der Karte

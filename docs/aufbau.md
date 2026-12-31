@@ -128,6 +128,10 @@ Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazona
 
 `ui/placemap.ts` schreibt die Namen nach den Städten auf die Karte und weicht deren Flächen aus (`StoryMap.taken`). In Landschaft und Höhen stehen alle, in den übrigen Ansichten nur die Meere und Seen. `ui/places.ts` baut die Seiten (`Ref` mit `kind: 'natur'`).
 
+`core/course.ts` gehört zum Antippen. `placeUnder` findet den Ort unter dem Finger: Seen und Flüsse in jeder Ansicht, Flächen wie Gebirge und Meere nur in Landschaft und Höhen. Ein zweiter Tipp in dasselbe Gebiet öffnet die genaue Stelle. `courseOf` liefert den Lauf eines Flusses mit Kilometern ab der Mündung, Breite und Tiefe wachsen mit der Wassermenge hoch 0,5 und 0,39 (Leopold und Maddock 1953). Flüsse unter 350 km stehen in `findPlaces` ganz hinten, damit ältere Namen gleich bleiben. Eigene Notizen zu einem Ort stehen als `text` in `World.named`, der Name darf dann leer sein.
+
+`core/basins.ts` teilt das Land in Flussgebiete, `ui/basintexts.ts` färbt sie nach dem Meer, in das sie fließen. Seen im Hochland haben kein eigenes Relief, ihre Tiefe schätzt `lakeOf` aus Fläche (Cael und andere 2017) und Art des Beckens.
+
 ## Geschichte
 
 Eine Geschichte (`Story`) gehört zu genau einem Weltalter. Läuft die Erde weiter, endet sie. `Age` ist der Stand eines Jahres, `Historian.year()` rechnet das nächste:
@@ -370,6 +374,7 @@ Im Relief stehen in der Ansicht Landschaft ab `scale` 1100 farbige Bäume (`wood
 - Tageszeit im Relief: `eve` und `dark` in `renderer.ts` (je 0 bis 1) färben Himmel, Dunst, Land und Bäume (`uDusk`), `storymap.ts` setzt nachts Licht in die Stadtmodelle. Knopf bei den Blickwinkeln, nur über Landschaft und Gelände, gleiche Wahl wie beim Globus. Wolken am Himmel rechnet `skyFrag` als flache Schicht. Gezeichnete Stile und die Nachtkarte haben statt Himmel einen Grund in Papierfarbe (`BLANK`).
 - Felder: `fields` in `renderer.ts` schaltet im Hauptshader Ackerflure rund um die Städte ein. Wo Städte liegen, steht in `lightCube` (dasselbe Bild wie für die Lichter der Nacht), dort wachsen im Relief auch keine Bäume.
 - Bäume und Kartenzeichen: `PLACE` in `shaders.ts` verteilt sie in Reihen gleicher Breite, der Vertexshader rechnet nur Reihen und Spalten im Blick. Wer die Verteilung ändert, muss auch das Fenster in `drawWoods` und `drawGlyphs` anpassen.
+- Naturwunder aus der Nähe malt `view/wondermodel.ts`, ebenfalls über `drawVents`. Jedes Wunder ist einmal beschrieben (`DRAW`), der `Brush` macht daraus Tag, Nacht oder Feder. Mit der Feder wird jede Fläche zu Papier mit Umriss, `shade` gibt die Dunkelheit vor. `WONDER_HIGH` nennt die Höhe, danach richten sich Zeichen und Klickfläche.
 - Vulkane zeichnet `drawVents` in `overlay.ts` aus `nature.land.volcano`, auch in Tusche und auf Pergament. Ob einer raucht oder nur ruht, würfelt `plume` in `model.ts`.
 - Salzpfannen (`rivers.lake` = 3) stehen im grünen Kanal von `lakeCube`, Seen im roten. Packeis rechnet `floes` im Hauptshader.
 - Handelsschiffe und Heere im Relief kommen aus `fleet` und `fights` in `storymap.ts`, rein zur Zierde.

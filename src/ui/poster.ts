@@ -18,6 +18,7 @@ import { drawKey, keyOf, paperText, type Key } from './mapkey';
 import { ornament } from './ornament';
 import { Overlay, ventsFor } from './overlay';
 import { PlaceMap } from './placemap';
+import { drainRows } from './basintexts';
 import { wonderRows } from './wondertexts';
 import { faunaRows } from './wildtexts';
 import { placesOf } from './places';
@@ -72,7 +73,8 @@ class Painter {
     const vents = view.glyphs ? ventsFor(o.layer, o.style, cam) : 0;
     if (vents) new Overlay(out, cam, s).drawVents(vents);
     if (o.layer === 'stroemung') new Overlay(out, cam, s).drawStreams();
-    if (o.layer === 'wunder') new Overlay(out, cam, s).drawWonders();
+    if (o.layer === 'flussgebiete') new Overlay(out, cam, s).drawDivides();
+    if (o.layer === 'wunder') new Overlay(out, cam, s).drawWonders(vents);
     if (o.layer === 'wanderungen') new Overlay(out, cam, s).drawHerds(null);
     if (o.layer === 'stuerme') new Overlay(out, cam, s).drawStorms();
     if (o.layer === 'regen') new Overlay(out, cam, s).drawWind();
@@ -112,7 +114,7 @@ export function posterDialog(s: Session, view: Camera, now: Layer, small: boolea
   const names = check('Städte, Namen und Zeichen', true), notes = check('Meine Notizen', false), key = check('Farberklärung unter der Karte', false), frame = check('Zierrahmen mit Titel, Windrose und Maßstab', !!STYLES[styleNow].drawn);
   const go = h('button', { type: 'button', class: 'primary', onclick: () => void save() }, 'Bild sichern');
   // Was darüberliegt, trägt keine Namen und braucht die Erklärung am nötigsten
-  const keyFor = (l: Layer) => keyOf((A && blend(l, mixer.wish).extra) || l, A, l === 'wunder' ? wonderRows(s) : faunaRows(s));
+  const keyFor = (l: Layer) => keyOf((A && blend(l, mixer.wish).extra) || l, A, l === 'wunder' ? wonderRows(s) : l === 'flussgebiete' ? drainRows(s) : faunaRows(s));
   const order = (): Order => ({ part, layer: layer.value as Layer, wish: { ...mixer.wish }, style: +style.value, width: +width.value, grid, cell: +cell.value, names: names.box.checked, notes: notes.box.checked, frame: frame.box.checked, key: key.box.checked ? keyFor(layer.value as Layer) : null });
   const d = dialog('Karte als Bild', h('div', { class: 'poster' }, shown, info,
     choice<Order['part']>('Was soll aufs Bild?', [['welt', 'Ganze Welt'], ['ausschnitt', 'Gezeigter Ausschnitt']], part, (v) => { part = v; void preview(); }).el,

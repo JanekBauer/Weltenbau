@@ -3,6 +3,7 @@ import { plateHearts } from '../core/plates';
 import { velocityAt } from '../core/tectonics';
 import { Cause } from '../core/world';
 import { cross, dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
+import { divides } from './basintexts';
 import { WONDERS, WONDER_SIGNS, wondersOf } from './wondertexts';
 import { MOVE_COLORS, MOVE_SIGNS, migrationsOf, whereNow } from './movetexts';
 import { Rim } from '../core/quakes';
@@ -14,6 +15,7 @@ import { STREAM_COLORS, streams } from './seatexts';
 import { drawPin } from './notes';
 import { coneDice, coneOf } from '../core/volcanoes';
 import { inkVolcano, volcano } from '../view/model';
+import { WONDER_HIGH, wonderModel, type WonderLook } from '../view/wondermodel';
 import { oreMark } from '../view/oremarks';
 import { STYLES } from '../view/styles';
 import { Camera, ahead, heading } from '../view/camera';
@@ -39,6 +41,8 @@ export interface OverlayState {
   wonders?: boolean;
   /** Tierwanderungen zeigen, dazu der Stand des Jahres von 0 bis 1 oder null für das ganze Jahr */
   herds?: number | null;
+  /** Große Wasserscheiden zeigen */
+  divides?: boolean;
   /** Bodenschätze zeigen */
   ores?: boolean;
   /** Vulkane zeigen: 1 bei Tag, 2 bei Nacht, sonst mit der Feder in diesen Farben */
@@ -48,10 +52,10 @@ export interface OverlayState {
   brush: { x: number; y: number; km: number; value: string } | null;
 }
 
-/** Wie Vulkane in dieser Ansicht erscheinen, 0 heißt gar nicht */
+/** Wie Vulkane und gezeichnete Naturwunder in dieser Ansicht erscheinen, 0 heißt gar nicht */
 export function ventsFor(layer: string, style: number, cam: Camera, night = false): NonNullable<OverlayState['vents']> {
   const map = STYLES[style], flat = cam.mode !== 'relief';
-  if ((layer !== 'landschaft' && layer !== 'gelaende') || map.key === 'nacht') return 0;
+  if ((layer !== 'landschaft' && layer !== 'gelaende' && layer !== 'wunder') || map.key === 'nacht') return 0;
   if (map.drawn) return flat && cam.scale > 1500 ? map : 0;
   return cam.scale > (flat ? 2600 : 1300) ? (night ? 2 : 1) : 0;
 }
@@ -99,19 +103,24 @@ export class Overlay {
       if (top && this.vents.every((v) => dot(v.at, at) < gap)) this.vents.push({ at, dice: dice * 2, live: dice < 0.38, cone: coneOf(w.f, c) });
     }
   }
-  drawVents(way: 1 | 2 | { ink: string; paper: string }) {
+  drawVents(way: WonderLook) {
     this.findVents();
-    const { g, cam } = this, pen = typeof way === 'object', size = pen ? Math.min(1.6, cam.scale / 1500) : cam.mode === 'relief' ? Math.min(1.5, Math.max(0.6, cam.scale / 2200)) : Math.min(0.9, cam.scale / 4500), seen: { x: number; y: number; k: number; dice: number; live: boolean; white?: boolean; cone?: number }[] = [];
-    for (const v of this.vents) {
-      const p = cam.toScreen(v.at);
-      if (p && p[0] > -60 && p[1] > -20 && p[0] < cam.w + 60 && p[1] < cam.h + 90) {
-        // Im Relief werden sie zum Horizont hin kleiner
-        const q = cam.mode === 'relief' ? cam.toScreen(ahead(v.at, eastNorth(v.at)[0], 0.01)) : null, near = q ? Math.hypot(q[0] - p[0], q[1] - p[1]) / (0.01 * cam.scale) : 1;
-        seen.push({ ...v, x: p[0], y: p[1], k: size * (0.7 + 0.5 * v.dice) * Math.max(0.5, Math.min(1.15, near)) });
-      }
-    }
-    for (const v of seen.sort((a, b) => a.y - b.y)) { g.save(); g.translate(v.x, v.y); g.scale(v.k, v.k); if (pen) inkVolcano(g, way.ink, way.paper, v.live, v.dice, v.cone); else volcano(g, v.live, way === 2, v.dice, v.white, v.cone); g.restore(); }
+    const { g, cam } = this, pen = typeof way === 'object', size = this.modelSize(pen), seen: { y: number; draw: () => void }[] = [];
+    /** Merkt sich eine Zeichnung an diesem Ort. Im Relief wird sie zum Horizont hin kleiner. */
+    const put = (at: Vec3, big: number, draw: () => void) => {
+      const p = cam.toScreen(at);
+      if (!p || p[0] < -60 || p[1] < -20 || p[0] > cam.w + 60 || p[1] > cam.h + 90) return;
+      const q = cam.mode === 'relief' ? cam.toScreen(ahead(at, eastNorth(at)[0], 0.01)) : null, near = q ? Math.hypot(q[0] - p[0], q[1] - p[1]) / (0.01 * cam.scale) : 1, k = size * big * Math.max(0.5, Math.min(1.15, near));
+      seen.push({ y: p[1], draw: () => { g.save(); g.translate(p[0], p[1]); g.scale(k, k); draw(); g.restore(); } });
+    };
+    for (const v of this.vents) put(v.at, 0.7 + 0.5 * v.dice, () => (pen ? inkVolcano(g, way.ink, way.paper, v.live, v.dice, v.cone) : volcano(g, v.live, way === 2, v.dice, v.white, v.cone)));
+    for (const w of wondersOf(this.s)) put(this.s.sphere.at(w.cell), this.wonderSize(pen) / size, () => wonderModel(g, w.kind, way));
+    for (const v of seen.sort((a, b) => a.y - b.y)) v.draw();
   }
+  /** Größe der Zeichnungen: Sie wachsen beim Heranholen, aber nur bis zu einer Grenze */
+  private modelSize(pen: boolean) { const { scale, mode } = this.cam; return pen ? Math.min(1.6, scale / 1500) : mode === 'relief' ? Math.min(1.5, Math.max(0.6, scale / 2200)) : Math.min(0.9, scale / 4500); }
+  /** Naturwunder werden aus der Nähe größer als Vulkane, damit man die Einzelheiten sieht */
+  private wonderSize(pen: boolean) { const { scale, mode } = this.cam; return pen ? Math.min(2, scale / 1700) : mode === 'relief' ? Math.min(2.2, Math.max(0.7, scale / 2200)) : Math.min(2.2, scale / 4000); }
 
   private screenDir(at: Vec3, v: Vec3): [number, number] | null {
     const a = this.cam.toScreen(at), b = this.cam.toScreen(ahead(at, v, 0.01));
@@ -150,12 +159,14 @@ export class Overlay {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     g.setTransform(k, 0, 0, k, 0, 0);
     g.clearRect(0, 0, cam.w, cam.h);
+    this.lift = st.vents ? this.wonderSize(typeof st.vents === 'object') : 0; this.signs = !!st.wonders;
     if (st.vents) this.drawVents(st.vents);
     if (st.wind) this.drawWind();
     if (st.streams) this.drawStreams();
     if (st.storms) this.drawStorms();
-    if (st.wonders) this.drawWonders();
+    if (st.wonders) this.drawWonders(st.vents);
     if (st.herds !== undefined) this.drawHerds(st.herds);
+    if (st.divides) this.drawDivides();
     if (st.ores) this.drawOres();
     if (st.plates) this.drawPlates(st);
     this.drawNotes(st.note ?? -1);
@@ -309,23 +320,45 @@ export class Overlay {
   }
   private moveSigns?: Path2D[];
   private wonderSigns?: Path2D[];
-  /** Zelle des Naturwunders unter dem Finger, sonst -1 */
+  /** Größe der gezeichneten Wunder unter den Zeichen, 0 ohne Zeichnung */
+  private lift = 0;
+  private signs = false;
+  /** Zelle des Naturwunders unter dem Finger, sonst -1. Es zählt nur, was gerade zu sehen ist. */
   wonderAt(x: number, y: number, room: number): number {
+    if (!this.lift && !this.signs) return -1;
     let hit = -1, near = 14 + room;
-    for (const w of wondersOf(this.s)) { const p = this.cam.toScreen(this.s.sphere.at(w.cell)), d = p ? Math.hypot(p[0] - x, p[1] - y) : 99; if (d < near) { near = d; hit = w.cell; } }
+    for (const w of wondersOf(this.s)) {
+      const p = this.cam.toScreen(this.s.sphere.at(w.cell)); if (!p) continue;
+      // Die Zeichnung samt Zeichen darüber zählt als Strecke vom Fuß bis zur Spitze
+      const top = this.lift ? this.lift * WONDER_HIGH[w.kind] + (this.signs ? 16 : 0) : 0, d = Math.hypot(p[0] - x, Math.max(0, y - p[1], p[1] - top - y));
+      if (d < near) { near = d; hit = w.cell; }
+    }
     return hit;
   }
-  drawWonders() {
+  /** Zeichen aller Wunder. Sind die Wunder selbst gezeichnet, schwebt das Zeichen darüber. */
+  drawWonders(vents: OverlayState['vents'] = 0) {
+    const lift = vents ? this.wonderSize(typeof vents === 'object') : 0;
     const { cam, g } = this, big = Math.min(1.4, 0.8 + 6 / cam.kmPerPx), signs = (this.wonderSigns ??= WONDER_SIGNS.map((d) => new Path2D(d)));
     g.save(); g.lineCap = g.lineJoin = 'round';
     for (const w of wondersOf(this.s)) {
       const p = cam.toScreen(this.s.sphere.at(w.cell));
       if (!p || p[0] < -20 || p[1] < -20 || p[0] > cam.w + 20 || p[1] > cam.h + 20) continue;
-      g.save(); g.translate(p[0], p[1]); g.scale(big, big);
+      g.save(); g.translate(p[0], p[1] - (lift ? lift * WONDER_HIGH[w.kind] + 16 * big : 0)); g.scale(big, big);
       g.beginPath(); g.roundRect(-12, -12, 24, 24, 6); g.fillStyle = WONDERS[w.kind].color; g.fill(); g.lineWidth = 1.6; g.strokeStyle = PAPER; g.stroke();
       g.scale(0.92, 0.92); g.lineWidth = 1.7; g.stroke(signs[w.kind]); g.restore();
     }
     g.restore();
+  }
+  /** Linien, an denen sich das Wasser zwischen zwei Meeren trennt */
+  drawDivides() {
+    const { cam, g } = this;
+    g.save(); g.lineCap = g.lineJoin = 'round'; g.beginPath();
+    for (const l of divides(this.s)) {
+      let last: [number, number] | null = null;
+      for (const v of l) { const p = cam.toScreen(v); if (p) { if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < cam.w * 0.4) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); } last = p ? [p[0], p[1]] : null; }
+    }
+    const big = Math.min(1.5, 0.8 + 4 / cam.kmPerPx);
+    g.strokeStyle = PAPER; g.lineWidth = 4.6 * big; g.stroke(); g.strokeStyle = INK; g.lineWidth = 2.2 * big; g.stroke(); g.restore();
   }
   /** Zeichen am Plattenrand wie auf Karten der Geologen: Zähne auf der oberen Platte, Pfeile weg vom Rand oder an ihm entlang */
   private drawRims() {
