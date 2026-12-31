@@ -18,6 +18,7 @@ import { lakeOf, lakeText } from './laketexts';
 import { eruptions, volcanoText } from './volcanotexts';
 import { bogOf, bogText, waterOf as seaWater, waterText, wasteOf, wasteText, woodShares, woodText } from './groundtexts';
 import { bogView, seaView, wasteView, woodView } from './groundviews';
+import { openText, openView } from './openland';
 import { passText, peakText, skyline } from './peaktexts';
 import { continentHeight, shapeText } from './shapetexts';
 import { coords, why } from './describe';
@@ -41,7 +42,7 @@ export function placesOf(s: Session): Atlasse | null {
 export const unnamed = (p: Place) => `${PLACE_WORDS[p.kind]} ohne Namen`;
 /** Ohne Namen hilft die Größe, einen Ort vom anderen zu unterscheiden */
 export const titleOf = (A: Atlasse, p: Place) => A.names.get(p.id) ?? (p.kind === K.Fluss ? `Fluss, ${about(p.length)} km` : p.area >= 1 ? `${PLACE_WORDS[p.kind]}, ${km2(p.area)}` : unnamed(p));
-export const PLACE_TONES = ['#8a7a55', '#8a7a55', '#2f6f94', '#2f7fa3', '#3d92b3', '#2f7fa3', '#7a4a2a', '#c99a3f', '#3b7a48', '#5a7d5f', '#b4452a', '#8a7a55', '#2f7fa3', '#2f7fa3', '#8a7a55', '#9a6b45', '#8c9a4a', '#8a7a55', '#5b3517', '#7a5a3a'];
+export const PLACE_TONES = ['#8a7a55', '#8a7a55', '#2f6f94', '#2f7fa3', '#3d92b3', '#2f7fa3', '#7a4a2a', '#c99a3f', '#3b7a48', '#5a7d5f', '#b4452a', '#8a7a55', '#2f7fa3', '#2f7fa3', '#8a7a55', '#9a6b45', '#8c9a4a', '#8a7a55', '#5b3517', '#7a5a3a', '#6fa9c4', '#a39a3f', '#7f8f80', '#d0606c'];
 
 /* ---------- Vergleiche mit der Erde ---------- */
 
@@ -145,6 +146,9 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
   } else if (p.kind === K.Gipfel || p.kind === K.Pass) {
     const t = p.kind === K.Pass ? passText(s, L, p, open) : peakText(s, L, p, open);
     facts.push(...t.facts); text.push(...t.text);
+  } else if (p.kind >= K.Eis) {
+    if (p.kind !== K.Riff) facts.push(['Fläche', km2(p.area)]);
+    const t = openText(S, w, N, p); facts.push(...t.facts); text.push(...t.text);
   } else if (p.kind >= K.Halbinsel) {
     const t = shapeText(s, L, p);
     for (const [a, b] of t.facts) facts.push([a, typeof b === 'string' ? b : stack(b)]);
@@ -161,7 +165,7 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     text.push(p.kind === K.Insel ? why(w, p.cell) : 'Kontinente bestehen aus leichterem Gestein als der Meeresboden. Sie tauchen nicht ab, sondern treiben mit ihren Platten, zerbrechen und stoßen wieder zusammen.');
   }
   // Wald, Wüste, Sumpf, Gebirge und Inseln haben eine eigene Tierwelt
-  const wild = [K.Wald, K.Wueste, K.Sumpf, K.Gebirge, K.Insel, K.Hochebene].includes(p.kind as never) ? lifeOf(s) : null;
+  const wild = [K.Wald, K.Wueste, K.Sumpf, K.Gebirge, K.Insel, K.Hochebene, K.Eis, K.Grasland, K.Tundra].includes(p.kind as never) ? lifeOf(s) : null;
   if (wild && wild.realm[p.cell] >= 0) { const t = lifeText(s, wild, L, p.cell); if (t.length) text.push(p.kind === K.Insel ? `${t[0]} ${t[2]}` : t[0]); }
   // Wer hier lebt: Städte am Fluss, an der Küste oder im Gebiet
   const A = s.age;
@@ -220,7 +224,7 @@ export class PlacePage {
       ...(from ? [h('p', { class: 'around' }, h('button', { type: 'button', class: 'ref', onclick: () => act.spot(from) }, 'Genau diese Stelle ansehen'), ...(also.length ? ['. Auch hier: ', ...also.flatMap((q, i) => [i ? ', ' : '', link(q)])] : []))] : []),
       ...(p.kind === K.Fluss ? ride.slice(0, 3) : []),
       ...(p.kind === K.Gebirge ? skyline(s, L, p, act.open) : []),
-      ...(p.kind === K.Wald ? woodView(woodShares(s.nature!, p)[0]?.[0] ?? -1, p.id) : p.kind === K.Wueste ? wasteView(wasteOf(s.sphere, s.world, s.nature!, p), p.id) : p.kind === K.Sumpf ? bogView(bogOf(s.sphere, s.world, s.nature!, p), p.id) : p.kind === K.Meer || p.kind === K.Ozean ? seaView(s, p, act.mark) : []),
+      ...(p.kind === K.Wald ? woodView(woodShares(s.nature!, p)[0]?.[0] ?? -1, p.id) : p.kind === K.Wueste ? wasteView(wasteOf(s.sphere, s.world, s.nature!, p), p.id) : p.kind === K.Sumpf ? bogView(bogOf(s.sphere, s.world, s.nature!, p), p.id) : p.kind === K.Meer || p.kind === K.Ozean ? seaView(s, p, act.mark) : p.kind >= K.Eis ? openView(s, p) : []),
       h('dl', { class: 'facts' }, ...facts.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])),
       ...text.map((t) => h('p', {}, t)),
       ...ride.slice(3),

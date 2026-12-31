@@ -53,6 +53,10 @@ function compose(r: Rand, s: Speech, p: Place): string {
     case PlaceKind.Inselgruppe: return `${w()}-Inseln`;
     case PlaceKind.Gipfel: return join(short(), pick(r, ['spitze', 'horn', 'kogel', 'stein', 'zahn', 'haupt']));
     case PlaceKind.Pass: return join(short(), pick(r, ['pass', 'pass', 'joch', 'sattel']));
+    case PlaceKind.Eis: return join(w(), pick(r, ['eis', 'eis', 'gletscher', 'firn']));
+    case PlaceKind.Grasland: return join(w(), pick(r, ['weite', 'weiden', 'heide', 'grasland']));
+    case PlaceKind.Tundra: return join(w(), pick(r, ['tundra', 'tundra', 'öde', 'kahlland']));
+    case PlaceKind.Riff: return join(w(), p.width ? 'atoll' : pick(r, ['riff', 'riff', 'bänke']));
     default: return r() < 0.5 ? w() : join(w(), 'berg');
   }
 }

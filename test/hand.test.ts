@@ -6,7 +6,7 @@ import { Historian, begin, defaultStart } from '../src/core/history/history';
 import { alive, type Age } from '../src/core/history/types';
 import { buildNature } from '../src/core/nature';
 import { decodeFile, encodeFile } from '../src/core/pack';
-import { POWERS, readPowers } from '../src/core/powers';
+import { POWERS, everything } from '../src/core/powers';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
 import type { Vec3 } from '../src/core/vec';
@@ -48,7 +48,7 @@ describe('Handbetrieb', () => {
     expect(w.f.height[c]).toBeLessThan(-1500);
     expect(w.f.crust[c]).toBe(0);
   });
-  it('lenkt Platten nur, wenn man es will', () => {
+  it('lenkt Platten nur mit der Kraft dafür', () => {
     const w = createWorld(S, 'P', 'h2', { layout: 'erde', land: 0.3, plates: 10, mountains: 1, prehistory: 0 });
     w.self = [];
     const was = w.plates.map((p) => [...p.w]);
@@ -56,7 +56,14 @@ describe('Handbetrieb', () => {
     expect(w.plates.length).toBe(was.length);
     w.plates.forEach((p, i) => { if (p.alive) p.w.forEach((v, k) => expect(v).toBeCloseTo(was[i][k], 9)); });
   });
-  it('ändert ohne Häkchen von selbst nichts, nur das Jahr', () => {
+  it('ergibt für die Erde Schritt für Schritt dasselbe wie die laufende Zeit', () => {
+    const make = () => createWorld(S, 'P', 'h2', { layout: 'erde', land: 0.3, plates: 10, mountains: 1, prehistory: 0 }), a = make(), b = make();
+    b.self = everything();
+    for (let i = 0; i < 6; i++) { driftStep(S, a); driftStep(S, b); }
+    expect(b.f.height).toEqual(a.f.height);
+    expect(b.plates).toEqual(a.plates);
+  });
+  it('ändert ohne Kräfte nichts, nur das Jahr', () => {
     const { A, G } = two(), H = new Historian(A, G, []);
     H.year(); // Umland und Kennzahlen nach dem Setzen
     const was = state(A), log = [];
@@ -65,7 +72,7 @@ describe('Handbetrieb', () => {
     expect(state(A)).toBe(was);
     expect(log).toEqual([]);
   });
-  it('lässt mit jedem einzelnen Häkchen Jahre vergehen', () => {
+  it('lässt mit jeder einzelnen Kraft Jahre vergehen', () => {
     for (const p of POWERS.filter((x) => !x.earth)) {
       const { A, G } = two(), H = new Historian(A, G, [p.id]), towns = A.cities.length;
       const pop = A.pop.reduce((a, b) => a + b), rulers = A.realms.slice(0, 2).map((r) => r.ruler.name).join();
@@ -121,13 +128,12 @@ describe('Handbetrieb', () => {
     expect(A.realms[0].ruler).not.toEqual(last);
     expect(note(A, 'Ein {r:7} Drache', 3, 5, [])[0].text).toBe('Ein r:7 Drache');
   });
-  it('steht in der Weltdatei, alte Dateien laufen weiter von selbst', async () => {
+  it('steht in der Weltdatei, und alte Dateien mit einzelnen Häkchen bekommen alle Kräfte', async () => {
     const w = drawn();
     w.self = ['leute', 'wetter'];
-    expect((await decodeFile(await encodeFile(w, []))).world.self).toEqual(['leute', 'wetter']);
+    expect((await decodeFile(await encodeFile(w, []))).world.self).toEqual(everything());
     delete w.self;
     expect((await decodeFile(await encodeFile(w, []))).world.self).toBeUndefined();
-    expect(readPowers(['leute', 'quatsch', 3])).toEqual(['leute']);
   });
 
   it('setzt Völker einzeln auf die Karte, und sie breiten sich von dort aus', () => {

@@ -3,6 +3,7 @@ import { buildNature } from '../src/core/nature';
 import { PlaceKind as K, findPlaces } from '../src/core/places';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
+import { iceOf, openText } from '../src/ui/openland';
 import { bogOf, bogText, waterOf, waterText, wasteOf, wasteText, windWay, woodShares, woodText } from '../src/ui/groundtexts';
 
 const S = buildSphere(12000), W = createWorld(S, 'Test', 'orte', { layout: 'erde', land: 0.32, plates: 12, mountains: 1, prehistory: 0 });
@@ -18,6 +19,11 @@ describe('Seiten der Landschaft', () => {
   it('Wüstenboden ergibt zusammen das Ganze', () => {
     expect(all(K.Wueste).length).toBeGreaterThan(0);
     for (const p of all(K.Wueste)) { const x = wasteOf(S, W, N, p); expect(x.sand + x.gravel + x.stone).toBeCloseTo(1); for (const v of [x.sand, x.gravel, x.stone]) expect(v).toBeGreaterThan(0); expect(x.hot).toBeGreaterThan(x.cold); clean(wasteText(x)); }
+  });
+  it('Eis, Grasland, Tundra und Riffe haben Namen und Texte', () => {
+    for (const k of [K.Eis, K.Grasland, K.Tundra, K.Riff]) { expect(all(k).length, `Art ${k}`).toBeGreaterThan(0); for (const p of all(k)) clean(openText(S, W, N, p)); }
+    // Grönland: 1,7 Mio. km² Eis lassen das Meer beim Schmelzen um rund 7 m steigen
+    const p = all(K.Eis)[0], g = iceOf(S, W, N, { ...p, area: 1.7e6 }); expect(g.rise).toBeGreaterThan(6); expect(g.rise).toBeLessThan(10);
   });
   it('nennt die Windrichtung richtig', () => {
     const x = wasteOf(S, W, N, all(K.Wueste)[0]);
