@@ -18,6 +18,8 @@ export interface Drain { name: string; color: string; /** Ort des Meers, sonst n
 interface Drains { B: Basins; drains: Drain[]; /** Ziel je Flussgebiet */ to: number[] }
 /** Kräftige Farben für die größten Ziele, dann Grau für den Rest */
 const HUES = ['#3f7fb5', '#c8643c', '#4f9a5b', '#8a63b0', '#c9a030', '#3a9d9a', '#b8527c', '#7d8a4a'], REST = '#8b9ba2', SHUT = '#d9b382';
+/** Sammelzeile der Legende für alle kleineren Ziele */
+export const REST_DRAIN = { color: REST, id: 999 };
 const made = new WeakMap<Nature, { sea: number; names: unknown; got: Drains }>();
 
 export function drainsOf(s: Session): Drains | null {
@@ -65,8 +67,8 @@ const pct = (v: number) => (v < 0.01 ? 'unter 1 %' : `${Math.round(v * 100)} %`)
 export function drainRows(s: Session, look?: (cell: number) => void): Row[] {
   const D = drainsOf(s);
   if (!D) return [];
-  const list = D.drains.filter((d) => d.color !== REST), rest = D.drains.filter((d) => d.color === REST);
-  return [...list.map((d): Row => [d.color, `${d.name}, ${pct(d.share)}`, look && (() => look(d.basins[0].mouth))]), ...(rest.length ? [[REST, `Andere Meere, ${pct(rest.reduce((a, d) => a + d.share, 0))}`] as Row] : [])];
+  const list = D.drains.map((d, i) => ({ ...d, i })).filter((d) => d.color !== REST), rest = D.drains.filter((d) => d.color === REST);
+  return [...list.map((d): Row => [d.color, `${d.name}, ${pct(d.share)}`, look && (() => look(d.basins[0].mouth)), d.i]), ...(rest.length ? [[REST, `Andere Meere, ${pct(rest.reduce((a, d) => a + d.share, 0))}`, undefined, REST_DRAIN.id] as Row] : [])];
 }
 
 const AREAS: [number, string][] = [[185000, 'das des Rheins'], [817000, 'das der Donau'], [1.36e6, 'das der Wolga'], [1.8e6, 'das des Jangtse'], [3.2e6, 'das des Mississippi'], [4e6, 'das des Kongos'], [7e6, 'das des Amazonas']];

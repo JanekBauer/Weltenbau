@@ -36,6 +36,8 @@ import { ZONE_NAMES, natureText, climateFacts, climateWhy, coords, eventText, pl
 
 export interface PanelActions extends PlateActions {
   closePlace(): void;
+  /** Zu einer Stelle fahren und sie aufschlagen */
+  goPlace(d: Vec3): void;
   sea(m: number): void;
   climate(c: Partial<ClimateParams>): void;
   goTo(e: GeoEvent): void;
@@ -147,12 +149,11 @@ export class Panel {
     if (!st.place) return;
     const { world: w, sphere: S } = this.s, c = S.locate(...st.place), m = Math.round((w.f.height[c] - w.sea) / 10) * 10, id = w.f.plate[c];
     const lat = toLonLat(st.place)[1] * R2D, k = this.s.nature?.climate, land = k && k.zone[c] > 0;
-    const nature = this.s.nature ? natureText(w, this.s.nature, c, (d) => (this.inland(d) ? 'in ein Binnenmeer' : 'ins Meer')) : '';
+    const sight = this.sight(c), nature = this.s.nature ? natureText(w, this.s.nature, c, (d) => (this.inland(d) ? 'in ein Binnenmeer' : 'ins Meer')) : '';
     this.place.replaceChildren(
-      h('header', {}, h('h2', {}, terrain(w, c)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: this.act.closePlace }, icon('zu'))),
-      h('p', { class: 'meta' }, `${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}.${m > 0 ? ` ${heightLike(m)}` : ''}`),
-      ...this.around(c),
-      ...this.wonder(c),
+      h('header', {}, h('h2', {}, sight ?? terrain(w, c)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: this.act.closePlace }, icon('zu'))),
+      h('p', { class: 'meta' }, `${sight ? `${terrain(w, c)}. ` : ''}${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}.${m > 0 ? ` ${heightLike(m)}` : ''}`),
+      ...(sight ? [...this.wonder(c), ...this.around(c)] : this.around(c)),
       ...(st.herds ? this.moves(c) : []),
       ...this.dwellers(st, c),
       ...this.mine(st, c),
@@ -162,7 +163,7 @@ export class Panel {
       ...this.basin(c),
       h('h3', {}, 'Erdbeben'), h('p', {}, quakeText(this.s, c)),
       ...(this.s.nature?.land.rock[c] ? [h('h3', {}, `Gestein: ${ROCK_NAMES[this.s.nature.land.rock[c]]}`), h('p', {}, rockText(this.s.nature, c))] : []),
-      ...(this.s.nature ? [section(S, w, this.s.nature, st.place, (p) => plateName(w, p))] : []),
+      ...(this.s.nature ? [section(S, w, this.s.nature, st.place, (p) => plateName(w, p), (d) => this.act.goPlace(d))] : []),
       ...(this.s.nature && !land && m <= 0 && !this.inland(c) ? [h('h3', {}, 'Im Meer'), ...[depthText(this.s, c), currentText(this.s, c), nature].filter(Boolean).map((t) => h('p', {}, t))] : nature ? [h('h3', {}, land ? 'Natur' : 'Im Meer'), h('p', {}, nature), ...(land ? [h('p', {}, soilText(soilsOf(S, w, this.s.nature!)[c]))] : [])] : []),
       ...this.wild(c),
       ...(st.herds ? [] : this.moves(c)),
@@ -177,11 +178,13 @@ export class Panel {
     const t = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? basinText(this.s, c) : null, L = placesOf(this.s), r = t?.river;
     return t ? [h('h3', {}, 'Flussgebiet'), ...t.text.map((x) => h('p', {}, x)), ...(r && L ? [h('p', {}, 'Der Hauptfluss: ', h('button', { type: 'button', class: 'ref', onclick: () => this.open({ kind: 'natur', id: r.id }) }, titleOf(L, r)))] : [])] : [];
   }
+  /** Steht hier ein Naturwunder, heißt die Seite nach ihm */
+  private sight(c: number): string | null { const w = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? wonderAt(this.s, c) : null, name = w && wonderName(this.s, w); return w && `${WONDERS[w.kind].name}${name ? ` ${name}` : ''}`; }
   private wonder(c: number): Node[] {
     const w = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? wonderAt(this.s, c) : null;
     if (!w) return [];
-    const name = wonderName(this.s, w), tale = told(this.s, w);
-    return [h('h3', {}, `Naturwunder: ${WONDERS[w.kind].name}${name ? ` ${name}` : ''}`), ...wonderText(w).map((x) => h('p', {}, x)), ...(tale ? sagaText(tale).map((x) => h('p', {}, x)) : [])];
+    const tale = told(this.s, w);
+    return [h('h3', {}, 'Naturwunder'), ...wonderText(w).map((x) => h('p', {}, x)), ...(tale ? sagaText(tale).map((x) => h('p', {}, x)) : [])];
   }
   private moves(c: number): Node[] { const t = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? moveText(this.s, c) : []; return t.length ? [h('h3', {}, 'Tierwanderungen'), ...t.map((x) => h('p', {}, x))] : []; }
   private wild(c: number): Node[] {
