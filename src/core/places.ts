@@ -4,6 +4,7 @@
  */
 import { Biome } from './land';
 import type { Nature } from './nature';
+import { RISE, peaksOf } from './peaks';
 import { RIVER } from './rivers';
 import { findShapes } from './shapes';
 import { RADIUS_KM, type Sphere } from './sphere';
@@ -11,8 +12,8 @@ import { add, cross, dot, eastNorth, norm, scale, sub, type Vec3 } from './vec';
 import type { World } from './world';
 
 /** Arten. Die Nummern stehen in Weltdateien: nur hinten anfügen. */
-export const PlaceKind = { Kontinent: 0, Insel: 1, Ozean: 2, Meer: 3, See: 4, Fluss: 5, Gebirge: 6, Wueste: 7, Wald: 8, Sumpf: 9, Vulkan: 10, Halbinsel: 11, Bucht: 12, Meerenge: 13, Landenge: 14, Hochebene: 15, Tiefebene: 16, Inselgruppe: 17 } as const;
-export const PLACE_WORDS = ['Kontinent', 'Insel', 'Ozean', 'Meer', 'See', 'Fluss', 'Gebirge', 'Wüste', 'Wald', 'Sumpfland', 'Vulkan', 'Halbinsel', 'Bucht', 'Meerenge', 'Landenge', 'Hochebene', 'Tiefebene', 'Inselgruppe'];
+export const PlaceKind = { Kontinent: 0, Insel: 1, Ozean: 2, Meer: 3, See: 4, Fluss: 5, Gebirge: 6, Wueste: 7, Wald: 8, Sumpf: 9, Vulkan: 10, Halbinsel: 11, Bucht: 12, Meerenge: 13, Landenge: 14, Hochebene: 15, Tiefebene: 16, Inselgruppe: 17, Gipfel: 18, Pass: 19 } as const;
+export const PLACE_WORDS = ['Kontinent', 'Insel', 'Ozean', 'Meer', 'See', 'Fluss', 'Gebirge', 'Wüste', 'Wald', 'Sumpfland', 'Vulkan', 'Halbinsel', 'Bucht', 'Meerenge', 'Landenge', 'Hochebene', 'Tiefebene', 'Inselgruppe', 'Gipfel', 'Pass'];
 export const isWater = (kind: number) => (kind >= PlaceKind.Ozean && kind <= PlaceKind.Fluss) || kind === PlaceKind.Bucht || kind === PlaceKind.Meerenge;
 
 export interface Place {
@@ -28,7 +29,7 @@ export interface Place {
   area: number;
   /** Länge der Linie in km */
   length: number;
-  /** Engen: schmalste Stelle in km. Halbinseln und Buchten: Breite am Ansatz. Inselgruppen: Zahl der Inseln */
+  /** Engen: schmalste Stelle in km. Halbinseln und Buchten: Breite am Ansatz. Inselgruppen: Zahl der Inseln. Gipfel: Schartenhöhe in m */
   width: number;
   /** Zellen, bei Flüssen von der Quelle zur Mündung */
   cells: number[];
@@ -157,7 +158,11 @@ export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): P
   // Kurze Flüsse ganz am Ende, aus demselben Grund
   for (const { cell, cells, ...more } of brooks) { const p = put(PlaceKind.Fluss, cell, cells, more); stems.push(p); for (const c of cells) stem.set(c, p); }
   flowsInto();
-  const byId = new Map(list.map((p) => [p.id, p])), rank = (p: Place) => (p.kind === PlaceKind.Fluss ? 1 : p.cells.length + (p.kind === PlaceKind.Vulkan ? 0 : 1));
+  // Gipfel und Pässe nur in Gebirgen. Vulkane stehen schon in der Liste.
+  const ranges = (c: number) => !!mine[c]?.some((q) => q.kind === PlaceKind.Gebirge), { peaks, passes } = peaksOf(S, H, sea, N), tops = new Set(list.filter((p) => p.kind === PlaceKind.Gebirge).map((p) => p.cell));
+  for (const p of peaks) if ((p.rise >= RISE ? ranges(p.cell) : tops.has(p.cell)) && !N.land.volcano[p.cell]) put(PlaceKind.Gipfel, p.cell, [p.cell], { area: 0, width: p.rise });
+  for (const c of passes) if (ranges(c) && !N.rivers.pool[c]) put(PlaceKind.Pass, c, [c], { area: 0 });
+  const byId = new Map(list.map((p) => [p.id, p])), rank = (p: Place) => (p.kind === PlaceKind.Fluss ? 1 : p.cells.length + (p.kind === PlaceKind.Vulkan || p.kind >= PlaceKind.Gipfel ? 0 : 1));
   const rim = (p: Place) => outline(S, new Set(p.cells), (a, b) => H[a] > sea === H[b] > sea);
   return { list, byId, rim, of: (c) => [...(mine[c] ?? [])].sort((a, b) => rank(a) - rank(b)) };
 }

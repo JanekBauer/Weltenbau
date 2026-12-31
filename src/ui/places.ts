@@ -16,6 +16,7 @@ import { WATER_NAMES, waters } from '../core/waters';
 import { Volcano } from '../core/volcanoes';
 import { lakeOf, lakeText } from './laketexts';
 import { eruptions, volcanoText } from './volcanotexts';
+import { passText, peakText, skyline } from './peaktexts';
 import { continentHeight, shapeText } from './shapetexts';
 import { climateWhy, coords, why } from './describe';
 import { h, icon, nf } from './dom';
@@ -38,7 +39,7 @@ export function placesOf(s: Session): Atlasse | null {
 export const unnamed = (p: Place) => `${PLACE_WORDS[p.kind]} ohne Namen`;
 /** Ohne Namen hilft die Größe, einen Ort vom anderen zu unterscheiden */
 export const titleOf = (A: Atlasse, p: Place) => A.names.get(p.id) ?? (p.kind === K.Fluss ? `Fluss, ${about(p.length)} km` : p.area >= 1 ? `${PLACE_WORDS[p.kind]}, ${km2(p.area)}` : unnamed(p));
-export const PLACE_TONES = ['#8a7a55', '#8a7a55', '#2f6f94', '#2f7fa3', '#3d92b3', '#2f7fa3', '#7a4a2a', '#c99a3f', '#3b7a48', '#5a7d5f', '#b4452a', '#8a7a55', '#2f7fa3', '#2f7fa3', '#8a7a55', '#9a6b45', '#8c9a4a', '#8a7a55'];
+export const PLACE_TONES = ['#8a7a55', '#8a7a55', '#2f6f94', '#2f7fa3', '#3d92b3', '#2f7fa3', '#7a4a2a', '#c99a3f', '#3b7a48', '#5a7d5f', '#b4452a', '#8a7a55', '#2f7fa3', '#2f7fa3', '#8a7a55', '#9a6b45', '#8c9a4a', '#8a7a55', '#5b3517', '#7a5a3a'];
 
 /* ---------- Vergleiche mit der Erde ---------- */
 
@@ -144,6 +145,9 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     if (log.length) facts.push([log.length > 1 ? 'Ausbrüche in der Chronik' : 'Ausbruch in der Chronik', `${log.slice(0, 5).map((e) => `Jahr ${nf.format(e.year)}`).join(', ')}${log.length > 5 ? ` und ${nf.format(log.length - 5)} weitere` : ''}`]);
     if (t.next) facts.push(['Nächster Vulkan', link(t.next)]);
     text.push(t.text[0], why(w, p.cell), ...t.text.slice(1));
+  } else if (p.kind === K.Gipfel || p.kind === K.Pass) {
+    const t = p.kind === K.Pass ? passText(s, L, p, open) : peakText(s, L, p, open);
+    facts.push(...t.facts); text.push(...t.text);
   } else if (p.kind >= K.Halbinsel) {
     const t = shapeText(s, L, p);
     for (const [a, b] of t.facts) facts.push([a, typeof b === 'string' ? b : stack(b)]);
@@ -218,6 +222,7 @@ export class PlacePage {
       h('p', { class: 'meta' }, `${PLACE_WORDS[p.kind]}, ${coords(p.at)}`),
       ...(from ? [h('p', { class: 'around' }, h('button', { type: 'button', class: 'ref', onclick: () => act.spot(from) }, 'Genau diese Stelle ansehen'), ...(also.length ? ['. Auch hier: ', ...also.flatMap((q, i) => [i ? ', ' : '', link(q)])] : []))] : []),
       ...(p.kind === K.Fluss ? ride.slice(0, 3) : []),
+      ...(p.kind === K.Gebirge ? skyline(s, L, p, act.open) : []),
       h('dl', { class: 'facts' }, ...facts.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])),
       ...text.map((t) => h('p', {}, t)),
       ...ride.slice(3),

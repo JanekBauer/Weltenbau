@@ -132,6 +132,8 @@ Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazona
 
 `core/basins.ts` teilt das Land in Flussgebiete, `ui/basintexts.ts` färbt sie nach dem Meer, in das sie fließen. Seen im Hochland haben kein eigenes Relief, ihre Tiefe schätzt `lakeOf` aus Fläche (Cael und andere 2017) und Art des Beckens.
 
+`core/peaks.ts` findet Gipfel und Pässe: Das Land taucht von oben nach unten auf, und wo zwei Inseln zusammenwachsen, liegt die Scharte. Ein Gipfel braucht 350 m Schartenhöhe (`RISE`), der höchste Berg eines Gebirges nur 100 m. Benannt wird nur, was in einem Gebirge liegt. Beide stehen in `findPlaces` hinter den kurzen Flüssen, damit ältere Namen gleich bleiben. `ui/peaktexts.ts` schreibt die Seiten und zeichnet die Silhouette.
+
 ## Geschichte
 
 Eine Geschichte (`Story`) gehört zu genau einem Weltalter. Läuft die Erde weiter, endet sie. `Age` ist der Stand eines Jahres, `Historian.year()` rechnet das nächste:
