@@ -294,6 +294,8 @@ Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichs
 
 `World.self` fehlt, wenn die Zeit von selbst läuft. Steht dort eine Liste, ist der Handbetrieb an. Sie enthält immer alle Kräfte aus `core/powers.ts` (`everything`), auch wenn eine ältere Datei weniger nennt (`readPowers`). Tektonik und Geschichte fragen jede Kraft über `runs(self)` ab, damit Tests Kräfte einzeln laufen lassen können. Mit allen Kräften muss die Rechnung genau dasselbe ergeben wie ohne `self`. Neue Regeln der Simulation brauchen eine Kraft.
 
+Wie schnell die Zeit vergeht, steht in `Session.speeds` und im Browser, nicht in der Welt. Der Regler in der Zeitleiste (`ui/tempo.ts`, Stufen in `LEVELS`) ändert je nach Zeitalter und Betrieb einen von vier Werten. Bei laufender Zeit heißt ein höherer Wert mehr Jahre je Bild, gerechnet wird immer Jahr für Jahr und bei der Erde in Schritten von 5 Mio. Jahren, der Verlauf bleibt also gleich.
+
 Im Gebirge merkt sich `ground` in `gRidge`, ob ein Bildpunkt auf einem Grat oder im Tal liegt. Danach richten sich Fels, Matten, Bergwald und Gletscherzungen in `screenCode`, alles nur gezeichnet.
 
 Riffe stehen im Deckkraft-Kanal von `lakeCube` (`reefFrag`): bis 0,5 Küstenriff, darüber der Abstand zur Mitte eines Atolls. Sandmeer, Kieswüste, Savanne und Steppe erkennt `screenCode` an der Farbe der Landschaft, deshalb dort die Farben aus `BIOME_COLORS` mitändern.

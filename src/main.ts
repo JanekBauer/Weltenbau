@@ -68,7 +68,8 @@ import { closeProvince, countyOf, openProvince, paintProvince } from './core/his
 import { Teller } from './core/history/teller';
 import { moveCity, paintFolk, paintRealm, placeCity, addFolk, settleFolk, MAX_FOLK } from './core/history/edit';
 import { NO_FOLK, NO_PROV, NO_REALM, alive, type Age } from './core/history/types';
-import { folkDialog, strideName } from './ui/hand';
+import { folkDialog } from './ui/hand';
+import { readSpeeds, spanName, tempoSlider } from './ui/tempo';
 import { Input, type WheelMode } from './ui/input';
 import { Overlay, ventsFor } from './ui/overlay';
 import { Panel } from './ui/panel';
@@ -220,19 +221,18 @@ time.addEventListener('change', () => refresh());
 const ERAS: [Era, string][] = [['erde', 'Erde'], ['voelker', 'Völker']];
 const eraButtons = ERAS.map(([e, text]) => h('button', { type: 'button', 'aria-pressed': 'false', title: `${text} (Z)`, onclick: () => setEra(e) }, text));
 const eras = h('div', { class: 'eras', role: 'group', 'aria-label': 'Was du gestaltest' }, ...eraButtons);
-const pace = h('select', { class: 'pace', 'aria-label': 'Wie die Zeit vergeht', onchange: () => { const v = pace.value; pace.blur(); if (v !== 'hand' && v !== 'auto') s.setPace(+v); byHand(v === 'hand'); } });
-const PACES: Record<Era, [string, string][]> = { erde: [['auto', 'Von selbst'], ['hand', 'Von Hand']], voelker: [['1', 'Langsam'], ['5', 'Normal'], ['25', 'Schnell'], ['hand', 'Von Hand']] };
+const pace = h('select', { class: 'pace', 'aria-label': 'Wie die Zeit vergeht', onchange: () => { const v = pace.value; pace.blur(); byHand(v === 'hand'); } }, h('option', { value: 'auto' }, 'Von selbst'), h('option', { value: 'hand' }, 'Von Hand'));
+Object.assign(s.speeds, readSpeeds(setting('tempo')));
+const tempo = tempoSlider(s, () => { setting('tempo', JSON.stringify(s.speeds)); });
 /** Schaltet zwischen Handbetrieb und selbst laufender Zeit um. */
 function byHand(on: boolean) {
   if (!s.world || on === !!s.world.self) return;
   // Mitten in einem Schritt gilt die Wahl, sobald er fertig ist
   if (s.busy !== 'nein') { wanted = 0; switchTo = on; return; }
   s.setByHand(on);
-  const years = on && st.era === 'voelker' && !!s.age;
-  if (years && !phone.matches && !st.page) { st.over = true; settle(); }
-  say(on ? `Ab jetzt rückt die Zeit nur auf Knopfdruck weiter.${years ? ' In der Seitenleiste stellst du ein, wie viele Jahre ein Schritt hat.' : ''}` : 'Ab jetzt läuft die Zeit wieder von selbst.', 8000);
+  say(on ? 'Ab jetzt rückt die Zeit nur auf Knopfdruck weiter. Wie weit ein Schritt geht, stellst du mit dem Regler in der Zeitleiste ein.' : 'Ab jetzt läuft die Zeit wieder von selbst.', 8000);
 }
-const dock = h('div', { class: 'dock', role: 'group', 'aria-label': 'Zeit' }, eras, hero, pace, play, skip, clock, h('div', { class: 'track' }, ticks, time, bands));
+const dock = h('div', { class: 'dock', role: 'group', 'aria-label': 'Zeit' }, eras, hero, pace, tempo.el, play, skip, clock, h('div', { class: 'track' }, ticks, time, bands));
 
 /** Aufgeschlagene Seiten für den Weg zurück */
 const trail: { page: Ref; top: number }[] = [];
@@ -478,17 +478,15 @@ function refresh() {
   document.title = `${w.name} – Weltenbau`;
   undo.disabled = !s.canUndo; redo.disabled = !s.canRedo;
   const people = st.era === 'voelker', A = s.age;
-  const mine = playing(), steps = mine || (!!w.self && (!people || !!A)), label = !free ? 'Anhalten' : mine ? 'Nächstes Jahr' : steps ? `${people ? strideName(s.stride) : '5 Mio. Jahre'} weiter` : !people ? 'Zeit laufen lassen' : A ? A.year === 1 ? 'Geschichte beginnen' : 'Geschichte weiter' : 'Völker erschaffen';
+  const mine = playing(), steps = mine || (!!w.self && (!people || !!A)), label = !free ? 'Anhalten' : mine ? 'Nächstes Jahr' : steps ? `${spanName(people ? s.speeds.stride : s.speeds.leap, people)} weiter` : !people ? 'Zeit laufen lassen' : A ? A.year === 1 ? 'Geschichte beginnen' : 'Geschichte weiter' : 'Völker erschaffen';
   setIcon(play, !free ? 'pause' : steps ? 'schritt' : 'start');
-  play.classList.toggle('step', steps && free); play.dataset.kurz = mine ? '+1' : people ? `+${s.stride}` : '+5';
+  play.classList.toggle('step', steps && free); play.dataset.kurz = mine ? '+1' : `+${people ? s.speeds.stride : s.speeds.leap}`;
   hero.hidden = skip.hidden = !mine; dock.classList.toggle('playing', mine); pace.hidden = mine; skip.disabled = !free;
   if (mine) drawHero(A!);
   play.disabled = people && free && !s.nature;
-  const hand = !!w.self, speeds = people ? A ? PACES.voelker : PACES.erde : PACES.erde;
-  if (pace.options.length !== speeds.length) pace.replaceChildren(...speeds.map(([v, n]) => h('option', { value: v }, n)));
-  if (document.activeElement !== pace) pace.value = hand ? 'hand' : speeds === PACES.erde ? 'auto' : String([1, 5, 25].includes(s.pace) ? s.pace : 5);
-  pace.disabled = s.busy !== 'nein' && (hand || s.busy !== 'erzählt') && !s.single;
-  for (const o of pace.options) o.disabled = o.value === 'hand' && s.busy !== 'nein' && !s.single;
+  if (document.activeElement !== pace) pace.value = w.self ? 'hand' : 'auto';
+  pace.disabled = !free && !s.single;
+  tempo.el.hidden = mine; tempo.update(people, !!w.self);
   play.lastChild!.textContent = label; play.setAttribute('aria-label', label);
   play.classList.toggle('running', !free);
   clock.textContent = s.busy === 'entsteht' ? `Die Welt entsteht, ${age(w.t)}` : !people ? age(w.t) : A ? `Jahr ${A.year}` : 'Noch keine Völker';
@@ -768,8 +766,8 @@ let switchTo: boolean | null = null;
 function stepOn() {
   if (playing() && s.busy === 'nein') { nextYear(); return; }
   if (s.busy !== 'nein') { wanted = Math.min(wanted + 1, 20); return; }
-  if (st.era === 'voelker') s.tellYears(s.stride);
-  else { if (s.age) say('Die Erde bewegt sich, damit endet die Geschichte der Völker. Rückgängig holt sie zurück.', 9000); s.run(1); }
+  if (st.era === 'voelker') s.tellYears(s.speeds.stride);
+  else { if (s.age) say('Die Erde bewegt sich, damit endet die Geschichte der Völker. Rückgängig holt sie zurück.', 9000); s.leap(); }
 }
 /* ---------- Herrscher-Modus ---------- */
 
