@@ -36,6 +36,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Städte, Namen und Schlachten auf der Karte antippen, zweimal tippen fährt näher heran
 - Flüsse, Gebirge, Meere, Seen, Wüsten, Wälder, Inseln und Vulkane tragen Namen aus der Sprache der Völker, die zuerst dort lebten. Jeder Ort hat eine Seite mit Länge oder Fläche, einem Vergleich mit der Erde und einer Erklärung, und jeder Name lässt sich ändern
 - Jede Erfindung hat eine Seite: was dahintersteckt, wer sie zuerst hatte, wie sie sich verbreitet hat und wie es auf der Erde war. Dazu die Ansicht Wissen auf der Karte
+- Reisen mit Tagebuch, Proviant und Vergleich der Fortbewegung, Ideen für Notizen passend zum Ort, Vorschau beim Schicksal
 - Rekorde der ganzen Geschichte, eine Suche in der Chronik und Vergleiche jedes Zeitalters mit der Erde, auch im Weltbuch
 - Jeder Krieg erzählt seinen Verlauf, die Karte nummeriert seine Schlachten, und jede Schlacht erklärt, warum sie so ausging
 - Jede Person hat einen geschriebenen Lebenslauf, jedes Haus einen Wahlspruch, eine Kurve seiner Macht und eine Liste verschwägerter Häuser

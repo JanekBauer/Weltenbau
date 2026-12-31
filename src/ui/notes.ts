@@ -1,6 +1,8 @@
 import type { Session } from '../app/session';
 import type { Note } from '../core/world';
 import { coords } from './describe';
+import { ideas } from './ideas';
+import { placesOf } from './places';
 import { h, icon } from './dom';
 
 /** Arten von Notizen: Name, Farbe und Zeichen auf der Karte. Die Nummern stehen in Weltdateien: nur hinten anfügen. */
@@ -28,6 +30,17 @@ export class NotePage {
   private kind = h('select', { id: 'nz-art' }, ...NOTE_KINDS.map(([t], i) => h('option', { value: i }, t)));
   private text = h('textarea', { id: 'nz-text', rows: 6, maxlength: 4000, placeholder: 'Was sollte man über diesen Ort wissen?' });
   private where = h('p', { class: 'meta' });
+  private turn = 0;
+  /** Hängt eine Idee an den Text, die zu diesem Ort passt. Jedes Tippen bringt die nächste, die erste ersetzt auch den leeren Titel. */
+  private think() {
+    const n = this.note, G = this.s.ground;
+    if (!n || !G) return;
+    const cell = this.s.sphere.locate(...n.at), L = placesOf(this.s), all = ideas(this.s.age, G, cell, L ? L.places.of(cell).flatMap((p) => L.names.get(p.id) ?? []) : []).filter((x) => !n.text.includes(x.text)), x = all[this.turn++ % Math.max(1, all.length)];
+    if (!x) return;
+    const fresh = !n.text && n.title === 'Neue Notiz';
+    this.change({ text: `${n.text}${n.text ? '\n\n' : ''}${x.text}`.slice(0, 4000), ...(fresh ? { title: x.title, kind: x.kind } : {}) });
+    this.update(this.id);
+  }
   private sheet: HTMLElement;
   private edits: HTMLButtonElement[];
   constructor(private s: Session, act: NoteActions) {
@@ -37,7 +50,7 @@ export class NotePage {
     kind.addEventListener('change', () => this.change({ kind: +kind.value }));
     text.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); text.blur(); } });
     text.addEventListener('change', () => this.change({ text: text.value }));
-    this.edits = [btn('Versetzen', () => act.move(this.id)), btn('Löschen', () => { const id = this.id; s.editNotes((l) => l.filter((x) => x.id !== id)); act.close(); act.said('Die Notiz ist gelöscht. Rückgängig holt sie zurück.'); })];
+    this.edits = [btn('Idee für diesen Ort', () => this.think()), btn('Versetzen', () => act.move(this.id)), btn('Löschen', () => { const id = this.id; s.editNotes((l) => l.filter((x) => x.id !== id)); act.close(); act.said('Die Notiz ist gelöscht. Rückgängig holt sie zurück.'); })];
     this.sheet = h('section', { class: 'place' }, h('header', {}, title, h('button', { type: 'button', class: 'icon', 'aria-label': 'Notiz schließen', onclick: () => act.close() }, icon('zu'))),
       this.where, h('div', { class: 'field' }, h('label', { for: 'nz-art' }, 'Art'), kind), h('div', { class: 'field' }, h('label', { for: 'nz-text' }, 'Text'), text),
       h('div', { class: 'buttons' }, btn('Hinsehen', () => this.note && act.look(this.note)), ...this.edits));

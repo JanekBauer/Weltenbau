@@ -13,7 +13,7 @@ const PORT = 1, SHORE = 4;
 
 export interface Stop { day: number; what: 'start' | 'stadt' | 'ablegen' | 'landen' | 'ziel'; city?: number; cell: number }
 export interface Danger { text: string; war?: number; /** 1 = lästig, 3 = lebensgefährlich */ weight: number }
-export interface Journey { cells: number[]; pts: { at: Vec3; sea: boolean }[]; days: number; km: number; seaKm: number; stops: Stop[]; dangers: Danger[]; realms: number[]; level: 0 | 1 | 2 }
+export interface Journey { cells: number[]; /** Tag der Ankunft in jeder Zelle */ when: number[]; pts: { at: Vec3; sea: boolean }[]; days: number; km: number; seaKm: number; stops: Stop[]; dangers: Danger[]; realms: number[]; level: 0 | 1 | 2 }
 
 export function travel(A: Age, G: Ground, from: number, to: number, wish: Wish): Journey | null {
   const { S } = G, n = S.n, pace = RIDES[wish.ride][1], road = new Uint8Array(n), port = new Uint8Array(n);
@@ -80,5 +80,5 @@ export function travel(A: Age, G: Ground, from: number, to: number, wish: Wish):
   if (volcano) dangers.push({ text: 'Der Weg führt an einem Vulkan vorbei.', weight: 1 });
   dangers.sort((a, b) => b.weight - a.weight);
   const load = dangers.reduce((a, x) => a + x.weight, 0);
-  return { cells, pts, days: D[to], km: len, seaKm, stops, dangers, realms: [...new Set(realms)], level: dangers.some((x) => x.weight === 3) || load > 6 ? 2 : load > 1 ? 1 : 0 };
+  return { cells, when: cells.map((c) => D[c]), pts, days: D[to], km: len, seaKm, stops, dangers, realms: [...new Set(realms)], level: dangers.some((x) => x.weight === 3) || load > 6 ? 2 : load > 1 ? 1 : 0 };
 }
