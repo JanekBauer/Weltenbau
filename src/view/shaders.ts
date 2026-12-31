@@ -94,6 +94,9 @@ void main() {
   float bank = 0.5 + (1.0 - far) * length(at) / max(far, 0.02) / ${(2 * LAKE_REACH).toFixed(1)};
   o = vSide.z < 0.0 ? vec4(0.0, bank, 0.0, 1.0) : vec4(bank, 0.0, 0.0, 1.0);
 }`;
+/** Farbe des Flusswassers im blauen Kanal der Seen: 0,25 schwarz, 0,5 klar, 0,75 milchig, 1 trüb */
+export const dyeFrag = `${HEAD}
+in vec4 vSide; out vec4 o; void main() { o = vec4(0.0, 0.0, (vSide.x + 1.0) * 0.25, 1.0); }`;
 /** Schein einer Stadt bei Nacht: `side` = Platz im Quadrat und Stärke */
 export const lightFrag = `${HEAD}
 in vec4 vSide; out vec4 o;
@@ -500,8 +503,8 @@ void main() {
           vec3 bog = mix(lay, lay * vec3(0.62, 0.95, 0.80), warm) * (1.0 + 0.16 * g2.y);
           bog = mix(bog, bog * vec3(0.80, 0.98, 0.74), smoothstep(0.0, 0.5, g.z));
           // Verbogene Ufer, sonst zeichnen sich die Würfel des Rauschens ab
-          vec3 w = d + g3.yzw * 0.0005; vec4 g4 = noise(TURN * (d + noise(TURN * d * 4000.0).yzw * 0.00016) * 1900.0);
-          float soft = clamp(300.0 / gScale, 0.05, 0.25), pool = big * smoothstep(0.40 - soft, 0.40 + soft, noise(TURN * w * 300.0 + 7.0).x * 0.8 + 0.3 * g3.x) + small * smoothstep(0.42 - soft, 0.42 + soft, g4.x);
+          vec3 w = d + g3.yzw * 0.0005 + noise(TURN * d * 520.0 + 1.0).yzw * 0.0017; vec4 g4 = noise(TURN * (d + noise(TURN * d * 4000.0).yzw * 0.00016) * 1900.0);
+          float soft = clamp(300.0 / gScale, 0.05, 0.25), pool = big * smoothstep(0.40 - soft, 0.40 + soft, 0.62 * noise(TURN * w * 300.0 + 7.0).x + 0.62 * noise(TURN * TURN * w * 410.0 + 2.0).y + 0.25 * g3.x) + small * smoothstep(0.42 - soft, 0.42 + soft, g4.x);
           bog = mix(bog, mix(vec3(0.20, 0.33, 0.38), vec3(0.15, 0.27, 0.26), warm), min(pool, 1.0) * 0.78) * (1.0 - 0.08 * (1.0 - big));
           lay = mix(lay, bog, moor);
         }
@@ -579,9 +582,15 @@ void main() {
     float loops = 1.0 - 0.75 * smoothstep(250.0, 1400.0, above);
     vec3 rd = TURN * d * (0.62 / uCell);
     vec3 rw = bend(d, wildness(d)) + (noise(rd * 1.7 + 11.0).yzw * 0.08 + noise(rd * 4.6).yzw * 0.028) * uCell * loops;
+    // Aus der Nähe kommen engere Schlingen dazu, wie beim Mississippi je etwa zehnmal so lang wie der Fluss breit
+    loops *= loops;
+    rw += (noise(TURN * d * 190.0 + 4.0).yzw * 0.0017 * smoothstep(300.0, 900.0, uScale) + noise(d * 430.0 + 8.0).yzw * 0.0007 * smoothstep(900.0, 2200.0, uScale)) * loops;
     // Wo die Verbiegung das Bild streckt, würde auch der Fluss breiter. Die Streckung wird deshalb herausgerechnet.
-    float stretch = clamp(min(length(dFdx(rw)), length(dFdy(rw))) / px, 0.3, 1.4);
-    vec4 rv = texture(uRiver, rw);
+    // Es zählt nur die Richtung quer zum Fluss.
+    vec4 rv = texture(uRiver, rw); vec3 dx = dFdx(rw), dy = dFdy(rw); vec2 aside = rv.rg * 255.0 - 128.0;
+    float stretch = min(length(dx), length(dy)) / px;
+    if (length(aside) > 1.5) { aside = normalize(aside); vec3 re = normalize(vec3(rw.z, 0.0, -rw.x)), over = re * aside.x + cross(normalize(rw), re) * aside.y; stretch = length(vec2(dot(dx, over), dot(dy, over))) / px; }
+    stretch = clamp(stretch, 0.2, 1.6);
     if (rv.a > 0.02) {
       float big = rv.b * 3.0, away = 1.0 - rv.a, exact = length((rv.rg * 255.0 - 128.0) / 127.0);
       // Wo zwei Flüsse zusammenkommen, heben sich die Richtungen auf. Weiter als einen Texel darf der genaue Abstand deshalb nicht vom groben abweichen,
@@ -592,11 +601,23 @@ void main() {
       // Widersprechen sich die vier Nachbartexel, zählt deshalb der Abstand zur Geraden, die jeder für sich kennt.
       if (uScale > 1500.0 && abs(d.y) < 0.99) { vec2 sharp = nearRiver(normalize(rw)); if (sharp.x < 1.0) off = mix(off, max(sharp.x, off * (1.0 - sharp.y)), smoothstep(1500.0, 2600.0, uScale)); }
       float dist = off * uRiverKm / (6371.0 * px * stretch);
-      float wide = max(0.45 + 0.75 * big, (1.2 + 2.6 * big * big) / (6371.0 * px) * 0.5);
+      // Die Breite wächst mit der Wurzel der Wassermenge
+      float wide = max(0.4 + 0.75 * big, (0.9 + 0.75 * pow(10.0, 0.45 * big)) / (6371.0 * px) * 0.5);
       float show = smoothstep(-0.25, 0.25, big - 0.9 + 0.75 * log2(max(uScale, 60.0) / 420.0));
       float a = (1.0 - smoothstep(wide - 0.6, wide + 0.6, dist)) * show * uDetail;
       // In der Salzpfanne versickert der Fluss
       a *= 1.0 - smoothstep(-3.0, 9.0, pan);
+      if (uStyle == 0 && !thematic) {
+        if (uLayer == 4 && show > 0.0) {
+          // In trockenem Land säumt ein grüner Streifen den Fluss, wie am Nil
+          float side = off * uRiverKm + 5.0 * noise(TURN * d * 520.0).x + 2.0 * noise(d * 1700.0).y, lush = smoothstep(0.42, 0.14, air.b) * smoothstep(6.0, 12.0, warmest) * (1.0 - snow);
+          col = mix(col, vec3(0.38, 0.56, 0.24) * (0.94 + 0.12 * noise(d * 2600.0).z), 0.8 * lush * show * uLayerMix * (1.0 - smoothstep(3.0 + 2.5 * big, 6.0 + 4.0 * big, side)));
+        }
+        float dye = texture(uLake, rw).b * 4.0 - 1.0;
+        if (dye > -0.5) river = dye < 1.0 ? mix(vec3(0.12, 0.23, 0.28), river, max(dye, 0.0)) : dye < 2.0 ? mix(river, vec3(0.30, 0.60, 0.66), dye - 1.0) : mix(vec3(0.30, 0.60, 0.66), vec3(0.56, 0.50, 0.34), dye - 2.0);
+        // Am Ufer liegt ein dunkler Saum, zur Mitte hin spiegelt sich der Himmel
+        river *= mix(1.0, 0.80 + 0.30 * smoothstep(0.0, wide * 0.6, wide - dist), smoothstep(1.6, 3.5, wide));
+      }
       col = mix(col, river, a * (uLayer > 0 && uLayer < 4 ? 1.0 - 0.45 * uLayerMix : 1.0) * (1.0 - 0.7 * snow));
     }
   }

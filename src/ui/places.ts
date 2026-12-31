@@ -10,6 +10,7 @@ import { namePlaces, type PlaceNames } from '../core/placenames';
 import { PLACE_WORDS, PlaceKind as K, findPlaces, isWater, type Place, type Places } from '../core/places';
 import { hashStr } from '../core/random';
 import { R2D, toLonLat, type Vec3 } from '../core/vec';
+import { WATER_NAMES, waters } from '../core/waters';
 import { Volcano } from '../core/volcanoes';
 import { continentHeight, shapeText } from './shapetexts';
 import { climateWhy, coords, why } from './describe';
@@ -36,6 +37,15 @@ export const PLACE_TONES = ['#8a7a55', '#8a7a55', '#2f6f94', '#2f7fa3', '#3d92b3
 
 /* ---------- Vergleiche mit der Erde ---------- */
 
+const WATER_TEXTS = [
+  'Sein Wasser ist dunkel wie Tee, so wie im Rio Negro. Es kommt aus Mooren und sumpfigen Wäldern, wo abgestorbene Blätter es färben. Es ist sauer und enthält kaum Schlamm.',
+  'Sein Wasser ist klar. Wald und Gras halten den Boden fest, und in Seen setzt sich ab, was der Regen doch mitnimmt.',
+  'Sein Wasser ist milchig blaugrün. Gletscher zerreiben Fels zu feinem Mehl, das lange im Wasser schwebt und das Licht streut.',
+  'Sein Wasser ist braun und trüb. Es trägt Schlamm aus steilen Bergen und aus Land mit wenig Pflanzen, so wie der Gelbe Fluss. Bei Hochwasser bleibt dieser Schlamm auf den Feldern liegen und düngt sie.',
+];
+const seen = new WeakMap<object, Uint8Array>();
+/** Wasserfarbe je Zelle, siehe core/waters.ts */
+function waterOf(s: Session): Uint8Array { let t = seen.get(s.nature!); if (!t) seen.set(s.nature!, (t = waters(s.sphere, s.world.f.height, s.world.sea, s.nature!))); return t; }
 const RIVERS: [number, string][] = [[346, 'die Themse'], [777, 'die Seine'], [1012, 'die Loire'], [1233, 'der Rhein'], [2888, 'die Donau'], [3645, 'die Wolga'], [4700, 'der Kongo'], [6400, 'der Amazonas'], [6650, 'der Nil']];
 const LANDS: [number, string][] = [[8300, 'Kreta'], [25500, 'Sizilien'], [83700, 'Irland'], [100000, 'Island'], [218600, 'Großbritannien'], [592500, 'Madagaskar'], [773800, 'Neuguinea'], [2108000, 'Grönland'], [7.7e6, 'Australien'], [10.2e6, 'Europa'], [17.8e6, 'Südamerika'], [30.4e6, 'Afrika'], [44.6e6, 'Asien']];
 const SEAS: [number, string][] = [[138000, 'die Adria'], [377000, 'die Ostsee'], [575000, 'die Nordsee'], [2510000, 'das Mittelmeer'], [4791000, 'das Korallenmeer']];
@@ -70,8 +80,13 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     if (alike(RIVERS, p.length, 'lang')) facts.push(['Zum Vergleich', alike(RIVERS, p.length, 'lang')]);
     facts.push(['Wasser an der Mündung', `${about(q)} m³ je Sekunde`], ['Einzugsgebiet', km2(p.area)], ['Quelle', `${tens(H(a))} m hoch`]);
     facts.push(['Mündung', to ? link(to) : lake[b] === 3 ? 'Salzpfanne' : 'Meer']);
+    const tone = waterOf(s), hue = tone[b];
+    facts.push(['Farbe des Wassers', WATER_NAMES[hue]]);
     if (into.length) facts.push(['Nebenflüsse', stack(longest(into, 6))]);
     text.push(lake[b] === 3 ? 'Der Fluss erreicht nie ein Meer. In der trockenen Luft verdunstet sein Wasser in einer Salzpfanne, und das mitgeführte Salz bleibt zurück.' : to?.kind === K.Fluss ? `Er ist ein Nebenfluss. Wo zwei Flüsse sich treffen, behält der wasserreichere seinen Namen.` : '');
+    text.push(WATER_TEXTS[hue]);
+    const other = into.find((x) => tone[x.cells[x.cells.length - 1]] !== hue && flow[x.cells[x.cells.length - 1]] > q * 0.15 && L.names.has(x.id));
+    if (other) text.push(`Der Nebenfluss ${L.names.get(other.id)} bringt anderes Wasser mit: ${WATER_NAMES[tone[other.cells[other.cells.length - 1]]]}. Oft fließen zwei solche Ströme noch viele Kilometer nebeneinander her, ehe sie sich mischen, so wie Rio Negro und Rio Solimões bei Manaus.`);
     // Leopold und Wolman: Oberhalb eines Gefälles von 0,0125·Q^−0,44 teilt sich ein Fluss in Arme, darunter windet er sich.
     // Die Höhen der Zellen sind grob, deshalb zählt erst das gut Doppelte als steil.
     text.push(fall > 0.03 * q ** -0.44 ? 'Im Unterlauf hat er für seine Wassermenge viel Gefälle. Solche Flüsse führen Kies mit und teilen sich in viele flache Arme, die nach jedem Hochwasser anders liegen.' : 'Im Unterlauf fällt er kaum noch. Solche Flüsse winden sich in Schleifen, die am Außenufer wandern. Eine Schleife ist dabei meist etwa zehnmal so lang wie der Fluss breit.');
