@@ -105,7 +105,7 @@ export interface World {
   named?: Named[];
   /** Eigener Kalender, fehlt er, zählt die Welt nur Jahre */
   calendar?: Calendar;
-  /** Handbetrieb: Nur was hier steht, geschieht noch von selbst. Fehlt die Liste, läuft alles von selbst. */
+  /** Handbetrieb: Die Zeit rückt nur auf Knopfdruck weiter. Darin stehen alle Kräfte, die bei einem Schritt wirken. Fehlt die Liste, läuft die Zeit von selbst. */
   self?: Power[];
   f: Fields;
 }

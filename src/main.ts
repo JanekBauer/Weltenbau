@@ -60,7 +60,6 @@ import { ROLEPLAY } from './core/features';
 import { portrait } from './ui/portrait';
 import { Stage, pips } from './ui/stage';
 import { MOST_WILL, waiting } from './core/history/me';
-import { POWERS } from './core/powers';
 import { plain, type Ref } from './ui/storytext';
 import { Ticker } from './ui/ticker';
 import { rulerOf } from './core/history/persons';
@@ -231,9 +230,10 @@ function byHand(on: boolean) {
   if (!s.world || on === !!s.world.self) return;
   // Mitten in einem Schritt gilt die Wahl, sobald er fertig ist
   if (s.busy !== 'nein') { wanted = 0; switchTo = on; return; }
-  s.setSelf(on ? [] : undefined);
-  if (on && !phone.matches && !st.page) { st.over = true; settle(); }
-  say(on ? 'Ab jetzt rückt die Zeit nur auf Knopfdruck weiter. In der Seitenleiste stellst du ein, was dabei von selbst geschehen darf.' : 'Ab jetzt läuft wieder alles von selbst.', 8000);
+  s.setByHand(on);
+  const years = on && st.era === 'voelker' && !!s.age;
+  if (years && !phone.matches && !st.page) { st.over = true; settle(); }
+  say(on ? `Ab jetzt rückt die Zeit nur auf Knopfdruck weiter.${years ? ' In der Seitenleiste stellst du ein, wie viele Jahre ein Schritt hat.' : ''}` : 'Ab jetzt läuft die Zeit wieder von selbst.', 8000);
 }
 const dock = h('div', { class: 'dock', role: 'group', 'aria-label': 'Zeit' }, eras, hero, pace, play, skip, clock, h('div', { class: 'track' }, ticks, time, bands));
 
@@ -846,9 +846,6 @@ function openRole(who?: number) {
   if (who === undefined && playing()) { openPage({ kind: 'spiel', id: 0 }); return; }
   heroDialog(s, () => {
     trail.length = 0; st.trip = null; setTool('ansehen'); setLayer('reiche');
-    // Im Handbetrieb stünde die Welt um die Figur herum sonst still
-    const all = POWERS.filter((p) => !p.earth).map((p) => p.id);
-    if (s.world.self && all.some((p) => !s.world.self!.includes(p))) { s.setSelf([...new Set([...s.world.self, ...all])]); say('Damit die Welt um dich herum lebt, geschieht bei den Völkern jetzt wieder alles von selbst.', 9000); }
     const A = s.age!, r = A.play?.seat ?? role(A)?.p.at ?? -1;
     openPage({ kind: 'spiel', id: 0 });
     if (r >= 0 && A.realms[r]) fly(s.sphere.at(A.cities[A.realms[r].capital].cell), Math.max(cam.scale, 500));

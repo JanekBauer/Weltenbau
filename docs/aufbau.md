@@ -137,6 +137,10 @@ Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazona
 
 `core/peaks.ts` findet Gipfel und Pässe: Das Land taucht von oben nach unten auf, und wo zwei Inseln zusammenwachsen, liegt die Scharte. Ein Gipfel braucht 350 m Schartenhöhe (`RISE`), der höchste Berg eines Gebirges nur 100 m. Benannt wird nur, was in einem Gebirge liegt. Beide stehen in `findPlaces` hinter den kurzen Flüssen, damit ältere Namen gleich bleiben. `ui/peaktexts.ts` schreibt die Seiten und zeichnet die Silhouette.
 
+`ui/groundtexts.ts` beschreibt Wälder, Wüsten, Sümpfe und Meere aus Klima, Gestein und Gewässern, `ui/groundviews.ts` zeichnet sie. Alles sind Schätzungen aus vorhandenen Daten, die Simulation liest sie nicht. Baumzahlen folgen Crowther und andere 2015, Torf Hugelius und andere 2020. Das Salz eines Binnenmeers hängt an Regen, Flüssen und Verdunstung (`waterOf`), auch `depthText` nimmt diesen Wert.
+
+`ui/openland.ts` macht dasselbe für Eis, Grasland, Tundra und Riffe (`PlaceKind` 20 bis 23). Sie stehen wie die Hartlaubwälder ganz am Ende von `findPlaces`, damit ältere Namen gleich bleiben. `isMark` nennt die Arten, die nur ein Zeichen und keine Fläche haben. Die Eisdicke folgt aus der Breite (Nye), der Dauerfrost aus der Mitteltemperatur mit 25 °C je Kilometer Tiefe.
+
 ## Geschichte
 
 Eine Geschichte (`Story`) gehört zu genau einem Weltalter. Läuft die Erde weiter, endet sie. `Age` ist der Stand eines Jahres, `Historian.year()` rechnet das nächste:
@@ -289,9 +293,9 @@ Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichs
 
 ## Handbetrieb
 
-`World.self` fehlt, wenn alles von selbst läuft. Steht dort eine Liste, ist der Handbetrieb an, und nur die genannten Kräfte aus `core/powers.ts` wirken bei einem Schritt mit; bei leerer Liste vergeht nur Zeit. Tektonik und Geschichte fragen jede Kraft über `runs(self)` ab. Ohne `self` muss die Rechnung genau dasselbe ergeben wie vorher, der Zufall darf sich also nicht verschieben. Neue Regeln der Simulation brauchen eine Kraft, die sie an- und ausschaltet.
+„Von Hand“ betrifft nur die Zeit: Sie rückt auf Knopfdruck einen Schritt weiter, und dabei geschieht dasselbe wie sonst auch. Häkchen für einzelne Kräfte gibt es auf Janeks Wunsch nicht mehr.
 
-`ROLES` in `ui/hand.ts` sind fertige Aufteilungen für die Völker: Genannt ist, was der Spieler selbst entscheidet, alle übrigen Kräfte laufen.
+`World.self` fehlt, wenn die Zeit von selbst läuft. Steht dort eine Liste, ist der Handbetrieb an. Sie enthält immer alle Kräfte aus `core/powers.ts` (`everything`), auch wenn eine ältere Datei weniger nennt (`readPowers`). Tektonik und Geschichte fragen jede Kraft über `runs(self)` ab, damit Tests Kräfte einzeln laufen lassen können. Mit allen Kräften muss die Rechnung genau dasselbe ergeben wie ohne `self`. Neue Regeln der Simulation brauchen eine Kraft.
 
 Im Gebirge merkt sich `ground` in `gRidge`, ob ein Bildpunkt auf einem Grat oder im Tal liegt. Danach richten sich Fels, Matten, Bergwald und Gletscherzungen in `screenCode`, alles nur gezeichnet.
 

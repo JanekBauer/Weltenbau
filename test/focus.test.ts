@@ -16,7 +16,8 @@ const N = buildNature(S, { cells: S.n, seed: w.seed, f: w.f, sea: 0, params: w.c
 // Die Tests laufen ohne Browser. Es genügt mitzuschreiben, welche Nummern die Legende vergibt.
 let ids: string[] = [];
 beforeAll(() => {
-  const make = (): unknown => ({ style: {}, setAttribute(k: string, v: string) { if (k === 'data-mark') ids.push(v); }, append() {}, addEventListener() {}, replaceChildren() {}, after() {}, prepend() {} });
+  const pen: unknown = new Proxy({}, { get: () => () => pen, set: () => true });
+  const make = (): unknown => ({ style: {}, setAttribute(k: string, v: string) { if (k === 'data-mark') ids.push(v); }, append() {}, addEventListener() {}, replaceChildren() {}, after() {}, prepend() {}, getContext: () => pen });
   (globalThis as Record<string, unknown>).document = { createElement: make, createElementNS: make };
 });
 const act = { open() {}, look() {}, mark() {} } as unknown as LegendActions;
