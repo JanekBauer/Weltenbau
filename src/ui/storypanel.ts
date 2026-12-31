@@ -1,3 +1,4 @@
+import { cityLand, landSection } from './landtexts';
 import { eraText, when } from './calendar';
 import type { Session } from '../app/session';
 import { conquer, crown, decree, giveCity, removeCity, settleWar } from '../core/history/edit';
@@ -316,7 +317,7 @@ export class StoryPanel {
       h('section', {}, h('h2', {}, 'Über das Reich'), h('p', {}, `${GOVS[r.gov]}: ${govText(r).text} ${govText(r).effect}`), h('p', { class: 'hint' }, `Auf der Erde: ${govText(r).earth}`),
         areaLike(km(r.cells)) ? h('p', {}, `${areaLike(km(r.cells))}. ${r.pop > 0 ? `Auf einem Quadratkilometer leben im Schnitt ${short(r.pop / km(r.cells))} Menschen.` : ''}`) : '', fought ? h('p', {}, fought) : '', curve(life.list) ?? '', high),
       ...(lately.length ? [h('section', {}, h('h2', {}, 'Zuletzt'), h('ol', { class: 'events chron' }, ...lately.map((e) => h('li', { class: `w${e.weight}` }, h('button', { type: 'button', class: 'when', title: 'Dort hinsehen', onclick: () => this.act.look(s.sphere.at(e.cell)) }, String(e.year)), h('p', {}, ...rich(A, e.text, this.act.open))))))] : []),
-      ...mixSection(this, A, r),
+      ...mixSection(this, A, r), ...landSection(s, A, (c) => A.owner[c] === r.id, this.act.open),
       ...court(this, A, r),
       h('section', {}, h('h2', {}, 'Nachbarn'), ...(ties.some((x) => x.t.pact) ? [h('p', { class: 'hint' }, 'Ein Vertrag senkt den Zoll zwischen zwei Reichen von 15 auf 4 %. Verbündete helfen einander außerdem im Krieg.')] : []), ...(ties.length ? ties.map(relation) : [h('p', { class: 'hint' }, 'Noch kein Kontakt zu anderen Reichen.')]), ...(ties.length ? [h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => spyDialog(s, r.id, ties.map((t) => t.o.id), (t) => this.act.said?.(t)) }, 'Spion aussenden')] : [])),
       h('section', {}, h('h2', {}, 'Städte'), ...this.long('mehr-staedte', C.map((c) => h('button', { type: 'button', class: 'realmrow', onclick: () => this.act.open({ kind: 'stadt', id: c.id }) }, h('span', {}, c.name + (c.id === r.capital ? ' (Hauptstadt)' : '')), h('b', {}, people(c.pop)))))),
@@ -346,7 +347,7 @@ export class StoryPanel {
         this.act.plan && h('button', { type: 'button', class: 'primary', onclick: () => this.act.plan!(c.id) }, 'Stadtplan öffnen'),
         this.mine(c) && h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.desk?.('bauen', c.id) }, 'Hier bauen und verwalten'),
         h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => this.act.trip?.(c.id) }, 'Reise von hier planen')),
-      h('section', {}, h('h2', {}, 'Über die Stadt'), ...cityStory(A, s.ground, c, s.nature?.land.rock[c.cell]).map((t) => h('p', {}, t)), curve(popCurve(s.story!.frames, A, c.id)) ?? ''),
+      h('section', {}, h('h2', {}, 'Über die Stadt'), ...cityStory(A, s.ground, c, s.nature?.land.rock[c.cell]).map((t) => h('p', {}, t)), ...cityLand(s, c.cell).map((t) => h('p', {}, t)), curve(popCurve(s.story!.frames, A, c.id)) ?? ''),
       ...(c.wonder && WONDER_TEXTS[c.wonder] ? [h('section', {}, h('h2', {}, c.wonder), h('p', {}, WONDER_TEXTS[c.wonder].text), h('p', { class: 'hint' }, `Auf der Erde: ${WONDER_TEXTS[c.wonder].earth}`))] : []),
       ...(c.works ? [h('section', {}, h('h2', {}, 'Bauten'), h('ul', { class: 'built' }, ...worksOf(c).map(([k, n]) => h('li', {}, WORKS[k].name, pips(n, WORKS[k].most, 'Stufe')))))] : []),
       h('section', {}, h('h2', {}, 'Markt'),
