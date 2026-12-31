@@ -28,6 +28,7 @@ export function woodSheet(): HTMLCanvasElement {
 }
 
 export const woodVert = `${HEAD}
+#define RELIEF
 in vec3 position;
 uniform samplerCube uHeight, uPlate, uRiver, uLake, uLight; uniform float uFields; uniform sampler3D uNoise;
 uniform float uSea, uDetail, uCell, uLift, uFocal, uNear, uFar, uMesh, uGlyphStep, uRiverKm, uDist, uReach, uTall; uniform int uFirst, uAcross; uniform float uLon;
