@@ -1,4 +1,6 @@
 import { ROCK_NAMES, Rock } from '../core/rocks';
+import { SOIL_NAMES } from '../core/soils';
+import { SOIL_COLORS, soilsOf } from './climatetexts';
 import { faunaRows, lifeOf } from './wildtexts';
 import { ROCK_COLORS } from './rocktexts';
 import type { Session } from '../app/session';
@@ -97,6 +99,10 @@ export const TOPICS: Topic[] = [
   { key: 'gestein', group: 'Erde', name: 'Gesteine', table: (s) => {
     const a = areas(s, s.nature?.land.rock ?? [], (c) => s.nature!.land.rock[c] > 0);
     return { title: 'Gesteine nach Fläche', unit: 'km²', parts: ROCK_NAMES.slice(1).map((name, i) => ({ name, color: i + 1 === Rock.Salz ? '#b9c6c8' : ROCK_COLORS[i + 1], value: a[i + 1] ?? 0 })) };
+  } },
+  { key: 'bodenart', group: 'Erde', name: 'Bodenarten', table: (s) => {
+    const l = s.nature ? soilsOf(s.sphere, s.world, s.nature) : [], a = areas(s, l, (c) => l[c] > 0);
+    return { title: 'Bodenarten nach Fläche', unit: 'km²', parts: SOIL_NAMES.slice(1).map((name, i) => ({ name, color: name === 'Eis' ? '#cfdfe6' : SOIL_COLORS[i + 1], value: a[i + 1] ?? 0 })) };
   } },
   { key: 'tierwelt', group: 'Erde', name: 'Tierreiche', table: (s) => {
     const L = lifeOf(s), rows = faunaRows(s);
