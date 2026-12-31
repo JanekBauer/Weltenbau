@@ -1,0 +1,178 @@
+/** Seiten für Flüsse, Gebirge, Meere und alles andere, was die Natur hervorbringt und einen Namen trägt. */
+import type { Session } from '../app/session';
+import { alive, type Age } from '../core/history/types';
+import { Zone } from '../core/climate';
+import { Biome } from '../core/land';
+import { namePlaces, type PlaceNames } from '../core/placenames';
+import { PLACE_WORDS, PlaceKind as K, findPlaces, type Place, type Places } from '../core/places';
+import { hashStr } from '../core/random';
+import { R2D, toLonLat, type Vec3 } from '../core/vec';
+import { Volcano } from '../core/volcanoes';
+import { climateWhy, coords, why } from './describe';
+import { h, icon, nf } from './dom';
+import { names as listed, type Open } from './storytext';
+
+export interface Atlasse extends PlaceNames { places: Places }
+const found = new WeakMap<object, { sea: number; places: Places }>(), named = new WeakMap<Places, { first?: Age; own: unknown; seed: string; out: Atlasse }>();
+/** Orte und Namen der gezeigten Welt. Gesucht wird nur neu, wenn sich die Natur geändert hat. */
+export function placesOf(s: Session): Atlasse | null {
+  const N = s.nature, w = s.world;
+  if (!N || !w || N.climate.rain.length !== w.cells || s.busy === 'entsteht' || s.busy === 'läuft') return null;
+  let P = found.get(N);
+  if (!P || P.sea !== w.sea) found.set(N, (P = { sea: w.sea, places: findPlaces(s.sphere, w, N) }));
+  const first = s.story?.frames.find((f) => f.cultures.length) ?? s.age, old = named.get(P.places);
+  if (old && old.first?.cultures === first?.cultures && old.own === w.named && old.seed === w.seed) return old.out;
+  const out = { places: P.places, ...namePlaces(P.places, s.sphere, hashStr(w.seed), first, w.named) };
+  named.set(P.places, { first, own: w.named, seed: w.seed, out });
+  return out;
+}
+export const unnamed = (p: Place) => `${PLACE_WORDS[p.kind]} ohne Namen`;
+export const titleOf = (A: Atlasse, p: Place) => A.names.get(p.id) ?? unnamed(p);
+export const PLACE_TONES = ['#8a7a55', '#8a7a55', '#2f6f94', '#2f7fa3', '#3d92b3', '#2f7fa3', '#7a4a2a', '#c99a3f', '#3b7a48', '#5a7d5f', '#b4452a'];
+
+/* ---------- Vergleiche mit der Erde ---------- */
+
+const RIVERS: [number, string][] = [[346, 'die Themse'], [777, 'die Seine'], [1012, 'die Loire'], [1233, 'der Rhein'], [2888, 'die Donau'], [3645, 'die Wolga'], [4700, 'der Kongo'], [6400, 'der Amazonas'], [6650, 'der Nil']];
+const LANDS: [number, string][] = [[8300, 'Kreta'], [25500, 'Sizilien'], [83700, 'Irland'], [100000, 'Island'], [218600, 'Großbritannien'], [592500, 'Madagaskar'], [773800, 'Neuguinea'], [2108000, 'Grönland'], [7.7e6, 'Australien'], [10.2e6, 'Europa'], [17.8e6, 'Südamerika'], [30.4e6, 'Afrika'], [44.6e6, 'Asien']];
+const SEAS: [number, string][] = [[138000, 'die Adria'], [377000, 'die Ostsee'], [575000, 'die Nordsee'], [2510000, 'das Mittelmeer'], [4791000, 'das Korallenmeer']];
+const LAKES: [number, string][] = [[536, 'der Bodensee'], [5650, 'der Vänern in Schweden'], [17700, 'der Ladogasee'], [31700, 'der Baikalsee'], [59900, 'der Victoriasee'], [82100, 'der Obere See in Nordamerika'], [380000, 'das Kaspische Meer']];
+const DESERTS: [number, string][] = [[81000, 'die Namib'], [140000, 'die Atacama'], [350000, 'die Karakum'], [900000, 'die Kalahari'], [1295000, 'die Gobi'], [2330000, 'die Arabische Wüste'], [9200000, 'die Sahara']];
+const PEAKS: [number, string][] = [[1141, 'der Brocken'], [2962, 'die Zugspitze'], [4806, 'der Montblanc'], [5895, 'der Kilimandscharo'], [6961, 'der Aconcagua'], [8849, 'der Mount Everest']];
+/** „etwa so lang wie die Donau“. Leer, wenn auf der Erde nichts Vergleichbares in der Liste steht. */
+export function alike(list: [number, string][], v: number, word: string): string {
+  const near = list.reduce((a, b) => (Math.abs(Math.log(b[0] / v)) < Math.abs(Math.log(a[0] / v)) ? b : a)), f = v / near[0];
+  if (f > 0.8 && f < 1.25) return `etwa so ${word} wie ${near[1]}`;
+  return f >= 1.25 && f < 5 ? `${f < 1.75 ? 'anderthalbmal' : ['', '', 'doppelt', 'dreimal', 'viermal', 'fünfmal'][Math.round(f)]} so ${word} wie ${near[1]}` : f > 0.4 && f <= 0.8 ? `${f < 0.6 ? 'halb' : 'nicht ganz'} so ${word} wie ${near[1]}` : '';
+}
+const about = (n: number) => nf.format(+n.toPrecision(2)), km2 = (n: number) => (n >= 1e6 ? `${nf.format(+(n / 1e6).toPrecision(2))} Mio. km²` : `${about(n)} km²`), tens = (n: number) => nf.format(Math.round(n / 10) * 10);
+const FOREST: Partial<Record<number, string>> = {
+  [Biome.Regenwald]: 'Es ist das ganze Jahr warm und nass. Die Nährstoffe stecken in den Pflanzen und kaum im Boden, deshalb werden gerodete Felder schnell karg.',
+  [Biome.Trockenwald]: 'In der Trockenzeit werfen die Bäume ihr Laub ab, um Wasser zu sparen. Mit dem ersten Regen treiben sie neu aus.',
+  [Biome.Laubwald]: 'Das Laub der Bäume verrottet jedes Jahr zu Humus. Wo solche Wälder gerodet werden, entsteht gutes Ackerland.',
+  [Biome.Mischwald]: 'Laubbäume und Nadelbäume wachsen nebeneinander, weil die Winter kalt, aber die Sommer lang genug sind.',
+  [Biome.Nadelwald]: 'Nadeln überstehen Frost und Schnee, und die Bäume können im kurzen Sommer sofort wachsen. Der Boden ist sauer und für Felder schlecht.',
+};
+
+/** Zahlen und Erklärung zu einem Ort */
+function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, string | Node][]; text: string[] } {
+  const N = s.nature!, w = s.world, H = (c: number) => w.f.height[c] - w.sea, S = s.sphere, { flow, lake } = N.rivers, link = (q: Place) => h('button', { type: 'button', class: 'ref', onclick: () => open({ kind: 'natur', id: q.id }) }, titleOf(L, q));
+  const mean = (f: (c: number) => number) => p.cells.reduce((a, c) => a + f(c), 0) / p.cells.length, facts: [string, string | Node][] = [], text: string[] = [], mine = new Set(p.cells);
+  const top = p.cells.reduce((a, b) => (H(b) > H(a) ? b : a)), rivers = L.places.list.filter((q) => q.kind === K.Fluss), stack = (l: Place[]) => h('span', { class: 'stack' }, ...l.map(link));
+  const longest = (l: Place[], n = 4) => [...l].sort((a, b) => b.length - a.length).slice(0, n), into = rivers.filter((q) => q.into === p.id);
+  const size = (list: [number, string][]) => facts.push(['Fläche', km2(p.area)], ...(alike(list, p.area, 'groß') ? [['Zum Vergleich', alike(list, p.area, 'groß')] as [string, string]] : []));
+  if (p.kind === K.Fluss) {
+    const a = p.cells[0], b = p.cells[p.cells.length - 1], q = flow[b], i = Math.floor(p.cells.length * 0.66), way = Math.max(1, (p.length * 1000 * (p.cells.length - i)) / p.cells.length), fall = Math.max(0, H(p.cells[i]) - Math.max(0, H(b))) / way, to = L.places.byId.get(p.into);
+    facts.push(['Länge', `${about(p.length)} km`]);
+    if (alike(RIVERS, p.length, 'lang')) facts.push(['Zum Vergleich', alike(RIVERS, p.length, 'lang')]);
+    facts.push(['Wasser an der Mündung', `${about(q)} m³ je Sekunde`], ['Einzugsgebiet', km2(p.area)], ['Quelle', `${tens(H(a))} m hoch`]);
+    facts.push(['Mündung', to ? link(to) : lake[b] === 3 ? 'Salzpfanne' : 'Meer']);
+    if (into.length) facts.push(['Nebenflüsse', stack(longest(into, 6))]);
+    text.push(lake[b] === 3 ? 'Der Fluss erreicht nie ein Meer. In der trockenen Luft verdunstet sein Wasser in einer Salzpfanne, und das mitgeführte Salz bleibt zurück.' : to?.kind === K.Fluss ? `Er ist ein Nebenfluss. Wo zwei Flüsse sich treffen, behält der wasserreichere seinen Namen.` : '');
+    // Leopold und Wolman: Oberhalb eines Gefälles von 0,0125·Q^−0,44 teilt sich ein Fluss in Arme, darunter windet er sich.
+    // Die Höhen der Zellen sind grob, deshalb zählt erst das gut Doppelte als steil.
+    text.push(fall > 0.03 * q ** -0.44 ? 'Im Unterlauf hat er für seine Wassermenge viel Gefälle. Solche Flüsse führen Kies mit und teilen sich in viele flache Arme, die nach jedem Hochwasser anders liegen.' : 'Im Unterlauf fällt er kaum noch. Solche Flüsse winden sich in Schleifen, die am Außenufer wandern. Eine Schleife ist dabei meist etwa zehnmal so lang wie der Fluss breit.');
+    if (p.cells.some((c) => N.climate.zone[c] === Zone.Wueste) && flow[a] > 0 && q > 300) text.push('Er bringt Wasser aus regenreichem Land in die Wüste, so wie der Nil. An seinen Ufern lässt sich auch dort leben.');
+  } else if (p.kind === K.Gebirge) {
+    const springs = rivers.filter((q) => mine.has(q.cells[0])), fire = p.cells.filter((c) => N.land.volcano[c]);
+    facts.push(['Höchster Gipfel', `${tens(H(top))} m`]);
+    if (alike(PEAKS, H(top), 'hoch')) facts.push(['Zum Vergleich', alike(PEAKS, H(top), 'hoch')]);
+    facts.push(['Länge', p.length ? `${about(p.length)} km` : 'unter 300 km'], ['Fläche', km2(p.area)]);
+    if (springs.length) facts.push(['Hier entspringen', stack(longest(springs))]);
+    if (fire.length) facts.push(['Vulkane', nf.format(fire.length)]);
+    text.push(why(w, top));
+    const wet = Math.max(...p.cells.map((c) => N.climate.rain[c])), dry = Math.min(...p.cells.map((c) => N.climate.rain[c]));
+    if (wet > dry * 4 && wet > 700) text.push(`Auf der Regenseite fallen bis zu ${about(wet)} mm im Jahr, im Windschatten nur ${about(dry)} mm. Das Gebirge fängt die Wolken ab.`);
+    const cold = p.cells.filter((c) => N.land.biome[c] === Biome.Eis).length / p.cells.length;
+    if (cold > 0.02) text.push(`Etwa ${Math.max(1, Math.round(cold * 100))} % liegen unter ewigem Eis.`);
+  } else if (p.kind === K.Ozean || p.kind === K.Meer) {
+    const deep = -Math.min(...p.cells.map(H)), usual = -mean(H), shelf = p.cells.filter((c) => H(c) > -250).length / p.cells.length;
+    size(SEAS);
+    facts.push(['Mittlere Tiefe', `${tens(usual)} m`], ['Tiefste Stelle', `${tens(deep)} m`]);
+    if (into.length) facts.push(['Zuflüsse', stack(longest(into, 5))]);
+    text.push(shelf > 0.5 ? 'Der größte Teil ist Flachmeer. Hier liegt der Rand eines Kontinents unter Wasser. Licht erreicht oft den Grund, deshalb sind solche Meere reich an Fischen.' : usual > 3000 ? 'Der Boden besteht aus schwerem Gestein, das an Rücken in der Mitte der Ozeane entsteht und beim Abkühlen immer tiefer sinkt.' : 'Flache Ränder und tiefe Becken wechseln sich ab.');
+    if (deep > 7000) text.push('An der tiefsten Stelle taucht eine Platte unter eine andere ab und zieht den Meeresboden mit.');
+  } else if (p.kind === K.See) {
+    size(LAKES);
+    if (H(p.cell) <= 0) facts.push(['Tiefste Stelle', `${tens(-Math.min(...p.cells.map(H)))} m`]);
+    if (into.length) facts.push(['Zuflüsse', stack(longest(into, 5))]);
+    text.push(p.cells.some((c) => lake[c] === 2 || lake[c] === 3) ? 'Der See hat keinen Abfluss. Alles Wasser verdunstet, das Salz der Flüsse bleibt zurück. Darum ist er salzig, und in trockenen Zeiten schrumpft er.' : 'Es fließt mehr Wasser hinein, als verdunstet. Der See läuft über, das Wasser bleibt frisch und zieht weiter zum Meer.');
+  } else if (p.kind === K.Wueste) {
+    size(DESERTS);
+    facts.push(['Regen im Jahr', `${tens(mean((c) => N.climate.rain[c]))} mm`]);
+    text.push(climateWhy(w, N.climate, toLonLat(p.at)[1] * R2D, p.cell), 'Eine Wüste ist trocken, aber nicht überall Sand. Auf der Erde bestehen die meisten Wüsten vor allem aus Fels und Geröll.');
+  } else if (p.kind === K.Wald) {
+    facts.push(['Fläche', km2(p.area)], ['Regen im Jahr', `${tens(mean((c) => N.climate.rain[c]))} mm`]);
+    text.push(FOREST[N.land.biome[p.cell]] ?? '');
+  } else if (p.kind === K.Sumpf) {
+    facts.push(['Fläche', km2(p.area)]);
+    text.push('Das Land ist so flach, dass Wasser kaum abfließt. Abgestorbene Pflanzen verrotten unter Wasser nur langsam und werden zu Torf, aus dem in Millionen Jahren Kohle werden kann.');
+  } else if (p.kind === K.Vulkan) {
+    const on = N.land.volcano[p.cell] === Volcano.Aktiv;
+    facts.push(['Höhe', `${tens(H(p.cell))} m`], ['Zustand', on ? 'aktiv' : 'erloschen']);
+    text.push(why(w, p.cell));
+  } else {
+    size(LANDS);
+    facts.push(['Höchster Punkt', `${tens(H(top))} m`]);
+    const range = L.places.list.filter((q) => q.kind === K.Gebirge && mine.has(q.cell)), run = longest(rivers.filter((q) => mine.has(q.cells[0])), 3);
+    if (range.length) facts.push(['Gebirge', stack(longest(range, 3))]);
+    if (run.length) facts.push(['Längste Flüsse', stack(run)]);
+    text.push(p.kind === K.Insel ? why(w, p.cell) : 'Kontinente bestehen aus leichterem Gestein als der Meeresboden. Sie tauchen nicht ab, sondern treiben mit ihren Platten, zerbrechen und stoßen wieder zusammen.');
+  }
+  // Wer hier lebt: Städte am Fluss, an der Küste oder im Gebiet
+  const A = s.age;
+  if (A) {
+    const water = p.kind === K.Ozean || p.kind === K.Meer || p.kind === K.See, by = (c: number) => { if (mine.has(c)) return true; if (water || p.kind === K.Vulkan) for (let q = S.off[c]; q < S.off[c + 1]; q++) if (mine.has(S.nb[q])) return true; return false; };
+    const towns = A.cities.filter((c) => alive(c) && by(c.cell)).sort((a, b) => b.pop - a.pop), lands = [...new Set((water ? towns.map((c) => c.realm) : p.cells.map((c) => A.owner[c])))].map((i) => A.realms[i]).filter((r) => r && alive(r)).sort((a, b) => b.pop - a.pop);
+    const some = <T extends { id: number; name: string }>(l: T[], kind: 'stadt' | 'reich') => h('span', { class: 'stack' }, ...l.slice(0, 5).map((x) => h('button', { type: 'button', class: 'ref', onclick: () => open({ kind, id: x.id }) }, x.name)), l.length > 5 ? h('span', {}, `und ${nf.format(l.length - 5)} weitere`) : '');
+    if (towns.length) facts.push([water ? 'Städte am Ufer' : p.kind === K.Fluss ? 'Städte am Fluss' : p.kind === K.Vulkan ? 'Städte am Fuß' : 'Größte Städte', some(towns, 'stadt')]);
+    if (lands.length) facts.push(['Reiche', some(lands, 'reich')]);
+  }
+  return { facts, text: text.filter(Boolean) };
+}
+
+export interface PlaceActions { open: Open; close(): void; look(p: Place): void }
+export class PlacePage {
+  readonly el = h('div', { class: 'notepage naturepage' });
+  private key = '';
+  private name = h('input', { type: 'text', class: 'rename', maxlength: 40, enterkeyhint: 'done', 'aria-label': 'Name des Orts', autocomplete: 'off', spellcheck: 'false' });
+  private save = () => {};
+  constructor(private s: Session, private act: PlaceActions) {
+    this.name.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.name.value = this.name.defaultValue; } if (e.key === 'Enter' || e.key === 'Escape') this.name.blur(); });
+    this.name.addEventListener('change', () => this.save());
+  }
+  update(id: number | null) {
+    this.el.hidden = id === null;
+    if (id === null) { this.el.replaceChildren(); this.key = ''; return; }
+    const { s, act } = this, L = placesOf(s), p = L?.places.byId.get(id);
+    if (!L || !p) return;
+    const free = s.busy === 'nein', key = [id, L.names.get(id), s.age?.year, free, s.world.t].join('|');
+    if (key === this.key) return;
+    if (document.activeElement === this.name) { if (this.key.startsWith(`${id}|`)) return; this.name.blur(); }
+    this.key = key;
+    const { facts, text } = tell(s, L, p, act.open), own = L.own.get(id), folk = L.from.get(id), first = s.story?.frames.find((f) => f.cultures.length) ?? s.age, k = folk === undefined ? undefined : s.age?.cultures[folk] ?? first?.cultures[folk];
+    this.name.disabled = !free; this.name.placeholder = unnamed(p); this.name.value = this.name.defaultValue = L.names.get(id) ?? '';
+    this.save = () => s.namePlace(p, this.name.value.trim(), own);
+    this.el.replaceChildren(h('section', { class: 'place' }, h('header', {}, this.name, h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: () => act.close() }, icon('zu'))),
+      h('p', { class: 'meta' }, `${PLACE_WORDS[p.kind]}, ${coords(p.at)}`),
+      h('dl', { class: 'facts' }, ...facts.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])),
+      ...text.map((t) => h('p', {}, t)),
+      h('h3', {}, 'Woher der Name kommt'),
+      h('p', {}, ...(own ? ['Diesen Namen hast du vergeben. Leere das Feld, dann gilt wieder der Name der Völker.'] : k ? ['Er stammt aus der Sprache der ', s.age ? h('button', { type: 'button', class: 'ref', onclick: () => act.open({ kind: 'volk', id: k.id }) }, k.name) : k.name, ', die als Erste in der Nähe lebten. Namen von Bergen und Flüssen überdauern oft Reiche und Sprachen, weil neue Völker sie übernehmen.'] : ['Noch lebt hier niemand, der ihm einen Namen gibt. Tippe oben in das Feld und vergib selbst einen, oder erschaffe Völker.'])),
+      h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', onclick: () => act.look(p) }, 'Hinsehen'))));
+  }
+}
+/** Bekannteste Orte einer Art, die größten zuerst */
+export const greatest = (L: Atlasse, kinds: number[], n: number) => L.places.list.filter((p) => kinds.includes(p.kind) && L.names.has(p.id)).sort((a, b) => (a.kind === K.Fluss ? b.length - a.length : b.area - a.area)).slice(0, n);
+/** Ein Absatz über die Natur der Welt für das Weltbuch */
+export function placeLines(L: Atlasse, height: (c: number) => number): string[] {
+  const say = (l: Place[]) => listed(l.map((p) => L.names.get(p.id)!)), out: string[] = [], land = greatest(L, [K.Kontinent], 6), sea = greatest(L, [K.Ozean], 5), run = greatest(L, [K.Fluss], 4), dry = greatest(L, [K.Wueste], 3);
+  const hills = L.places.list.filter((p) => p.kind === K.Gebirge && L.names.has(p.id)).sort((a, b) => height(b.cell) - height(a.cell)).slice(0, 3);
+  if (land.length) out.push(land.length === 1 ? `Der größte Teil des Landes gehört zum Kontinent ${say(land)}.` : `Die großen Kontinente heißen ${say(land)}.`);
+  if (sea.length) out.push(`Um sie herum liegen die Weltmeere: ${say(sea)}.`);
+  if (run.length) out.push(`Der längste Fluss heißt ${L.names.get(run[0].id)} und ist rund ${about(run[0].length)} km lang${run.length > 1 ? `. Weitere große Flüsse sind ${say(run.slice(1))}` : ''}.`);
+  if (hills.length) out.push(`Die höchsten Gipfel ragen in diesen Gebirgen auf: ${say(hills)}.`);
+  if (dry.length) out.push(`Die größten Wüsten sind ${say(dry)}.`);
+  return out;
+}
+/** Ort einer Seite auf der Karte */
+export const placeAt = (L: Atlasse | null, id: number): { p: Place; at: Vec3 } | null => { const p = L?.places.byId.get(id); return p ? { p, at: p.at } : null; };

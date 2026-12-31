@@ -1,3 +1,5 @@
+import { PLACE_WORDS } from '../core/places';
+import { placesOf, titleOf, type PlacePage } from './places';
 import type { Session } from '../app/session';
 import { landShare } from '../core/tectonics';
 import { R2D, toLonLat, type Vec3 } from '../core/vec';
@@ -45,7 +47,7 @@ export class Panel {
   private tall = false;
   readonly el: HTMLElement;
 
-  constructor(private s: Session, private act: PanelActions, private story: StoryPanel, private open: Open, private note: NotePage, private trip: JourneyPage) {
+  constructor(private s: Session, private act: PanelActions, private story: StoryPanel, private open: Open, private note: NotePage, private trip: JourneyPage, private nature: PlacePage) {
     this.plate = new PlatePage(s, act);
     this.sea = slider('Meeresspiegel', { min: -400, max: 400, step: 10, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} m` : 'normal'), input: act.sea, change: act.commit });
     this.warm = slider('Wärme', { min: -12, max: 12, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} °C` : 'wie auf der Erde'), input: (v) => act.climate({ warm: v }), change: act.commit });
@@ -53,7 +55,7 @@ export class Panel {
     this.earth = [h('section', { class: 'place' }, h('header', {}, h('h2', {}, 'Diese Welt'), h('button', { type: 'button', class: 'icon', 'aria-label': 'Schließen', onclick: () => act.close() }, icon('zu'))), this.facts, h('button', { type: 'button', class: 'toggle', onclick: () => act.charts() }, 'Diagramme')), this.hand,
       h('section', {}, h('h2', {}, 'Was geschah'), this.events)];
     const bar = h('div', { class: 'sheetbar' }, this.backBtn, this.grip, h('button', { type: 'button', class: 'icon', 'aria-label': 'Blatt schließen', onclick: () => act.close() }, icon('zu')));
-    this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, bar, note.el, trip.el, this.place, this.plate.el, story.el, ...this.earth);
+    this.el = h('aside', { class: 'panel', 'aria-label': 'Angaben zur Welt' }, bar, note.el, trip.el, nature.el, this.place, this.plate.el, story.el, ...this.earth);
     this.sheet();
   }
 
@@ -86,9 +88,10 @@ export class Panel {
 
   update(st: PanelState) {
     const { s } = this, w = s.world;
-    const own = st.page?.kind === 'notiz' || st.page?.kind === 'reise';
+    const own = st.page?.kind === 'notiz' || st.page?.kind === 'reise' || st.page?.kind === 'natur';
     this.note.update(st.page?.kind === 'notiz' ? st.page.id : null);
     this.trip.update(st.page?.kind === 'reise' ? st.trip : null);
+    this.nature.update(st.page?.kind === 'natur' ? st.page.id : null);
     this.el.classList.toggle('own', own);
     if (own) return;
     this.drawPlace(st);
@@ -122,12 +125,18 @@ export class Panel {
     this.place.replaceChildren(
       h('header', {}, h('h2', {}, terrain(w, c)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: this.act.closePlace }, icon('zu'))),
       h('p', { class: 'meta' }, `${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}`),
+      ...this.around(c),
       ...this.dwellers(st, c),
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
       ...(nature ? [h('h3', {}, land ? 'Natur' : 'Im Meer'), h('p', {}, nature)] : []),
       ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), h('p', {}, climateWhy(w, k, toLonLat(st.place)[1] * R2D, c))] : []),
       h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.addNote(st.place!) }, 'Notiz hier setzen'),
       h('button', { type: 'button', class: 'link', onclick: () => this.act.showPlate(id) }, `Platte ${plateName(w, id)} ansehen`));
+  }
+  /** Fluss, Gebirge, Meer oder Wald, zu dem die Stelle gehört */
+  private around(c: number): Node[] {
+    const L = placesOf(this.s), list = L?.places.of(c) ?? [];
+    return list.length ? [h('p', { class: 'around' }, ...list.flatMap((p, i) => [i ? ', ' : '', `${L!.names.has(p.id) ? `${PLACE_WORDS[p.kind]} ` : ''}`, h('button', { type: 'button', class: 'ref', onclick: () => this.open({ kind: 'natur', id: p.id }) }, titleOf(L!, p))]))] : [];
   }
   private dwellers(st: PanelState, c: number): Node[] {
     const A = this.s.age;

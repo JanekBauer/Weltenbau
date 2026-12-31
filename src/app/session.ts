@@ -14,6 +14,7 @@ import { tidyProvinces } from '../core/history/provinces';
 import { Teller } from '../core/history/teller';
 import { STEP, type Age, type Happening, type Story } from '../core/history/types';
 import type { Power } from '../core/powers';
+import type { Named, Place } from '../core/places';
 import type { Nature, NatureInput } from '../core/nature';
 import NatureWorker from '../core/nature.worker?worker&inline';
 import type { SimReply, SimRequest } from '../core/sim.worker';
@@ -163,7 +164,7 @@ export class Session {
     if (this.busy === 'nein') return;
     if (m.type === 'error') return this.fail(m.message);
     // Name und Meeresspiegel lassen sich ändern, während gerechnet wird
-    if (this.busy === 'läuft') { m.world.name = this.world.name; m.world.sea = this.world.sea; m.world.climate = this.world.climate; m.world.charts = this.world.charts; m.world.notes = this.world.notes; m.world.calendar = this.world.calendar; m.world.self = this.world.self; }
+    if (this.busy === 'läuft') { m.world.name = this.world.name; m.world.sea = this.world.sea; m.world.climate = this.world.climate; m.world.charts = this.world.charts; m.world.notes = this.world.notes; m.world.named = this.world.named; m.world.calendar = this.world.calendar; m.world.self = this.world.self; }
     else m.world.self = this.making;
     this.adopt(m.world);
     this.progress = m.progress;
@@ -304,6 +305,16 @@ export class Session {
     this.remember(this.checkpoint());
     this.world = { ...this.world, notes: job(this.world.notes) };
     this.onChange();
+    this.onCommit();
+  }
+  /** Gibt einem Fluss, Gebirge oder Meer einen eigenen Namen. Ein leerer Name holt den der Völker zurück. */
+  namePlace(p: Place, name: string, old?: Named) {
+    if (this.busy !== 'nein') return;
+    this.finish();
+    this.remember(this.checkpoint());
+    const rest = (this.world.named ?? []).filter((x) => x !== old);
+    this.world = { ...this.world, named: name ? [...rest, { kind: p.kind, at: this.sphere.at(p.cell).map((v) => +v.toFixed(6)) as Vec3, name }] : rest };
+    this.onChange(); this.onStory();
     this.onCommit();
   }
   rename(name: string) {

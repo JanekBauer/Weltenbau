@@ -15,6 +15,7 @@ import { armsSvg } from './arms';
 import { Atlas } from './atlas';
 import { short } from './chart';
 import { coords } from './describe';
+import { placeLines, placesOf } from './places';
 import { relicWhere, relicWord } from './relics';
 import { h, icon, nf } from './dom';
 import { houseArms, titleFor } from './family';
@@ -60,7 +61,7 @@ export async function writeBook(s: Session, map: (A: Age | undefined) => string,
   const peak = (r: Realm) => Math.max(0, ...(S.series[`r${r.id}.leute`]?.v ?? []));
   const fallen = A.realms.filter((r) => !alive(r) && r.gone! - r.founded > 40).sort((a, b) => peak(b) - peak(a)).slice(0, 6);
   const top = Math.max(...w.f.height) - w.sea;
-  const book = h('article', { class: 'book', lang: 'de' });
+  const L = placesOf(s), book = h('article', { class: 'book', lang: 'de' });
 
   if (!(await tick('Die Weltkarte wird gezeichnet.'))) return null;
   book.append(h('header', { class: 'cover' }, h('h1', {}, w.name), h('p', { class: 'sub' }, `Die Geschichte der Welt bis zum Jahr ${until}${S.name ? `, erzählt in „${S.name}“` : ''}`), picture(A, `Die Reiche im Jahr ${until}`)));
@@ -73,7 +74,7 @@ export async function writeBook(s: Session, map: (A: Age | undefined) => string,
   const add = (title: string, ...kids: (Node | string)[]) => { const e = h('section', { class: 'part' }, h('h2', { id: `teil-${contents.length + 1}` }, title), ...kids); contents.push([title, e]); };
 
   if (!(await tick('Die Welt wird beschrieben.'))) return null;
-  add('Die Welt', p(`${w.name} ist zu ${Math.round(landShare(w) * 100)} Prozent von Land bedeckt. Der höchste Berg ragt ${nf.format(Math.round(top / 10) * 10)} Meter über das Meer. ${w.climate.warm > 1.5 ? 'Es ist eine warme Welt.' : w.climate.warm < -1.5 ? 'Es ist eine kalte Welt.' : 'Das Klima ist mild wie auf der Erde.'} Im Jahr ${until} leben hier ${people(everyone)} in ${nf.format(towns.length)} Städten und ${nf.format(living.length)} Reichen.`), picture(undefined, 'Das Land ohne Grenzen'));
+  add('Die Welt', p(`${w.name} ist zu ${Math.round(landShare(w) * 100)} Prozent von Land bedeckt. Der höchste Berg ragt ${nf.format(Math.round(top / 10) * 10)} Meter über das Meer. ${w.climate.warm > 1.5 ? 'Es ist eine warme Welt.' : w.climate.warm < -1.5 ? 'Es ist eine kalte Welt.' : 'Das Klima ist mild wie auf der Erde.'} Im Jahr ${until} leben hier ${people(everyone)} in ${nf.format(towns.length)} Städten und ${nf.format(living.length)} Reichen.`), ...(L?.names.size ? [p(placeLines(L, (c) => w.f.height[c]).join(' '))] : []), picture(undefined, 'Das Land ohne Grenzen'));
   add('Die Völker', p(`${kinds.length === 1 ? 'Ein Volk bewohnt' : `${nf.format(kinds.length)} Völker bewohnen`} die Welt. Jedes spricht seine eigene Sprache.`), h('div', { class: 'cols' }, ...kinds.map(({ k, n }) => {
     const home = towns.filter((c) => c.culture === k.id)[0];
     return h('section', { class: 'folk' }, h('h3', {}, h('i', { style: `background:${k.color}` }), k.name), p(`${A.races[k.race].name}, ${short(Math.round(n))} Angehörige. ${home ? `Ihre größte Stadt ist ${home.name}. ` : 'Sie haben keine eigenen Städte mehr. '}${k.from !== undefined ? `Im Jahr ${k.since} haben sie sich von den ${A.cultures[k.from].name} gelöst, ihre Sprachen sind verwandt. ` : ''}Sie folgen ${toFaith(A.faiths[k.faith].name)} und leben ${epoch(k.tech)}.`));
@@ -125,7 +126,7 @@ export async function bookView(s: Session, small: boolean, tell: (e: unknown) =>
   await document.fonts.ready;
   let atlas: Atlas | undefined;
   try {
-    atlas = new Atlas(s, W, W / 2, small ? 1.1 : 1.3);
+    atlas = new Atlas(s, W, W / 2, small ? 1.1 : 1.3); atlas.wild = true;
     const maker = atlas;
     book = await writeBook(s, (A) => maker.picture(A).toDataURL('image/jpeg', 0.86), (t) => { status.textContent = t; return new Promise((ok) => setTimeout(() => ok(open), 0)); });
   } catch (e) { view.close(); throw e; } finally { atlas?.dispose(); }

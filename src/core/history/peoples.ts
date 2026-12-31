@@ -150,3 +150,9 @@ const KIN: { he: string[]; she: string[]; house: string[] }[] = [
 ];
 export const givenName = (r: Rand, s: Speech, sex: 0 | 1) => tidy(stem(r, s) + (r() < 0.22 ? middle(r, s) : '') + pick(r, sex ? KIN[s.tongue].she : KIN[s.tongue].he), s);
 export const houseName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.35 ? middle(r, s) : '') + pick(r, KIN[s.tongue].house), s);
+
+/** Endungen von Flussnamen, in der Reihenfolge von TONGUES. Flussnamen sind oft die ältesten Wörter einer Gegend, wie „-ach“ und „-a“ in Rhein und Donau, Fulda und Salzach. */
+const WATERS = [w('ach a er au el itz'), w('lin ril nen sir wae ion'), w('un az urd ak om'), w('ugl okh ur azh'), w('aro enza ona isa ello'), w('bach au el lauf ling'), w('atl oa ixa apan'), w('rud ab arya anda')];
+export const riverName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.35 ? middle(r, s) : '') + pick(r, WATERS[s.tongue]), s);
+/** Bloßer Name ohne Endung, die etwas bedeutet, für Berge, Meere und Wälder */
+export const wildName = (r: Rand, s: Speech) => tidy(stem(r, s) + middle(r, s) + (r() < 0.55 ? pick(r, TONGUES[s.tongue].end) : ''), s);
