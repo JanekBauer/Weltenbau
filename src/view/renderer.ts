@@ -7,12 +7,13 @@ import { waters } from '../core/waters';
 import type { Nature } from '../core/nature';
 import { R2D, add, cross, dot, eastNorth, fromLonLat, norm, scale, sub, type Vec3 } from '../core/vec';
 import type { World } from '../core/world';
+import { velocityScale } from '../core/tectonics';
 import type { Camera } from './camera';
 import { STYLES } from './styles';
 import { glyphSheet } from './glyphs';
 import { Kit, Program, type CubeTarget, type FlatTarget, type Mesh, type Texture, type Uniforms } from './gl';
 import { woodFrag, woodSheet, woodVert } from './woods';
-import { STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, dyeFrag, reefFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
+import { RIM_COLORS, STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, dyeFrag, reefFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
 export const SPACE = '#153243';
@@ -64,6 +65,10 @@ export class WorldRenderer {
   private rows = 0;
   private netSize: number;
   private dataTex?: Texture;
+  /** Drehung jeder Platte in cm im Jahr, für die Farbe der Ränder */
+  private turnTex: Texture;
+  private turns = new Float32Array(256 * 4);
+  private moving: World['plates'] = [];
   private posTex?: Texture;
   private rivers?: Nature['rivers'];
   private sphere?: Sphere;
@@ -126,7 +131,7 @@ export class WorldRenderer {
     this.u = {
       uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uFields: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uShade: 0, uGlyphs: 0, uLight3: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
       uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uSwift: 0, uStyle: 0,
-      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc),
+      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc), uPlateTurn: (this.turnTex = kit.table(256, 1, this.turns)), uRim: RIM_COLORS.flatMap(rgb),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
       uTemp: TEMP_TINTS.flatMap(([, c]) => rgb(c)), uTempStep: TEMP_TINTS.map(([v]) => v), uRain: RAIN_TINTS.flatMap(([, c]) => rgb(c)), uRainStep: RAIN_TINTS.map(([v]) => v),
       uTint: TINTS.flatMap(([, c]) => rgb(c)), uStep: TINTS.map(([h]) => h),
@@ -184,6 +189,7 @@ export class WorldRenderer {
   }
   /** Nach jeder Änderung an Höhen, Platten oder Natur aufrufen. Solange das Klima noch rechnet, gilt der Breitengrad. `settled` ist false, während Platten wandern: Dann passen die alten Täler nicht mehr. */
   upload(W: World, N?: Nature, settled = true) {
+    this.moving = W.plates;
     const f = W.f, S = this.sphere!, k = N?.climate, cut = settled ? N?.rivers.carve : undefined, fans = N && settled ? deltas(S, f.height, W.sea, N.rivers) : undefined;
     for (let c = 0; c < f.height.length; c++) {
       const lat = k ? 0 : Math.asin(S.pos[c * 3 + 1]) * R2D;
@@ -350,7 +356,8 @@ export class WorldRenderer {
     const { u, cam: c, canvas } = this, k = dpr;
     if (!this.net) return;
     const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k));
-    const looks = [this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.paintTint, this.swift, this.style, this.cloudMix, this.sunMix, this.eve, this.dark, this.fields, this.hour, this.glyphs, this.seasonMix && [this.season, this.seasonMix]].join();
+    if (this.plateMix > 0) { for (const p of this.moving) this.turns.set(velocityScale(p.w), p.id * 4); this.kit.fill(this.turnTex, 256, 1, this.turns); }
+    const looks = [this.plateMix > 0 && this.moving.map((p) => p.w).join(), this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.paintTint, this.swift, this.style, this.cloudMix, this.sunMix, this.eve, this.dark, this.fields, this.hour, this.glyphs, this.seasonMix && [this.season, this.seasonMix]].join();
     const all = [looks, w, h, c.mode, c.cx, c.cy, c.scale, c.lon, c.lat, c.kx, c.yaw, c.tilt, c.w, c.h, c.exaggeration].join();
     if (all === this.drawn && !always) return;
     this.drawn = all;
