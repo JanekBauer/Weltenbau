@@ -14,6 +14,7 @@ import { tidyProvinces } from '../core/history/provinces';
 import { Teller } from '../core/history/teller';
 import { STEP, type Age, type Happening, type Story } from '../core/history/types';
 import { everything, type Power } from '../core/powers';
+import { STEP_MYR } from '../core/tectonics';
 import type { Named, Place } from '../core/places';
 import type { Nature, NatureInput } from '../core/nature';
 import NatureWorker from '../core/nature.worker?worker&inline';
@@ -31,6 +32,8 @@ const MAX_UNDO = 25;
 export const MAX_OTHERS = 3;
 /** So lange läuft die Zeit höchstens am Stück weiter (2 Milliarden Jahre). */
 const RUN_STEPS = 400;
+/** Wie schnell die Zeit vergeht. Völker in Jahren: `years` je Bild, `stride` je Schritt von Hand. Erde in Mio. Jahren: `drift` je Bild, `leap` je Schritt. */
+export interface Speeds { years: number; stride: number; drift: number; leap: number }
 /** Abstand der Stände auf der Zeitleiste in Millionen Jahren */
 const FRAME_MYR = 10;
 
@@ -58,7 +61,7 @@ export class Session {
   story?: Story;
   /** Weitere Verläufe derselben Welt, die gerade nicht gezeigt werden */
   others: Story[] = [];
-  pace = 5;
+  speeds: Speeds = { years: 5, stride: 1, drift: 5, leap: 5 };
   progress = 0;
   /** Klima und Natur zum Gelände, kurz nach jeder Änderung wieder aktuell */
   nature?: Nature;
@@ -168,7 +171,7 @@ export class Session {
     else { m.world.self = this.making; if (m.done && this.begin) { if (this.begin.climate) m.world.climate = { ...this.begin.climate }; m.world.sea = this.begin.sea ?? m.world.sea; } }
     this.adopt(m.world);
     this.progress = m.progress;
-    if (m.done || m.world.t % FRAME_MYR === 0) this.frames = addFrame(this.frames, m.world);
+    if (m.done || m.world.t - (this.frames.at(-1)?.t ?? -FRAME_MYR) >= FRAME_MYR) this.frames = addFrame(this.frames, m.world);
     if (m.done) this.busy = 'nein';
     this.touched();
     this.onChange();
@@ -195,9 +198,9 @@ export class Session {
     this.send({ cmd: 'create', name, seed, cells, params, template });
     if (this.world) this.onChange();
   }
-  run(steps = RUN_STEPS) {
+  run(steps = RUN_STEPS, single = false) {
     if (this.busy !== 'nein') return;
-    this.single = steps === 1;
+    this.single = single;
     this.finish();
     this.remember(this.checkpoint());
     if (this.world.t < this.end) this.onFutureDropped();
@@ -205,7 +208,7 @@ export class Session {
     this.story = undefined; this.others = [];
     this.onStory();
     this.busy = 'läuft';
-    this.send({ cmd: 'drift', world: this.world, steps });
+    this.send({ cmd: 'drift', world: this.world, steps, pace: single ? 1 : this.speeds.drift / STEP_MYR });
     this.onChange();
   }
   stop() { if (this.busy === 'erzählt') this.storyWorker?.postMessage({ cmd: 'stop' } satisfies StoryRequest); else if (this.busy !== 'nein') this.send({ cmd: 'stop' }); }
@@ -214,8 +217,6 @@ export class Session {
 
   /** Gerade wird nur ein einzelner Schritt gerechnet, gleich steht die Zeit wieder */
   single = false;
-  /** So viele Jahre geht ein Schritt der Völker */
-  stride = 1;
   /** Schaltet den Handbetrieb ein (die Zeit wartet auf den Knopf) oder aus. Gehört wie der Name nicht zu Rückgängig. */
   setByHand(on: boolean) {
     if (this.busy !== 'nein') return;
@@ -223,8 +224,10 @@ export class Session {
     this.world.self = on ? everything() : undefined;
     this.onChange(); this.onCommit();
   }
-  /** Lässt die Völker genau so viele Jahre erleben. */
-  tellYears(n: number) { const y = this.age?.year; if (y !== undefined) { this.tellStory(undefined, y + n); this.single = this.busy === 'erzählt'; } }
+  /** Ein Schritt der Erde */
+  leap() { this.run(this.speeds.leap / STEP_MYR, true); }
+  /** Lässt die Völker genau so viele Jahre erleben. Weite Schritte kommen in höchstens fünf Bildern an. */
+  tellYears(n: number) { const y = this.age?.year; if (y !== undefined) { this.tellStory(undefined, y + n, Math.ceil(n / 5)); this.single = this.busy === 'erzählt'; } }
 
   /* ---------- Bearbeiten ---------- */
 
@@ -390,12 +393,12 @@ export class Session {
     this.onStory(); this.onChange(); this.onCommit();
   }
   /** Beginnt eine neue Geschichte oder erzählt die vorhandene weiter. */
-  tellStory(start?: Start, until = this.goal(start)) {
+  tellStory(start?: Start, until = this.goal(start), pace = this.speeds.years) {
     if (this.busy !== 'nein' || !this.nature) return;
     this.finish();
     this.single = false;
     // Das Gelände hat sich eben erst geändert: warten, bis Klima und Flüsse dazu passen
-    if (this.natureBusy) { this.waiting = () => this.tellStory(start, until); return; }
+    if (this.natureBusy) { this.waiting = () => this.tellStory(start, until, pace); return; }
     this.remember(this.checkpoint());
     const old = start ? undefined : this.age && this.story;
     if (old) {
@@ -431,10 +434,16 @@ export class Session {
     };
     // Die Vorgeschichte bis zum Ausgangspunkt läuft zügig durch
     const early = (start?.origin ?? this.story?.origin ?? 0) > (this.story?.now.year ?? 0), { height, cause } = w.f;
-    W.postMessage({ cmd: 'run', cells: w.cells, seed: w.seed, sea: w.sea, f: { height, cause } as never, nature: { land: this.nature.land, rivers: this.nature.rivers, fish: this.nature.fish }, now: this.story?.now, start, until, pace: early ? Math.max(25, this.pace) : this.pace, self: start?.origin ? undefined : w.self } satisfies StoryRequest);
+    W.postMessage({ cmd: 'run', cells: w.cells, seed: w.seed, sea: w.sea, f: { height, cause } as never, nature: { land: this.nature.land, rivers: this.nature.rivers, fish: this.nature.fish }, now: this.story?.now, start, until, pace: early ? Math.max(25, pace) : pace, self: start?.origin ? undefined : w.self } satisfies StoryRequest);
     this.onChange();
   }
-  setPace(p: number) { this.pace = p; if (this.busy === 'erzählt') this.storyWorker?.postMessage({ cmd: 'pace', pace: p } satisfies StoryRequest); }
+  /** Gilt sofort, auch während die Zeit läuft. Ein Schritt von Hand, der schon rechnet, bleibt, wie er ist. */
+  setSpeed(key: keyof Speeds, n: number) {
+    this.speeds = { ...this.speeds, [key]: n };
+    if (!this.single && key === 'years' && this.busy === 'erzählt') this.storyWorker?.postMessage({ cmd: 'pace', pace: n } satisfies StoryRequest);
+    if (!this.single && key === 'drift' && this.busy === 'läuft') this.send({ cmd: 'pace', pace: n / STEP_MYR });
+    this.onChange();
+  }
   private storyFailed(message: string) {
     this.storyWorker?.terminate(); this.storyWorker = undefined;
     this.busy = 'nein';

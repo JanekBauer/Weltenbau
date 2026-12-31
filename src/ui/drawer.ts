@@ -3,7 +3,7 @@ import { toolInfo } from './areas';
 import { h, icon } from './dom';
 import { LAYERS, STORY_LAYERS, type Layer } from './layers';
 
-export interface DrawerActions { view(l: Layer): void; tool(t: Tool): void; close(): void }
+export interface DrawerActions { view(l: Layer): void; tool(t: Tool): void; close(): void; /** Hervorhebung aus der Legende aufheben */ unmark(): void }
 const VIEW_NAMES = Object.fromEntries([...LAYERS, ...STORY_LAYERS].map(([k, n]) => [k, n])) as Record<Layer, string>;
 
 /** Schmales Feld neben der linken Leiste: Ansichten, Werkzeuge und Farberklärung des gewählten Bereichs. */
@@ -14,7 +14,10 @@ export class Drawer {
   private tools = h('div', { class: 'tooling', role: 'group', 'aria-label': 'Bearbeiten' });
   private more = h('div', { class: 'more' });
   private key = '';
-  private legend = h('div', { class: 'legendbox' });
+  /** Farberklärung. Sie steht als eigenes Blatt neben dem Feld, damit man sie ganz sieht, auf schmalen Bildschirmen im Feld gleich unter den Ansichten. */
+  private rows = h('div');
+  private all = h('button', { type: 'button', class: 'toggle', hidden: true, onclick: () => this.act.unmark() }, 'Alles zeigen');
+  readonly legend = h('aside', { class: 'legendbox', hidden: true, 'aria-label': 'Legende' }, this.rows, this.all);
   /** Eigene Bedienelemente eines Bereichs, nach seinem Kürzel */
   readonly extra: Record<string, Node[] | undefined> = {};
   readonly el: HTMLElement;
@@ -22,9 +25,28 @@ export class Drawer {
   constructor(private act: DrawerActions, options: HTMLElement, mixer: HTMLElement) {
     this.el = h('aside', { class: 'drawer', id: 'bereich', hidden: true, 'aria-label': 'Bereich' },
       h('header', {}, this.title, h('button', { type: 'button', class: 'icon', 'aria-label': 'Bereich schließen', onclick: () => act.close() }, icon('zu'))),
-      this.about, this.views, mixer, this.tools, options, this.more, this.legend);
+      this.about, this.views, mixer, this.tools, options, this.more);
   }
-  setLegend(l: HTMLElement | null) { this.legend.hidden = !l; this.legend.replaceChildren(...(l ? [l] : [])); }
+  setLegend(l: HTMLElement | null) { this.legend.hidden = !l; this.rows.replaceChildren(...(l ? [l] : [])); this.fit(); }
+  /** `inside`: im Feld statt daneben */
+  dock(inside: boolean) {
+    if (inside === (this.legend.parentElement === this.el)) return;
+    if (inside) this.views.after(this.legend); else this.el.after(this.legend);
+  }
+  /** Passt die Legende nicht in die Höhe, bekommt sie zwei Spalten, reicht auch das nicht, rücken die Zeilen zusammen */
+  fit() {
+    const L = this.legend;
+    L.classList.remove('wide', 'tight');
+    if (L.hidden || L.parentElement === this.el) return;
+    for (const c of ['wide', 'tight']) if (L.scrollHeight > L.clientHeight + 2) L.classList.add(c);
+  }
+  /** Zeigt, welcher Eintrag hervorgehoben ist. false, wenn die Legende ihn nicht mehr nennt */
+  mark(key: string | null): boolean {
+    let found = false;
+    for (const b of this.rows.querySelectorAll<HTMLElement>('[data-mark]')) { const on = b.dataset.mark === key; found ||= on; b.setAttribute('aria-pressed', String(on)); }
+    if (this.all.hidden === found) { this.all.hidden = !found; this.fit(); }
+    return found;
+  }
 
   /** `ready`: Die Zeit steht, es darf geändert werden */
   update(o: { area: Area; layer: Layer; tool: Tool; ready: boolean }) {

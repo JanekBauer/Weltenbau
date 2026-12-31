@@ -5,7 +5,7 @@ import { Cause } from '../core/world';
 import { cross, dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
 import { divides } from './basintexts';
 import { WONDERS, WONDER_SIGNS, wondersOf } from './wondertexts';
-import { MOVE_COLORS, MOVE_SIGNS, migrationsOf, whereNow } from './movetexts';
+import { MOVE_COLORS, MOVE_SIGNS, migrationsOf, moverName, whereNow } from './movetexts';
 import { Rim } from '../core/quakes';
 import { rimsOf } from '../core/rims';
 import { RIM_COLORS } from '../view/shaders';
@@ -13,6 +13,9 @@ import { HURRICANE } from '../core/storms';
 import { stormsOf, windColor, yearOf } from './stormtexts';
 import { STREAM_COLORS, streams } from './seatexts';
 import { drawPin } from './notes';
+import { SIGNS, type Mark } from './focus';
+import { ORE_NAMES } from '../core/land';
+
 import { coneDice, coneOf } from '../core/volcanoes';
 import { inkVolcano, volcano } from '../view/model';
 import { WONDER_HIGH, wonderModel, type WonderLook } from '../view/wondermodel';
@@ -47,6 +50,8 @@ export interface OverlayState {
   ores?: boolean;
   /** Vulkane zeigen: 1 bei Tag, 2 bei Nacht, sonst mit der Feder in diesen Farben */
   vents?: 0 | 1 | 2 | { ink: string; paper: string };
+  /** Nur dieser Eintrag der Legende tritt hervor, die übrigen Zeichen verblassen */
+  only?: Mark | null;
   /** gewählte Notiz */
   note?: number;
   brush: { x: number; y: number; km: number; value: string } | null;
@@ -59,6 +64,10 @@ export function ventsFor(layer: string, style: number, cam: Camera, night = fals
   if (map.drawn) return flat && cam.scale > 1500 ? map : 0;
   return cam.scale > (flat ? 2600 : 1300) ? (night ? 2 : 1) : 0;
 }
+
+/** Ein Zeichen auf der Karte, das man antippen kann. Es reicht vom Punkt (`x`, `y`) um `high` nach oben, `r` ist seine halbe Breite. */
+export interface Sight { x: number; y: number; r: number; high: number; kind: 'wunder' | 'tiere' | 'sturm' | 'schatz' | 'vulkan'; name: string; at: Vec3 }
+const FAINT = 0.16;
 
 /** Pfeile, Namen, Pinselkreis und Ortsmarke über der Karte. */
 export class Overlay {
@@ -103,6 +112,17 @@ export class Overlay {
       if (top && this.vents.every((v) => dot(v.at, at) < gap)) this.vents.push({ at, dice: dice * 2, live: dice < 0.38, cone: coneOf(w.f, c) });
     }
   }
+  /** Alles Antippbare aus dem letzten Bild, das zuletzt Gezeichnete liegt oben */
+  private sights: Sight[] = [];
+  private only: Mark | null = null;
+  /** Verblasst ein Zeichen, weil in der Legende ein anderes gewählt ist? */
+  private faint(layer: Mark['layer'], id: number) { return !!this.only && this.only.layer === layer && (layer === 'wunder' || layer === 'wanderungen' || this.only.id >= SIGNS) && this.only.id !== id; }
+  /** Zeichen unter dem Finger. Bei mehreren zählt das nächste, verblasste zählen nicht. */
+  sightAt(x: number, y: number, room: number): Sight | null {
+    let hit: Sight | null = null, near = room;
+    for (const q of this.sights) { const d = Math.hypot(Math.max(0, Math.abs(q.x - x) - q.r), Math.max(0, y - q.y - q.r, q.y - q.high - q.r - y)) + 0.01 * Math.hypot(q.x - x, q.y - q.high - y); if (d <= near + 0.5) { near = d; hit = q; } }
+    return hit;
+  }
   drawVents(way: WonderLook) {
     this.findVents();
     const { g, cam } = this, pen = typeof way === 'object', size = this.modelSize(pen), seen: { y: number; draw: () => void }[] = [];
@@ -113,8 +133,12 @@ export class Overlay {
       const q = cam.mode === 'relief' ? cam.toScreen(ahead(at, eastNorth(at)[0], 0.01)) : null, near = q ? Math.hypot(q[0] - p[0], q[1] - p[1]) / (0.01 * cam.scale) : 1, k = size * big * Math.max(0.5, Math.min(1.15, near));
       seen.push({ y: p[1], draw: () => { g.save(); g.translate(p[0], p[1]); g.scale(k, k); draw(); g.restore(); } });
     };
-    for (const v of this.vents) put(v.at, 0.7 + 0.5 * v.dice, () => (pen ? inkVolcano(g, way.ink, way.paper, v.live, v.dice, v.cone) : volcano(g, v.live, way === 2, v.dice, v.white, v.cone)));
-    for (const w of wondersOf(this.s)) put(this.s.sphere.at(w.cell), this.wonderSize(pen) / size, () => wonderModel(g, w.kind, way));
+    for (const v of this.vents) { const q = cam.toScreen(v.at), k = size * (0.7 + 0.5 * v.dice); if (q) this.sights.push({ x: q[0], y: q[1], r: 12 * k, high: 24 * k, kind: 'vulkan', name: 'Vulkan', at: v.at }); put(v.at, 0.7 + 0.5 * v.dice, () => (pen ? inkVolcano(g, way.ink, way.paper, v.live, v.dice, v.cone) : volcano(g, v.live, way === 2, v.dice, v.white, v.cone))); }
+    for (const w of wondersOf(this.s)) {
+      const at = this.s.sphere.at(w.cell), q = cam.toScreen(at), k = this.wonderSize(pen);
+      if (q) this.sights.push({ x: q[0], y: q[1], r: 12 * k, high: Math.max(0, (WONDER_HIGH[w.kind] - 12) * k), kind: 'wunder', name: WONDERS[w.kind].name, at });
+      put(at, k / size, () => wonderModel(g, w.kind, way));
+    }
     for (const v of seen.sort((a, b) => a.y - b.y)) v.draw();
   }
   /** Größe der Zeichnungen: Sie wachsen beim Heranholen, aber nur bis zu einer Grenze */
@@ -159,7 +183,7 @@ export class Overlay {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     g.setTransform(k, 0, 0, k, 0, 0);
     g.clearRect(0, 0, cam.w, cam.h);
-    this.lift = st.vents ? this.wonderSize(typeof st.vents === 'object') : 0; this.signs = !!st.wonders;
+    this.sights = []; this.only = st.only ?? null;
     if (st.vents) this.drawVents(st.vents);
     if (st.wind) this.drawWind();
     if (st.streams) this.drawStreams();
@@ -206,22 +230,19 @@ export class Overlay {
       g.fillStyle = n.id === chosen ? MAGENTA : INK; g.fillText(n.title, p[0], p[1] + 12);
     }
   }
-  /** Zelle des Bodenschatzes unter dem Finger, sonst -1 */
-  oreAt(x: number, y: number, room: number): number {
-    const ore = this.s.nature?.land.ore, S = this.s.sphere; let hit = -1, near = 9 + room;
-    if (ore) for (let c = 0; c < ore.length; c++) if (ore[c]) { const p = this.cam.toScreen(S.at(c)), d = p ? Math.hypot(p[0] - x, p[1] - y) : 99; if (d < near) { near = d; hit = c; } }
-    return hit;
-  }
   private drawOres() {
-    const { cam, g } = this, S = this.s.sphere, L = this.s.nature?.land, near = cam.kmPerPx < 14;
+    const { cam, g } = this, S = this.s.sphere, L = this.s.nature?.land, chosen = this.only?.layer === 'boden' && this.only.id >= SIGNS, near = cam.kmPerPx < 14;
     if (!L) return;
     g.lineWidth = 1.2; g.strokeStyle = 'rgba(20,48,63,.8)';
     for (let c = 0; c < L.ore.length; c++) if (L.ore[c]) {
       const p = cam.toScreen(S.at(c));
       if (!p || p[0] < -10 || p[1] < -10 || p[0] > cam.w + 10 || p[1] > cam.h + 10) continue;
-      if (near) { g.save(); g.translate(p[0], p[1]); oreMark(g, L.ore[c], Math.min(12, 8 + 12 / cam.kmPerPx)); g.restore(); continue; }
+      g.globalAlpha = this.faint('boden', SIGNS + L.ore[c]) ? FAINT : 1;
+      if (g.globalAlpha === 1) this.sights.push({ x: p[0], y: p[1], r: near || chosen ? 9 : 5, high: 0, kind: 'schatz', name: ORE_NAMES[L.ore[c]], at: S.at(c) });
+      if (near || (chosen && g.globalAlpha === 1)) { g.save(); g.translate(p[0], p[1]); oreMark(g, L.ore[c], Math.min(12, 8 + 12 / cam.kmPerPx)); g.restore(); continue; }
       g.beginPath(); g.arc(p[0], p[1], 3.4, 0, 7); g.fillStyle = ORE_COLORS[L.ore[c]]; g.fill(); g.stroke();
     }
+    g.globalAlpha = 1;
   }
   drawWind() {
     const { cam, g } = this, S = this.s.sphere, k = this.s.nature?.climate, gap = 46;
@@ -242,7 +263,7 @@ export class Overlay {
   }
   /** Meeresströmungen als Linien, die mit dem Strom dicker werden: rot bringt Wärme, blau Kälte */
   drawStreams() {
-    const { cam, g } = this, tone = (v: number) => (v > 0.3 ? STREAM_COLORS.warm : v < -0.3 ? STREAM_COLORS.kalt : STREAM_COLORS.gleich);
+    const { cam, g } = this, sort = (v: number) => SIGNS + (v > 0.3 ? 0 : v < -0.3 ? 1 : 2), tone = (v: number) => (v > 0.3 ? STREAM_COLORS.warm : v < -0.3 ? STREAM_COLORS.kalt : STREAM_COLORS.gleich);
     g.save(); g.lineCap = g.lineJoin = 'round';
     for (const l of streams(this.s)) {
       if (l.gap < 800 && l.gap / cam.kmPerPx < 26) continue;
@@ -254,7 +275,7 @@ export class Overlay {
         // Am Kartenrand springt die Linie auf die andere Seite
         if (!a || !b || far(a, b) > cam.w * 0.4) continue;
         const wide = 1.2 + 3 * Math.min(1, l.fast[i]) * Math.min(1, i / 6);
-        g.lineWidth = pass ? wide : wide + 2; g.strokeStyle = pass ? tone(l.warm[i]) : 'rgba(247,250,250,.5)';
+        g.globalAlpha = this.faint('stroemung', sort(l.warm[i])) ? FAINT * 0.7 : 1; g.lineWidth = pass ? wide : wide + 2; g.strokeStyle = pass ? tone(l.warm[i]) : 'rgba(247,250,250,.5)';
         g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
         run += pass ? far(a, b) : 0;
         const end = i === p.length - 1;
@@ -275,7 +296,8 @@ export class Overlay {
     if (!Q) return;
     g.save(); g.lineCap = g.lineJoin = 'round';
     for (const t of yearOf(Q)) {
-      const p = t.at.map((d) => cam.toScreen(d));
+      const p = t.at.map((d) => cam.toScreen(d)), most = Math.max(...t.wind);
+      g.globalAlpha = this.faint('stuerme', SIGNS + (most < HURRICANE ? 0 : most < 178 ? 1 : most < 209 ? 2 : 3)) ? FAINT : 1;
       if (p.every((q) => !q || q[0] < -40 || q[1] < -40 || q[0] > cam.w + 40 || q[1] > cam.h + 40)) continue;
       for (const pass of [0, 1]) for (let i = 1; i < p.length; i++) {
         const a = p[i - 1], b = p[i];
@@ -284,10 +306,11 @@ export class Overlay {
         g.lineWidth = pass ? wide : wide + 1.8; g.strokeStyle = pass ? windColor(t.wind[i]) : 'rgba(250,251,250,.75)';
         g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
       }
-      const top = t.wind.indexOf(Math.max(...t.wind)), q = p[top];
+      const top = t.wind.indexOf(most), q = p[top];
       if (!q || t.wind[top] < HURRICANE) continue;
       // Zwei Arme, im Norden gegen den Uhrzeigersinn, im Süden andersherum
       const r = Math.min(9, 3.4 + 26 / cam.kmPerPx), way = t.at[top][1] > 0 ? 1 : -1;
+      if (g.globalAlpha === 1) this.sights.push({ x: q[0], y: q[1], r: r * 1.4, high: 0, kind: 'sturm', name: `Wirbelsturm, bis ${Math.round(most / 5) * 5} km/h`, at: t.at[top] });
       g.fillStyle = windColor(t.wind[top]); g.strokeStyle = '#fbfcfb'; g.lineWidth = 1.2;
       g.beginPath();
       for (const s of [0, Math.PI]) { for (let j = 0; j <= 8; j++) { const w = s + way * j * 0.25, d = r * (0.75 + 0.1 * j); g[j || s ? 'lineTo' : 'moveTo'](q[0] + Math.cos(w) * d, q[1] + Math.sin(w) * d); } for (let j = 0; j <= 4; j++) { const w = s + way * (2 + (j / 4) * (Math.PI - 2)); g.lineTo(q[0] + Math.cos(w) * r * 0.75, q[1] + Math.sin(w) * r * 0.75); } }
@@ -302,17 +325,21 @@ export class Overlay {
     g.save(); g.lineCap = g.lineJoin = 'round';
     const all = migrationsOf(this.s).map((m) => ({ m, p: m.at.map((d) => cam.toScreen(d)) })).filter(({ p }) => p.some((q) => q && q[0] > -40 && q[1] > -40 && q[0] < cam.w + 40 && q[1] < cam.h + 40));
     for (const { m, p } of all) for (const pass of [0, 1]) {
+      g.globalAlpha = this.faint('wanderungen', m.kind) ? FAINT : 1;
       g.beginPath(); let pen = false;
       p.forEach((b, i) => { const a = i ? p[i - 1] : null; if (!b) { pen = false; return; } if (!a || !pen || Math.hypot(a[0] - b[0], a[1] - b[1]) > cam.w * 0.4) g.moveTo(b[0], b[1]); else g.lineTo(b[0], b[1]); pen = true; });
       g.setLineDash(pass ? [7, 5] : []); g.lineWidth = pass ? 2.3 : 5; g.strokeStyle = pass ? MOVE_COLORS[m.kind] : 'rgba(250,251,250,.62)'; g.stroke();
     }
     g.setLineDash([]);
     for (const { m, p } of all) {
+      g.globalAlpha = this.faint('wanderungen', m.kind) ? FAINT : 1;
       const at = whereNow(m, year), i = Math.min(p.length - 2, Math.floor(at)), a = p[i], b = p[i + 1];
       for (const e of [p[0], p[p.length - 1]]) if (e) { g.beginPath(); g.arc(e[0], e[1], 3.6, 0, 7); g.fillStyle = PAPER; g.fill(); g.lineWidth = 2; g.strokeStyle = MOVE_COLORS[m.kind]; g.stroke(); }
       if (!a || !b || Math.hypot(a[0] - b[0], a[1] - b[1]) > cam.w * 0.4) continue;
       const t = at - i, sign = (this.moveSigns ??= MOVE_SIGNS.map((d) => new Path2D(d)))[m.kind];
-      g.save(); g.translate(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); g.scale(big, big);
+      const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+      if (g.globalAlpha === 1) this.sights.push({ x, y, r: 12.5 * big, high: 0, kind: 'tiere', name: moverName(m), at: m.at[Math.round(at)] });
+      g.save(); g.translate(x, y); g.scale(big, big);
       g.beginPath(); g.arc(0, 0, 12.5, 0, 7); g.fillStyle = PAPER; g.fill(); g.lineWidth = 2; g.strokeStyle = MOVE_COLORS[m.kind]; g.stroke();
       g.scale(0.92, 0.92); g.lineWidth = m.kind === 0 ? 1.9 : 1.1; if (m.kind) { g.fillStyle = MOVE_COLORS[m.kind]; g.fill(sign); } g.stroke(sign); g.restore();
     }
@@ -320,30 +347,17 @@ export class Overlay {
   }
   private moveSigns?: Path2D[];
   private wonderSigns?: Path2D[];
-  /** Größe der gezeichneten Wunder unter den Zeichen, 0 ohne Zeichnung */
-  private lift = 0;
-  private signs = false;
-  /** Zelle des Naturwunders unter dem Finger, sonst -1. Es zählt nur, was gerade zu sehen ist. */
-  wonderAt(x: number, y: number, room: number): number {
-    if (!this.lift && !this.signs) return -1;
-    let hit = -1, near = 14 + room;
-    for (const w of wondersOf(this.s)) {
-      const p = this.cam.toScreen(this.s.sphere.at(w.cell)); if (!p) continue;
-      // Die Zeichnung samt Zeichen darüber zählt als Strecke vom Fuß bis zur Spitze
-      const top = this.lift ? this.lift * WONDER_HIGH[w.kind] + (this.signs ? 16 : 0) : 0, d = Math.hypot(p[0] - x, Math.max(0, y - p[1], p[1] - top - y));
-      if (d < near) { near = d; hit = w.cell; }
-    }
-    return hit;
-  }
   /** Zeichen aller Wunder. Sind die Wunder selbst gezeichnet, schwebt das Zeichen darüber. */
   drawWonders(vents: OverlayState['vents'] = 0) {
     const lift = vents ? this.wonderSize(typeof vents === 'object') : 0;
     const { cam, g } = this, big = Math.min(1.4, 0.8 + 6 / cam.kmPerPx), signs = (this.wonderSigns ??= WONDER_SIGNS.map((d) => new Path2D(d)));
     g.save(); g.lineCap = g.lineJoin = 'round';
-    for (const w of wondersOf(this.s)) {
+    for (const w of [...wondersOf(this.s)].sort((a, b) => +this.faint('wunder', b.kind) - +this.faint('wunder', a.kind))) {
       const p = cam.toScreen(this.s.sphere.at(w.cell));
       if (!p || p[0] < -20 || p[1] < -20 || p[0] > cam.w + 20 || p[1] > cam.h + 20) continue;
-      g.save(); g.translate(p[0], p[1] - (lift ? lift * WONDER_HIGH[w.kind] + 16 * big : 0)); g.scale(big, big);
+      const y = p[1] - (lift ? lift * WONDER_HIGH[w.kind] + 16 * big : 0), dim = this.faint('wunder', w.kind);
+      if (!dim) this.sights.push({ x: p[0], y, r: 12 * big, high: 0, kind: 'wunder', name: WONDERS[w.kind].name, at: this.s.sphere.at(w.cell) });
+      g.save(); g.globalAlpha = dim ? FAINT * 1.5 : 1; g.translate(p[0], y); g.scale(big, big);
       g.beginPath(); g.roundRect(-12, -12, 24, 24, 6); g.fillStyle = WONDERS[w.kind].color; g.fill(); g.lineWidth = 1.6; g.strokeStyle = PAPER; g.stroke();
       g.scale(0.92, 0.92); g.lineWidth = 1.7; g.stroke(signs[w.kind]); g.restore();
     }
