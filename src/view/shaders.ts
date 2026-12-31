@@ -387,10 +387,15 @@ void main() {
   vec3 e = normalize(vec3(d.z, 0.0, -d.x) + vec3(1e-6, 0.0, 0.0)), n = cross(d, e);
   float eps = px * 1.3, h = ground(d), ridge_ = gRidge;
   float hx, hy;
-  if (uSwift > 0.5) {
+  // Ableitungen gelten nur außerhalb einer Verzweigung
+  vec3 ax = dFdx(d), ay = dFdy(d); vec2 g = vec2(dFdx(h), dFdy(h)); bool near_by = uSwift > 0.5;
+#ifdef RELIEF
+  // An steilen Wänden liegen die Nachbarpunkte weit auseinander, Berge zerfielen in Bewegung in flackernde Treppen
+  if (h - uSea > 250.0) near_by = false;
+#endif
+  if (near_by) {
     // Höhen der Nachbarpunkte sind schon da. Aus ihnen folgt die Neigung nach Osten und Norden.
-    vec3 ax = dFdx(d), ay = dFdy(d);
-    vec2 a = vec2(dot(ax, e), dot(ax, n)), b = vec2(dot(ay, e), dot(ay, n)), g = vec2(dFdx(h), dFdy(h));
+    vec2 a = vec2(dot(ax, e), dot(ax, n)), b = vec2(dot(ay, e), dot(ay, n));
     float det = a.x * b.y - a.y * b.x;
     vec2 s = abs(det) > px * px * 0.02 ? vec2(g.x * b.y - g.y * a.y, a.x * g.y - b.x * g.x) / det : vec2(0.0);
     hx = h + s.x * eps; hy = h + s.y * eps;

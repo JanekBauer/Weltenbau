@@ -16,7 +16,7 @@ import type { Camera } from './camera';
 import { STYLES } from './styles';
 import { glyphSheet } from './glyphs';
 import { Kit, Program, type CubeTarget, type FlatTarget, type Mesh, type Texture, type Uniforms } from './gl';
-import { woodFrag, woodSheet, woodVert } from './woods';
+import { woodFrag, woodVert } from './woods';
 import { RIM_COLORS, STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, dyeFrag, reefFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
@@ -407,7 +407,7 @@ export class WorldRenderer {
   }
   private drawGlyphs(w: number, h: number) {
     const { u, kit, cam: c } = this, { gl } = kit;
-    if (!this.signs) { u.uSheet = kit.picture(glyphSheet()); this.signs = { prog: new Program(gl, glyphVert, glyphFrag), card: kit.mesh(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3) }; }
+    if (!this.signs) { u.uSheet = kit.picture(glyphSheet()); this.signs = { prog: new Program(gl, glyphVert, glyphFrag), card: kit.mesh(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3) }; }
     // Jede Stufe ist viermal so dicht wie die vorige, die Zeichen sind dadurch 15 bis 30 Bildpunkte groß
     const count = 3000 * 4 ** Math.max(0, Math.min(5, Math.floor(Math.log2(c.scale / 15 / Math.sqrt(3000 / (4 * Math.PI)))))), step = Math.sqrt((4 * Math.PI) / count);
     // Nur die Breiten, die zu sehen sind. Auf dem Globus reicht der Blick je nach Neigung bis über den Pol.
@@ -456,12 +456,12 @@ export class WorldRenderer {
     this.pass(this.prog.copy, null, w, h);
   }
 
-  /** Bäume als aufrechte Karten. Ihre Ränder glättet die Mehrfachabtastung, deshalb ist die Reihenfolge gleich. */
+  /** Bäume: je einer ein Dreieck, auf dem der Shader den Körper abtastet. Ihre Ränder glättet die Mehrfachabtastung, deshalb ist die Reihenfolge gleich. */
   private drawWoods(dist: number) {
     const { u, kit, cam: c } = this, { gl } = kit, reach = dist * (this.small ? 1.9 : 2.4);
-    if (!this.woods) { u.uWoods = kit.picture(woodSheet()); this.woods = { prog: new Program(gl, woodVert, woodFrag), card: kit.mesh(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3) }; }
-    // Doppelt so viele Orte je Stufe, die Bäume stehen dadurch in der Bildmitte 11 bis 16 Bildpunkte auseinander, auf kleinen Geräten etwas weiter
-    const count = 3000 * 2 ** Math.max(0, Math.min(11, Math.floor(2 * Math.log2(c.scale / (this.small ? 14 : 11) / Math.sqrt(3000 / (4 * Math.PI)))))), step = Math.sqrt((4 * Math.PI) / count);
+    if (!this.woods) { this.woods = { prog: new Program(gl, woodVert, woodFrag), card: kit.mesh(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3) }; }
+    // Doppelt so viele Orte je Stufe, die Bäume stehen dadurch in der Bildmitte 8 bis 12 Bildpunkte auseinander, auf kleinen Geräten etwas weiter
+    const count = 3000 * 2 ** Math.max(0, Math.min(12, Math.floor(2 * Math.log2(c.scale / (this.small ? 12 : 8) / Math.sqrt(3000 / (4 * Math.PI)))))), step = Math.sqrt((4 * Math.PI) / count);
     // Fenster aus Reihen und Spalten um die Bildmitte. Zum Pol hin ist der Bogen auf dem Breitenkreis länger als der gerade Weg.
     const top = Math.max(0, Math.floor((Math.PI / 2 - c.lat - reach) / step) - 1), rows = Math.min(Math.ceil(Math.PI / step), Math.ceil((Math.PI / 2 - c.lat + reach) / step) + 1) - top;
     let half = reach;
