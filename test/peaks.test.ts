@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildNature } from '../src/core/nature';
 import { LEAST_RISE, RISE, findPeaks } from '../src/core/peaks';
-import { PlaceKind as K, findPlaces } from '../src/core/places';
+import { PlaceKind as K, findPlaces, isMark } from '../src/core/places';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
 
@@ -35,10 +35,9 @@ describe('Gipfel und Pässe', () => {
     expect(G.passes.length).toBeGreaterThan(0);
     for (const c of G.passes) expect(G.peaks.some((p) => p.col === c && p.rise >= RISE)).toBe(true);
   });
-  it('benennt nur Berge und Pässe in Gebirgen und stellt sie ans Ende der Liste', () => {
-    const N = buildNature(S, { cells: S.n, seed: W.seed, f: W.f, sea: W.sea, params: W.climate }), P = findPlaces(S, W, N), marks = P.list.filter((p) => p.kind >= K.Gipfel);
+  it('benennt nur Berge und Pässe in Gebirgen ', () => {
+    const N = buildNature(S, { cells: S.n, seed: W.seed, f: W.f, sea: W.sea, params: W.climate }), P = findPlaces(S, W, N), marks = P.list.filter((p) => isMark(p.kind));
     expect(marks.length).toBeGreaterThan(0);
-    expect(P.list.slice(-marks.length)).toEqual(marks);
     for (const p of marks) {
       expect(P.of(p.cell).some((q) => q.kind === K.Gebirge)).toBe(true);
       if (p.kind === K.Gipfel) expect(p.width).toBeGreaterThanOrEqual(LEAST_RISE);

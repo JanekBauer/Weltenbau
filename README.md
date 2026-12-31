@@ -62,6 +62,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Flüsse von der Quelle bis zur Mündung verfolgen: Höhe über dem Meer, Tiefe und Breite an jedem Kilometer, dazu die Ansicht „Flussgebiete“ mit den großen Wasserscheiden
 - Gipfel und Pässe mit eigenem Namen, Zeichen und Seite: Höhe, Schartenhöhe, Luft und Temperatur oben, wie lange ein Pass verschneit ist. Jedes Gebirge zeigt seine Silhouette mit Schneegrenze
 - Wälder, Wüsten, Moore und Meere mit eigener Zeichnung: Bäume in wahrer Höhe neben einem Menschen, Dünen nach dem Wind, Torf nach Alter, Tiefe des Meeres von Küste zu Küste
+- Auch Gletschereis, Grasland, Tundra und Korallenriffe tragen Namen und haben eine Seite: Eismenge und Anstieg des Meeres, Wurzeltiefe, Dauerfrost, Entstehung eines Atolls
 - Zu jedem See Tiefe, Wassermenge, Süß- oder Salzwasser und wie er entstanden ist
 - Städte, Namen und Schlachten auf der Karte antippen, zweimal tippen fährt näher heran
 - Flüsse, Gebirge, Meere, Seen, Wüsten, Wälder, Inseln und Vulkane tragen Namen aus der Sprache der Völker, die zuerst dort lebten. Jeder Ort hat eine Seite mit Länge oder Fläche, einem Vergleich mit der Erde und einer Erklärung, und jeder Name lässt sich ändern
