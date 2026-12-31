@@ -3,6 +3,7 @@ import type { Session } from '../app/session';
 import { MAX, dayAt, dayName, dayOf, eraOf, makeCalendar, readCalendar, weekday, yearDays, type Calendar } from '../core/calendar';
 import { landName } from '../core/history/peoples';
 import { alive, type Happening } from '../core/history/types';
+import { cycle, moonEvent, moonsOf } from '../core/moons';
 import { mulberry32 } from '../core/random';
 import { calendarLike } from './calendartexts';
 import { dialog } from './dialogs';
@@ -35,11 +36,15 @@ export function calendarDialog(s: Session, story: boolean, said: (t: string) => 
     const feast = new Map<number, string>(), deeds = new Map<number, string[]>();
     for (const f of C.feasts) if (f.month === shown) feast.set(f.day, [feast.get(f.day), f.name].filter(Boolean).join(', '));
     if (A && s.story) for (const e of s.story.log) if (e.year === year) { const d = dayOf(C, s.story.log, e); if (d.month === shown) deeds.set(d.day, [...(deeds.get(d.day) ?? []), plain(A, e.text)]); }
+    // Voll- und Neumonde, im Blatt nur die des ersten Mondes, sonst wird es unlesbar
+    const long = yearDays(C), first = (year - 1) * long + start, moons = moonsOf(s.world), phases = moons.map((x, i) => ({ x, days: Array.from({ length: m.days }, (_, d) => moonEvent(x, i, first + d, long)) })), at = (days: number[], k: number) => days.flatMap((v, d) => (v === k ? [`${d + 1}.`] : [])).join(', ');
+    const moonlight = phases.filter(({ x }) => cycle(x, long) >= 8).map(({ x, days }) => [x.name, at(days, 1) && `Vollmond am ${at(days, 1)}`, at(days, 0) && `Neumond am ${at(days, 0)}`].filter(Boolean)).filter((x) => x.length > 1).map(([n, ...x]) => `${n}: ${x.join(', ')}`), face = (d: number) => ['neumond', 'vollmond'][phases[0]?.days[d] ?? -1] ?? '';
     const era = eraOf(C, year), notes = [...new Set([...feast.keys(), ...deeds.keys()])].sort((a, b) => a - b);
     view.replaceChildren(
       h('div', { class: 'between' }, h('button', { type: 'button', class: 'icon', 'aria-label': 'Voriger Monat', disabled: atStart, onclick: () => step(-1) }, icon('zurueckblatt')), h('div', { class: 'calhead', 'aria-live': 'polite' }, h('h3', {}, `${m.name || 'Ohne Namen'} im Jahr ${year}`), h('p', { class: 'hint' }, era ? `${era.name}, Jahr ${era.year}` : `${shown + 1}. Monat von ${C.months.length}`)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Nächster Monat', disabled: atEnd, onclick: () => step(1) }, icon('vorblatt'))),
       h('div', { class: 'calgrid', style: `grid-template-columns:repeat(${n},minmax(0,1fr))` }, ...C.week.map((w) => h('b', { title: w }, w.slice(0, n > 8 ? 2 : 3))), ...Array.from({ length: lead }, () => h('span', { class: 'none' })),
-        ...Array.from({ length: m.days }, (_, i) => h('span', { class: `${feast.has(i + 1) ? 'feast' : ''}${deeds.has(i + 1) ? ' taten' : ''}`, title: feast.get(i + 1) ?? '' }, String(i + 1)))),
+        ...Array.from({ length: m.days }, (_, i) => h('span', { class: `${feast.has(i + 1) ? 'feast' : ''}${deeds.has(i + 1) ? ' taten' : ''} ${face(i)}`, title: feast.get(i + 1) ?? '' }, String(i + 1)))),
+      ...(moonlight.length ? [h('p', { class: 'hint' }, moonlight.join(' '))] : []),
       h('ul', { class: 'caldays' }, ...notes.flatMap((d) => [...(feast.has(d) ? [h('li', { class: 'feast' }, h('b', {}, `${d}.`), h('span', {}, feast.get(d)!))] : []), ...(deeds.get(d) ?? []).map((t) => h('li', {}, h('b', {}, `${d}.`), h('span', {}, t)))])),
       ...(last > 1 ? [h('label', { class: 'calyear' }, 'Zum Jahr', pick)] : []), h('p', { class: 'hint' }, calendarLike(C)));
   }

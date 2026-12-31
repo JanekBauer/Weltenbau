@@ -28,6 +28,8 @@
 | `src/core/waters.ts` | Farbe des Flusswassers |
 | `src/core/strands.ts` | Gezeichneter Lauf der Flüsse als Linie, gemeinsam für Karte, Hervorhebung und Antippen. Enthält `bend` aus dem Shader noch einmal in TypeScript: Wer eines ändert, ändert beide |
 | `src/core/flow.ts` | Meeresströmungen |
+| `src/core/moons.ts` | Monde aus dem Samenwort oder aus `World.moons`, Phasen, Spring- und Nippflut |
+| `src/core/tides.ts` | Tidenhub je Meereszelle, wird nie gespeichert |
 | `src/core/soils.ts` | Bodenarten |
 | `src/core/life.ts` | Tierreiche und Artenvielfalt |
 | `src/core/shapes.ts` | Halbinseln, Buchten, Engen, Ebenen, Inselgruppen |
@@ -311,6 +313,8 @@ Riffe stehen im Deckkraft-Kanal von `lakeCube` (`reefFrag`): bis 0,5 Küstenriff
 `core/quakes.ts` leitet die Erdbebengefahr aus Lage und Bewegung der Platten ab, sie ändert nichts an der Welt. Ansichten, die auch das Meer färben, stehen in `isSeaTinted`; `paintEdge` unter null lässt ihre Farben weich verlaufen.
 
 `core/waters.ts` mischt flussabwärts, was der Boden jeder Zelle abgibt: Schlamm, Humus und Gletschermehl. Seen lassen es absetzen. Die Farbe liegt im blauen Kanal von `lakeCube`, gemalt als schmaler Streifen (`dyeFrag`), der größere Fluss zuletzt. Die Breite eines Flusses wird im Bild quer zum Lauf gemessen, sonst schwillt er an, wo die Verbiegung staucht. Nebenflüsse münden in den Bogen des wasserreichsten Zuflusses ein (`drawRivers`).
+
+`core/tides.ts` rechnet den Tidenhub: Im großen, tiefen Ozean entsteht die Flut, von dort läuft sie als Welle ins Flache, staut sich in Buchten auf und verliert durch Reibung Kraft. Die Zahlen sind mit dem echten Relief an 34 Küsten der Erde geeicht (typischer Fehler etwa Faktor 2, die Bucht von Fundy bleibt mit 8 statt 16 m zu niedrig, weil eine Zelle rund 100 km misst). `tidesOf` nimmt das mal mit der Kraft der Monde (`spring` in `core/moons.ts`). Weder Monde noch Gezeiten wirken auf Klima oder Geschichte, nur die Küstenart Watt braucht mindestens 1,1 m Tidenhub. `World.moons` fehlt, solange niemand sie ändert, eine leere Liste heißt: kein Mond. Texte und Farben in `ui/tidetexts.ts`, das Fenster in `ui/moons.ts`, Voll- und Neumond stehen im Kalender.
 
 `core/flow.ts` rechnet Meeresströmungen nach Stommel: Der Wind dreht das Wasser, die Kugelform drängt die Wirbel an ihren Westrand. Jede Landmasse hat ringsum einen gemeinsamen Wert der Stromfunktion, der sich einstellt, sonst könnte kein Strom um einen Kontinent am Pol kreisen. Das Klima benutzt weiter seine eigene, gröbere Näherung (`Climate.current`), damit sich an Wetter und Geschichte nichts ändert. `streams` in `ui/seatexts.ts` legt gleichmäßig verteilte Linien hinein, `Overlay.drawStreams` zeichnet sie.
 

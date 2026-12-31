@@ -18,6 +18,7 @@ import { isStory, type Layer } from './layers';
 import { AGE_STOPS, RISK_STOPS } from './quaketexts';
 import { BREAD, DENSITY, storyColors } from './storymap';
 import { HIT_STOPS, WET_STOPS, stormsOf } from './stormtexts';
+import { TIDE_STOPS, tideField, tideStep } from './tidetexts';
 import { RICH_TINTS, lifeOf } from './wildtexts';
 
 export interface Mark { layer: Layer; id: number }
@@ -26,7 +27,7 @@ export const SIGNS = 100;
 const ONLY_SIGNS: Layer[] = ['wunder', 'wanderungen', 'handel'];
 export const isSign = (m: Mark | null) => !!m && (m.id >= SIGNS && !isStory(m.layer) && m.layer !== 'flussgebiete' && m.layer !== 'tierwelt' || ONLY_SIGNS.includes(m.layer));
 /** Ansichten, in denen auch das Meer zu einem Eintrag gehört */
-export const marksSea = (l: Layer) => ['temperatur', 'stroemung', 'meeresalter', 'beben', 'stuerme'].includes(l);
+export const marksSea = (l: Layer) => ['temperatur', 'stroemung', 'meeresalter', 'beben', 'stuerme', 'gezeiten'].includes(l);
 
 type Stops = readonly (readonly [number, unknown])[];
 /** Stufe, die an diesem Wert beginnt */
@@ -65,6 +66,7 @@ export function entryOf(s: Session, A: Age | undefined, l: Layer): ((c: number) 
     case 'regen': return land((c) => band(RAIN_TINTS, k.rain[c]));
     case 'regenzeit': return land((c) => (k.rain[c] < 210 ? WET_STOPS.length : WET_STOPS.length - 1 - nearest(WET_STOPS, k.summer[c])));
     case 'stuerme': { const Q = stormsOf(s); return Q && ((c) => nearest(HITS, Q.hits[c])); }
+    case 'gezeiten': { const T = tideField(s); return T && ((c) => (dry(c) ? TIDE_STOPS.length : T[c] ? tideStep(T[c]) : -1)); }
     case 'tierwelt': { const F = lifeOf(s); return F && land((c) => F.realm[c]); }
     case 'vielfalt': { const F = lifeOf(s); return F && land((c) => nearest(RICH_TINTS, F.rich[c])); }
     case 'lagen': { const G = s.ground, at = new Set(G?.land); return G ? land((c) => (at.has(c) ? gradeOf(worth(G, c)) : -1)) : null; }

@@ -7,6 +7,7 @@ import { quakesOf } from '../core/quakes';
 import { SOIL_COLORS, soilsOf } from './climatetexts';
 import { hitColor, stormsOf, wetColor } from './stormtexts';
 import { isSeaTinted, type Layer } from './layers';
+import { tideColor, tideField } from './tidetexts';
 import { faunaColor, lifeOf, richColor } from './wildtexts';
 import { ROCK_COLORS } from './rocktexts';
 import type { Session } from '../app/session';
@@ -110,8 +111,8 @@ export function townLights(s: Session, A?: Age) {
 /** Färbt jede Landzelle nach einer Eigenschaft der Natur. `bounds`: wessen Grenzen darüber laufen. */
 export function paintNature(view: WorldRenderer, s: Session, layer: Layer, A?: Age, bounds: Cover | null = null) {
   if (isSeaTinted(layer)) {
-    const { crust, age, height } = s.world.f, W = layer === 'stuerme' ? stormsOf(s) : null, Q = layer === 'beben' ? quakesOf(s.sphere, s.world) : null, grey = parseInt(LAND_GREY.slice(1), 16);
-    view.paint(Uint32Array.from(age, (a, c) => (W ? hitColor(W.hits[c]) : Q ? riskColor(Q.risk[c]) : crust[c] ? grey : ageColor(a))), A && bounds ? kinOf(A, s.sphere, bounds, (c) => height[c] > s.world.sea) : undefined);
+    const { crust, age, height } = s.world.f, W = layer === 'stuerme' ? stormsOf(s) : null, F = layer === 'gezeiten' ? tideField(s) : null, Q = layer === 'beben' ? quakesOf(s.sphere, s.world) : null, grey = parseInt(LAND_GREY.slice(1), 16);
+    view.paint(Uint32Array.from(age, (a, c) => (F ? (height[c] > s.world.sea || !F[c] ? grey : tideColor(F[c])) : W ? hitColor(W.hits[c]) : Q ? riskColor(Q.risk[c]) : crust[c] ? grey : ageColor(a))), A && bounds ? kinOf(A, s.sphere, bounds, (c) => height[c] > s.world.sea) : undefined);
     view.paintEdge = -1;
     return;
   }

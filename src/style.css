@@ -581,11 +581,13 @@ dialog.battlefield { width: min(620px, calc(100vw - 20px)); }
 .calgrid span { min-height: 32px; display: grid; place-items: center; border-radius: 4px; background: rgb(20 48 63 / .06); font-size: 15px; min-width: 0; }
 .calgrid .none { background: none; }
 .calgrid .taten { box-shadow: inset 0 -3px 0 var(--ink); }
+.calgrid .vollmond, .calgrid .neumond { position: relative; } .calgrid .vollmond::after, .calgrid .neumond::after { content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; border: 1.2px solid currentColor; } .calgrid .neumond::after { background: currentColor; }
 .calgrid .feast { background: var(--mark); color: var(--paper); font-weight: 700; }
 .caldays { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 170px; overflow: auto; }
 .caldays li { display: grid; grid-template-columns: 34px 1fr; line-height: 1.3; }
 .caldays b { font-weight: 500; color: var(--soft); } .caldays .feast span { color: var(--mark); font-weight: 700; }
 .calrow { align-items: end; } .calrow > input[type="text"] { flex: 1 1 120px; min-width: 0; } .calrow > input[type="number"] { flex: 0 0 74px; width: 74px; } .calrow > select { flex: 0 1 130px; min-width: 0; } .calrow > .field { flex: 1; }
+.mond + .mond { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); } .mond .hint { margin: 6px 0 0; }
 .calrow + .calrow { margin-top: 6px; }
 @media (max-width: 480px) { .calrow:has(select) { flex-wrap: wrap; } .calrow:has(select) > :first-child { flex: 1 0 100%; } .calrow:has(select) > select { flex: 1; } .calrow:has(select) + .calrow { margin-top: 14px; } }
 .calrow + .toggle, .kalender details > .hint + .toggle { margin-top: 10px; }
