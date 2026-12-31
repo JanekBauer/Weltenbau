@@ -495,6 +495,18 @@ void main() {
             float swell = noise(TURN * d * vec3(520.0, 900.0, 520.0)).x + 0.6 * noise(TURN * TURN * d * 1900.0).y;
             lay *= 1.0 + close * grass * 0.11 * swell; lay = mix(lay, lay * vec3(0.80, 0.94, 0.72), close * grass * smoothstep(0.25, 0.7, noise(TURN * d * 230.0 + 6.0).y));
           }
+          float cold_ = 1.0 - smoothstep(0.05, 0.13, distance(ld.rgb, vec3(0.64, 0.66, 0.54))), scrub = 1.0 - smoothstep(0.05, 0.13, distance(ld.rgb, vec3(0.56, 0.604, 0.325)));
+          if (cold_ > 0.0) {
+            // Tundra: Moos, rostrote Zwergsträucher und graue Flechten, dazwischen unzählige kleine Tümpel über gefrorenem Boden
+            vec4 t1 = noise(TURN * d * 330.0 + 17.0), t2 = noise(TURN * TURN * (d + t1.yzw * 0.0008) * 1300.0);
+            lay = mix(lay, vec3(0.60, 0.44, 0.31), close * cold_ * 0.42 * smoothstep(0.1, 0.6, t1.x + 0.3 * t2.y)); lay = mix(lay, vec3(0.50, 0.56, 0.36), close * cold_ * 0.5 * smoothstep(0.1, 0.6, t1.y + 0.3 * t2.z));
+            lay = mix(lay, vec3(0.30, 0.45, 0.54), close * cold_ * 0.8 * smoothstep(0.40, 0.50, t2.x + 0.35 * t1.z) * smoothstep(900.0, 500.0, above));
+          }
+          if (scrub > 0.0) {
+            // Hartlaub: dunkle, runde Büsche auf hellem, trockenem Boden
+            float shrub = noise(TURN * TURN * d * 2700.0).y + 0.4 * noise(TURN * d * 380.0 + 5.0).x;
+            lay = mix(lay, vec3(0.74, 0.68, 0.45), close * scrub * 0.35 * smoothstep(0.1, -0.35, shrub)); lay = mix(lay, vec3(0.32, 0.43, 0.22), close * scrub * 0.7 * smoothstep(0.12, 0.34, shrub));
+          }
           // Nur ein Teil der Wüste ist Sandmeer. Der Rest ist Fels und Kies, durchzogen von trockenen Tälern.
           float erg = 1.0;
           if (sand > 0.0) {
@@ -558,9 +570,10 @@ void main() {
           lay = mix(lay, bog, moor);
         }
         // Gebirge: rötlicher Fels in trockener, grauer in feuchter Luft. In feuchten, milden Tälern wachsen Matten, weiter unten Wald.
-        float rock = max(1.0 - smoothstep(0.05, 0.17, distance(ld.rgb, vec3(0.604, 0.549, 0.494))), 0.85 * smoothstep(1700.0, 3600.0, above + g.x * 500.0));
+        // Tundra hat fast dieselbe Helligkeit, ist aber grünlich
+        float rock = max((1.0 - smoothstep(0.05, 0.17, distance(ld.rgb, vec3(0.604, 0.549, 0.494)))) * smoothstep(0.0, 0.035, ld.r - ld.g), 0.85 * smoothstep(1700.0, 3600.0, above + g.x * 500.0));
         if (rock > 0.0) {
-          float wet = smoothstep(0.22, 0.75, air.b), low = ridge_ + 0.18 * g2.y;
+          float wet = max(smoothstep(0.22, 0.75, air.b), smoothstep(13.0, 6.0, warmest)), low = ridge_ + 0.18 * g2.y;
           vec3 stone = mix(vec3(0.70, 0.56, 0.43), vec3(0.57, 0.555, 0.53), wet) * (1.0 + 0.24 * clamp(ridge_, -0.8, 0.8) + 0.08 * g2.x);
           stone = mix(stone, vec3(0.50, 0.57, 0.35), 0.85 * wet * smoothstep(0.20, -0.20, low) * smoothstep(5.0, 9.0, warmest));
           stone = mix(stone, vec3(0.31, 0.45, 0.29) * (1.0 + 0.16 * g2.z), 0.72 * wet * smoothstep(-0.12, -0.55, low + 0.22 * g2.w) * smoothstep(9.0, 12.5, warmest));
@@ -578,7 +591,7 @@ void main() {
   }
   // Firn im Schatten schimmert bläulich, so bleiben Grate auch im Schnee lesbar
   float firn = smoothstep(700.0, 1800.0, above) * smoothstep(700.0, 1600.0, uScale);
-  col = mix(col, vec3(0.97, 0.985, 0.99) * mix(vec3(clamp(0.55 + 0.45 * shade, 0.6, 1.05)), mix(vec3(0.60, 0.70, 0.80), vec3(1.02), smoothstep(0.45, 1.12, shade + 0.25 * ridge_)), firn) * glaze, snow);
+  col = mix(col, vec3(0.97, 0.985, 0.99) * mix(vec3(clamp(0.55 + 0.45 * shade, 0.6, 1.05)), mix(vec3(0.70, 0.79, 0.87), vec3(1.02), smoothstep(0.45, 1.12, shade + 0.25 * ridge_)), firn) * glaze, snow);
   if (above > 900.0 && uDetail > 0.0 && uSeason.z < 0.5) {
     // Gletscherzungen: Wo genug Schnee fällt, fließt das Eis in den Tälern weit unter die Schneegrenze
     float tongue = smoothstep(6.0, 3.0, warmest + 0.5 * rough) * smoothstep(0.0, -0.30, ridge_) * smoothstep(0.30, 0.55, air.b) * smoothstep(900.0, 1500.0, above) * (1.0 - snow) * smoothstep(700.0, 1600.0, uScale);
