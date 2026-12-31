@@ -39,6 +39,11 @@ const rows = (list: Row[]) => h('div', { class: 'swatches' }, ...list.map(([c, n
 const swatches = (title: string, list: Row[]) => h('figure', { class: 'legend' }, h('figcaption', {}, title),
   rows(list));
 
+/** Farberklärung der Ansicht, darunter die des Untergrunds, wenn er durchscheint */
+export function legends(l: Layer, ground: Layer, A?: Age, act?: LegendActions): HTMLElement | null {
+  const list = [legend(l, A, act), ground !== l && legend(ground, A, act)].filter((x) => !!x);
+  return list.length > 1 ? h('div', { class: 'legends' }, ...list) : list[0] ?? null;
+}
 /** Erklärt die Farben der gewählten Ebene. Gelände braucht keine Legende. */
 export function legend(l: Layer, A?: Age, act?: LegendActions): HTMLElement | null {
   const open = (kind: Ref['kind'], id: number) => act && (() => act.open({ kind, id }));

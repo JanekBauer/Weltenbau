@@ -613,6 +613,7 @@ dialog footer.row { display: flex; gap: 10px; } dialog footer.row .toggle { flex
 .brush { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .brush select, .menu select, .drawer .field select { font: inherit; font-weight: 500; color: inherit; width: 100%; min-height: 42px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; }
 .more { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.mixer { display: grid; gap: 4px; } .mixer .segments span { padding: 0 3px; font-size: 16px; } .mixer .check { align-items: center; min-height: 36px; } .mixer .check input { margin: 0; } .legends { display: grid; gap: 12px; }
 .legendbox { padding-top: 10px; border-top: 1px solid var(--line); }
 .legend figcaption { line-height: 1.2; }
 @media (max-height: 520px) { .drawer { left: calc(66px + env(safe-area-inset-left)); max-height: calc(100% - 136px); } }
@@ -624,7 +625,7 @@ dialog footer.row { display: flex; gap: 10px; } dialog footer.row .toggle { flex
 .phone .tooling:not(.single) button { flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 0 2px; font-size: 14px; }
 .phone .swatches { grid-template-columns: 1fr 1fr; gap: 0 12px; }
 /* Beim Malen zählt auf dem Handy die Karte */
-.phone .drawer.editing :is(.views, .legendbox, .more, .drawer > .hint) { display: none; }
+.phone .drawer.editing :is(.views, .mixer, .legendbox, .more, .drawer > .hint) { display: none; }
 .phone .brush { grid-template-columns: 1fr 1fr; align-items: end; gap: 4px 14px; }
 .phone .brush .hint { grid-column: 1 / -1; }
 .swatches button { width: calc(100% + 12px); margin: 0 -6px; padding: 2px 6px; min-height: 30px; border-radius: 4px; }

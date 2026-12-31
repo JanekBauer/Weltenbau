@@ -248,7 +248,7 @@ in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 const screenCode = (relief: boolean) => `${HEAD}${relief ? '\n#define RELIEF' : ''}
 uniform vec2 uCenter; uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uPlateMix, uSel; uniform int uGlobe;
-uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaintMix, uPaintEdge, uPaintKin; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
+uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaintMix, uPaintEdge, uPaintKin, uPaintTint; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
@@ -571,7 +571,7 @@ void main() {
   // Unter Reichen und Völkern liegt ein ruhiger, einfarbiger Grund, sonst mischen sich Wald und Wüste in ihre Farben
   if (uPaintMix > 0.0 && above > 0.0 && (uStyle == 0 || uStyle == 3)) {
     vec3 calm = vec3(0.90, 0.885, 0.84) * clamp(0.70 + 0.30 * shade, 0.68, 1.05);
-    col = mix(col, calm, uPaintMix * 0.92);
+    col = mix(col, calm, uPaintMix * 0.92 * smoothstep(0.5, 1.0, uPaintTint));
   }
   // Flüsse: große sieht man von weit weg, kleine erst beim Hineinzoomen
   if (above > 0.0 && uRiverKm > 0.0 && uDetail > 0.0) {
@@ -611,7 +611,7 @@ void main() {
     vec2 up = vec2(hx - h, hy - h); up /= max(length(up), 1e-6);
     line *= smoothstep(-0.7, 0.0, (ground(normalize(d + (e * up.x + n * up.y) * px * (1.5 - 1.3 * above / perPx))) - uSea) / perPx);
   }
-  if (above < 0.0 && rim <= 0.0 && gScale > 1500.0 && uDetail > 0.0 && uPaintMix <= 0.0 && (uLayerMix <= 0.0 || uLayer == 4) && (uStyle == 0 || uStyle == 3) && snow < 0.3) {
+  if (above < 0.0 && rim <= 0.0 && gScale > 1500.0 && uDetail > 0.0 && uPaintMix * uPaintTint <= 0.0 && (uLayerMix <= 0.0 || uLayer == 4) && (uStyle == 0 || uStyle == 3) && snow < 0.3) {
     // Aus der Nähe lebt das Wasser: Brandung in zwei, drei Säumen vor der Küste, draußen kleine Wellen
     float close = smoothstep(1500.0, 3000.0, gScale), way = -above / perPx * 1000.0 / gScale;
     vec4 w1 = noise(TURN * d * 900.0), w2 = noise(TURN * d * 3400.0 + w1.yzw * 0.4);
@@ -623,7 +623,7 @@ void main() {
   if (uPaintMix > 0.0 && above > 0.0) {
     vec4 own = texture(uPaint, wd);
     // Je näher an der Grenze, desto kräftiger die Farbe, wie in alten Atlanten
-    float near = 0.0, cut = 0.0, inner = 0.0;
+    float near = 0.0, cut = 0.0, inner = 0.0, mark = own.a;
     if (uPaintKin > 0.0) {
       // Außengrenzen breit und dunkel, Provinzgrenzen als helle Linie mit dunklem Kern
       float outer = 0.0, halo = 0.0;
@@ -638,7 +638,7 @@ void main() {
       cut = min(outer, 1.0);
       near += 0.3;
       own.a = step(0.5, own.a);
-      inner = min(inner, 1.0) * (1.0 - cut);
+      inner = min(inner, 1.0) * (1.0 - cut) * uPaintEdge; halo *= uPaintEdge;
       own.rgb = mix(own.rgb, vec3(1.0), 0.65 * min(halo, 1.0) * (1.0 - cut));
     } else if (uPaintEdge > 0.0) for (int i = 0; i < 8; i++) {
       float a = float(i) * 0.785398;
@@ -647,12 +647,27 @@ void main() {
       if (distance(texture(uPaint, wd + way * 4.5), own) > 0.004) near += 0.09;
       if (distance(texture(uPaint, wd + way * 9.0), own) > 0.004) near += 0.05;
     }
+    // Scheint das Land durch, trägt ein Saum entlang der Grenze die Farbe, innen bleibt sie zart oder fehlt
+    float seam = 0.0;
+    if (uPaintTint < 1.0) for (int i = 0; i < 12; i++) {
+      float a = float(i) * 0.523599 + 0.26;
+      vec3 way = (cos(a) * e + sin(a) * n) * px;
+      vec4 far = texture(uPaint, wd + way * 14.0), close = texture(uPaint, wd + way * 7.0);
+      if (uPaintKin > 0.0 ? abs(far.a - mark) > 0.002 : distance(far, own) > 0.004) seam += 0.10;
+      if (uPaintKin > 0.0 ? abs(close.a - mark) > 0.002 : distance(close, own) > 0.004) seam += 0.08;
+    }
+    // Eine Zelle kann zu einem Reich gehören, ohne selbst Farbe zu tragen: Dann hat sie nur die Grenze
+    bool bare = uPaintKin > 0.0 && max(own.r, max(own.g, own.b)) < 0.004;
+    float full = uPaintEdge > 0.0 ? 0.66 + min(near, 0.26) : 0.80;
+    float fill = mix(0.40 * min(1.0, uPaintTint * 2.0) + min(seam, 0.55), full, smoothstep(0.5, 1.0, uPaintTint));
+    if (bare) { fill = 0.0; inner = 0.0; }
     vec3 inked = own.rgb * clamp(0.6 + 0.4 * shade, 0.62, 1.1), rim = own.rgb * 0.42;
     if (uStyle == 1) { inked = paper * mix(vec3(dot(own.rgb, vec3(0.33))), own.rgb, 0.85) * clamp(0.66 + 0.42 * shade, 0.6, 1.1) * 1.12; rim = own.rgb * 0.38 + vec3(0.06, 0.03, 0.0); }
     if (uStyle == 2) { inked = col * mix(vec3(1.0), own.rgb, 0.55); rim = vec3(0.07); }
     if (uStyle == 4) { inked = own.rgb * clamp(0.45 + 0.4 * shade, 0.4, 0.95) * 0.72; rim = mix(own.rgb, vec3(1.0), 0.45); }
-    col = mix(col, inked, own.a * uPaintMix * (uPaintEdge > 0.0 ? 0.66 + min(near, 0.26) : 0.80));
-    col = mix(col, own.a > 0.0 ? rim : vec3(0.25, 0.3, 0.3), min(cut, 1.0) * uPaintMix * uPaintEdge * (uPaintKin > 0.0 ? 0.95 : 0.8));
+    if (bare) rim = uStyle == 4 ? vec3(0.7) : vec3(0.25, 0.3, 0.3);
+    col = mix(col, inked, own.a * uPaintMix * fill);
+    col = mix(col, own.a > 0.0 ? rim : vec3(0.25, 0.3, 0.3), min(cut, 1.0) * uPaintMix * (uPaintKin > 0.0 ? 0.95 : 0.8 * uPaintEdge));
     col = mix(col, uStyle == 4 ? vec3(0.95) : rim * 0.8, inner * uPaintMix * 0.85);
   }
   if (uPlateMix > 0.0) {
@@ -791,7 +806,7 @@ export const PLACE = `// Es braucht nur die Reihen und Spalten im Blick und nich
 export const glyphVert = `${HEAD}
 in vec3 position;
 uniform samplerCube uHeight, uPlate, uRiver, uLake, uPaint; uniform sampler3D uNoise;
-uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintMix, uPaintKin, uRiverKm; uniform int uGlobe, uFirst, uAcross; uniform vec2 uCenter, uSize;
+uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintMix, uPaintKin, uPaintTint, uRiverKm; uniform int uGlobe, uFirst, uAcross; uniform vec2 uCenter, uSize;
 out vec2 vUv; flat out vec4 vOwn; flat out float vLeaf; out float vShow;
 const float PI = 3.14159265;
 ${GROUND}
@@ -848,7 +863,7 @@ void main() {
   vec3 b = bend(d, wildness(d)); vec4 rv = texture(uRiver, b);
   if (row > 0.5 && uRiverKm > 0.0 && rv.a > 0.62 && rv.b * 3.0 > 0.9 - 0.75 * log2(max(uScale, 60.0) / 420.0)) return;
   if ((texture(uLake, b).r - 0.5) * ${(2 * LAKE_REACH).toFixed(1)} > -min(uGlyphStep * 2500.0, 30.0)) return;
-  vOwn = texture(uPaint, w); if (uPaintKin > 0.0) vOwn.a = step(0.5, vOwn.a); vOwn.a *= uPaintMix;
+  vOwn = texture(uPaint, w); if (uPaintKin > 0.0) vOwn.a = step(0.5, vOwn.a); vOwn.a *= uPaintMix * uPaintTint;
   // Wächst beim Hineinzoomen mit, bis die nächste, dichtere Verteilung übernimmt
   vLeaf = row == 2.0 || row == 4.0 ? 1.0 : row == 3.0 || (row > 4.5 && col > 2.5) ? 0.75 : 0.0;
   float px = step_ * size * 1.25; vShow = smoothstep(0.0, 0.2, uDetail);

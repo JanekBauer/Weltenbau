@@ -43,6 +43,7 @@ Die linke Leiste besteht aus Bereichen, alle in `ui/areas.ts`. Ein Bereich nennt
 - Ein Bereich zeigt beim Öffnen nur. Geändert wird erst mit einem eingeschalteten Werkzeug (`st.tool`), und beim Wechsel des Bereichs ist es wieder aus.
 - Neues Werkzeug: Eintrag in `TOOLS`, Kürzel in `tools` des Bereichs. Was es an Einstellungen braucht, kommt in `options` in `main.ts` und wird in `layout()` ein- und ausgeblendet. Was ein Bereich immer zeigt, kommt in `drawer.extra`.
 - Legenden und Einblendungen hängen an der Ansicht (`st.layer`). So verschwinden sie von selbst, wenn man den Bereich verlässt.
+- Land und Reiche mischt `ui/blend.ts`. `blend` sagt je Ansicht, was die Flächen färbt (`fill`), welches Land darunter liegt (`ground`), wie deckend die Farbe ist (`tint`) und ob Reichsgrenzen dazukommen (`bounds`). `Mixer` (`ui/mixer.ts`) ist die Bedienung dazu, im Feld neben der Leiste und im Dialog „Karte als Bild“. Es gibt nur eine Farbe je Zelle: Grenzen über anderen Flächen laufen als Gruppe (`realmKin`) in `view.paint` mit. Eine Zelle mit Gruppe, aber ohne Farbe zeigt nur die Grenze. Ansichten der Erde mit eigener Flächenfarbe (`isTinted`, etwa Gestein) nehmen deshalb nur Grenzen an und stehen nicht unter „Untergrund“.
 - Neuer Menüpunkt: eine Zeile in der passenden `group` in `main.ts`.
 - Die rechte Seitenleiste erscheint nur, wenn sie etwas zu zeigen hat (`settle`). Die Übersicht der Welt gibt es auf Knopfdruck (`st.over`).
 

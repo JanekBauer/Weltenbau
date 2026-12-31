@@ -12,6 +12,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Gestein an der Oberfläche, von Kalkstein bis Basalt, mit eigener Ansicht, Erklärung je Ort, Erdbebengefahr und Querschnitt durch die Erdkruste
 - Klima aus Sonne, Wind und Gebirgen: Temperatur, Regen und Klimazonen als Ebenen, mit Reglern für Wärme und Regen
 - Flüsse, die aus dem Regen entstehen und Täler graben, dazu Landschaften, fruchtbare Böden und Bodenschätze, alles auch selbst zu malen
+- Land und Reiche zusammen sehen: Grenzen oder Flächen der Reiche über Höhen, Landschaft, Boden und Klima, oder das Land als Untergrund unter Reichen, Völkern und Glauben
 - Zeit laufen lassen, anhalten, zurückspulen und ab jedem Punkt neu entscheiden
 - Karte, Globus und schwenkbares 3D-Relief aus denselben Daten, mit Zoom bis ins Gebirge
 - Völker erschaffen: Rassen auswählen, eigene hinzufügen und ihre Eigenarten einstellen, jedes Volk spricht seine eigene Sprache

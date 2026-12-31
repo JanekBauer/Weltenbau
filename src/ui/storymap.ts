@@ -55,6 +55,17 @@ export function countyColors(A: Age, S: Sphere, dry: (c: number) => boolean = ()
   for (let c = 0; c < n; c++) if (A.owner[c] !== NO_REALM && dry(c)) { colors[c] = shade(color[A.owner[c]], of[c] < 0 ? 0 : tone.get(of[c])!) || 1; kin[c] = group.get(A.owner[c])! + 1; }
   return { colors, kin };
 }
+/** Gruppe des Reichs je Zelle (1 bis 63, 0 = keins). Nachbarn haben immer verschiedene. */
+export function realmKin(A: Age, S: Sphere, dry: (c: number) => boolean = () => true): Uint8Array {
+  const n = A.owner.length, lands = new Map<number, Set<number>>(), kin = new Uint8Array(n);
+  for (let c = 0; c < n; c++) if (A.owner[c] !== NO_REALM) {
+    let a = lands.get(A.owner[c]); if (!a) lands.set(A.owner[c], (a = new Set()));
+    for (let q = S.off[c]; q < S.off[c + 1]; q++) { const o = A.owner[S.nb[q]]; if (o !== NO_REALM && o !== A.owner[c]) a.add(o); }
+  }
+  const group = apart(lands, 63);
+  for (let c = 0; c < n; c++) if (A.owner[c] !== NO_REALM && dry(c)) kin[c] = group.get(A.owner[c])! + 1;
+  return kin;
+}
 /** Farbe je Zelle für die gewählte Ebene */
 export function storyColors(A: Age, layer: Exclude<StoryLayer, 'provinzen'>, area: number, dry: (c: number) => boolean = () => true, art = -1): Uint32Array {
   const lore = layer === 'wissen' ? A.cultures.map((k) => num(loreColor(A, k, art))) : [], out = new Uint32Array(A.pop.length), house = layer === 'haeuser', realm = A.realms.map((r) => num(house ? A.houses?.[rulerOf(A, r)?.house ?? -1]?.color ?? r.color : r.color)), folk = A.cultures.map((k) => num(k.color)), bread = A.cities.filter(alive).map((c) => c.price[0]).sort((a, b) => a - b), usual = bread[bread.length >> 1] || GOODS[0].base, race = A.races.map((r) => num(r.color)), faith = A.faiths.map((f) => num(f.color));
@@ -68,22 +79,22 @@ export function storyColors(A: Age, layer: Exclude<StoryLayer, 'provinzen'>, are
   return out;
 }
 
-/** Färbt die Karte eines Zeichners nach der gewählten Ebene. */
 /** Wo Städte liegen und wie groß sie sind, für ihre Lichter bei Nacht und die Felder ringsum */
 export function townLights(s: Session, A?: Age) {
   const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop));
   return towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }));
 }
-/** Färbt jede Landzelle nach einer Eigenschaft der Natur */
-export function paintNature(view: WorldRenderer, s: Session) {
+/** Färbt jede Landzelle nach einer Eigenschaft der Natur. Mit `A` laufen die Grenzen der Reiche darüber. */
+export function paintNature(view: WorldRenderer, s: Session, A?: Age) {
   const { rock } = s.nature!.land, tint = ROCK_COLORS.map((c) => parseInt(c.slice(1), 16)), out = new Uint32Array(rock.length);
   for (let c = 0; c < out.length; c++) if (rock[c]) out[c] = tint[rock[c]];
-  view.paint(out);
+  view.paint(out, A && realmKin(A, s.sphere, (c) => s.world.f.height[c] > s.world.sea));
   view.paintEdge = 0;
 }
-export function paintStory(view: WorldRenderer, s: Session, A: Age, layer: StoryLayer, art = -1) {
+/** Färbt die Karte eines Zeichners nach der gewählten Ebene. `bounds` legt die Grenzen der Reiche darüber. */
+export function paintStory(view: WorldRenderer, s: Session, A: Age, layer: StoryLayer, art = -1, bounds = false) {
   const { f: { height }, sea } = s.world, dry = (c: number) => height[c] > sea;
-  if (layer === 'provinzen') { const { colors, kin } = countyColors(A, s.sphere, dry); view.paint(colors, kin); } else view.paint(storyColors(A, layer, 510.07e6 / s.world.cells, dry, art));
+  if (layer === 'provinzen') { const { colors, kin } = countyColors(A, s.sphere, dry); view.paint(colors, kin); } else view.paint(storyColors(A, layer, 510.07e6 / s.world.cells, dry, art), bounds ? realmKin(A, s.sphere, dry) : undefined);
   view.paintEdge = layer === 'menschen' || layer === 'preise' ? 0 : 1;
 }
 
@@ -281,7 +292,7 @@ export class StoryMap {
     }
   }
 
-  draw(o: { /** Krieg, dessen Schlachten nummeriert erscheinen */ war?: number; layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; /** Reisender während eines Flugs */ rider?: { at: Vec3; sea: boolean; left: boolean } | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** Nur die Wege dieser Ware, in ihrer Farbe und mit Richtung */ good?: number; /** gewählter Handelsweg */ way?: number; /** Zellen, in denen ein Schatz nacheinander lag */ stops?: number[]; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
+  draw(o: { /** Krieg, dessen Schlachten nummeriert erscheinen */ war?: number; layer: string; /** Namen der Reiche auch in einer Ansicht, die sonst keine trägt */ realms?: boolean; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; /** Reisender während eines Flugs */ rider?: { at: Vec3; sea: boolean; left: boolean } | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** Nur die Wege dieser Ware, in ihrer Farbe und mit Richtung */ good?: number; /** gewählter Handelsweg */ way?: number; /** Zellen, in denen ein Schatz nacheinander lag */ stops?: number[]; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
     const { g, cam } = this, A = this.s.age, S = this.s.sphere;
     this.spots = []; this.signs = []; this.taken = [];
     ({ ink: INK, paper: PAPER, mark: RED, halo: HALO } = STYLES[this.style]);
@@ -415,7 +426,7 @@ export class StoryMap {
     const lands: [number, number, number, number][] = [...o.keep];
     // In der Ansicht der Herrscherhäuser führt das Wappen zum Haus, sonst zum Reich
     const holder = (id: number): Ref => { const p = o.layer === 'haeuser' ? rulerOf(A, A.realms[id]) : undefined; return p ? { kind: 'haus', id: p.house } : { kind: 'reich', id }; };
-    if (o.layer === 'reiche' || o.layer === 'handel' || o.layer === 'haeuser') for (const l of this.labels) {
+    if (o.realms || o.layer === 'reiche' || o.layer === 'handel' || o.layer === 'haeuser') for (const l of this.labels) {
       const p = cam.toScreen(l.at), wide = l.size / near, px = Math.min(34, Math.max(15, (wide / Math.max(4, l.name.length)) * 1.25));
       if (!on(p, 80) || (wide < 46 && l.id !== o.realm)) continue;
       g.font = `italic 700 ${px}px "Alegreya", Georgia, serif`;
