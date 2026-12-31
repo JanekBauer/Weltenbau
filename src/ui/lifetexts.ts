@@ -9,7 +9,8 @@ import { line, names } from './storytext';
 
 const at = (series: Series, key: string, year: number) => { const i = Math.max(series[key]?.from ?? 0, Math.floor(year / STEP)); return line(series, key, i, i)[0]; };
 const nth = ['erste', 'zweite', 'dritte', 'vierte', 'fünfte', 'sechste', 'siebte', 'achte', 'neunte', 'zehnte'];
-const count = (n: number, one: string, many: string) => (n === 1 ? one : `${n < 13 ? ['', '', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf'][n] : nf.format(n)} ${many}`);
+/** Kleine Zahlen als Wort: „eine Stadt“, „drei Städte“ */
+export const count = (n: number, one: string, many: string) => (n === 1 ? one : `${n < 13 ? ['', '', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf'][n] : nf.format(n)} ${many}`);
 
 /** Lebenslauf in Absätzen, mit Platzhaltern wie in der Chronik */
 export function lifeStory(A: Age, N: Annals, series: Series, p: Person): string[] {

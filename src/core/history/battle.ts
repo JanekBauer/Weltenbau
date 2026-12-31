@@ -2,7 +2,7 @@
 import { mulberry32, type Rand } from '../random';
 import { clamp } from '../vec';
 import { TROOPS, edge, worth } from './troops';
-import type { Told } from './types';
+import type { Battle, Told, War } from './types';
 
 export interface Order { name: string; hint: string }
 export const ORDERS: Order[] = [
@@ -19,6 +19,11 @@ const TAKEN = [1, 0.62, 1.05, 0.85, 1.4];
 /** Vorteil des einen Befehls gegen den anderen */
 const VERSUS: Record<string, number> = { [`${VOR}${SCHUSS}`]: 1.25, [`${HALT}${STURM}`]: 1.4, [`${HALT}${FLANKE}`]: 1.3, [`${FLANKE}${SCHUSS}`]: 1.4, [`${SCHUSS}${HALT}`]: 1.4, [`${STURM}${VOR}`]: 1.2, [`${STURM}${SCHUSS}`]: 1.25 };
 
+/** Wer gewann: 0 Angreifer, 1 Verteidiger der Stadt. Untergegangene Verbündete stehen nicht mehr in `sides`, darum zählt auch der Gegner. */
+export function wonBy(w: Pick<War, 'sides'>, b: Battle): 0 | 1 {
+  const [a, d] = b.told!.who, win = w.sides[b.won], lose = w.sides[1 - b.won];
+  return win.includes(a) || lose.includes(d) ? 0 : win.includes(d) || lose.includes(a) ? 1 : b.told!.lost[0] <= b.told!.lost[1] ? 0 : 1;
+}
 type Pair<T> = [T, T];
 export interface Round { orders: Pair<number>; /** Tote je Seite und Truppenart */ lost: Pair<number[]>; /** Kampfmut danach */ mood: Pair<number>; text: string }
 /** Seite 0 greift an, Seite 1 verteidigt. */
