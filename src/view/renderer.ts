@@ -17,7 +17,7 @@ import { STYLES } from './styles';
 import { glyphSheet } from './glyphs';
 import { Kit, Program, type CubeTarget, type FlatTarget, type Mesh, type Texture, type Uniforms } from './gl';
 import { woodFrag, woodVert } from './woods';
-import { RIM_COLORS, STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, dyeFrag, reefFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
+import { RIM_COLORS, STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, dyeFrag, reefFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, liftedVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
 export const SPACE = '#153243';
@@ -47,7 +47,7 @@ export class WorldRenderer {
   private grid: Mesh;
   private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'screen' | 'sky' | 'copy' | 'cloud' | 'light' | 'lake' | 'dye' | 'reef', Program>;
   /** Das Relief braucht eine eigene Fassung der ganzen Karte. Übersetzt wird sie erst, wenn jemand es ansieht. */
-  private lifted?: { depth: Program; skin: Program };
+  private lifted?: { lift: Program; depth: Program; skin: Program; net: Mesh };
   private signs?: { prog: Program; card: Mesh };
   private woods?: { prog: Program; card: Mesh };
   /** Werte für alle Programme zusammen, gleiche Namen bedeuten überall dasselbe */
@@ -425,11 +425,11 @@ export class WorldRenderer {
   }
 
   /** Lässt das Relief übersetzen, ohne darauf zu warten. Früh genug aufgerufen, öffnet es sich ohne Pause. */
-  warm() { const { gl } = this.kit; return (this.lifted ??= { depth: new Program(gl, reliefVert, depthFrag), skin: new Program(gl, reliefVert, reliefFrag) }); }
+  warm() { const { gl } = this.kit; return (this.lifted ??= { lift: new Program(gl, reliefVert, depthFrag, ['vWorld', 'gl_Position']), depth: new Program(gl, liftedVert, depthFrag), skin: new Program(gl, liftedVert, reliefFrag), net: this.kit.shadow(this.grid, (this.netSize + 1) ** 2) }); }
   /** Himmel, dann das angehobene Gitter: zuerst nur seine Tiefe, dann die Karte darauf */
   private drawRelief(w: number, h: number, k: number, woods: boolean) {
     const { u, kit, cam: c } = this, { gl } = kit, r = c.relief(), [e, n] = eastNorth(r.c);
-    const { depth, skin } = this.warm();
+    const { lift: raise, depth, skin, net } = this.warm();
     if (this.stage?.w !== w || this.stage.h !== h) { kit.drop(this.stage); this.stage = kit.flat(w, h, this.small ? 2 : 4); }
     const stage = this.stage, frame = stage.multi!.frame, lift = c.exaggeration / (RADIUS_KM * 1000), eye = Math.hypot(...r.eye), foot = norm(r.eye), high = eye - 1;
     // Nach vorn reicht der Fächer bis hinter den Horizont, so weit wie hohe Gipfel noch darüber ragen
@@ -444,13 +444,15 @@ export class WorldRenderer {
       // Der Lichtstrahl steigt gegenüber dem Gelände umso langsamer, je stärker es überhöht ist
       uDusk: [this.eve, this.dark], uPuffs: BLANK[this.style] ? 0 : 1, uBlank: BLANK[this.style] ?? [0, 0, 0, 0], uShade: (3500 * (1 - 0.5 * this.eve)) / Math.max(6, c.exaggeration), uSun: r.c,
     });
+    // Die Höhe jeder Ecke ist teuer. Sie wird einmal gerechnet und für Tiefe und Bild benutzt.
+    raise.use(u); kit.lift(this.grid, net, (this.netSize + 1) ** 2);
     this.pass(this.prog.sky, frame, w, h);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.colorMask(false, false, false, false);
-    depth.use(u); kit.draw(this.grid);
+    depth.use(u); kit.draw(net);
     gl.colorMask(true, true, true, true);
-    skin.use(u); kit.draw(this.grid);
+    skin.use(u); kit.draw(net);
     if (woods) this.drawWoods(r.dist);
     gl.disable(gl.DEPTH_TEST);
     kit.resolve(stage);

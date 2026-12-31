@@ -19,7 +19,7 @@ export class Program {
   private prog: WebGLProgram;
 
   /** Übersetzt nur. Auf das Ergebnis wartet erst das erste Zeichnen, so übersetzen Grafiktreiber mehrere Programme nebeneinander. */
-  constructor(private gl: WebGL2RenderingContext, vert: string, frag: string) {
+  constructor(private gl: WebGL2RenderingContext, vert: string, frag: string, /** Ergebnisse je Ecke, die `Kit.lift` aufheben soll */ keep?: string[]) {
     const prog = (this.prog = gl.createProgram()!);
     for (const [kind, code] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]] as const) {
       const s = gl.createShader(kind)!;
@@ -30,6 +30,7 @@ export class Program {
     }
     gl.bindAttribLocation(prog, 0, 'position');
     gl.bindAttribLocation(prog, 1, 'side');
+    if (keep) gl.transformFeedbackVaryings(prog, keep, gl.INTERLEAVED_ATTRIBS);
     gl.linkProgram(prog);
   }
 
@@ -176,6 +177,28 @@ export class Kit {
     if (index) { const b = gl.createBuffer()!; buffers.push(b); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); }
     gl.bindVertexArray(null);
     return { vao, count: index ? index.length : position.length / size, indexed: !!index, buffers };
+  }
+  /** Netz mit denselben Dreiecken wie `m`, dessen Ecken `lift` füllt: je Ecke `position` mit drei und `side` mit vier Zahlen */
+  shadow(m: Mesh, corners: number): Mesh {
+    const { gl } = this, vao = gl.createVertexArray()!, b = gl.createBuffer()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, corners * 28, gl.DYNAMIC_COPY);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.buffers[m.buffers.length - 1]);
+    gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    return { vao, count: m.count, indexed: true, buffers: [b] };
+  }
+  /** Rechnet jede Ecke von `m` genau einmal mit dem gerade benutzten Programm und legt sie in `into` ab. */
+  lift(m: Mesh, into: Mesh, corners: number) {
+    const { gl } = this;
+    gl.enable(gl.RASTERIZER_DISCARD);
+    gl.bindVertexArray(m.vao);
+    gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, into.buffers[0]);
+    gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, corners); gl.endTransformFeedback();
+    gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+    gl.bindVertexArray(null);
+    gl.disable(gl.RASTERIZER_DISCARD);
   }
   target(frame: WebGLFramebuffer | null, w: number, h: number) { this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, frame); this.gl.viewport(0, 0, w, h); }
   draw(m: Mesh) {

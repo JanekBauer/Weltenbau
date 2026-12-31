@@ -149,6 +149,8 @@ Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazona
 
 Im Relief gelten eigene Regeln (`#define RELIEF` in `view/shaders.ts`): `ground` setzt über 650 m Grate und Gipfel auf, an steilen Wänden bleibt kein Schnee liegen, und `Camera.exaggeration` überhöht das Land. Grate, die feiner sind als das Gitter (`gScale`), fallen weg, sonst flackern Berge in Bewegung. Über 250 m rechnet der Shader die Neigung auch in Bewegung (`uSwift`) genau. Aus Nachbarpunkten abgeleitet zerfallen Berge in Treppen. Flackern deshalb immer mit `view.swift = true` prüfen, ein Bild im Stand zeigt es nicht. Zum Horizont hin nimmt die Überhöhung ab, `LOWER` im Shader und `Camera.lower` müssen gleich rechnen. Vulkane sind auf Karte, Globus und Relief Teil des Geländes: `view/cones.ts` gibt die 48 nächsten an den Shader, `coneAt` formt Kegel, Rinnen und Krater. `ui/vents.ts` sucht sie heraus, `fume` zeichnet nur Glut und Dampf darüber. Pergament und Tusche behalten ihre Federzeichnung.
 
+Damit die Bewegung flüssig bleibt, wird nichts doppelt gerechnet: `Kit.lift` rechnet die Höhe jeder Gitterecke im Relief einmal und hebt sie auf, Tiefe und Bild holen sie nur ab. `Camera.still` hält Auge und Achsen für die Dauer eines Bilds fest, alles Zeichnen im Takt von `tick` läuft darin. `PlaceMap.measure` merkt sich Buchstabenbreiten, `fume` zeichnet Dampf und Glut aus fertigen Bildern. Neue Zeichen mit Farbverläufen oder vielen Pfaden ebenso einmal vorzeichnen und dann als Bild setzen.
+
 ## Geschichte
 
 Eine Geschichte (`Story`) gehört zu genau einem Weltalter. Läuft die Erde weiter, endet sie. `Age` ist der Stand eines Jahres, `Historian.year()` rechnet das nächste:

@@ -77,14 +77,24 @@ export class Camera {
   /** Überhöhung im Relief: Ein hohes Gebirge bleibt in jeder Vergrößerung etwa gleich viele Bildpunkte hoch, aus der Nähe ragt es stärker auf. */
   get exaggeration() { const k = this.scale / 1000; return 42 * k ** -0.85 + (70 * k ** -0.68 - 42 * k ** -0.85) * smooth(0.8, 5.2, k); }
   /** Anteil der Überhöhung an einem Ort. Zum Horizont hin wird sie kleiner, siehe `LOWER` in `shaders.ts`. */
-  private lower(d: Vec3, r: { c: Vec3; ahead: Vec3; dist: number }) { return this.exaggeration * (1 - 0.6 * smooth(0.25, 1, dot(add(d, scaled(r.c, -1)), r.ahead) / r.dist)); }
+  private lower(d: Vec3, r: { c: Vec3; ahead: Vec3; dist: number; lift: number }) { return r.lift * (1 - 0.6 * smooth(0.25, 1, dot(add(d, scaled(r.c, -1)), r.ahead) / r.dist)); }
+  private steady = false;
+  private eyes?: { of: number[]; relief?: ReturnType<Camera['stand']>; globe?: [Vec3, Vec3, Vec3] };
+  /** Solange `draw` ein Bild zeichnet, stehen Blick und Boden still. Auge und Achsen werden dann nur einmal berechnet statt für jeden Buchstaben und jedes Zeichen. */
+  still(draw: () => void) { this.steady = true; this.eyes = undefined; try { draw(); } finally { this.steady = false; } }
+  /** Zwischenspeicher für genau diesen Blick, außerhalb von `still` immer leer */
+  private view() {
+    const e = this.eyes, now = [this.lon, this.lat, this.scale, this.yaw, this.tilt, this.h];
+    return this.steady && e && now.every((x, i) => x === e.of[i]) ? e : (this.eyes = { of: now });
+  }
   /** Auge und Achsen der Reliefansicht. Längen in Erdradien. */
-  relief() {
+  relief() { const v = this.view(); return (v.relief ??= this.stand()); }
+  private stand() {
     const c = fromLonLat(this.lon, this.lat), [e, n] = eastNorth(c), s = Math.sin(this.yaw), k = Math.cos(this.yaw);
     const right = add(scaled(e, k), scaled(n, -s)), ahead = add(scaled(e, s), scaled(n, k));
-    const focal = this.h * 1.5, dist = focal / this.scale, st = Math.sin(this.tilt), ct = Math.cos(this.tilt);
-    const eye = add(scaled(c, 1 + this.ground(c) * this.exaggeration + dist * ct), scaled(ahead, -dist * st));
-    return { c, right, ahead, look: add(scaled(c, -ct), scaled(ahead, st)), up: add(scaled(c, st), scaled(ahead, ct)), eye, focal, dist };
+    const focal = this.h * 1.5, lift = this.exaggeration, dist = focal / this.scale, st = Math.sin(this.tilt), ct = Math.cos(this.tilt);
+    const eye = add(scaled(c, 1 + this.ground(c) * lift + dist * ct), scaled(ahead, -dist * st));
+    return { c, right, ahead, look: add(scaled(c, -ct), scaled(ahead, st)), up: add(scaled(c, st), scaled(ahead, ct)), eye, focal, dist, lift };
   }
 
   toDir(x: number, y: number): Vec3 | null {
@@ -111,19 +121,22 @@ export class Camera {
   /** Bildpunkt einer Richtung oder null, wenn sie auf der Rückseite liegt */
   toScreen(d: Vec3, /** Meter über dem Boden, nur im Relief */ more = 0): [number, number] | null {
     if (this.mode === 'relief') {
-      const r = this.relief(), v = add(scaled(d, 1 + (this.ground(d) + more / (RADIUS_KM * 1000)) * this.lower(d, r)), scaled(r.eye, -1)), z = dot(v, r.look);
-      if (z < r.dist * 0.05 || dot(d, r.eye) < 1) return null;
+      const r = this.relief();
+      // Hinter dem Horizont: vor der teuren Frage nach der Höhe
+      if (dot(d, r.eye) < 1) return null;
+      const v = add(scaled(d, 1 + (this.ground(d) + more / (RADIUS_KM * 1000)) * this.lower(d, r)), scaled(r.eye, -1)), z = dot(v, r.look);
+      if (z < r.dist * 0.05) return null;
       return [this.cx + (dot(v, r.right) * r.focal) / z, this.cy - (dot(v, r.up) * r.focal) / z];
     }
     if (this.mode === 'karte') {
       const [lon, lat] = toLonLat(d);
       return [this.cx + wrap(lon - this.lon) * this.kx * this.scale, this.cy - (lat - this.lat) * this.scale];
     }
-    const c = fromLonLat(this.lon, this.lat);
+    const v = this.view(), [c, e, n] = (v.globe ??= this.axes());
     if (dot(d, c) < 0.03) return null;
-    const [e, n] = eastNorth(c);
     return [this.cx + dot(d, e) * this.scale, this.cy - dot(d, n) * this.scale];
   }
+  private axes(): [Vec3, Vec3, Vec3] { const c = fromLonLat(this.lon, this.lat); return [c, ...eastNorth(c)]; }
   panBy(dx: number, dy: number) {
     if (this.mode === 'relief') {
       const y = dy / Math.cos(this.tilt), s = Math.sin(this.yaw), k = Math.cos(this.yaw);
