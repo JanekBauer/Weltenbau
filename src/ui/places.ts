@@ -125,7 +125,7 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
   } else if (p.kind === K.Wueste) {
     size(DESERTS);
     facts.push(['Regen im Jahr', `${tens(mean((c) => N.climate.rain[c]))} mm`]);
-    text.push(climateWhy(w, N.climate, toLonLat(p.at)[1] * R2D, p.cell), 'Eine Wüste ist trocken, aber nicht überall Sand. Auf der Erde bestehen die meisten Wüsten vor allem aus Fels und Geröll.');
+    text.push(climateWhy(w, N.climate, toLonLat(p.at)[1] * R2D, p.cell), 'Eine Wüste ist trocken, aber nicht überall Sand. Auf der Erde bestehen die meisten Wüsten vor allem aus Fels und Geröll, nur etwa ein Fünftel ist Sandmeer. Wo der Wind fast immer aus derselben Richtung weht, reihen sich die Dünen quer zu ihm. Helle Rinnen im Kies sind trockene Täler, Wadis, die nach seltenem Regen plötzlich Wasser führen.');
   } else if (p.kind === K.Wald) {
     facts.push(['Fläche', km2(p.area)], ['Regen im Jahr', `${tens(mean((c) => N.climate.rain[c]))} mm`]);
     text.push(FOREST[N.land.biome[p.cell]] ?? '');

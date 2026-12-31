@@ -90,13 +90,17 @@ export const lakeFrag = `${HEAD}
 in vec4 vSide; out vec4 o;
 void main() {
   vec2 half_ = abs(vSide.zw), at = vSide.xy * (half_ + ${LAKE_REACH.toFixed(1)}); float far = length(at / half_);
-  if (vSide.w < 0.0) { o = vec4(0.5 + (half_.y - length(vec2(max(abs(at.x) - half_.x + half_.y, 0.0), at.y))) / ${(2 * LAKE_REACH).toFixed(1)}, 0.0, 0.0, 1.0); return; }
+  if (vSide.w < 0.0) { o = vec4(0.5 + (half_.y - length(vec2(max(abs(at.x) - half_.x + half_.y, 0.0), at.y))) / ${(2 * LAKE_REACH).toFixed(1)}, 0.0, 0.0, 0.0); return; }
   float bank = 0.5 + (1.0 - far) * length(at) / max(far, 0.02) / ${(2 * LAKE_REACH).toFixed(1)};
-  o = vSide.z < 0.0 ? vec4(0.0, bank, 0.0, 1.0) : vec4(bank, 0.0, 0.0, 1.0);
+  o = vSide.z < 0.0 ? vec4(0.0, bank, 0.0, 0.0) : vec4(bank, 0.0, 0.0, 0.0);
 }`;
 /** Farbe des Flusswassers im blauen Kanal der Seen: 0,25 schwarz, 0,5 klar, 0,75 milchig, 1 trüb */
 export const dyeFrag = `${HEAD}
 in vec4 vSide; out vec4 o; void main() { o = vec4(0.0, 0.0, (vSide.x + 1.0) * 0.25, 1.0); }`;
+/** Riffe im Deckkraft-Kanal der Seen: bis 0,5 Küstenriff, darüber Atoll mit dem Abstand zu seiner Mitte */
+export const reefFrag = `${HEAD}
+in vec4 vSide; out vec4 o;
+void main() { float r = length(vSide.xy); if (r >= 1.0) discard; o = vec4(0.0, 0.0, 0.0, vSide.z > 0.5 ? 1.0 - 0.5 * r : 0.48 * min(1.0, 1.6 * (1.0 - r))); }`;
 /** Schein einer Stadt bei Nacht: `side` = Platz im Quadrat und Stärke */
 export const lightFrag = `${HEAD}
 in vec4 vSide; out vec4 o;
@@ -390,6 +394,25 @@ void main() {
   vec3 col = tint(rim > 0.0 ? -2300.0 : above, perPx);
   // Auch Seen sind am Ufer heller und zur Mitte hin tiefer
   if (rim > 0.0) col *= mix(vec3(1.07, 1.05, 1.03), vec3(0.84, 0.90, 0.95), deep);
+  // Korallenriffe: helle Lagune, davor das Riff mit Brandung. Atolle sind ein Kranz aus flachen Inseln im tiefen Meer.
+  if (above <= 0.0 && rim <= 0.0 && uDetail > 0.0 && uScale > 500.0 && uStyle == 0) {
+    float reef = texture(uLake, bend(d, wildness(d))).a, near_ = smoothstep(500.0, 1300.0, uScale);
+    if (reef > 0.02) {
+      vec4 c1 = noise(TURN * d * 480.0 + 3.0), c2 = noise(TURN * TURN * d * 1500.0);
+      if (reef < 0.52) {
+        float deep_ = -above + 26.0 * c1.x + 12.0 * c2.x, here = near_ * smoothstep(0.06, 0.2, reef), wide = max(perPx, 9.0);
+        col = mix(col, vec3(0.42, 0.79, 0.78) * (1.0 + 0.06 * c2.y), here * 0.75 * (1.0 - smoothstep(38.0, 58.0, deep_)));
+        float bar = (1.0 - smoothstep(0.6, 1.5, abs(deep_ - 56.0) / wide)) * smoothstep(-0.35, -0.05, c1.y);
+        col = mix(col, vec3(0.63, 0.62, 0.50), here * 0.75 * bar);
+        col = mix(col, vec3(0.95, 0.98, 0.98), here * 0.7 * (1.0 - smoothstep(0.3, 0.9, abs(deep_ - 56.0 - 1.6 * wide) / wide)) * smoothstep(-0.2, 0.1, c1.y));
+      } else {
+        float r = (1.0 - reef) * 2.0 + 0.10 * c1.x + 0.05 * c2.x, wall = 0.07;
+        col = mix(col, vec3(0.42, 0.79, 0.78) * (1.0 + 0.05 * c2.y), near_ * 0.9 * (1.0 - smoothstep(0.50, 0.72, r)));
+        float ring = (1.0 - smoothstep(wall * 0.6, wall, abs(r - 0.5)));
+        col = mix(col, mix(vec3(0.90, 0.85, 0.68), vec3(0.36, 0.56, 0.29), smoothstep(0.05, 0.3, c2.z)), near_ * ring * smoothstep(-0.25, -0.05, c1.z));
+      }
+    }
+  }
   // Schräglicht von Nordwesten; aus der Ferne überhöht, damit Gebirge lesbar bleiben
   float boost = 22.0 * pow(uScale / 300.0, -0.55) * (1.0 + 1.5 * smoothstep(700.0, 2200.0, above) * smoothstep(700.0, 2600.0, uScale));
   vec2 slope = vec2(hx - h, hy - h) / (eps * 6371000.0) * boost * (above > 0.0 ? 1.0 : 0.4);
@@ -457,8 +480,31 @@ void main() {
         float close = smoothstep(1300.0, 3200.0, gScale);
         if (close > 0.0) {
           // Aus der Nähe bekommt der Boden Struktur: Baumkronen und Lichtungen im Wald, Dünenkämme im Sand
-          float lum = dot(ld.rgb, vec3(0.3, 0.55, 0.15)), wood = smoothstep(0.04, 0.10, ld.g - ld.b) * smoothstep(0.52, 0.42, lum), sand = smoothstep(0.70, 0.78, lum) * step(ld.g, ld.r) * smoothstep(0.12, 0.2, ld.r - ld.b);
+          float lum = dot(ld.rgb, vec3(0.3, 0.55, 0.15)), wood = smoothstep(0.04, 0.10, ld.g - ld.b) * smoothstep(0.56, 0.45, lum), sand = smoothstep(0.70, 0.78, lum) * step(ld.g, ld.r) * smoothstep(0.12, 0.2, ld.r - ld.b);
           if (wood > 0.0) { float crown = noise(TURN * d * 4200.0).x, stand = noise(TURN * d * 1100.0 + 2.0).y; lay *= 1.0 + close * wood * (0.30 * crown + 0.16 * stand); lay = mix(lay, vec3(0.50, 0.60, 0.33), close * wood * 0.34 * smoothstep(0.38, 0.72, noise(TURN * d * 620.0 + 9.0).z + 0.25 * crown)); }
+          float bush = 1.0 - smoothstep(0.07, 0.17, distance(ld.rgb, vec3(0.69, 0.675, 0.345))), grass = max(1.0 - smoothstep(0.05, 0.15, distance(ld.rgb, vec3(0.77, 0.72, 0.467))), 1.0 - smoothstep(0.05, 0.14, distance(ld.rgb, vec3(0.588, 0.725, 0.373))));
+          if (bush > 0.0) {
+            // Savanne: gelbes Gras, einzelne Bäume und lichte Haine, dazwischen dunkle Flächen, die gerade gebrannt haben
+            float grove = noise(TURN * d * 420.0 + 4.0).x, tree = noise(TURN * TURN * d * 3100.0).y;
+            lay *= 1.0 + close * bush * 0.10 * noise(d * 1500.0).z;
+            lay = mix(lay, vec3(0.52, 0.49, 0.35), close * bush * 0.45 * smoothstep(0.42, 0.62, noise(TURN * d * 260.0 + 13.0).z));
+            lay = mix(lay, vec3(0.31, 0.43, 0.21), close * bush * 0.75 * smoothstep(0.34, 0.50, tree + 0.45 * grove));
+          }
+          if (grass > 0.0) {
+            // Steppe und Grasland: wellige Matten, hell und dunkel im Wind
+            float swell = noise(TURN * d * vec3(520.0, 900.0, 520.0)).x + 0.6 * noise(TURN * TURN * d * 1900.0).y;
+            lay *= 1.0 + close * grass * 0.11 * swell; lay = mix(lay, lay * vec3(0.80, 0.94, 0.72), close * grass * smoothstep(0.25, 0.7, noise(TURN * d * 230.0 + 6.0).y));
+          }
+          // Nur ein Teil der Wüste ist Sandmeer. Der Rest ist Fels und Kies, durchzogen von trockenen Tälern.
+          float erg = 1.0;
+          if (sand > 0.0) {
+            erg = smoothstep(-0.12, 0.16, noise(TURN * d * 34.0 + 21.0).x + 0.35 * noise(TURN * TURN * d * 110.0).y);
+            lay = mix(lay, lay * mix(vec3(1.0), vec3(1.03, 0.90, 0.74), smoothstep(-0.2, 0.5, noise(TURN * d * 19.0 + 8.0).z)), sand * erg);
+            vec4 w1 = noise(TURN * d * 170.0 + 2.0); float wadi = abs(noise(TURN * d * 95.0 + w1.yzw * 0.22 + 31.0).x), bed = smoothstep(0.075, 0.02, wadi) * smoothstep(-0.3, 0.2, w1.x);
+            vec3 stony = mix(vec3(0.72, 0.60, 0.45), vec3(0.60, 0.51, 0.42), smoothstep(-0.3, 0.5, w1.y)) * (1.0 + close * (0.10 * noise(TURN * d * 1300.0).x + 0.09 * noise(d * 3300.0).y));
+            lay = mix(lay, mix(stony, vec3(0.86, 0.77, 0.60), 0.42 * bed * close), sand * (1.0 - erg) * 0.85);
+          }
+          sand *= erg;
           if (sand > 0.0) { float ridge = fract(dot(d, vec3(0.74, 0.31, 0.60)) * 330.0 + 1.5 * noise(TURN * d * 42.0).x + 0.22 * noise(TURN * d * 300.0).y); lay *= 1.0 + close * sand * (0.10 * smoothstep(0.0, 0.75, ridge) * smoothstep(1.0, 0.85, ridge) - 0.10 * smoothstep(0.78, 0.92, ridge)) * smoothstep(-0.35, 0.15, noise(TURN * d * 45.0).z); }
         }
         if (uSeason.z > 0.0) {
@@ -626,13 +672,16 @@ void main() {
       // In der Salzpfanne versickert der Fluss
       a *= 1.0 - smoothstep(-3.0, 9.0, pan);
       if (uStyle == 0 && !thematic) {
+        float lush = 0.0;
         if (uLayer == 4 && show > 0.0) {
           // In trockenem Land säumt ein grüner Streifen den Fluss, wie am Nil
-          float side = off * uRiverKm + 5.0 * noise(TURN * d * 520.0).x + 2.0 * noise(d * 1700.0).y, lush = smoothstep(0.42, 0.14, air.b) * smoothstep(6.0, 12.0, warmest) * (1.0 - snow) * (1.0 - smoothstep(-7.0, 1.0, pan));
+          float side = off * uRiverKm + 5.0 * noise(TURN * d * 520.0).x + 2.0 * noise(d * 1700.0).y;
+          lush = smoothstep(0.42, 0.14, air.b) * smoothstep(6.0, 12.0, warmest) * (1.0 - snow) * (1.0 - smoothstep(-7.0, 1.0, pan));
           col = mix(col, vec3(0.38, 0.56, 0.24) * (0.94 + 0.12 * noise(d * 2600.0).z), 0.8 * lush * show * uLayerMix * (1.0 - smoothstep(3.0 + 2.5 * big, 6.0 + 4.0 * big, side)));
         }
         float dye = texture(uLake, rw).b * 4.0 - 1.0;
         if (dye > -0.5) river = dye < 1.0 ? mix(vec3(0.12, 0.23, 0.28), river, max(dye, 0.0)) : dye < 2.0 ? mix(river, vec3(0.30, 0.60, 0.66), dye - 1.0) : mix(vec3(0.30, 0.60, 0.66), vec3(0.52, 0.44, 0.29), dye - 2.0);
+        river = mix(river, vec3(0.17, 0.36, 0.42), 0.6 * lush * smoothstep(1.4, 0.4, big));
         // Am Ufer liegt ein dunkler Saum, zur Mitte hin spiegelt sich der Himmel
         river *= mix(1.0, 0.80 + 0.30 * smoothstep(0.0, wide * 0.6, wide - dist), smoothstep(1.6, 3.5, wide));
       }
