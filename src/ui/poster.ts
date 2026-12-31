@@ -7,7 +7,7 @@ import { Camera } from '../view/camera';
 import { gridLines, sheet, type Cut, type Grid, type Sheet } from '../view/sheet';
 import { STYLES } from '../view/styles';
 import { WorldRenderer } from '../view/renderer';
-import { blend, type Wish } from './blend';
+import { PLAIN, blend, type Wish } from './blend';
 import { Mixer } from './mixer';
 import { quietSeam } from './atlas';
 import { choice, dialog } from './dialogs';
@@ -43,13 +43,13 @@ class Painter {
     const band = o.key ? drawKey(g, o.key, W, H, STYLES[o.style], false) : 0;
     out.width = W; out.height = H + band;
     Object.assign(cam, { lon: p.lon, lat: p.lat, scale: p.scale / p.zoom, wide: p.w / p.zoom });
-    const mix = blend(o.layer, A ? o.wish : { over: 'aus', folk: false, ground: 'schlicht' }), story = !!mix.fill && isStory(mix.fill) && !!A, tinted = isTinted(o.layer) && !!s.nature;
+    const mix = blend(o.layer, A ? o.wish : PLAIN), story = !!mix.fill && isStory(mix.fill) && !!A, tinted = isTinted(o.layer) && !!s.nature;
     view.style = o.style; view.glyphs = setting('zeichen') !== 'aus';
     view.layer = layerNumber(mix.ground); view.layerMix = s.nature ? 1 : 0; view.paintMix = story || tinted ? 1 : 0; view.paintTint = mix.tint;
     const look = STYLES[o.style]; view.fields = A && o.layer === 'landschaft' && !look.drawn && look.key !== 'nacht' ? 1 : 0;
     if (view.fields && this.lit !== A) { this.lit = A; view.lights(townLights(s, A)); }
-    if (tinted) paintNature(view, s, o.layer, mix.bounds ? A : undefined);
-    if (story) paintStory(view, s, A, mix.fill as StoryLayer, -1, mix.bounds);
+    if (tinted) paintNature(view, s, o.layer, A, mix.bounds);
+    if (story) paintStory(view, s, A, mix.fill as StoryLayer, -1, mix.bounds, mix.stripes);
     const across = Math.ceil(W / TILE), down = Math.ceil(H / TILE), size = part < 1 ? [W, H] : [TILE, TILE];
     for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
       if (!go()) return false;
@@ -73,7 +73,7 @@ class Painter {
     if (o.layer === 'stroemung') new Overlay(out, cam, s).drawStreams();
     if (o.layer === 'regen') new Overlay(out, cam, s).drawWind();
     let taken: StoryMap['taken'] = [];
-    if (A && o.names) { const M = new StoryMap(out, cam, { age: A, sphere: s.sphere, world: s.world } as unknown as Session); M.style = o.style; M.models = setting('zeichen') !== 'aus'; M.draw({ layer: o.layer, realms: mix.names, city: -1, realm: -1, keep: [], trip: null, from: -1, more: 3 }); taken = M.taken; }
+    if (A && o.names) { const M = new StoryMap(out, cam, { age: A, sphere: s.sphere, world: s.world } as unknown as Session); M.style = o.style; M.models = setting('zeichen') !== 'aus'; M.draw({ layer: mix.names === 'voelker' ? 'voelker' : o.layer, realms: mix.names === 'reiche', city: -1, realm: -1, keep: [], trip: null, from: -1, more: 3 }); taken = M.taken; }
     if (o.names) new PlaceMap(out, cam).draw(placesOf(s), { show: setting('naturnamen') === 'aus' ? 'nichts' : o.layer === 'landschaft' || o.layer === 'gelaende' ? 'alles' : 'wasser', style: o.style, taken, more: 3 });
     if (o.notes) for (const n of s.world.notes) {
       const q = cam.toScreen(n.at);
@@ -107,7 +107,9 @@ export function posterDialog(s: Session, view: Camera, now: Layer, small: boolea
   const mixer = new Mixer('bd-untergrund', () => void preview(), false);
   const names = check('Städte, Namen und Zeichen', true), notes = check('Meine Notizen', false), key = check('Farberklärung unter der Karte', false), frame = check('Zierrahmen mit Titel, Windrose und Maßstab', !!STYLES[styleNow].drawn);
   const go = h('button', { type: 'button', class: 'primary', onclick: () => void save() }, 'Bild sichern');
-  const order = (): Order => ({ part, layer: layer.value as Layer, wish: { ...mixer.wish }, style: +style.value, width: +width.value, grid, cell: +cell.value, names: names.box.checked, notes: notes.box.checked, frame: frame.box.checked, key: key.box.checked ? keyOf(layer.value as Layer, A, faunaRows(s)) : null });
+  // Was darüberliegt, trägt keine Namen und braucht die Erklärung am nötigsten
+  const keyFor = (l: Layer) => keyOf((A && blend(l, mixer.wish).extra) || l, A, faunaRows(s));
+  const order = (): Order => ({ part, layer: layer.value as Layer, wish: { ...mixer.wish }, style: +style.value, width: +width.value, grid, cell: +cell.value, names: names.box.checked, notes: notes.box.checked, frame: frame.box.checked, key: key.box.checked ? keyFor(layer.value as Layer) : null });
   const d = dialog('Karte als Bild', h('div', { class: 'poster' }, shown, info,
     choice<Order['part']>('Was soll aufs Bild?', [['welt', 'Ganze Welt'], ['ausschnitt', 'Gezeigter Ausschnitt']], part, (v) => { part = v; void preview(); }).el,
     h('div', { class: 'pick' }, field(layer, 'Karte zeigt'), field(style, 'Kartenstil'), field(width, 'Größe')), mixer.el,
@@ -119,7 +121,7 @@ export function posterDialog(s: Session, view: Camera, now: Layer, small: boolea
   async function preview() {
     if (busy) return;
     const mine = ++round, o = order(), p = sheet(o, eye, make().seam);
-    mixer.show(o.layer, !!A); cells.hidden = grid === 'keins'; key.el.hidden = !keyOf(o.layer, A, faunaRows(s));
+    mixer.show(o.layer, !!A); cells.hidden = grid === 'keins'; key.el.hidden = !keyFor(o.layer);
     const km = (RADIUS_KM / p.scale) * o.cell, wide = km < 20 ? Math.round(km * 10) / 10 : km < 200 ? Math.round(km) : Math.round(km / 10) * 10;
     info.textContent = `${nf.format(p.w)} mal ${nf.format(p.h)} Bildpunkte. ${paperText(p.w, p.h)}${grid === 'keins' ? '' : ` Das sind ${p.w / o.cell} mal ${grid === 'quadrate' ? p.h / o.cell : Math.ceil(p.h / (o.cell * Math.sqrt(3) / 2))} Felder, eins ist in der Bildmitte etwa ${nf.format(wide)} km breit.`}`;
     try { await make().paint(shown, o, p, Math.min(1, 1000 / p.w), A, () => open && mine === round, () => {}); } catch (e) { tell(e); }

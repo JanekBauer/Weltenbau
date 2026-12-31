@@ -69,7 +69,7 @@ import { Overlay, ventsFor } from './ui/overlay';
 import { Panel } from './ui/panel';
 import type { PlateDraft } from './ui/plates';
 import { Drawer } from './ui/drawer';
-import { blend } from './ui/blend';
+import { PLAIN, blend } from './ui/blend';
 import { Mixer } from './ui/mixer';
 import { Camera, fromHeading, type Mode } from './view/camera';
 import { Pace } from './view/pace';
@@ -199,7 +199,7 @@ const toolHint = h('p', { class: 'hint' });
 const options = h('div', { class: 'brush' }, stuff, ore, whose, size.el, strength.el, omen, omenText, omenHere, omenEarth, toolHint, h('button', { type: 'button', class: 'toggle', onclick: () => setTool(areaOf(st.area).rest ?? 'ansehen') }, 'Fertig'));
 const mixer = new Mixer('untergrund', () => { storyDirty = true; legendKey = ''; refresh(); });
 /** Was die Karte gerade aus Land und Reichen mischt. Im Flug stören Grenzen den Blick. */
-const mixed = () => { const l = paintedLayer(); return blend(l, st.era !== 'voelker' || !s.age || flight ? { over: 'aus', folk: false, ground: 'schlicht' } : mixer.wish); };
+const mixed = () => { const l = paintedLayer(); return blend(l, st.era !== 'voelker' || !s.age || flight ? PLAIN : mixer.wish); };
 /** Welches Land zu sehen ist, auch unter den Reichen. Auf schlichtem Grund die Ansicht selbst. */
 const groundShown = (): Layer => { const m = mixed(); return m.tint < 1 && isStory(st.layer) ? m.ground : st.layer; };
 const drawer = new Drawer({ view: (l) => setLayer(l), tool: (t) => setTool(t === st.tool ? 'ansehen' : t), close: () => { st.open = false; setTool('ansehen'); } }, options, mixer.el);
@@ -270,7 +270,7 @@ const stage = new Stage(s, (r) => visit(r)), desk = new DeskWindow(s, stage, (r)
 const town = new CityView(s, tell, () => { layout(); });
 const chapters = new StoryPanel(s, {
   plan: (id) => { toggleMenu(false); town.open(id); }, year: (y) => s.seekYear(y),
-  open: visit, middle: () => s.sphere.locate(...(cam.toDir(cam.cx, cam.cy) ?? [0, 0, 1])), look: (at) => fly(at), back: () => (trail.length ? goBack : undefined), said: say, search: openSearch, whatIf: openBranches, book: openBook, lapse: openLapse, trip: (id) => { const c = s.age!.cities[id]; setTool('reise'); startTrip(c.cell); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
+  open: visit, middle: () => s.sphere.locate(...(cam.toDir(cam.cx, cam.cy) ?? [0, 0, 1])), look: (at) => fly(at), back: () => (trail.length ? goBack : undefined), said: say, search: openSearch, whatIf: openBranches, book: openBook, lapse: openLapse, trip: (id) => { const c = s.age!.cities[id]; setTool('reise'); startTrip(c.cell); }, charts: (realm, key) => openCharts(realm === undefined ? { key: 'rasse' } : { key: key ?? 'schicht', kind: key ? 'anteile' : undefined, realm }), peoples: openPeoples,
   counties: () => (st.layer === 'provinzen' ? undefined : () => { setLayer('provinzen'); lastPage = ''; refresh(); }),
   ...(ROLEPLAY ? { begin: openRole, stage, next: nextYear, skip: skipYears, desk: openDesk } : {}),
   move: (id) => { st.moving = id; if (phone.matches) st.panel = false; layout(); say('Tippe auf die neue Stelle für die Stadt.', 8000); },
@@ -392,11 +392,11 @@ function tick(now: number) {
   const still = s.busy === 'nein' || s.busy === 'erzählt', A = st.era === 'voelker' ? s.age : undefined;
   if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature, still); fieldsDirty = false; storyDirty = true; }
   // Die Seite einer Erfindung färbt die Karte danach, wer sie kennt
-  const art = A && st.page?.kind === 'kunst' ? st.page.id : -1, mix = mixed(), painted = mix.ground, key = [art, mix.fill, mix.bounds].join();
+  const art = A && st.page?.kind === 'kunst' ? st.page.id : -1, mix = mixed(), painted = mix.ground, key = [art, mix.fill, mix.bounds, mix.stripes].join();
   if (mix.fill && key !== paintedKey) { paintedKey = key; storyDirty = true; }
   const fill = mix.fill, tinted = !!fill && isTinted(fill) && !!s.nature && still, told = !!A && !!fill && isStory(fill);
-  if (storyDirty && told) { paintStory(view, s, A!, fill as StoryLayer, art, mix.bounds); storyDirty = false; }
-  if (storyDirty && tinted) { paintNature(view, s, fill, mix.bounds ? A : undefined); storyDirty = false; }
+  if (storyDirty && told) { paintStory(view, s, A!, fill as StoryLayer, art, mix.bounds, mix.stripes); storyDirty = false; }
+  if (storyDirty && tinted) { paintNature(view, s, fill, A, mix.bounds); storyDirty = false; }
   target.paint = told || tinted ? 1 : 0;
   // Beim Ausblenden bleibt die Deckkraft, wie sie war, und wo noch nichts zu sehen ist, gilt sie sofort
   if (target.paint) { target.tint = mix.tint; if (view.paintMix <= 0) view.paintTint = mix.tint; }
@@ -445,7 +445,7 @@ function tick(now: number) {
   storyMap.dark = view.dark > 0.5;
   const air = s.nature?.climate, tilt = -Math.cos(2 * Math.PI * view.season);
   storyMap.frost = air && view.seasonMix > 0.5 && natural() ? (c) => air.sea[c] - 0.006 * Math.max(0, s.world.f.height[c] - s.world.sea) + air.swing[c] * Math.max(-1, Math.min(1, s.sphere.pos[3 * c + 1] * 6)) * tilt < -1 : null;
-  if (A) storyMap.draw({ war: st.page?.kind === 'krieg' ? st.page.id : undefined, layer: paintedLayer(), realms: mix.names, city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, good: st.page?.kind === 'ware' ? st.page.id : -1, way: st.page?.kind === 'weg' ? st.page.id : undefined, stops: st.page?.kind === 'schatz' ? relicTrail(s.story!, A, st.page.id).map((t) => A.cities[t.city].cell) : undefined, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
+  if (A) storyMap.draw({ war: st.page?.kind === 'krieg' ? st.page.id : undefined, layer: mix.names === 'voelker' ? 'voelker' : paintedLayer(), realms: mix.names === 'reiche', city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, good: st.page?.kind === 'ware' ? st.page.id : -1, way: st.page?.kind === 'weg' ? st.page.id : undefined, stops: st.page?.kind === 'schatz' ? relicTrail(s.story!, A, st.page.id).map((t) => A.cities[t.city].cell) : undefined, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
   placeMap.draw(st.tool === 'platten' ? null : placesOf(s), { show: naming(), style: view.style, dark: view.dark > 0.5, taken: [...(A ? storyMap.taken : []), ...overlay.noteBoxes], chosen: st.page?.kind === 'natur' ? st.page.id : undefined });
   if (moving) viewDirty = true;
   if ((viewDirty || movingUntil) && !frame) frame = requestAnimationFrame(tick);
@@ -560,10 +560,10 @@ function watchBack(on: boolean) {
   else if (!on && unwatch) { unwatch(); unwatch = undefined; }
 }
 function drawLegend() {
-  const A = s.age, key = [st.layer, groundShown(), st.area, st.open, isStory(st.layer) && A && [A.year, A.realms.length, A.cultures.length].join(), A && [...A.realms, ...A.races, ...A.cultures, ...A.faiths].map((r) => r.name + r.color).join()].join('|');
+  const A = s.age, { extra } = mixed(), key = [st.layer, extra, groundShown(), st.area, st.open, (isStory(st.layer) || extra) && A && [A.year, A.realms.length, A.cultures.length].join(), A && [...A.realms, ...A.races, ...A.cultures, ...A.faiths].map((r) => r.name + r.color).join()].join('|');
   if (key === legendKey) return;
   legendKey = key;
-  drawer.setLegend(!st.open || !areaOf(st.area).views.length || (isStory(st.layer) && !A) ? null : legends(st.layer, groundShown(), A, { open: visit, look: (c) => fly(s.sphere.at(c)) }, st.layer === 'tierwelt' ? faunaRows(s, (c) => fly(s.sphere.at(c))) : undefined));
+  drawer.setLegend(!st.open || !areaOf(st.area).views.length || (isStory(st.layer) && !A) ? null : legends(st.layer, groundShown(), A, { open: visit, look: (c) => fly(s.sphere.at(c)) }, st.layer === 'tierwelt' ? faunaRows(s, (c) => fly(s.sphere.at(c))) : undefined, extra));
 }
 function fillWhose() {
   const A = s.age, entry = (value: number, text: string) => h('option', { value }, text);

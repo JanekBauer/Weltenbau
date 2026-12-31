@@ -248,7 +248,7 @@ in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 const screenCode = (relief: boolean) => `${HEAD}${relief ? '\n#define RELIEF' : ''}
 uniform vec2 uCenter; uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uPlateMix, uSel; uniform int uGlobe;
-uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaintMix, uPaintEdge, uPaintKin, uPaintTint; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
+uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaintMix, uPaintEdge, uPaintKin, uPaintTint, uStripe; uniform samplerCube uPaintOver; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
@@ -647,6 +647,15 @@ void main() {
       if (distance(texture(uPaint, wd + way * 4.5), own) > 0.004) near += 0.09;
       if (distance(texture(uPaint, wd + way * 9.0), own) > 0.004) near += 0.05;
     }
+    // Streifen für ein zweites Volk oder einen zweiten Glauben. Sie hängen am Land, nicht am Bildschirm, und ihre Breite springt beim Zoomen in Stufen.
+    float striped = 0.0;
+    if (uStripe > 0.0) {
+      vec4 two = texture(uPaintOver, wd);
+      float round = max(0.12, length(d.xz)), count = exp2(floor(log2(uScale * 6.283185 / (15.0 * uStripe)))) / 6.283185;
+      float run = fract((atan(d.x, d.z) + asin(clamp(d.y, -1.0, 1.0))) * count), soft = count * px * sqrt(1.0 + 1.0 / (round * round));
+      striped = step(0.5, two.a) * smoothstep(0.25 + soft, 0.25 - soft, abs(run - 0.5)) * own.a;
+      own.rgb = mix(own.rgb, two.rgb, striped);
+    }
     // Scheint das Land durch, trägt ein Saum entlang der Grenze die Farbe, innen bleibt sie zart oder fehlt
     float seam = 0.0;
     if (uPaintTint < 1.0) for (int i = 0; i < 12; i++) {
@@ -661,6 +670,7 @@ void main() {
     float full = uPaintEdge > 0.0 ? 0.66 + min(near, 0.26) : 0.80;
     float fill = mix(0.40 * min(1.0, uPaintTint * 2.0) + min(seam, 0.55), full, smoothstep(0.5, 1.0, uPaintTint));
     if (bare) { fill = 0.0; inner = 0.0; }
+    fill = mix(fill, max(fill, 0.86), striped);
     vec3 inked = own.rgb * clamp(0.6 + 0.4 * shade, 0.62, 1.1), rim = own.rgb * 0.42;
     if (uStyle == 1) { inked = paper * mix(vec3(dot(own.rgb, vec3(0.33))), own.rgb, 0.85) * clamp(0.66 + 0.42 * shade, 0.6, 1.1) * 1.12; rim = own.rgb * 0.38 + vec3(0.06, 0.03, 0.0); }
     if (uStyle == 2) { inked = col * mix(vec3(1.0), own.rgb, 0.55); rim = vec3(0.07); }

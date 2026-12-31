@@ -2,6 +2,7 @@ import { runs, type Runs } from '../powers';
 import { clamp } from '../vec';
 import { km, type Ground } from './ground';
 import { battleFate, claimThrone, couple, deathOf, found, mourn, risk, scatter, succeed, wed } from './dynasty';
+import { voice } from './envoys';
 import { schism, temper, welcome, zealous } from './faith';
 import { gifts } from './lore';
 import { lawful } from './acts';
@@ -441,7 +442,7 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     if (!alive(c)) continue;
     const x = A.realms[c.realm], cap = cityOf(A, x);
     const far = km(G.S, c.cell, cap.cell) / (900 + 2600 * A.cultures[x.culture].tech);
-    c.unrest = clamp(c.unrest + (c.culture !== x.culture ? 0.022 : 0) + (c.faith !== x.faith ? 0.006 : 0) + Math.min(0.03, far * 0.012) + Math.min(0.08, Math.max(0, x.cities - grip(A, x)) * 0.003) + x.tired * 0.012 + (c.price[0] > HUNGER ? 0.03 : 0) - 0.034 + stir(A, c, x) + 0.014 * (stale[x.id] ?? 0) - 0.012 * x.ruler.wise - 0.016 * Math.min(1, (A.year - c.under.at(-1)![0]) / 120), 0, 1.4);
+    c.unrest = clamp(c.unrest + (c.culture !== x.culture ? 0.022 * voice(x, c.culture) : 0) + (c.faith !== x.faith ? 0.006 : 0) + Math.min(0.03, far * 0.012) + Math.min(0.08, Math.max(0, x.cities - grip(A, x)) * 0.003) + x.tired * 0.012 + (c.price[0] > HUNGER ? 0.03 : 0) - 0.034 + stir(A, c, x) + 0.014 * (stale[x.id] ?? 0) - 0.012 * x.ruler.wise - 0.016 * Math.min(1, (A.year - c.under.at(-1)![0]) / 120), 0, 1.4);
     if (c.id === cap.id || c.unrest < 1 || r() > 0.09 || x.cities < 2) continue;
     revolt(A, G, T, c);
     changed = true;

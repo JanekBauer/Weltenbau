@@ -50,6 +50,9 @@ export class WorldRenderer {
   private landCube: CubeTarget;
   private riverCube: CubeTarget;
   private paintOn: CubeTarget;
+  /** Zweite Farbe je Zelle für Streifen, entsteht erst, wenn jemand welche sehen will */
+  private paintOver?: CubeTarget;
+  private stripes = false;
   private cloudCube: CubeTarget;
   private lightCube: CubeTarget;
   private lakeCube: CubeTarget;
@@ -121,7 +124,7 @@ export class WorldRenderer {
     this.u = {
       uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uFields: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uShade: 0, uGlyphs: 0, uLight3: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
       uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uSwift: 0, uStyle: 0,
-      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc),
+      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uNoise: kit.block(64, cells), uPlateCol: kit.table(256, 1, pc),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
       uTemp: TEMP_TINTS.flatMap(([, c]) => rgb(c)), uTempStep: TEMP_TINTS.map(([v]) => v), uRain: RAIN_TINTS.flatMap(([, c]) => rgb(c)), uRainStep: RAIN_TINTS.map(([v]) => v),
       uTint: TINTS.flatMap(([, c]) => rgb(c)), uStep: TINTS.map(([h]) => h),
@@ -159,8 +162,13 @@ export class WorldRenderer {
     this.stamp++;
   }
 
-  /** Farbe je Zelle als 0xRRGGBB, 0 = keine. `kin` nennt je Zelle eine Gruppe von 1 bis 63: Zwischen Gruppen verläuft die Grenze kräftiger als in ihnen. Eine Gruppe ohne Farbe zeigt nur ihre Grenze. Wasser übernimmt die Farbe der Küste, sonst blieben dort Lücken. */
-  paint(colors: Uint32Array, kin?: Uint8Array) {
+  /** Farbe je Zelle als 0xRRGGBB, 0 = keine. `kin` nennt je Zelle eine Gruppe von 1 bis 63: Zwischen Gruppen verläuft die Grenze kräftiger als in ihnen. Eine Gruppe ohne Farbe zeigt nur ihre Grenze. `stripes` legt je Zelle eine zweite Farbe als Streifen darüber. Wasser übernimmt die Farbe der Küste, sonst blieben dort Lücken. */
+  paint(colors: Uint32Array, kin?: Uint8Array, stripes?: Uint32Array) {
+    if ((this.stripes = !!stripes)) { this.u.uPaintOver = this.paintOver ??= this.kit.cube(this.paintOn.size, false); this.cover(this.paintOver, stripes!); }
+    this.cover(this.paintOn, colors, kin);
+    this.stamp++;
+  }
+  private cover(target: CubeTarget, colors: Uint32Array, kin?: Uint8Array) {
     const S = this.sphere!, f = this.pos;
     for (let c = 0; c < S.n; c++) {
       let v = colors[c], from = c;
@@ -170,8 +178,7 @@ export class WorldRenderer {
     }
     this.kit.fill(this.posTex!, DATA_W, this.rows, this.pos);
     this.u.uPaintKin = kin ? 1 : 0;
-    this.stamp++;
-    this.paintCube(this.paintOn, this.prog.paint);
+    this.paintCube(target, this.prog.paint);
   }
   /** Nach jeder Änderung an Höhen, Platten oder Natur aufrufen. Solange das Klima noch rechnet, gilt der Breitengrad. `settled` ist false, während Platten wandern: Dann passen die alten Täler nicht mehr. */
   upload(W: World, N?: Nature, settled = true) {
@@ -333,7 +340,7 @@ export class WorldRenderer {
     if (this.cloudMix > 0 && !this.cloudFresh) { this.cloudCube.faces.forEach((f, face) => { u.uFace = face; this.pass(this.prog.cloud, f, this.cloudCube.size, this.cloudCube.size); }); this.cloudFresh = true; }
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     u.uDetail = this.detail; u.uPlateMix = this.plateMix; u.uSel = this.selected; u.uSwift = this.swift ? 1 : 0;
-    u.uStyle = this.style; u.uSpace = SPACES[this.style] ?? DEEP; u.uFields = this.fields; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge; u.uPaintTint = this.paintTint; u.uCloudMix = c.mode === 'relief' ? 0 : this.cloudMix; u.uSunMix = this.sunMix;
+    u.uStyle = this.style; u.uSpace = SPACES[this.style] ?? DEEP; u.uFields = this.fields; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge; u.uPaintTint = this.paintTint; u.uStripe = this.stripes ? k : 0; u.uCloudMix = c.mode === 'relief' ? 0 : this.cloudMix; u.uSunMix = this.sunMix;
     u.uSeason = [-Math.cos(2 * Math.PI * this.season), Math.sin(2 * Math.PI * this.season), this.seasonMix];
     u.uGlyphs = signs ? 1 : 0;
     if (c.mode === 'relief') { this.drawRelief(w, h, k, woods); return; }

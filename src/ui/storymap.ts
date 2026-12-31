@@ -5,6 +5,7 @@ import { faunaColor, lifeOf, richColor } from './wildtexts';
 import { ROCK_COLORS } from './rocktexts';
 import type { Session } from '../app/session';
 import { GOODS } from '../core/history/trade';
+import { faithAt } from '../core/history/makeup';
 import { rulerOf } from '../core/history/persons';
 import { countyOf } from '../core/history/provinces';
 import { NO_CITY, NO_FOLK, NO_REALM, alive, type Age, type City } from '../core/history/types';
@@ -18,6 +19,7 @@ import { STYLES } from '../view/styles';
 import { armsOf } from '../core/history/arms';
 import { drawArms } from './arms';
 import type { Journey } from '../core/history/travel';
+import type { Cover, Stripe } from './blend';
 import type { StoryLayer } from './layers';
 import { loreColor } from './arts';
 import type { Ref } from './storytext';
@@ -58,16 +60,26 @@ export function countyColors(A: Age, S: Sphere, dry: (c: number) => boolean = ()
   for (let c = 0; c < n; c++) if (A.owner[c] !== NO_REALM && dry(c)) { colors[c] = shade(color[A.owner[c]], of[c] < 0 ? 0 : tone.get(of[c])!) || 1; kin[c] = group.get(A.owner[c])! + 1; }
   return { colors, kin };
 }
-/** Gruppe des Reichs je Zelle (1 bis 63, 0 = keins). Nachbarn haben immer verschiedene. */
-export function realmKin(A: Age, S: Sphere, dry: (c: number) => boolean = () => true): Uint8Array {
-  const n = A.owner.length, lands = new Map<number, Set<number>>(), kin = new Uint8Array(n);
-  for (let c = 0; c < n; c++) if (A.owner[c] !== NO_REALM) {
-    let a = lands.get(A.owner[c]); if (!a) lands.set(A.owner[c], (a = new Set()));
-    for (let q = S.off[c]; q < S.off[c + 1]; q++) { const o = A.owner[S.nb[q]]; if (o !== NO_REALM && o !== A.owner[c]) a.add(o); }
+/** Wozu eine Zelle gehört: Reich, Volk, Rasse oder Glaube, -1 = zu niemandem */
+function belongs(A: Age, what: Cover): (c: number) => number {
+  if (what === 'reiche') return (c) => (A.owner[c] === NO_REALM ? -1 : A.owner[c]);
+  return (c) => (A.folk[c] === NO_FOLK ? -1 : what === 'voelker' ? A.folk[c] : what === 'rassen' ? A.cultures[A.folk[c]].race : faithAt(A, c));
+}
+/** Gruppe je Zelle (1 bis 63, 0 = keine) nach Reich, Volk, Rasse oder Glauben. Nachbarn haben immer verschiedene. */
+export function kinOf(A: Age, S: Sphere, what: Cover = 'reiche', dry: (c: number) => boolean = () => true): Uint8Array {
+  const n = A.owner.length, lands = new Map<number, Set<number>>(), kin = new Uint8Array(n), of = Int32Array.from({ length: n }, (_, c) => belongs(A, what)(c));
+  for (let c = 0; c < n; c++) if (of[c] >= 0) {
+    let a = lands.get(of[c]); if (!a) lands.set(of[c], (a = new Set()));
+    for (let q = S.off[c]; q < S.off[c + 1]; q++) { const o = of[S.nb[q]]; if (o >= 0 && o !== of[c]) a.add(o); }
   }
   const group = apart(lands, 63);
-  for (let c = 0; c < n; c++) if (A.owner[c] !== NO_REALM && dry(c)) kin[c] = group.get(A.owner[c])! + 1;
+  for (let c = 0; c < n; c++) if (of[c] >= 0 && dry(c)) kin[c] = group.get(of[c])! + 1;
   return kin;
+}
+/** Farben der Streifen: nur wo in einem Reich ein anderes Volk lebt oder ein anderer Glaube gilt als bei denen, die herrschen */
+export function stripeColors(A: Age, what: Stripe, dry: (c: number) => boolean = () => true): Uint32Array {
+  const of = belongs(A, what), own = A.realms.map((r) => (what === 'voelker' ? r.culture : what === 'rassen' ? A.cultures[r.culture].race : r.faith)), tone = (what === 'voelker' ? A.cultures : what === 'rassen' ? A.races : A.faiths).map((x) => num(x.color));
+  return Uint32Array.from({ length: A.owner.length }, (_, c) => { const k = of(c); return A.owner[c] !== NO_REALM && k >= 0 && k !== own[A.owner[c]] && dry(c) ? tone[k] || 1 : 0; });
 }
 /** Farbe je Zelle für die gewählte Ebene */
 export function storyColors(A: Age, layer: Exclude<StoryLayer, 'provinzen'>, area: number, dry: (c: number) => boolean = () => true, art = -1): Uint32Array {
@@ -77,7 +89,7 @@ export function storyColors(A: Age, layer: Exclude<StoryLayer, 'provinzen'>, are
     if (layer === 'reiche' || layer === 'handel' || house) { if (A.owner[c] !== NO_REALM) out[c] = realm[A.owner[c]]; continue; }
     if (A.folk[c] === NO_FOLK) continue;
     const k = A.cultures[A.folk[c]];
-    out[c] = layer === 'wissen' ? lore[k.id] : layer === 'voelker' ? folk[k.id] : layer === 'rassen' ? race[k.race] : layer === 'glaube' ? faith[A.home[c] === NO_CITY ? k.faith : A.cities[A.home[c]].faith] : layer === 'menschen' ? step(DENSITY, A.pop[c] / area) : A.home[c] === NO_CITY ? 0 : step(BREAD, A.cities[A.home[c]].price[0] / usual);
+    out[c] = layer === 'wissen' ? lore[k.id] : layer === 'voelker' ? folk[k.id] : layer === 'rassen' ? race[k.race] : layer === 'glaube' ? faith[faithAt(A, c)] : layer === 'menschen' ? step(DENSITY, A.pop[c] / area) : A.home[c] === NO_CITY ? 0 : step(BREAD, A.cities[A.home[c]].price[0] / usual);
   }
   return out;
 }
@@ -87,18 +99,18 @@ export function townLights(s: Session, A?: Age) {
   const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop));
   return towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }));
 }
-/** Färbt jede Landzelle nach einer Eigenschaft der Natur. Mit `A` laufen die Grenzen der Reiche darüber. */
-export function paintNature(view: WorldRenderer, s: Session, layer: Layer, A?: Age) {
+/** Färbt jede Landzelle nach einer Eigenschaft der Natur. `bounds`: wessen Grenzen darüber laufen. */
+export function paintNature(view: WorldRenderer, s: Session, layer: Layer, A?: Age, bounds: Cover | null = null) {
   const { rock } = s.nature!.land, hex = (c: string) => parseInt(c.slice(1), 16), out = new Uint32Array(rock.length), life = layer === 'tierwelt' || layer === 'vielfalt' ? lifeOf(s) : null, ground = layer === 'bodenart' ? soilsOf(s.sphere, s.world, s.nature!) : rock;
   const tint = !life ? (layer === 'bodenart' ? SOIL_COLORS : ROCK_COLORS).map(hex) : layer === 'tierwelt' ? life.realms.map((r) => hex(faunaColor(life, r.id))) : Array.from({ length: 101 }, (_, i) => hex(richColor(i / 100)));
   for (let c = 0; c < out.length; c++) if (rock[c]) out[c] = tint[!life ? ground[c] : layer === 'tierwelt' ? life.realm[c] : Math.round(life.rich[c] * 100)];
-  view.paint(out, A && realmKin(A, s.sphere, (c) => s.world.f.height[c] > s.world.sea));
+  view.paint(out, A && bounds ? kinOf(A, s.sphere, bounds, (c) => s.world.f.height[c] > s.world.sea) : undefined);
   view.paintEdge = 0;
 }
-/** Färbt die Karte eines Zeichners nach der gewählten Ebene. `bounds` legt die Grenzen der Reiche darüber. */
-export function paintStory(view: WorldRenderer, s: Session, A: Age, layer: StoryLayer, art = -1, bounds = false) {
-  const { f: { height }, sea } = s.world, dry = (c: number) => height[c] > sea;
-  if (layer === 'provinzen') { const { colors, kin } = countyColors(A, s.sphere, dry); view.paint(colors, kin); } else view.paint(storyColors(A, layer, 510.07e6 / s.world.cells, dry, art), bounds ? realmKin(A, s.sphere, dry) : undefined);
+/** Färbt die Karte eines Zeichners nach der gewählten Ebene. `bounds`: wessen Grenzen kräftig verlaufen, `stripes`: was als Streifen darüberliegt. */
+export function paintStory(view: WorldRenderer, s: Session, A: Age, layer: StoryLayer, art = -1, bounds: Cover | null = null, stripes: Stripe | null = null) {
+  const { f: { height }, sea } = s.world, dry = (c: number) => height[c] > sea, over = stripes ? stripeColors(A, stripes, dry) : undefined;
+  if (layer === 'provinzen') { const { colors, kin } = countyColors(A, s.sphere, dry); view.paint(colors, kin, over); } else view.paint(storyColors(A, layer, 510.07e6 / s.world.cells, dry, art), bounds ? kinOf(A, s.sphere, bounds, dry) : undefined, over);
   view.paintEdge = layer === 'menschen' || layer === 'preise' ? 0 : 1;
 }
 
