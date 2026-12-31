@@ -1,4 +1,5 @@
 import { ROCK_NAMES, Rock } from '../core/rocks';
+import { faunaRows, lifeOf } from './wildtexts';
 import { ROCK_COLORS } from './rocktexts';
 import type { Session } from '../app/session';
 import { BIOME_NAMES, Biome, ORE_NAMES } from '../core/land';
@@ -88,6 +89,10 @@ export const TOPICS: Topic[] = [
   { key: 'gestein', group: 'Erde', name: 'Gesteine', table: (s) => {
     const a = areas(s, s.nature?.land.rock ?? [], (c) => s.nature!.land.rock[c] > 0);
     return { title: 'Gesteine nach Fläche', unit: 'km²', parts: ROCK_NAMES.slice(1).map((name, i) => ({ name, color: i + 1 === Rock.Salz ? '#b9c6c8' : ROCK_COLORS[i + 1], value: a[i + 1] ?? 0 })) };
+  } },
+  { key: 'tierwelt', group: 'Erde', name: 'Tierreiche', table: (s) => {
+    const L = lifeOf(s), rows = faunaRows(s);
+    return { title: 'Tierreiche nach Fläche', unit: 'km²', parts: (L?.realms ?? []).map((r, i) => ({ name: rows[i][1], color: rows[i][0], value: r.area })) };
   } },
   { key: 'klima', group: 'Erde', name: 'Klimazonen', table: (s) => {
     const a = areas(s, s.nature?.climate.zone ?? [], (c) => s.nature!.climate.zone[c] > 0);

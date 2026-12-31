@@ -16,6 +16,7 @@
 | `src/core/tectonics.ts` | Ausgangslage und ein Zeitschritt der Plattentektonik (5 Mio. Jahre) |
 | `src/core/climate.ts` | Temperatur, Wind, Regen und Klimazonen aus dem Gelände |
 | `src/core/nature.ts` | alles, was sich aus dem Gelände ergibt; `nature.worker.ts` rechnet es im Hintergrund |
+| `src/core/life.ts` | Tierreiche und Artenvielfalt |
 | `src/core/shapes.ts` | Halbinseln, Buchten, Engen, Ebenen, Inselgruppen |
 | `src/core/rocks.ts` | Gestein an der Oberfläche, Karst, Erdbebengefahr |
 | `src/core/rivers.ts` | Flüsse und ihre Täler |
@@ -240,6 +241,8 @@ Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichs
 `World.self` fehlt, wenn alles von selbst läuft. Steht dort eine Liste, ist der Handbetrieb an, und nur die genannten Kräfte aus `core/powers.ts` wirken bei einem Schritt mit; bei leerer Liste vergeht nur Zeit. Tektonik und Geschichte fragen jede Kraft über `runs(self)` ab. Ohne `self` muss die Rechnung genau dasselbe ergeben wie vorher, der Zufall darf sich also nicht verschieben. Neue Regeln der Simulation brauchen eine Kraft, die sie an- und ausschaltet.
 
 `ROLES` in `ui/hand.ts` sind fertige Aufteilungen für die Völker: Genannt ist, was der Spieler selbst entscheidet, alle übrigen Kräfte laufen.
+
+`core/life.ts` teilt das Land in Tierreiche. Landmassen, die in einer Eiszeit zusammenhingen, bilden eine Einheit. Große werden geteilt, wobei Wege über hohe Berge und Wüsten teurer sind, darum liegen die Grenzen dort. Ferne Inseln bekommen eigene Reiche. Jedes Reich folgt einem Vorbild der Erde (`Model`), `ui/wildtable.ts` nennt dazu je Landschaft Pflanzen und Tiere. `rich` ist die Artenvielfalt aus Wärme, Wasser, Relief und Inselgröße. Alles wird erst gerechnet, wenn eine Ansicht oder Seite danach fragt (`lifeOf` in `ui/wildtexts.ts`), und verändert nichts.
 
 `core/shapes.ts` sucht Formen für `places.ts`. Halbinseln und Buchten sind, was beim Schrumpfen und Wachsen des Landes oder des Meeres um 430 oder 210 km verschwindet und nur an einer Stelle hängt. Hängt es an zwei Stellen, ist es eine Enge, und der breiteste Weg hindurch zeigt ihre schmalste Stelle. `Places.rim` liefert die gestrichelte Grenze eines gewählten Orts, Küsten lässt sie aus. Texte dazu stehen in `ui/shapetexts.ts`.
 

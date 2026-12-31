@@ -14,6 +14,7 @@ import { rich, type Open, type Ref } from './storytext';
 import { slider } from './dialogs';
 import { handSection } from './hand';
 import { ROCK_NAMES } from '../core/rocks';
+import { lifeOf, lifeText } from './wildtexts';
 import { rockText, section } from './rocktexts';
 import { heightLike } from './earthtexts';
 import { PlatePage, type PlateActions, type PlateState } from './plates';
@@ -140,9 +141,14 @@ export class Panel {
       ...(this.s.nature?.land.rock[c] ? [h('h3', {}, `Gestein: ${ROCK_NAMES[this.s.nature.land.rock[c]]}`), h('p', {}, rockText(S, w, this.s.nature, c))] : []),
       ...(this.s.nature ? [section(S, w, this.s.nature, st.place, (p) => plateName(w, p))] : []),
       ...(nature ? [h('h3', {}, land ? 'Natur' : 'Im Meer'), h('p', {}, nature)] : []),
+      ...this.wild(c),
       ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), h('p', {}, climateWhy(w, k, toLonLat(st.place)[1] * R2D, c))] : []),
       h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.addNote(st.place!) }, 'Notiz hier setzen'),
       h('button', { type: 'button', class: 'link', onclick: () => this.act.showPlate(id) }, `Platte ${plateName(w, id)} ansehen`));
+  }
+  private wild(c: number): Node[] {
+    const L = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? lifeOf(this.s) : null, t = L ? lifeText(this.s, L, placesOf(this.s), c) : [];
+    return t.length ? [h('h3', {}, 'Pflanzen und Tiere'), ...t.map((x) => h('p', {}, x))] : [];
   }
   /** Fluss, Gebirge, Meer oder Wald, zu dem die Stelle gehört */
   private around(c: number): Node[] {
