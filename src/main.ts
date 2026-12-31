@@ -40,6 +40,8 @@ import { peoplesDialog } from './ui/peoples';
 import type { Place } from './core/places';
 import { RADIUS_KM } from './core/sphere';
 import { PlaceMap, type Naming } from './ui/placemap';
+import { eonAt } from './core/eons';
+import { eonName, eonsOf } from './ui/eontexts';
 import { wonderRows } from './ui/wondertexts';
 import { faunaRows } from './ui/wildtexts';
 import { PlacePage, placeAt, placesOf } from './ui/places';
@@ -493,10 +495,12 @@ function refresh() {
   time.disabled = !free || stands.length < 2;
   const spans = people && A && free ? epochsOf(s.story!) : [], chapter = A && epochAt(spans, A.year);
   if (chapter) clock.append(h('small', {}, plain(A, chapter.name)));
-  clock.classList.toggle('told', people && !!A);
+  const eras = !people && free ? eonsOf(s) : [], era = eras.length > 1 ? eonAt(eras, w.t) : undefined;
+  if (era) clock.append(h('small', {}, eonName(era)));
+  clock.classList.toggle('told', (people && !!A) || !!era);
   // Farbige Streifen unter der Zeitleiste zeigen die Zeitalter, ein Klick springt an den Anfang
-  bands.replaceChildren(...(A && spans.length > 1 ? spans.filter((e) => e.to > from && e.from < to).map((e) => h('i', { class: `${e.kind}${e === chapter ? ' now' : ''}`, title: `${plain(A, e.name)}, Jahr ${e.from} bis ${e.to}`, style: `left:${((Math.max(from, e.from) - from) / (to - from)) * 100}%;width:${((Math.min(to, e.to) - Math.max(from, e.from)) / (to - from)) * 100}%`, onclick: () => { if (s.busy === 'nein') s.seekYear(Math.max(from, e.from)); } })) : []));
-  clock.title = people && A ? [chapter && plain(A, chapter.name), eraText(s, A.year)].filter(Boolean).join(', ') : '';
+  bands.replaceChildren(...(A && spans.length > 1 ? spans.filter((e) => e.to > from && e.from < to).map((e) => h('i', { class: `${e.kind}${e === chapter ? ' now' : ''}`, title: `${plain(A, e.name)}, Jahr ${e.from} bis ${e.to}`, style: `left:${((Math.max(from, e.from) - from) / (to - from)) * 100}%;width:${((Math.min(to, e.to) - Math.max(from, e.from)) / (to - from)) * 100}%`, onclick: () => { if (s.busy === 'nein') s.seekYear(Math.max(from, e.from)); } })) : eras.length > 1 ? eras.map((e) => h('i', { class: `${e.kind}${e === era ? ' now' : ''}`, title: `${eonName(e)}, ${nf.format(e.from)} bis ${nf.format(e.to)} Mio. Jahre`, style: `left:${((e.from - from) / (to - from)) * 100}%;width:${((e.to - e.from) / (to - from)) * 100}%`, onclick: () => s.seek(e.from) })) : []));
+  clock.title = people && A ? [chapter && plain(A, chapter.name), eraText(s, A.year)].filter(Boolean).join(', ') : era ? eonName(era) : '';
   time.setAttribute('aria-valuetext', people ? `Jahr ${here}` : age(w.t));
   time.style.setProperty('--at', `${((here - from) / (to - from)) * 100}%`);
   ticks.replaceChildren(...(people ? (A ? s.story!.log.filter((e, i, all) => e.weight === 3 && !all.slice(Math.max(0, i - 60), i).some((o) => o.weight === 3 && Math.floor((o.year / to) * 45) === Math.floor((e.year / to) * 45))).filter((e) => e.weight === 3 && e.year >= from && e.year <= to).map((e) => ({ kind: e.kind, t: e.year })) : []) : s.events.filter((e) => e.t >= from)).map((e) => h('i', { class: e.kind, style: `left:${((e.t - from) / (to - from)) * 100}%` })), ...(people && A && s.story!.origin !== undefined && s.story!.origin >= from && s.story!.origin <= to ? [h('i', { class: 'origin', title: `Ausgangspunkt, Jahr ${s.story!.origin}`, style: `left:${((s.story!.origin - from) / (to - from)) * 100}%` })] : []));
