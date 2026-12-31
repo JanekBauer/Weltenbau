@@ -36,6 +36,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 - Städte, Namen und Schlachten auf der Karte antippen, zweimal tippen fährt näher heran
 - Flüsse, Gebirge, Meere, Seen, Wüsten, Wälder, Inseln und Vulkane tragen Namen aus der Sprache der Völker, die zuerst dort lebten. Jeder Ort hat eine Seite mit Länge oder Fläche, einem Vergleich mit der Erde und einer Erklärung, und jeder Name lässt sich ändern
 - Jede Erfindung hat eine Seite: was dahintersteckt, wer sie zuerst hatte, wie sie sich verbreitet hat und wie es auf der Erde war. Dazu die Ansicht Wissen auf der Karte
+- Jede Stadt erzählt, wovon sie lebt, was sie wachsen lässt oder bremst und welcher Stadt der Erde sie gleicht, mit der Kurve ihrer Einwohner. Im Stadtplan führt ein Rundgang durch die Viertel
 - Handelswege antippen: Jeder heißt nach seiner wertvollsten Ladung, etwa Salzstraße, und zeigt, was in welche Richtung geht und was es am Anfang und am Ziel kostet
 - Berühmte Schätze mit Aussehen, Wirkung und einer Spur auf der Karte, wo sie nacheinander lagen
 - Städte, Reiche, Flüsse, Gebirge, Personen, Häuser, Kriege, eigene Notizen und Jahre suchen und direkt hinspringen

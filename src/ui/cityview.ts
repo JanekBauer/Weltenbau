@@ -9,7 +9,8 @@ import { BIOME_COLORS } from '../view/shaders';
 import { SHADE, SUN, TILT, Town3d, ground, project, type TownCam } from '../view/town3d';
 import { ROOF, hullOf, shadows, ships, townArt, type TownArt } from '../view/townart';
 import { short } from './chart';
-import { h, icon, onBack } from './dom';
+import { WARD_TEXTS, WONDER_TEXTS, sights, wardPeople, wardTitle } from './citytexts';
+import { h, icon, nf, onBack } from './dom';
 import { Input, type WheelMode } from './input';
 
 const TREES: Partial<Record<number, number>> = { [Biome.Regenwald]: 1, [Biome.Trockenwald]: 0.7, [Biome.Laubwald]: 0.75, [Biome.Mischwald]: 0.8, [Biome.Nadelwald]: 0.85, [Biome.Hartlaub]: 0.4, [Biome.Savanne]: 0.25, [Biome.Sumpf]: 0.5, [Biome.Grasland]: 0.2, [Biome.Steppe]: 0.08, [Biome.Wueste]: 0.02, [Biome.Tundra]: 0.06, [Biome.Eis]: 0, [Biome.Fels]: 0.12 };
@@ -299,12 +300,14 @@ export class CityView {
     const e = c.plan ?? {}, off = !this.free, w = plan.wards.find((q) => q.id === this.ward), nodes: Node[] = [];
     const btn = (text: string, on: () => void, pressed?: boolean) => h('button', { type: 'button', class: 'toggle', disabled: off, 'aria-pressed': pressed === undefined ? undefined : String(pressed), onclick: on }, text);
     if (w) {
+      const folks = wardPeople(plan, c.pop).get(w.id) ?? 0;
       const kind = h('select', { id: 'vt-art', disabled: off, onchange: () => { const v = +kind.value; kind.blur(); this.change((x) => { x.wards = { ...x.wards, [w.id]: v }; }); } }, ...WARDS.map((n, i) => h('option', { value: i }, n)));
       kind.value = String(w.kind);
       const name = h('input', { type: 'text', class: 'rename', value: w.name || WARDS[w.kind], maxlength: 40, disabled: off, 'aria-label': 'Name des Viertels', autocomplete: 'off', spellcheck: 'false' });
       name.addEventListener('keydown', (k) => { if (k.key === 'Enter') name.blur(); });
       name.addEventListener('change', () => { const v = name.value.trim(); name.blur(); this.change((x) => { x.names = { ...x.names }; if (v) x.names[w.id] = v; else delete x.names[w.id]; }); });
       nodes.push(h('section', { class: 'place' }, h('header', {}, name, h('button', { type: 'button', class: 'icon', 'aria-label': 'Viertel abwählen', onclick: () => this.pick(-1) }, icon('zu'))),
+        h('p', {}, WARD_TEXTS[w.kind].text), folks > 20 ? h('p', { class: 'meta' }, `${WARDS[w.kind]}, etwa ${nf.format(+folks.toPrecision(2))} Bewohner`) : null, h('p', { class: 'hint' }, `Auf der Erde: ${WARD_TEXTS[w.kind].earth}`),
         h('div', { class: 'field' }, h('label', { for: 'vt-art' }, 'Art des Viertels'), kind), h('p', { class: 'hint' }, urban(w.kind) ? 'Zieh an den Ecken, um die Grenze zu ändern, oder am Punkt in der Mitte, um das Viertel zu verschieben. „Feld“ nimmt es aus der Stadt.' : 'Wähle eine andere Art, und die Stadt wächst hier weiter. An den Ecken änderst du die Grenze.'),
         w.keys.some((k) => e.corners?.[k]) || e.moved?.[w.id] ? btn('Grenze zurücksetzen', () => this.change((x) => { x.corners = Object.fromEntries(Object.entries(x.corners ?? {}).filter(([k]) => !w.keys.includes(k))); x.moved = { ...x.moved }; delete x.moved[w.id]; })) : null));
     }
@@ -335,6 +338,12 @@ export class CityView {
       nodes[w || way || thing ? 'push' : 'unshift'](h('section', {}, h('h2', {}, 'Blick'), h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', 'aria-label': 'Nach links drehen', onclick: () => this.look(this.turn + 0.4, this.tilt) }, '⟲'), h('button', { type: 'button', class: 'toggle', 'aria-label': 'Nach rechts drehen', onclick: () => this.look(this.turn - 0.4, this.tilt) }, '⟳'), h('button', { type: 'button', class: 'toggle', 'aria-pressed': String(!!this.flight), onclick: () => this.fly(!this.flight) }, 'Rundflug')),
         h('div', { class: 'buttons' }, ...HOURS.map(([name], i) => h('button', { type: 'button', class: 'toggle', 'aria-pressed': String(this.hour === i), onclick: () => { this.hour = i; this.panel(); this.redraw(); } }, name))),
         h('div', { class: 'field' }, h('label', { for: 'stadt-blick' }, 'Von flach bis senkrecht'), slope), h('p', { class: 'hint' }, matchMedia('(pointer: coarse)').matches ? 'Mit zwei Fingern drehst und zoomst du.' : 'Mit gedrückter rechter Maustaste drehst und kippst du.')));
+    }
+    if (!w && !way && !thing && !this.tool) {
+      const wonder = c.wonder ? WONDER_TEXTS[c.wonder] : undefined, mark = plan.marks.find((m) => m.text === c.wonder);
+      const go = (at: P, id = -1) => { this.x = at[0]; this.y = at[1] + (this.el.clientWidth < 700 ? this.el.clientHeight * 0.18 / this.zoom : 0); this.pick(id); };
+      nodes.unshift(h('section', {}, h('h2', {}, 'Rundgang'), h('div', { class: 'list' }, ...sights(plan).map((q) => h('button', { type: 'button', class: 'realmrow', onclick: () => go(q.at, q.id) }, h('span', {}, wardTitle(q)), h('b', {}, WARDS[q.kind])))),
+        ...(wonder ? [h('h3', {}, mark ? h('button', { type: 'button', class: 'link', onclick: () => go(mark.at) }, c.wonder!) : c.wonder!), h('p', {}, wonder.text), h('p', { class: 'hint' }, `Auf der Erde: ${wonder.earth}`)] : [])));
     }
     const o = planInput(this.s, c), walls = e.walls ?? o.walls, castle = e.castle ?? o.castle, roads = e.roads !== false;
     nodes.push(h('section', {}, h('h2', {}, 'Ganze Stadt'),
