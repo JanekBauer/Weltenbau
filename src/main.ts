@@ -441,7 +441,7 @@ function tick(now: number) {
   view.swift = drew = movingUntil > 0;
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
-  overlay.draw({ vents: drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: groundShown() === 'regen', ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
+  overlay.draw({ vents: drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
   storyMap.dark = view.dark > 0.5;
   const air = s.nature?.climate, tilt = -Math.cos(2 * Math.PI * view.season);
   storyMap.frost = air && view.seasonMix > 0.5 && natural() ? (c) => air.sea[c] - 0.006 * Math.max(0, s.world.f.height[c] - s.world.sea) + air.swing[c] * Math.max(-1, Math.min(1, s.sphere.pos[3 * c + 1] * 6)) * tilt < -1 : null;
