@@ -20,6 +20,8 @@ import { NOTE_KINDS } from './notes';
 import { portrait } from './portrait';
 import { govName, plain, stateOf, type Ref } from './storytext';
 
+/** Gruppen zum Eingrenzen der Suche */
+export const GROUPS: [string, NonNullable<Ref['kind']>[]][] = [['Orte', ['stadt', 'natur', 'provinz', 'nest', 'weg', 'notiz']], ['Reiche', ['reich', 'krieg']], ['Personen', ['person', 'haus', 'volk']], ['Dinge', ['ware', 'schatz', 'kunst', 'glaube']]];
 export interface Hit { title: string; info: string; ref?: Ref; year?: number; rank: number; mark?: () => Node }
 /** Kleinschreibung ohne Akzente und Umlautpunkte, damit „Khazdum“ auch „Khazdûm“ findet */
 export const fold = (t: string) => t.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/\p{M}/gu, '');
@@ -56,14 +58,37 @@ export function find(list: Hit[], text: string, most = 40): Hit[] {
   return list.map((x) => { const t = fold(x.title), i = t.indexOf(q); return { x, at: i < 0 ? 9 : i === 0 ? 0 : /[\s-]/.test(t[i - 1]) ? 1 : 2 }; }).filter((y) => y.at < 9).sort((a, b) => a.at - b.at || b.x.rank - a.x.rank).slice(0, most).map((y) => y.x);
 }
 
+/** Tippfehler zwischen zwei Wörtern: falsche, fehlende, überzählige und vertauschte Buchstaben. Bricht über `most` ab. */
+export function slips(a: string, b: string, most: number): number {
+  if (Math.abs(a.length - b.length) > most) return most + 1;
+  let old: number[] = [], row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) { next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + +(a[i - 1] !== b[j - 1])); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], old[j - 2] + 1); }
+    if (Math.min(...next) > most) return most + 1;
+    old = row; row = next;
+  }
+  return row[b.length];
+}
+/** Namen, die fast so geschrieben werden */
+export function almost(list: Hit[], text: string, count = 8): Hit[] {
+  const q = fold(text.trim()), most = q.length < 4 ? 0 : q.length < 7 ? 1 : 2;
+  if (!most) return [];
+  return list.map((x) => ({ x, d: Math.min(...[fold(x.title), ...fold(x.title).split(/[\s-]+/)].map((w) => slips(q, w, most))) })).filter((y) => y.d <= most).sort((a, b) => a.d - b.d || b.x.rank - a.x.rank).slice(0, count).map((y) => y.x);
+}
+
 export function searchDialog(s: Session, open: (r: Ref) => void, year: (y: number) => void) {
   const all = searchList(s), A = s.age, input = h('input', { type: 'search', id: 'suche', 'aria-label': 'Suchen', placeholder: A ? 'Stadt, Reich, Person, Fluss oder Jahr' : 'Name eines Orts oder einer Notiz', enterkeyhint: 'go', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   const list = h('div', { class: 'hits' }), go = (x: Hit) => { d.close(); if (x.ref) open(x.ref); else if (x.year !== undefined) year(x.year); };
+  let only = '';
+  const chips = h('div', { class: 'groups', role: 'group', 'aria-label': 'Suche eingrenzen' }, ...(A ? GROUPS : []).map(([n]) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { only = only === n ? '' : n; for (const c of chips.children) c.setAttribute('aria-pressed', String(c.textContent === only)); draw(); } }, n)));
   const draw = () => {
-    const y = /^\s*(?:jahr\s*)?(\d{1,5})\s*$/i.exec(input.value), hits = find(all, input.value), last = s.story?.frames.at(-1)?.year ?? 0;
+    const kinds = GROUPS.find(([n]) => n === only)?.[1], pool = kinds ? all.filter((x) => x.ref && kinds.includes(x.ref.kind)) : all;
+    const y = /^\s*(?:jahr\s*)?(\d{1,5})\s*$/i.exec(input.value), hits = find(pool, input.value), near = hits.length ? [] : almost(pool, input.value), last = s.story?.frames.at(-1)?.year ?? 0;
     if (y && A && +y[1] <= last && s.busy === 'nein') hits.unshift({ title: `Jahr ${y[1]}`, info: 'Zu diesem Jahr zurückgehen', year: +y[1], rank: 0 });
-    list.replaceChildren(...hits.map((x) => h('button', { type: 'button', class: 'hit', onclick: () => go(x) }, h('span', { class: 'mark' }, x.mark?.() ?? null), h('span', {}, h('b', {}, x.title), h('small', {}, x.info)))),
-      ...(hits.length ? [] : [h('p', { class: 'hint' }, all.length ? 'Nichts gefunden. Prüfe die Schreibweise oder gib nur den Anfang ein.' : 'Noch gibt es hier nichts mit Namen. Erschaffe Völker oder setze eine Notiz.')]));
+    const row = (x: Hit) => h('button', { type: 'button', class: 'hit', onclick: () => go(x) }, h('span', { class: 'mark' }, x.mark?.() ?? null), h('span', {}, h('b', {}, x.title), h('small', {}, x.info)));
+    list.replaceChildren(...hits.map(row), ...(near.length ? [h('p', { class: 'hint' }, 'So heißt hier nichts. Meintest du:'), ...near.map(row)] : []),
+      ...(hits.length || near.length ? [] : [h('p', { class: 'hint' }, all.length ? 'Nichts gefunden. Prüfe die Schreibweise oder gib nur den Anfang ein.' : 'Noch gibt es hier nichts mit Namen. Erschaffe Völker oder setze eine Notiz.')]));
   };
   input.addEventListener('input', draw);
   const step = (e: KeyboardEvent) => {
@@ -72,7 +97,7 @@ export function searchDialog(s: Session, open: (r: Ref) => void, year: (y: numbe
     if (e.key === 'ArrowDown') { e.preventDefault(); b[Math.min(b.length - 1, i + 1)]?.focus(); }
     if (e.key === 'ArrowUp') { e.preventDefault(); if (i <= 0) input.focus(); else b[i - 1].focus(); }
   };
-  const d = dialog('Suchen', h('div', { class: 'search' }, input, list));
+  const d = dialog('Suchen', h('div', { class: 'search' }, input, chips, list));
   d.classList.add('finder');
   d.addEventListener('keydown', step);
   draw(); input.focus();

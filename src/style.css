@@ -308,6 +308,7 @@ input[type=color] { width: 52px; height: 40px; padding: 2px; border: 1.5px solid
 .finder { height: min(640px, calc(100dvh - 20px)); }
 .search { padding: 12px 14px 16px; }
 .search input { width: 100%; height: 48px; padding: 0 12px; border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; font-size: 18px; position: sticky; top: 62px; z-index: 1; }
+.groups { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .groups button { min-height: 40px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 4px; font-weight: 500; } .groups button[aria-pressed="true"] { background: var(--deep); border-color: var(--deep); color: var(--paper); }
 .hits { margin-top: 8px; }
 .hit { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: center; width: 100%; min-height: 52px; padding: 5px 8px; text-align: left; border-radius: 4px; }
 .hit:hover, .hit:focus-visible { background: var(--wash); }
@@ -572,6 +573,10 @@ dialog.battlefield { width: min(620px, calc(100vw - 20px)); }
 .caldays li { display: grid; grid-template-columns: 34px 1fr; line-height: 1.3; }
 .caldays b { font-weight: 500; color: var(--soft); } .caldays .feast span { color: var(--mark); font-weight: 700; }
 .calrow { align-items: end; } .calrow > input[type="text"] { flex: 1 1 120px; min-width: 0; } .calrow > input[type="number"] { flex: 0 0 74px; width: 74px; } .calrow > select { flex: 0 1 130px; min-width: 0; } .calrow > .field { flex: 1; }
+.calrow + .calrow { margin-top: 6px; } .phone .calrow:has(select) { flex-wrap: wrap; } .phone .calrow:has(select) > :first-child { flex: 1 0 100%; } .phone .calrow:has(select) > select { flex: 1; } .phone .calrow:has(select) + .calrow { margin-top: 14px; } .calrow + .toggle, .kalender details > .hint + .toggle { margin-top: 10px; }
+.calrow > select { height: 44px; padding: 0 8px; border: 1.5px solid var(--line); border-radius: 4px; background: #fff; font: inherit; font-size: 17px; color: inherit; }
+.calyear { display: flex; align-items: center; gap: 10px; } .calyear input { width: 92px; height: 40px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 4px; background: #fff; font: inherit; }
+.inwords p { margin: 0 0 6px; }
 dialog footer.row { display: flex; gap: 10px; } dialog footer.row .toggle { flex: 0 0 auto; }
 .chron .day { display: block; color: var(--soft); font-size: 14px; font-weight: 400; }
 
