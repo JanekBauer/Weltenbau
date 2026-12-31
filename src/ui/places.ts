@@ -100,6 +100,11 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     if (springs.length) facts.push(['Hier entspringen', stack(longest(springs))]);
     if (fire.length) facts.push(['Vulkane', nf.format(fire.length)]);
     text.push(why(w, top));
+    // Schneegrenze: So hoch, dass selbst der wärmste Monat nur etwa 2 °C erreicht, dem Höhenunterschied nach 6 °C je 1.000 m
+    const lines = p.cells.map((c) => ((N.climate.sea[c] + N.climate.swing[c] - 2) / 6) * 1000), snow = Math.max(0, lines.reduce((x, y) => x + y, 0) / lines.length), damp = mean((c) => N.climate.rain[c]) > 400;
+    if (snow < 7000) facts.push(['Schneegrenze', snow < 100 ? 'bis zum Meer' : `etwa ${tens(Math.round(snow / 100) * 100)} m`]);
+    if (H(top) > snow + 200) text.push(damp ? 'Oben bleibt der Schnee auch im Sommer liegen und wird unter seinem Gewicht zu Eis. Als Gletscher fließt es zu Tal, meist weniger als einen Meter am Tag, und reicht dabei tiefer als die Schneegrenze. Es hobelt enge Täler zu breiten Trögen mit steilen Wänden aus.' : 'Auf den Gipfeln liegt auch im Sommer Schnee. Es fällt aber so wenig davon, dass nur kleine Gletscher entstehen.');
+    else if (H(top) > 1500) text.push('Im Sommer taut aller Schnee. In einer Eiszeit läge die Schneegrenze rund 1.000 m tiefer.');
     const wet = Math.max(...p.cells.map((c) => N.climate.rain[c])), dry = Math.min(...p.cells.map((c) => N.climate.rain[c]));
     if (wet > dry * 4 && wet > 700) text.push(`Auf der Regenseite fallen bis zu ${about(wet)} mm im Jahr, im Windschatten nur ${about(dry)} mm. Das Gebirge fängt die Wolken ab.`);
     const cold = p.cells.filter((c) => N.land.biome[c] === Biome.Eis).length / p.cells.length;
