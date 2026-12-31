@@ -1,4 +1,5 @@
 import { CONE_CODE } from './cones';
+import { SCAPE_CODE } from './scapes';
 import { GLYPH_COLS, GLYPH_ROWS } from './glyphs';
 
 /** Alle Farben der Karte: Höhenstufen eines physischen Schulatlas. Höhe in Metern über dem Meer, Farbe als RGB 0 bis 255. */
@@ -169,7 +170,9 @@ export const GROUND = `// Bildpunkte oder Gitterpunkte je Radiant an dieser Stel
 float gScale = 1.0;
 uniform float uSwift;
 ${NOISE}
+uniform samplerCube uRiver; uniform float uRiverKm;
 ${CONE_CODE}
+${SCAPE_CODE}
 // Mal glatte Strandküste, mal zerklüftete Fjorde, wie auf der Erde je nach Gegend verschieden
 float wildness(vec3 d) { return 0.45 + 1.1 * smoothstep(-0.25, 0.45, noise(TURN * d * 2.3 + 3.0).x); }
 // Verbiegt die geraden Kanten der Zellen. Flüsse folgen nur dieser groben Stufe, die feine zerrisse sie.
@@ -210,9 +213,10 @@ float ground(vec3 d) {
   float h = texture(uHeight, warp(d)).r * 1000.0;
   if (uDetail < 0.01) return h;
   // Vulkane wachsen nur an Land in die Höhe, die Küste bleibt, wo sie ist
-  vec4 vent = h > uSea ? coneAt(d) * smoothstep(0.0, 200.0, h - uSea) * uDetail : vec4(0.0); float calm = 1.0 - 0.85 * vent.y;
+  vec4 vent = h > uSea ? coneAt(d) * smoothstep(0.0, 200.0, h - uSea) * uDetail : vec4(0.0); vec4 scape = h > uSea ? scapeAt(d) * smoothstep(0.0, 60.0, h - uSea) * uDetail : vec4(0.0); float calm = (1.0 - 0.85 * vent.y) * (1.0 - 0.92 * scape.y);
   // Der Krater liegt waagrecht, auch wenn der Berg an einem Hang steht
   if (vent.w > 0.0) h = mix(h, texture(uHeight, uCone[gVent].xyz).r * 1000.0, smoothstep(0.0, 0.8, vent.w) * smoothstep(0.0, 200.0, h - uSea));
+  if (scape.y > 0.0) h = mix(h, texture(uHeight, uScape[gScape].xyz).r * 1000.0, 0.7 * scape.y * smoothstep(0.0, 200.0, h - uSea));
   float above = h - uSea, rough = above > 0.0 ? 70.0 + 0.42 * above : 90.0 + min(-above, 3000.0) * 0.05;
   // Knapp über und unter dem Meeresspiegel bleibt es flach, sonst stünden in jeder Flussaue Pfützen
   rough = min(rough, above > 0.0 ? 0.9 * above : 6.0 - 0.7 * above);
@@ -258,7 +262,7 @@ float ground(vec3 d) {
   }
 #endif
   gRidge *= calm;
-  return h + rough * s * uDetail * calm + vent.x;
+  return h + rough * s * uDetail * calm + vent.x + scape.x;
 }`;
 
 /** Himmel in Blickrichtung `way`: unten dunstig hell, oben tiefblau, um die Sonne ein Schein */
@@ -285,7 +289,7 @@ in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 const screenCode = (relief: boolean) => `${HEAD}${relief ? '\n#define RELIEF' : ''}
 uniform vec2 uCenter; uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uPlateMix, uSel; uniform int uGlobe;
-uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaintMix, uPaintEdge, uPaintKin, uPaintTint, uStripe; uniform samplerCube uPaintOver; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol, uPlateTurn;
+uniform samplerCube uHeight, uPlate, uLand, uPaint; uniform float uPaintMix, uPaintEdge, uPaintKin, uPaintTint, uStripe; uniform samplerCube uPaintOver; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol, uPlateTurn;
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
@@ -324,15 +328,6 @@ vec3 stars(vec3 way, float px) {
   return mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.88, 0.72), r.r) * (0.22 + 0.78 * bright) * smoothstep(1.0 + 0.9 * bright, 0.2, length(off) / (46.0 * px));
 }
 // Abstand zum nächsten Fluss in Bandbreiten aus den vier Texeln ringsum, dazu wie sehr sich die vier widersprechen
-/** Risse zwischen Eisschollen: Abstand zur Naht (0 = Riss, etwa 1 = Mitte) und Zufallszahl der Scholle */
-vec2 floes(vec2 p) {
-  vec2 cell = floor(p), f = p - cell; float a = 9.0, b = 9.0, own = 0.0;
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-    vec2 g = vec2(float(i), float(j)), q = fract(sin(vec2(dot(cell + g, vec2(127.1, 311.7)), dot(cell + g, vec2(269.5, 183.3)))) * 43758.5453), r = g + 0.1 + 0.8 * q - f; float l = dot(r, r);
-    if (l < a) { b = a; a = l; own = fract(q.x * 31.7 + q.y * 17.3); } else if (l < b) b = l;
-  }
-  return vec2(sqrt(b) - sqrt(a), own);
-}
 vec2 nearRiver(vec3 p) {
   vec3 a = abs(p); float n = float(textureSize(uRiver, 0).x), best = 9.0, most = 0.0; int m = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
   // So gedreht, dass die Seite des Würfels immer die dritte Achse ist
@@ -634,6 +629,15 @@ void main() {
       snow *= 1.0 - in_;
     }
   }
+  // Naturwunder. Der Fluss läuft sonst über das Bild, am Wasserfall und unter dem Eis gehört er dahinter.
+  float dry = 0.0;
+  if (uScapes > 0 && above > 0.0 && uDetail > 0.0) {
+    vec4 scape = scapeAt(d) * smoothstep(0.0, 60.0, texture(uHeight, wd).r * 1000.0 - uSea) * uDetail;
+    if (scape.z > 0.0 || scape.y > 0.0) {
+      vec4 tone = scapeTint(d, scape, clamp(0.30 + 0.70 * shade, 0.34, 1.28), air.b); int kind = int(uScapeHow[gScape].x + 0.5);
+      col = mix(col, tone.rgb, tone.a); snow *= 1.0 - tone.a * (kind == 9 ? 1.0 : 0.8); if (kind != 1) dry = tone.a;
+    }
+  }
   // Firn im Schatten schimmert bläulich, so bleiben Grate auch im Schnee lesbar
   float firn = smoothstep(700.0, 1800.0, above) * smoothstep(700.0, 1600.0, uScale);
   col = mix(col, vec3(0.97, 0.985, 0.99) * mix(vec3(clamp(0.55 + 0.45 * shade, 0.6, 1.05)), mix(vec3(0.70, 0.79, 0.87), vec3(1.02), smoothstep(0.45, 1.12, shade + 0.25 * ridge_)), firn) * glaze, snow);
@@ -717,7 +721,7 @@ void main() {
       float show = smoothstep(-0.25, 0.25, big - 0.9 + 0.75 * log2(max(uScale, 60.0) / 420.0));
       float a = (1.0 - smoothstep(wide - 0.6, wide + 0.6, dist)) * show * uDetail;
       // In der Salzpfanne versickert der Fluss
-      a *= 1.0 - smoothstep(-3.0, 9.0, pan);
+      a *= (1.0 - smoothstep(-3.0, 9.0, pan)) * (1.0 - dry);
       if (uStyle == 0 && !thematic) {
         float lush = 0.0;
         if (uLayer == 4 && show > 0.0) {
@@ -1017,8 +1021,8 @@ export const PLACE = `// Es braucht nur die Reihen und Spalten im Blick und nich
   uint u = uint(line) * 32768u + uint(place); float placeLon = (float(place) + 0.5 * float(line & 1)) / float(places) * 6.2831853;`;
 export const glyphVert = `${HEAD}
 in vec3 position;
-uniform samplerCube uHeight, uPlate, uRiver, uLake, uPaint; uniform sampler3D uNoise;
-uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintMix, uPaintKin, uPaintTint, uRiverKm; uniform int uGlobe, uFirst, uAcross; uniform vec2 uCenter, uSize;
+uniform samplerCube uHeight, uPlate, uLake, uPaint; uniform sampler3D uNoise;
+uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintMix, uPaintKin, uPaintTint; uniform int uGlobe, uFirst, uAcross; uniform vec2 uCenter, uSize;
 out vec2 vUv; flat out vec4 vOwn; flat out float vLeaf; out float vShow;
 const float PI = 3.14159265;
 ${GROUND}

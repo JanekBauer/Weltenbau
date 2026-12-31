@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { WonderKind } from '../src/core/wonders';
-import { WONDER_HIGH, moonlit, wonderModel, type WonderLook } from '../src/view/wondermodel';
+import { WONDER_HIGH, wonderModel } from '../src/view/wondermodel';
 
 const paths: string[] = [];
 beforeAll(() => { vi.stubGlobal('Path2D', class { constructor(d: string) { paths.push(d); } }); });
@@ -14,18 +14,12 @@ function canvas() {
   });
   return { g: g as unknown as CanvasRenderingContext2D, seen };
 }
-it('Jedes Naturwunder hat eine Zeichnung bei Tag, bei Nacht und mit der Feder', () => {
+it('Jedes Naturwunder hat eine Zeichnung mit der Feder, nur aus Tinte und Papier', () => {
   const pen = { ink: '#112233', paper: '#fefefe' };
   for (const kind of Object.values(WonderKind)) {
     expect(WONDER_HIGH[kind]).toBeGreaterThan(5);
-    for (const look of [1, 2, pen] as WonderLook[]) {
-      paths.length = 0; const { g, seen } = canvas(); wonderModel(g, kind, look);
-      expect(paths.length).toBeGreaterThan(3); expect(paths.join()).not.toMatch(/NaN|undefined/); expect(seen.open).toBe(0);
-      if (look === pen) expect([...seen.fills].every((c) => c === pen.ink || c === pen.paper)).toBe(true);
-    }
+    paths.length = 0; const { g, seen } = canvas(); wonderModel(g, kind, pen);
+    expect(paths.length).toBeGreaterThan(3); expect(paths.join()).not.toMatch(/NaN|undefined/); expect(seen.open).toBe(0);
+    expect([...seen.fills].every((c) => c === pen.ink || c === pen.paper)).toBe(true);
   }
-});
-it('Mondlicht ist dunkler und behält die Reihenfolge der Helligkeit', () => {
-  const sum = (c: string) => c.match(/\d+/g)!.reduce((a, b) => a + Number(b), 0);
-  expect(sum(moonlit('#ffffff'))).toBeLessThan(400); expect(sum(moonlit('#ffffff'))).toBeGreaterThan(sum(moonlit('#444444')));
 });

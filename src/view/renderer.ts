@@ -1,4 +1,5 @@
 import { CONES, coneData, type Vent } from './cones';
+import { SCAPES, scapeData, type Scape } from './scapes';
 import { mulberry32 } from '../core/random';
 import { RADIUS_KM, type Sphere } from '../core/sphere';
 import { zonalTemp } from '../core/climate';
@@ -69,6 +70,8 @@ export class WorldRenderer {
   private rows = 0;
   /** Vulkane, die als Kegel im Gelände stehen */
   vents: Vent[] = [];
+  /** Naturwunder, ebenfalls im Gelände */
+  scapes: Scape[] = [];
   private netSize: number;
   private dataTex?: Texture;
   /** Drehung jeder Platte in cm im Jahr, für die Farbe der Ränder */
@@ -136,6 +139,7 @@ export class WorldRenderer {
     const storms = this.storms();
     this.u = {
       uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uFields: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uShade: 0, uGlyphs: 0, uLight3: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
+      uScapes: 0, uScape: new Array<number>(SCAPES * 4).fill(0), uScapeHow: new Array<number>(SCAPES * 4).fill(0), uScapeWay: new Array<number>(SCAPES * 3).fill(0),
       uCones: 0, uCone: new Array<number>(CONES * 4).fill(0), uConeHow: new Array<number>(CONES * 4).fill(0), uBeyond: [0, 0, 0],
       uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uSwift: 0, uStyle: 0,
       uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uFocus: this.paintOn, uFocusMix: 0, uFocusSea: 0, uNoise: kit.block(NOISE_SIZE, noiseBlock()), uPlateCol: kit.table(256, 1, pc), uPlateTurn: (this.turnTex = kit.table(256, 1, this.turns)), uRim: RIM_COLORS.flatMap(rgb),
@@ -369,8 +373,8 @@ export class WorldRenderer {
     if (!this.net) return;
     const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k));
     if (this.plateMix > 0) { for (const p of this.moving) this.turns.set(velocityScale(p.w), p.id * 4); this.kit.fill(this.turnTex, 256, 1, this.turns); }
-    const cones = coneData(this.vents, c, fromLonLat(c.lon, c.lat)); Object.assign(u, { uCones: cones.count, uCone: cones.at, uConeHow: cones.how });
-    const looks = [cones.count, cones.at.slice(0, 4),this.plateMix > 0 && this.moving.map((p) => p.w).join(), this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.paintTint, this.focusMix, this.swift, this.style, this.cloudMix, this.sunMix, this.eve, this.dark, this.fields, this.hour, this.glyphs, this.seasonMix && [this.season, this.seasonMix]].join();
+    const mid = fromLonLat(c.lon, c.lat), cones = coneData(this.vents, c, mid), scapes = scapeData(this.scapes, c, mid); Object.assign(u, { uScapes: scapes.count, uScape: scapes.at, uScapeHow: scapes.how, uScapeWay: scapes.way, uCones: cones.count, uCone: cones.at, uConeHow: cones.how });
+    const looks = [cones.count, cones.at.slice(0, 4), scapes.count, scapes.at.slice(0, 4), this.plateMix > 0 && this.moving.map((p) => p.w).join(), this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.paintTint, this.focusMix, this.swift, this.style, this.cloudMix, this.sunMix, this.eve, this.dark, this.fields, this.hour, this.glyphs, this.seasonMix && [this.season, this.seasonMix]].join();
     const all = [looks, w, h, c.mode, c.cx, c.cy, c.scale, c.lon, c.lat, c.kx, c.yaw, c.tilt, c.w, c.h, c.exaggeration].join();
     if (all === this.drawn && !always) return;
     this.drawn = all;

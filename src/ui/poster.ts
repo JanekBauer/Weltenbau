@@ -18,6 +18,7 @@ import { drawKey, keyOf, paperText, type Key } from './mapkey';
 import { ornament } from './ornament';
 import { Overlay, ventsFor } from './overlay';
 import { PlaceMap } from './placemap';
+import { scapesOf } from './scapelist';
 import { ventsOf } from './vents';
 import { drainRows } from './basintexts';
 import { wonderRows } from './wondertexts';
@@ -54,7 +55,8 @@ class Painter {
     if (tinted) paintNature(view, s, o.layer, A, mix.bounds);
     if (story) paintStory(view, s, A, mix.fill as StoryLayer, -1, mix.bounds, mix.stripes);
     const vents = view.glyphs ? ventsFor(o.layer, o.style, cam) : 0;
-    view.vents = typeof vents === 'number' && vents ? ventsOf(s) : [];
+    const formed = typeof vents === 'number' && vents > 0;
+    view.vents = formed ? ventsOf(s) : []; view.scapes = formed ? scapesOf(s) : [];
     const across = Math.ceil(W / TILE), down = Math.ceil(H / TILE), size = part < 1 ? [W, H] : [TILE, TILE];
     for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
       if (!go()) return false;
