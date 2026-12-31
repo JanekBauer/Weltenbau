@@ -131,6 +131,8 @@ In Texten der Chronik stehen Verweise wie `{c:12}` statt Namen, damit Umbenennen
 
 Eingriffe wie Vulkan oder Seuche stehen in `core/history/fate.ts`. Sie ändern den Stand über dieselben Größen wie die Simulation (Einwohner, Unruhe, Herrscher), damit die Folgen von selbst weiterlaufen. `travel.ts` sucht Reisewege auf denselben Reisetagen (`Ground.days`), aus denen auch Umland und Handelswege entstehen.
 
+Handelswege haben keine eigene Nummer in der Datei, weil die Liste mit jedem Umbau neu entsteht. Verweise nutzen beide Städte (`wayId` in `ui/ways.ts`), der Name folgt der wertvollsten Ladung. Aussehen und Spur eines Schatzes (`ui/relictexts.ts`) werden aus Herkunft, Ständen und Chronik abgeleitet und nicht gespeichert. Texte zu Waren stehen in `ui/goodtexts.ts`, in der Reihenfolge von `GOODS`.
+
 ### Balance
 
 Zielwerte, gemessen an 24 Welten mit 8000 Zellen über je 1500 Jahre. `test/balance.test.ts` prüft die wichtigsten davon in zwei kleineren Läufen. Wer an Kriegen, Waren, Truppen oder Rassen dreht, misst nach.

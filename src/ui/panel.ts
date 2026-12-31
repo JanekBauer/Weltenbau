@@ -1,3 +1,5 @@
+import { GOODS } from '../core/history/trade';
+import { ORE_NAMES } from '../core/land';
 import { PLACE_WORDS } from '../core/places';
 import { placesOf, titleOf, type PlacePage } from './places';
 import type { Session } from '../app/session';
@@ -127,6 +129,7 @@ export class Panel {
       h('p', { class: 'meta' }, `${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}`),
       ...this.around(c),
       ...this.dwellers(st, c),
+      ...this.mine(st, c),
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
       ...(nature ? [h('h3', {}, land ? 'Natur' : 'Im Meer'), h('p', {}, nature)] : []),
       ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), h('p', {}, climateWhy(w, k, toLonLat(st.place)[1] * R2D, c))] : []),
@@ -137,6 +140,13 @@ export class Panel {
   private around(c: number): Node[] {
     const L = placesOf(this.s), list = L?.places.of(c) ?? [];
     return list.length ? [h('p', { class: 'around' }, ...list.flatMap((p, i) => [i ? ', ' : '', `${L!.names.has(p.id) ? `${PLACE_WORDS[p.kind]} ` : ''}`, h('button', { type: 'button', class: 'ref', onclick: () => this.open({ kind: 'natur', id: p.id }) }, titleOf(L!, p))]))] : [];
+  }
+  /** Bodenschatz: wer ihn abbaut, mit Verweis auf die Ware */
+  private mine(st: PanelState, c: number): Node[] {
+    const ore = this.s.nature?.land.ore[c] ?? 0, A = this.s.age, good = GOODS.findIndex((g) => g.name === ORE_NAMES[ore]);
+    if (ore < 2 || !st.story || !A || good < 0) return [];
+    const t = A.cities[A.home[c]];
+    return [h('h3', {}, 'Bodenschatz'), h('p', {}, 'Hier gibt es Vorkommen von ', h('button', { type: 'button', class: 'ref', onclick: () => this.open({ kind: 'ware', id: good }) }, ORE_NAMES[ore]), ...(t ? ['. Was die Menschen abbauen, geht zuerst nach ',h('button', { type: 'button', class: 'ref', onclick: () => this.open({ kind: 'stadt', id: t.id }) }, t.name), '.'] : ['. Noch baut sie niemand ab, dafür müsste erst eine Stadt in der Nähe entstehen.']))];
   }
   private dwellers(st: PanelState, c: number): Node[] {
     const A = this.s.age;
