@@ -15,7 +15,7 @@ import { LORE_STEPS, meanLore } from './arts';
 import { h } from './dom';
 import { DENSITY } from './storymap';
 import { BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, ZONE_COLORS } from '../view/shaders';
-import { ORE_MARKS } from './overlay';
+import { oreIcon } from '../view/oremarks';
 import { FOLK_OR_RACE } from './folkpage';
 import type { Ref } from './storytext';
 import type { Stripe } from './blend';
@@ -75,7 +75,7 @@ export function legend(l: Layer, A?: Age, act?: LegendActions, fauna?: Row[]): H
     case 'gestein': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Gestein an der Oberfläche'), rows(ROCK_NAMES.slice(1).map((n, i) => [ROCK_COLORS[i + 1], n])), h('p', { class: 'hint' }, 'Tippe auf eine Stelle, um zu lesen, wie das Gestein entstand, und um in die Tiefe zu sehen.'));
     case 'boden': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Boden von karg (hell) bis fruchtbar (grün)'), h('div', { class: 'swatches' },
       h('span', {}, ...SOIL_TINTS.map((c) => h('i', { style: `background:${c}` }))),
-      ...ORE_NAMES.slice(2).map((n, i) => h('span', {}, h('em', { style: `background:${ORE_MARKS[i + 2][1]};color:${ORE_MARKS[i + 2][2]}` }, ORE_MARKS[i + 2][0]), n))));
+      ...ORE_NAMES.slice(2).map((n, i) => h('span', {}, oreIcon(i + 2), n))));
     case 'reiche': return A ? swatches('Alle Reiche, das größte zuerst', A.realms.filter(alive).sort((a, b) => b.pop - a.pop).map((r) => [r.color, r.name, open('reich', r.id)])) : null;
     case 'handel': return h('figure', { class: 'legend' }, h('p', {}, 'Je dicker der Weg, desto mehr wird dort gehandelt. Gestrichelt sind Wege über See. Tippe einen Weg an, um zu sehen, was dort gehandelt wird.'), h('figcaption', {}, 'Waren und ihre Wege'), rows(GOODS.map((g, i) => [g.color, g.name, open('ware', i)])));
     case 'provinzen': return A?.provinces ? null : h('p', { class: 'legend' }, 'Provinzen entstehen, sobald die Geschichte weiterläuft.');
