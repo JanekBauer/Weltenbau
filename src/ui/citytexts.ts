@@ -4,6 +4,7 @@ import type { Ground } from '../core/history/ground';
 import { GOODS } from '../core/history/trade';
 import { alive, type Age, type City } from '../core/history/types';
 import { ORE_NAMES } from '../core/land';
+import { short } from './chart';
 import { h, nf } from './dom';
 import { names } from './storytext';
 
@@ -84,6 +85,6 @@ export function curve(list: [number, number][]): HTMLElement | null {
   const x0 = list[0][0], x1 = list[list.length - 1][0], top = Math.max(...list.map((p) => p[1]), 1), high = list.reduce((a, b) => (b[1] > a[1] ? b : a)), at = ([x, y]: [number, number]) => `${(((x - x0) / (x1 - x0 || 1)) * 300).toFixed(1)} ${(66 - (y / top) * 60).toFixed(1)}`, d = `M${list.map(at).join('L')}`;
   const fig = h('figure', { class: 'popcurve' }), box = document.createElement('div');
   box.innerHTML = `<svg viewBox="0 0 300 68" preserveAspectRatio="none" role="img" aria-label="Einwohner vom Jahr ${x0} bis ${x1}"><path d="${d}L300 68L0 68Z" class="fill"/><path d="${d}" class="edge"/></svg>`;
-  fig.append(box, h('figcaption', {}, h('span', {}, `Jahr ${x0}`), h('span', {}, `höchster Stand ${nf.format(+high[1].toPrecision(2))} im Jahr ${high[0]}`), h('span', {}, `Jahr ${x1}`)));
+  fig.append(box, h('figcaption', {}, h('span', {}, String(x0)), h('span', {}, `am meisten ${high[0]}: ${short(high[1])}`), h('span', {}, String(x1))));
   return fig;
 }

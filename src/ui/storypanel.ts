@@ -5,16 +5,17 @@ import { runs } from '../core/powers';
 import { ageName } from '../core/history/history';
 import { epochAt, epochsOf, type Epoch } from '../core/history/epochs';
 import { weatherName } from '../core/history/seasons';
-import { grip, citiesOf, reasonName, warOf } from '../core/history/politics';
+import { borders, grip, citiesOf, reasonName, warOf } from '../core/history/politics';
 import { GOODS } from '../core/history/trade';
 import { crewText, pirateSection, smokeOut, spyDialog } from './shadow';
 import { ARTS } from '../core/history/lore';
 import { WONDER_TEXTS, cityStory, curve, popCurve } from './citytexts';
+import { areaLike, govText, heirsOf, pactText, rise, tieWhy, warRecord } from './realmtexts';
 import { artPage } from './arts';
 import { loreDialog } from './lore';
 import { goodPage } from './goods';
 import { faithDialog, faithPage, faithSection } from './faiths';
-import { GOVS, alive, type Age, type City, type Happening, type Kind, type Nest, type Province, type Realm, type War } from '../core/history/types';
+import { GOVS, alive, tieKey, type Age, type City, type Happening, type Kind, type Nest, type Province, type Realm, type War } from '../core/history/types';
 import { annals } from '../core/history/annals';
 import { armsOf } from '../core/history/arms';
 import { lordTitle } from '../core/history/fiefs';
@@ -50,6 +51,8 @@ export interface StoryActions {
   charts(realm?: number): void;
   peoples(): void;
   plan?(city: number): void;
+  /** Springt zu diesem Jahr */
+  year?(y: number): void;
   /** Der nächste Tipp auf die Karte versetzt diese Stadt. */
   move(city: number): void;
   /** Eine Seite zurück. Ohne Funktion gibt es keine. */
@@ -265,15 +268,20 @@ export class StoryPanel {
     const s = this.s, free = s.busy === 'nein', C = citiesOf(A, r.id).sort((a, b) => b.pop - a.pop), k = A.cultures[r.culture], log = s.story!.log.filter((e) => e.year <= A.year && e.realms.includes(r.id));
     const color = h('input', { type: 'color', value: r.color, 'aria-label': 'Farbe auf der Karte', disabled: !free, onchange: () => { color.blur(); s.editStory((B) => { B.realms[r.id].color = color.value; }); } });
     const rename = this.name(r.name, 'Name des Reichs', (v) => s.editStory((B) => { B.realms[r.id].name = v; }));
-    if (!alive(r)) return [h('section', { class: 'place' }, this.head(h('h2', {}, r.name)), h('p', { class: 'meta' }, `Bestand vom Jahr ${r.founded} bis ${r.gone!}.`)), ...past(this, A, r), h('section', {}, h('h2', {}, 'Chronik'), this.log(log, A, 'Keine Einträge.'))];
-    const wars = warOf(A, r.id), foes = new Set(wars.flatMap((w) => (w.sides[0].includes(r.id) ? w.sides[1] : w.sides[0])));
+    const life = rise(s.story!.frames, A, r.id), km = (n: number) => n * 510.07e6 / A.pop.length, fought = warRecord(A, r.id), high = life.peak && this.act.year && free && life.year !== A.year ? h('button', { type: 'button', class: 'toggle', onclick: () => this.act.year!(life.year) }, `Höhepunkt im Jahr ${life.year} ansehen`) : '';
+    const size = life.peak && areaLike(km(life.peak.cells));
+    if (!alive(r)) { const took = heirsOf(A, r).slice(0, 4); return [h('section', { class: 'place' }, this.head(h('h2', {}, r.name)), h('p', { class: 'meta' }, `Bestand vom Jahr ${r.founded} bis ${r.gone!}.`),
+      this.facts([['Volk', this.ref('volk', k.id, k.name)], ['Zuletzt', GOVS[r.gov]], ['Größte Bevölkerung', life.peak ? `${people(life.peak.pop)} im Jahr ${life.year}` : null], ['Größte Fläche', life.peak ? `${short(km(life.peak.cells))} km²` : null], ['Seine Städte gingen an', took.length ? h('span', { class: 'stack' }, ...took.map(([id, n]) => h('span', {}, this.ref('reich', id, A.realms[id].name), n > 1 ? ` (${n})` : ''))) : null]]),
+      size ? h('p', {}, `${size}.`) : '', fought ? h('p', {}, fought) : '', curve(life.list) ?? '', high), ...past(this, A, r), h('section', {}, h('h2', {}, 'Chronik'), this.log(log, A, 'Keine Einträge.'))]; }
+    const edges = borders(A), wars = warOf(A, r.id), foes = new Set(wars.flatMap((w) => (w.sides[0].includes(r.id) ? w.sides[1] : w.sides[0])));
     const ties = Object.entries(A.ties).filter(([key, t]) => key.split('-').map(Number).includes(r.id) && (A.year - t.touch < 12 || t.pact || foes.size)).map(([key, t]) => ({ t, o: A.realms[key.split('-').map(Number).find((x) => x !== r.id)!] })).filter(({ o, t }) => alive(o) && (A.year - t.touch < 12 || t.pact || foes.has(o.id))).sort((a, b) => b.t.mood - a.t.mood);
     const allies = ties.filter((x) => x.t.pact === 'bund').map((x) => x.o), lately = log.filter((e) => e.weight >= 2 && e.year > A.year - 60).slice(-3).reverse();
     const relation = ({ t, o }: (typeof ties)[number]) => {
       const war = foes.has(o.id), pick = h('select', { 'aria-label': `Verhältnis zu ${o.name} ändern`, disabled: !free, onchange: () => { const v = pick.value as never; pick.blur(); s.editStory((B) => decree(B, v, r.id, o.id, runs(s.world.self)('politik'))); } },
         h('option', { value: '' }, war ? 'im Krieg' : t.pact === 'bund' ? 'verbündet' : t.pact === 'handel' ? 'Handelsvertrag' : mood(t.mood)),
         ...(war ? [h('option', { value: 'frieden' }, 'Frieden schließen')] : [h('option', { value: 'krieg' }, 'Krieg erklären'), ...(t.pact !== 'bund' ? [h('option', { value: 'bund' }, 'Verbünden')] : []), ...(!t.pact ? [h('option', { value: 'handel' }, 'Handelsvertrag schließen')] : [h('option', { value: 'trennen' }, 'Vertrag auflösen')])]));
-      return h('div', { class: `tie ${war ? 'war' : ''}` }, h('i', { style: `background:${o.color}` }), this.ref('reich', o.id, o.name), pick);
+      const why = tieWhy(A, r, o, t, edges.get(tieKey(r.id, o.id))), told = [war ? '' : pactText(A, t), why.good.length ? `Verbindet: ${names(why.good)}.` : '', why.bad.length ? `Trennt: ${names(why.bad)}.` : ''].filter(Boolean).join(' ');
+      return h('div', { class: `tie ${war ? 'war' : ''}` }, h('i', { style: `background:${o.color}` }), this.ref('reich', o.id, o.name), pick, told ? h('small', {}, told) : '');
     };
     const S = r.strata, ruler = r.ruler, shield = h('button', { type: 'button', class: 'shield', disabled: !free, title: 'Wappen ändern', 'aria-label': `Wappen von ${r.name} ändern`, onclick: () => armsDialog(r.name, armsOf(A, r, s.world.seed), k.race, (a) => s.editStory((B) => { if (a) B.realms[r.id].arms = a; else delete B.realms[r.id].arms; })) }, armsSvg(armsOf(A, r, s.world.seed), 64));
     return [
@@ -291,9 +299,11 @@ export class StoryPanel {
           this.pick('rc-glaube', 'Glaube', A.faiths.filter((f) => f.gone === undefined || f.id === r.faith).map((f) => [f.id, f.name]), r.faith, (v) => s.editStory((B) => { B.realms[r.id].faith = v; })),
           this.slide('Heer', Math.min(100, (r.army / (r.pop * 0.1 + 1)) * 100), (v) => people(r.pop * 0.1 * v / 100), (v) => s.editStory((B) => { B.realms[r.id].army = Math.max(10, r.pop * 0.1 * v / 100); })),
           this.slide('Staatsschatz', Math.min(100, Math.max(0, r.gold / (r.pop * 0.12 + 2000)) * 100), (v) => short((r.pop * 0.12 + 2000) * v / 100), (v) => s.editStory((B) => { B.realms[r.id].gold = (r.pop * 0.12 + 2000) * v / 100; })))),
+      h('section', {}, h('h2', {}, 'Über das Reich'), h('p', {}, `${GOVS[r.gov]}: ${govText(r).text} ${govText(r).effect}`), h('p', { class: 'hint' }, `Auf der Erde: ${govText(r).earth}`),
+        areaLike(km(r.cells)) ? h('p', {}, `${areaLike(km(r.cells))}. ${r.pop > 0 ? `Auf einem Quadratkilometer leben im Schnitt ${short(r.pop / km(r.cells))} Menschen.` : ''}`) : '', fought ? h('p', {}, fought) : '', curve(life.list) ?? '', high),
       ...(lately.length ? [h('section', {}, h('h2', {}, 'Zuletzt'), h('ol', { class: 'events chron' }, ...lately.map((e) => h('li', { class: `w${e.weight}` }, h('button', { type: 'button', class: 'when', title: 'Dort hinsehen', onclick: () => this.act.look(s.sphere.at(e.cell)) }, String(e.year)), h('p', {}, ...rich(A, e.text, this.act.open))))))] : []),
       ...court(this, A, r),
-      h('section', {}, h('h2', {}, 'Nachbarn'), ...(ties.length ? ties.map(relation) : [h('p', { class: 'hint' }, 'Noch kein Kontakt zu anderen Reichen.')]), ...(ties.length ? [h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => spyDialog(s, r.id, ties.map((t) => t.o.id), (t) => this.act.said?.(t)) }, 'Spion aussenden')] : [])),
+      h('section', {}, h('h2', {}, 'Nachbarn'), ...(ties.some((x) => x.t.pact) ? [h('p', { class: 'hint' }, 'Ein Vertrag senkt den Zoll zwischen zwei Reichen von 15 auf 4 %. Verbündete helfen einander außerdem im Krieg.')] : []), ...(ties.length ? ties.map(relation) : [h('p', { class: 'hint' }, 'Noch kein Kontakt zu anderen Reichen.')]), ...(ties.length ? [h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => spyDialog(s, r.id, ties.map((t) => t.o.id), (t) => this.act.said?.(t)) }, 'Spion aussenden')] : [])),
       h('section', {}, h('h2', {}, 'Städte'), ...this.long('mehr-staedte', C.map((c) => h('button', { type: 'button', class: 'realmrow', onclick: () => this.act.open({ kind: 'stadt', id: c.id }) }, h('span', {}, c.name + (c.id === r.capital ? ' (Hauptstadt)' : '')), h('b', {}, people(c.pop)))))),
       ...provinceList(this, A, r),
       armySection(this, A, r),

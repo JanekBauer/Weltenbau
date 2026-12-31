@@ -3,6 +3,7 @@ import { countyOf, foundProvince, joinProvinces, moveTown, provinceOf, provinces
 import { calledOf, living, person } from '../core/history/persons';
 import { alive, type Age, type City, type Province, type Realm } from '../core/history/types';
 import { short } from './chart';
+import { provinceWork } from './realmtexts';
 import { h, nf } from './dom';
 import type { StoryPanel } from './storypanel';
 import { names } from './storytext';
@@ -32,6 +33,7 @@ export function provincePage(P: StoryPanel, A: Age, p: Province): Node[] {
     h('section', { class: 'place' }, P.head(P.name(p.name, 'Name der Provinz', (v) => s.editStory((B) => { B.provinces![p.id].name = v; }))),
       h('p', { class: 'meta' }, 'Provinz von ', P.ref('reich', r.id, r.name), `, eingerichtet im Jahr ${p.since}`),
       P.facts([['Hauptort', P.ref('stadt', seat.id, seat.name)], ['Bevölkerung', people(all)], ['Anteil am Reich', r.pop > 0 ? `${nf.format(Math.min(100, Math.round((all / r.pop) * 100)))} %` : null], ['Fläche', `${short(cells * 510.07e6 / A.pop.length)} km²`], ['Völker', share((c) => c.culture, A.cultures)], ['Glaube', share((c) => c.faith, A.faiths)], ['Stimmung', mood(C)], ['Lehen von', holders.length ? h('span', {}, ...holders.flatMap((q, i) => [i ? ', ' : '', P.ref('person', q.id, calledOf(q))])) : null]]),
+      provinceWork(A, r.id, C) ? h('p', {}, provinceWork(A, r.id, C)!) : null,
       C.some((c) => P.mine(c)) ? h('button', { type: 'button', class: 'toggle', disabled: s.busy !== 'nein', onclick: () => P.act.desk?.('staedte', C.find((c) => P.mine(c))!.id) }, 'Städte hier verwalten') : null,
       show ? h('button', { type: 'button', class: 'toggle', onclick: show }, 'Provinzen auf der Karte zeigen') : null,
       P.edit('provinz', 'Grenzen und Hauptort ändern',
