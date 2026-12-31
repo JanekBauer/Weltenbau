@@ -44,6 +44,13 @@ function compose(r: Rand, s: Speech, p: Place): string {
     case PlaceKind.Wueste: return r() < 0.5 ? `Wüste ${w()}` : join(w(), 'wüste');
     case PlaceKind.Wald: return join(w(), pick(r, ['wald', 'wald', 'forst']));
     case PlaceKind.Sumpf: return join(w(), pick(r, ['moor', 'sümpfe', 'bruch']));
+    case PlaceKind.Halbinsel: return w();
+    case PlaceKind.Bucht: return p.area > 400000 || r() < 0.5 ? `Golf von ${w()}` : join(w(), 'bucht');
+    case PlaceKind.Meerenge: return r() < 0.7 ? `Straße von ${w()}` : join(w(), 'sund');
+    case PlaceKind.Landenge: return `Landenge von ${w()}`;
+    case PlaceKind.Hochebene: return r() < 0.5 ? `Hochland von ${w()}` : join(w(), pick(r, ['hochebene', 'platte']));
+    case PlaceKind.Tiefebene: return r() < 0.4 ? `Tiefland von ${w()}` : join(w(), pick(r, ['ebene', 'niederung']));
+    case PlaceKind.Inselgruppe: return `${w()}-Inseln`;
     default: return r() < 0.5 ? w() : join(w(), 'berg');
   }
 }
