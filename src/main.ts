@@ -42,6 +42,7 @@ import { RADIUS_KM } from './core/sphere';
 import { PlaceMap, type Naming } from './ui/placemap';
 import { eonAt } from './core/eons';
 import { eonName, eonsOf } from './ui/eontexts';
+import { drainRows } from './ui/basintexts';
 import { wonderRows } from './ui/wondertexts';
 import { faunaRows } from './ui/wildtexts';
 import { PlacePage, placeAt, placesOf } from './ui/places';
@@ -445,7 +446,7 @@ function tick(now: number) {
   view.swift = drew = movingUntil > 0;
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
-  overlay.draw({ vents: drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', wonders: st.layer === 'wunder', herds: st.layer === 'wanderungen' ? (target.season ? view.season : null) : undefined, ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
+  overlay.draw({ vents: drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', wonders: st.layer === 'wunder', herds: st.layer === 'wanderungen' ? (target.season ? view.season : null) : undefined, divides: groundShown() === 'flussgebiete', ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
   storyMap.dark = view.dark > 0.5;
   const air = s.nature?.climate, tilt = -Math.cos(2 * Math.PI * view.season);
   storyMap.frost = air && view.seasonMix > 0.5 && natural() ? (c) => air.sea[c] - 0.006 * Math.max(0, s.world.f.height[c] - s.world.sea) + air.swing[c] * Math.max(-1, Math.min(1, s.sphere.pos[3 * c + 1] * 6)) * tilt < -1 : null;
@@ -570,7 +571,7 @@ function drawLegend() {
   const A = s.age, { extra } = mixed(), key = [st.layer, extra, groundShown(), st.area, st.open, (isStory(st.layer) || extra) && A && [A.year, A.realms.length, A.cultures.length].join(), A && [...A.realms, ...A.races, ...A.cultures, ...A.faiths].map((r) => r.name + r.color).join()].join('|');
   if (key === legendKey) return;
   legendKey = key;
-  drawer.setLegend(!st.open || !areaOf(st.area).views.length || (isStory(st.layer) && !A) ? null : legends(st.layer, groundShown(), A, { open: visit, look: (c) => fly(s.sphere.at(c)) }, st.layer === 'tierwelt' ? faunaRows(s, (c) => fly(s.sphere.at(c))) : st.layer === 'wunder' ? wonderRows(s, (c) => { const d = s.sphere.at(c); if (!phone.matches) showDir(d); fly(d); }) : undefined, extra));
+  drawer.setLegend(!st.open || !areaOf(st.area).views.length || (isStory(st.layer) && !A) ? null : legends(st.layer, groundShown(), A, { open: visit, look: (c) => fly(s.sphere.at(c)) }, st.layer === 'tierwelt' ? faunaRows(s, (c) => fly(s.sphere.at(c))) : st.layer === 'wunder' ? wonderRows(s, (c) => { const d = s.sphere.at(c); if (!phone.matches) showDir(d); fly(d); }) : groundShown() === 'flussgebiete' ? drainRows(s, (c) => fly(s.sphere.at(c))) : undefined, extra));
 }
 function fillWhose() {
   const A = s.age, entry = (value: number, text: string) => h('option', { value }, text);

@@ -1,4 +1,5 @@
 /** Zeichnet Städte, Wege, Schlachten und Namen der Geschichte über die Karte und liefert die Flächenfarben. */
+import { basinColors } from './basintexts';
 import { coastsOf } from '../core/coasts';
 import { COAST_COLORS } from './coasttexts';
 import { LAND_GREY, ageColor, riskColor } from './quaketexts';
@@ -118,6 +119,7 @@ export function paintNature(view: WorldRenderer, s: Session, layer: Layer, A?: A
   const tint = !life ? (layer === 'bodenart' ? SOIL_COLORS : ROCK_COLORS).map(hex) : layer === 'tierwelt' ? life.realms.map((r) => hex(faunaColor(life, r.id))) : Array.from({ length: 101 }, (_, i) => hex(richColor(i / 100)));
   if (layer === 'regenzeit') { const k = s.nature!.climate; for (let c = 0; c < out.length; c++) if (rock[c]) out[c] = wetColor(k.summer[c], k.rain[c]); }
   else if (layer === 'kuesten') { const kind = coastsOf(s.sphere, s.world, s.nature!); for (let c = 0; c < out.length; c++) if (rock[c]) out[c] = hex(COAST_COLORS[kind[c]]); }
+  else if (layer === 'flussgebiete') out.set(basinColors(s));
   else if (G) { const steps = GRADES.map(([, c]) => hex(c)); for (const c of G.land) out[c] = steps[gradeOf(worth(G, c))]; }
   else for (let c = 0; c < out.length; c++) if (rock[c]) out[c] = tint[!life ? ground[c] : layer === 'tierwelt' ? life.realm[c] : Math.round(life.rich[c] * 100)];
   view.paint(out, A && bounds ? kinOf(A, s.sphere, bounds, (c) => s.world.f.height[c] > s.world.sea) : undefined);

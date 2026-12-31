@@ -3,6 +3,7 @@ import { plateHearts } from '../core/plates';
 import { velocityAt } from '../core/tectonics';
 import { Cause } from '../core/world';
 import { cross, dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
+import { divides } from './basintexts';
 import { WONDERS, WONDER_SIGNS, wondersOf } from './wondertexts';
 import { MOVE_COLORS, MOVE_SIGNS, migrationsOf, whereNow } from './movetexts';
 import { Rim } from '../core/quakes';
@@ -40,6 +41,8 @@ export interface OverlayState {
   wonders?: boolean;
   /** Tierwanderungen zeigen, dazu der Stand des Jahres von 0 bis 1 oder null für das ganze Jahr */
   herds?: number | null;
+  /** Große Wasserscheiden zeigen */
+  divides?: boolean;
   /** Bodenschätze zeigen */
   ores?: boolean;
   /** Vulkane zeigen: 1 bei Tag, 2 bei Nacht, sonst mit der Feder in diesen Farben */
@@ -163,6 +166,7 @@ export class Overlay {
     if (st.storms) this.drawStorms();
     if (st.wonders) this.drawWonders(st.vents);
     if (st.herds !== undefined) this.drawHerds(st.herds);
+    if (st.divides) this.drawDivides();
     if (st.ores) this.drawOres();
     if (st.plates) this.drawPlates(st);
     this.drawNotes(st.note ?? -1);
@@ -344,6 +348,17 @@ export class Overlay {
       g.scale(0.92, 0.92); g.lineWidth = 1.7; g.stroke(signs[w.kind]); g.restore();
     }
     g.restore();
+  }
+  /** Linien, an denen sich das Wasser zwischen zwei Meeren trennt */
+  drawDivides() {
+    const { cam, g } = this;
+    g.save(); g.lineCap = g.lineJoin = 'round'; g.beginPath();
+    for (const l of divides(this.s)) {
+      let last: [number, number] | null = null;
+      for (const v of l) { const p = cam.toScreen(v); if (p) { if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < cam.w * 0.4) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); } last = p ? [p[0], p[1]] : null; }
+    }
+    const big = Math.min(1.5, 0.8 + 4 / cam.kmPerPx);
+    g.strokeStyle = PAPER; g.lineWidth = 4.6 * big; g.stroke(); g.strokeStyle = INK; g.lineWidth = 2.2 * big; g.stroke(); g.restore();
   }
   /** Zeichen am Plattenrand wie auf Karten der Geologen: Zähne auf der oberen Platte, Pfeile weg vom Rand oder an ihm entlang */
   private drawRims() {

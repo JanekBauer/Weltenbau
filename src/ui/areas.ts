@@ -45,7 +45,7 @@ export interface Area {
   about?: string;
 }
 export const AREAS: Area[] = [
-  { id: 'gelaende', era: 'erde', icon: 'relief', name: 'Gelände', key: 'G', views: ['gelaende', 'kuesten', 'meeresalter', 'beben'], tools: ['land', 'meer', 'heben', 'senken', 'glaetten'] },
+  { id: 'gelaende', era: 'erde', icon: 'relief', name: 'Gelände', key: 'G', views: ['gelaende', 'flussgebiete', 'kuesten', 'meeresalter', 'beben'], tools: ['land', 'meer', 'heben', 'senken', 'glaetten'] },
   { id: 'natur', era: 'erde', icon: 'natur', name: 'Natur', key: 'N', views: ['landschaft', 'tierwelt', 'vielfalt', 'wanderungen', 'wunder'], tools: ['natur'] },
   { id: 'schaetze', era: 'erde', icon: 'schatz', name: 'Schätze', key: 'B', views: ['boden', 'bodenart', 'gestein', 'lagen'], tools: ['schatz'] },
   { id: 'klima', era: 'erde', icon: 'klima', name: 'Klima', key: 'T', views: ['klima', 'temperatur', 'regen', 'regenzeit', 'stroemung', 'stuerme'], tools: [] },
@@ -53,7 +53,7 @@ export const AREAS: Area[] = [
   { id: 'reiche', era: 'voelker', icon: 'reich', name: 'Reiche', key: 'R', views: ['reiche', 'provinzen', 'haeuser'], tools: ['reich', 'provinz'] },
   { id: 'voelker', era: 'voelker', icon: 'volk', name: 'Völker', key: 'B', views: ['voelker', 'rassen', 'glaube', 'wissen', 'menschen'], tools: ['siedeln', 'volk'] },
   { id: 'staedte', era: 'voelker', icon: 'stadt', name: 'Städte', key: 'T', views: ['handel', 'preise', 'lagen'], tools: ['stadt'] },
-  { id: 'land', era: 'voelker', icon: 'natur', name: 'Land', key: 'N', views: ['landschaft', 'tierwelt', 'vielfalt', 'wanderungen', 'wunder', 'gelaende', 'kuesten', 'meeresalter', 'beben', 'boden', 'bodenart', 'gestein', 'klima', 'temperatur', 'regen', 'regenzeit', 'stroemung', 'stuerme'], tools: [] },
+  { id: 'land', era: 'voelker', icon: 'natur', name: 'Land', key: 'N', views: ['landschaft', 'tierwelt', 'vielfalt', 'wanderungen', 'wunder', 'gelaende', 'flussgebiete', 'kuesten', 'meeresalter', 'beben', 'boden', 'bodenart', 'gestein', 'klima', 'temperatur', 'regen', 'regenzeit', 'stroemung', 'stuerme'], tools: [] },
   { id: 'schicksal', era: 'voelker', icon: 'schicksal', name: 'Schicksal', key: 'S', views: [], base: 'reiche', tools: ['schicksal'], about: 'Lass ein Glück oder ein Unglück geschehen und sieh zu, was daraus wird.' },
   { id: 'reise', era: 'voelker', icon: 'reise', name: 'Reise', key: 'I', views: [], base: 'reiche', tools: ['reise'], rest: 'reise', about: 'Wie lange dauert der Weg von einem Ort zum anderen?' },
 ];

@@ -1,4 +1,5 @@
 /** Seiten für Flüsse, Gebirge, Meere und alles andere, was die Natur hervorbringt und einen Namen trägt. */
+import { riverCourse } from './basintexts';
 import { ROCK_NAMES } from '../core/rocks';
 import { lifeOf, lifeText } from './wildtexts';
 import { rockShare } from './rocktexts';
@@ -198,6 +199,7 @@ export class PlacePage {
       h('p', { class: 'meta' }, `${PLACE_WORDS[p.kind]}, ${coords(p.at)}`),
       h('dl', { class: 'facts' }, ...facts.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])),
       ...text.map((t) => h('p', {}, t)),
+      ...(p.kind === K.Fluss ? riverCourse(s, p) : []),
       h('h3', {}, 'Woher der Name kommt'),
       h('p', {}, ...(own ? ['Diesen Namen hast du vergeben. Leere das Feld, dann gilt wieder der Name der Völker.'] : k ? ['Er stammt aus der Sprache der ', s.age ? h('button', { type: 'button', class: 'ref', onclick: () => act.open({ kind: 'volk', id: k.id }) }, k.name) : k.name, ', die als Erste in der Nähe lebten. Namen von Bergen und Flüssen überdauern oft Reiche und Sprachen, weil neue Völker sie übernehmen.'] : ['Noch lebt hier niemand, der ihm einen Namen gibt. Tippe oben in das Feld und vergib selbst einen, oder erschaffe Völker.'])),
       h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'toggle', onclick: () => act.look(p) }, 'Hinsehen'))));
