@@ -36,7 +36,7 @@ export const cubeVert = `${HEAD}
 in vec3 position;
 uniform sampler2D uPos; uniform sampler2D uData; uniform int uFace; uniform vec3 uBiome[${BIOME_COLORS.length}];
 ${FACE}
-out vec4 vH; out vec4 vLand; flat out vec3 vPlate, vPaint; out vec3 vBary;
+out vec4 vH; out vec4 vLand; flat out vec3 vPlate, vPaint, vEdge; out vec3 vBary;
 const int W = 512;
 vec4 cell(sampler2D t, float i) { int k = int(i + 0.5); return texelFetch(t, ivec2(k % W, k / W), 0); }
 void main() {
@@ -44,7 +44,9 @@ void main() {
   vec4 d = cell(uData, position[corner]);
   vec3 p = cell(uPos, position[corner]).xyz;
   // y enthält Platte + 256 × Klimazone + 4096 × Jahresschwankung + 2^18 × Landschaft + 2^22 × Fruchtbarkeit
-  vH = vec4(d.x / 1000.0, d.z / 10.0, d.w / 1000.0, mod(floor(d.y / 4096.0), 64.0) / 10.0);
+  // w enthält Regen + 16384 × Küstenart
+  vEdge = vec3(floor(cell(uData, position.x).w / 16384.0), floor(cell(uData, position.y).w / 16384.0), floor(cell(uData, position.z).w / 16384.0));
+  vH = vec4(d.x / 1000.0, d.z / 10.0, mod(d.w, 16384.0) / 1000.0, mod(floor(d.y / 4096.0), 64.0) / 10.0);
   vPlate = vec3(cell(uData, position.x).y, cell(uData, position.y).y, cell(uData, position.z).y);
   vPaint = vec3(cell(uPos, position.x).w, cell(uPos, position.y).w, cell(uPos, position.z).w);
   vBary = vec3(corner == 0, corner == 1, corner == 2);
@@ -105,12 +107,13 @@ void main() { float r = length(vSide.xy); if (r >= 1.0) discard; o = vec4(0.0, 0
 export const lightFrag = `${HEAD}
 in vec4 vSide; out vec4 o;
 void main() { float r = length(vSide.xy); o = vec4(vSide.z * (exp(-r * r * 9.0) + 0.22 * max(0.0, 1.0 - r)), 0.0, 0.0, 1.0); }`;
-/** Plattennummer, Klimazone und Landschaft der nächsten Zelle */
+/** Plattennummer, Klimazone, Landschaft und Küstenart (Werte von `Coast`) der nächsten Zelle */
 export const plateFrag = `${HEAD}
-in vec4 vH; flat in vec3 vPlate; in vec3 vBary; out vec4 o;
+in vec4 vH; flat in vec3 vPlate, vEdge; in vec3 vBary; out vec4 o;
 void main() {
+  float edge = vBary.x > vBary.y ? (vBary.x > vBary.z ? vEdge.x : vEdge.z) : (vBary.y > vBary.z ? vEdge.y : vEdge.z);
   float p = vBary.x > vBary.y ? (vBary.x > vBary.z ? vPlate.x : vPlate.z) : (vBary.y > vBary.z ? vPlate.y : vPlate.z);
-  o = vec4(mod(p, 256.0) / 255.0, mod(floor(p / 256.0), 16.0) / 255.0, mod(floor(p / 262144.0), 16.0) / 255.0, 1.0);
+  o = vec4(mod(p, 256.0) / 255.0, mod(floor(p / 256.0), 16.0) / 255.0, mod(floor(p / 262144.0), 16.0) / 255.0, edge / 255.0);
 }`;
 
 /** Weiches Rauschen aus dem Würfel der Zufallswerte, je Wert von -1 bis 1 */
@@ -701,6 +704,30 @@ void main() {
         river *= mix(1.0, 0.80 + 0.30 * smoothstep(0.0, wide * 0.6, wide - dist), smoothstep(1.6, 3.5, wide));
       }
       col = mix(col, river, a * (uLayer > 0 && uLayer < 4 ? 1.0 - 0.45 * uLayerMix : 1.0) * (1.0 - 0.7 * snow));
+    }
+  }
+  // Saum der Küste nach ihrer Art: Klippen, Strand, Watt, Mangroven. Breiter gezeichnet, als er ist, sonst sähe man ihn nie.
+  if (uStyle == 0 && uDetail > 0.0 && gScale > 1800.0 && rim <= 0.0 && (uLayerMix <= 0.0 || uLayer == 4) && uPaintMix * uPaintTint <= 0.0) {
+    float off = above / perPx, wide = clamp(gScale / 4200.0, 0.8, 2.6), far = off / wide;
+    if (abs(far) < 14.0) {
+      int kind = int(texture(uPlate, wd).a * 255.0 + 0.5); float show = smoothstep(1800.0, 4500.0, gScale) * (1.0 - 0.8 * snow);
+      vec4 c1 = noise(TURN * d * gScale * 0.045 + 5.0), c2 = noise(TURN * TURN * d * gScale * 0.16);
+      if (kind == 1 || kind == 2) {
+        // Klippen: dunkle Kante mit Schraffur
+        float face = smoothstep(4.4 + 1.6 * c1.x, 1.0, far) * step(0.0, far);
+        col = mix(col, vec3(0.36, 0.29, 0.25) * (0.86 + 0.42 * smoothstep(-0.2, 0.3, c2.x)), show * 0.80 * face);
+      } else if (kind == 3 || kind == 8) {
+        float sand = smoothstep(4.2 + 1.8 * c1.x, 2.2, far) * smoothstep(-2.4, -0.6, far);
+        col = mix(col, kind == 8 ? vec3(0.97, 0.93, 0.82) : vec3(0.93, 0.84, 0.62), show * 0.88 * sand);
+      } else if (kind == 4 || kind == 7) {
+        // Watt mit gewundenen Prielen, dahinter Salzwiesen
+        float flat_ = smoothstep(-12.0 + 4.0 * c1.x, -6.5, far) * step(far, 0.0), creek = smoothstep(0.05, 0.16, abs(c1.y + 0.4 * c2.y));
+        col = mix(col, mix(vec3(0.45, 0.62, 0.68), vec3(0.67, 0.63, 0.53), creek), show * 0.80 * flat_);
+        col = mix(col, vec3(0.56, 0.62, 0.36), show * 0.55 * smoothstep(4.0 + c1.x, 2.0, far) * step(0.0, far));
+      } else if (kind == 5) {
+        float wood = smoothstep(-5.0, -1.0, far + 4.5 * c1.x + 2.0 * c2.x) * smoothstep(5.5, 3.0, far);
+        col = mix(col, vec3(0.13, 0.33, 0.20) * (0.9 + 0.5 * c2.y), show * 0.85 * wood);
+      } else if (kind == 9) col = mix(col, vec3(0.42, 0.36, 0.31), show * 0.6 * smoothstep(3.0 + c1.x, 1.0, far) * step(0.0, far));
     }
   }
   // Küstenlinie

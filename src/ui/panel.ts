@@ -19,6 +19,7 @@ import { ROCK_NAMES } from '../core/rocks';
 import { lifeOf, lifeText } from './wildtexts';
 import { LAPSE } from '../core/climate';
 import { climateChart, climateTwin, dangers, dayText, soilText, soilsOf } from './climatetexts';
+import { coastText } from './coasttexts';
 import { quakeText } from './quaketexts';
 import { currentText, depthText } from './seatexts';
 import { rockText, section } from './rocktexts';
@@ -147,6 +148,7 @@ export class Panel {
       ...this.mine(st, c),
       ...this.siting(st, c),
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
+      ...this.coast(c),
       h('h3', {}, 'Erdbeben'), h('p', {}, quakeText(this.s, c)),
       ...(this.s.nature?.land.rock[c] ? [h('h3', {}, `Gestein: ${ROCK_NAMES[this.s.nature.land.rock[c]]}`), h('p', {}, rockText(this.s.nature, c))] : []),
       ...(this.s.nature ? [section(S, w, this.s.nature, st.place, (p) => plateName(w, p))] : []),
@@ -158,6 +160,7 @@ export class Panel {
     const heads = [...this.place.querySelectorAll<HTMLElement>('h3')];
     if (heads.length > 3) this.place.querySelector('.meta')!.after(jumps(heads, (t) => (t.startsWith('Warum') ? 'Entstehung' : t.split(':')[0])));
   }
+  private coast(c: number): Node[] { const t = coastText(this.s, c); return t ? [h('h3', {}, `Küste: ${t.name}`), ...t.text.map((x) => h('p', {}, x))] : []; }
   private wild(c: number): Node[] {
     const L = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? lifeOf(this.s) : null, t = L ? lifeText(this.s, L, placesOf(this.s), c) : [];
     return t.length ? [h('h3', {}, 'Pflanzen und Tiere'), ...t.map((x) => h('p', {}, x))] : [];
