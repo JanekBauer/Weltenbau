@@ -191,7 +191,7 @@ export class WorldRenderer {
   /** Nach jeder Änderung an Höhen, Platten oder Natur aufrufen. Solange das Klima noch rechnet, gilt der Breitengrad. `settled` ist false, während Platten wandern: Dann passen die alten Täler nicht mehr. */
   upload(W: World, N?: Nature, settled = true) {
     this.moving = W.plates;
-    const f = W.f, S = this.sphere!, k = N?.climate, cut = settled ? N?.rivers.carve : undefined, edge = N && settled ? coastsOf(S, W, N) : undefined, fans = N && settled ? deltas(S, f.height, W.sea, N.rivers) : undefined;
+    const f = W.f, S = this.sphere!, k = N?.climate, cut = settled ? N?.rivers.carve : undefined, edge = N && settled ? coastsOf(S, W, N) : undefined, briny = (c: number) => N!.rivers.lake[c] === 2 && k!.sea[c] > 6, fans = N && settled ? deltas(S, f.height, W.sea, N.rivers) : undefined;
     for (let c = 0; c < f.height.length; c++) {
       const lat = k ? 0 : Math.asin(S.pos[c * 3 + 1]) * R2D;
       // Meer übernimmt Klimazone und Landschaft der Küste, sonst läge an Land ein blauer Schleier
@@ -200,7 +200,7 @@ export class WorldRenderer {
       this.data[c * 4] = f.height[c] + (cut ? cut[c] : 0);
       this.data[c * 4 + 1] = f.plate[c] + (k ? k.zone[as] * 256 + Math.min(63, Math.round(k.swing[c])) * 4096 + N!.land.biome[as] * 262144 + Math.round(N!.land.fertile[as] * 3) * 4194304 : Math.round(Math.abs(lat) * 0.15) * 4096);
       this.data[c * 4 + 2] = k ? k.sea[c] : zonalTemp(lat) + W.climate.warm;
-      this.data[c * 4 + 3] = k ? Math.min(16383, Math.round(k.rain[c])) + (settled ? edge![as] * 16384 : 0) : 0;
+      this.data[c * 4 + 3] = k ? Math.min(16383, Math.round(k.rain[c])) + (settled ? (briny(c) || (!edge![as] && [...S.nb.subarray(S.off[c], S.off[c + 1])].some(briny)) ? 11 : edge![as]) * 16384 : 0) : 0;
     }
     // Vor einem Delta ist das Meer seicht, dadurch wölbt sich die Küste dort nach außen
     if (fans) for (const [c, fan] of fans) {

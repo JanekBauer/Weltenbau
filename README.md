@@ -10,6 +10,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 
 - Welten erzeugen: ein Urkontinent, der wie Pangaea zerbricht, einzelne Kontinente oder Inseln, mit einstellbarem Landanteil, Plattenzahl, Gebirgshöhe und Vorgeschichte
 - Ansichten Alter des Meeresbodens und Erdbeben, an jedem Ort mit Ursache, stärkstem Beben und Gefahr von Flutwellen
+- Jeder See mit Entstehung, Salzgehalt und Eisdauer, Salzseen mit weißem Ufer
 - Zehn Arten von Küsten, von Steilküste und Fjord über Strand und Watt bis zu Mangroven, mit eigener Ansicht, Erklärung und Zeichnung aus der Nähe
 - Neue Welt mit Vorschau: Das Fenster zeigt vorab genau die Welt, die entsteht, samt Wanderung der Platten. Neun Vorbilder, darunter Steinkohlezeit, ferne Zukunft und Wasserwelt
 - Plattenränder wie auf Karten der Geologen: Farbe und Zeichen zeigen, wo Platten abtauchen, sich auffalten, auseinanderreißen oder aneinander vorbeigleiten
