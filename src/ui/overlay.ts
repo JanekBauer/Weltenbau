@@ -2,7 +2,10 @@ import type { Session } from '../app/session';
 import { plateHearts } from '../core/plates';
 import { velocityAt } from '../core/tectonics';
 import { Cause } from '../core/world';
-import { dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
+import { cross, dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
+import { Rim } from '../core/quakes';
+import { rimsOf } from '../core/rims';
+import { RIM_COLORS } from '../view/shaders';
 import { HURRICANE } from '../core/storms';
 import { stormsOf, windColor, yearOf } from './stormtexts';
 import { STREAM_COLORS, streams } from './seatexts';
@@ -274,7 +277,26 @@ export class Overlay {
     }
     g.restore();
   }
+  /** Zeichen am Plattenrand wie auf Karten der Geologen: Zähne auf der oberen Platte, Pfeile weg vom Rand oder an ihm entlang */
+  private drawRims() {
+    const { cam, g } = this, S = this.s.sphere, r = 5.5, gap = Math.max(S.spacingKm * 1.2, 26 * 2 ** (Math.round(Math.log2(cam.kmPerPx) * 2) / 2)), view = fromLonLat(cam.lon, cam.lat);
+    g.lineCap = g.lineJoin = 'round';
+    for (const m of rimsOf(S, this.s.world, Math.round(gap))) {
+      if (!m.kind || (cam.mode === 'globus' && dot(m.at, view) < 0.2)) continue;
+      const p = cam.toScreen(m.at), d = p && p[0] > -20 && p[1] > -20 && p[0] < cam.w + 20 && p[1] < cam.h + 20 ? this.screenDir(m.at, m.over) : null;
+      if (!p || !d) continue;
+      const tone = RIM_COLORS[m.kind === Rim.Reissen ? 3 : m.kind === Rim.Gleiten ? 2 : 1], [x, y] = d, at = (a: number, b: number): [number, number] => [p[0] + x * a - y * b, p[1] + y * a + x * b];
+      const path = (l: [number, number][], shut: boolean) => { g.beginPath(); l.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); if (shut) { g.closePath(); g.strokeStyle = PAPER; g.lineWidth = 1.6; g.stroke(); g.fillStyle = tone; g.fill(); } else for (const [w, c] of [[4, PAPER], [2, tone]] as const) { g.strokeStyle = c; g.lineWidth = w; g.stroke(); } };
+      if (m.kind === Rim.Abtauchen || m.kind === Rim.Falten) for (const s of m.kind === Rim.Falten ? [1, -1] : [1]) path([at(0, -r), at(s * r * 1.7, 0), at(0, r)], true);
+      else if (m.kind === Rim.Reissen) for (const s of [1, -1]) { path([at(s * 3, 0), at(s * 12, 0)], false); path([at(s * 8.5, -3.2), at(s * 12, 0), at(s * 8.5, 3.2)], false); }
+      else {
+        const along = cross(m.at, m.over), way = dot(m.move, along) > 0 ? 1 : -1, t = this.screenDir(m.at, along), k = t && t[0] * -y + t[1] * x < 0 ? -1 : 1;
+        for (const s of [1, -1]) { const v = way * k * s; path([at(s * 4.5, -v * 8), at(s * 4.5, v * 8), at(s * 8.5, v * 3.5)], false); }
+      }
+    }
+  }
   private drawPlates(st: OverlayState) {
+    this.drawRims();
     const w = this.s.world, view = fromLonLat(this.cam.lon, this.cam.lat);
     for (const p of w.plates) {
       const c = this.centerOf(p.id);

@@ -57,6 +57,8 @@ export function plateCenters(S: Sphere, plate: Uint8Array): Map<number, { c: Vec
 }
 
 /** Bewegung am Punkt `c` in cm pro Jahr. */
+/** Drehung so, dass ihr Kreuzprodukt mit einem Ort cm im Jahr ergibt */
+export const velocityScale = (w: Vec3): Vec3 => scale(w, 1 / CM_YR);
 export const velocityAt = (w: Vec3, c: Vec3): Vec3 => scale(cross(w, c), 1 / CM_YR);
 
 /** Setzt die Bewegung am Punkt `c`, die Eigendrehung der Platte bleibt erhalten. */

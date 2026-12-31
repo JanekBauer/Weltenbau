@@ -6,6 +6,7 @@ import { motion, motionText, wind } from './describe';
 import { borderText, borderWhy, borders, side, sizeLike, speedLike } from './earthtexts';
 import { choice, slider } from './dialogs';
 import { h, nf } from './dom';
+import { RIM_COLORS } from '../view/shaders';
 
 /** Eine neue Platte kommt fertig auf die Karte oder ihre Form wird gemalt. */
 export type PlateWay = 'setzen' | 'malen';
@@ -23,6 +24,11 @@ export interface PlateActions {
 }
 export interface PlateState { plateTool: boolean; selected: number; anchor: Vec3 | null; painting: boolean }
 
+/** Zeichen der Plattenränder, wie sie auf der Karte stehen */
+const RIM_LEGEND = () => {
+  const row = (tone: number, d: string, text: string, fill = false) => { const i = h('i', { class: 'rimsign' }); i.innerHTML = `<svg viewBox="0 0 30 16" aria-hidden="true"><path d="M1 11H29" stroke="${RIM_COLORS[tone]}" stroke-width="2"/>${d ? `<path d="${d}" stroke="${RIM_COLORS[tone]}" stroke-width="${fill ? 0 : 1.8}" fill="${fill ? RIM_COLORS[tone] : 'none'}"/>` : ''}</svg>`; return h('span', {}, i, text); };
+  return h('figure', { class: 'legend rimkey' }, h('figcaption', {}, 'An den Rändern'), h('div', { class: 'swatches' }, row(1, 'M4 11L8.500 3 13 11ZM17 11L21.500 3 26 11Z', 'Eine Platte taucht ab, die Zähne sitzen auf der oberen', true), row(1, 'M10.500 11L15 4 19.500 11ZM10.500 11L15 16 19.500 11Z', 'Kontinente falten sich auf', true), row(3, 'M15 9V2M12.500 4.500L15 2 17.500 4.500M15 13V16', 'Sie reißen auseinander'), row(2, 'M9 7H21L17 3.500M21 15H9L12 16', 'Sie gleiten vorbei'), row(0, '', 'ruhig')));
+};
 /** Seite der gewählten Platte. `form` steht im Bereich links und legt neue an. */
 export class PlatePage {
   readonly el = h('section', { class: 'plate' });
@@ -55,7 +61,7 @@ export class PlatePage {
     this.fill = h('div', { class: 'field' }, h('label', { for: 'platte-inhalt' }, 'Darauf liegt'), pick);
     this.km = slider('Größe', { min: PLATE_KM.min, max: PLATE_KM.max, step: 100, value: this.last.km, text: (v) => `${nf.format(v * 2)} km`, input: (km) => change({ km }) });
     this.setup = h('div', { class: 'stack' }, this.way.el, this.fill, this.km.el, this.formHint, h('button', { type: 'button', class: 'toggle', onclick: () => act.draft(null) }, 'Abbrechen'));
-    this.form = h('div', {}, this.fresh, this.setup);
+    this.form = h('div', {}, this.fresh, this.setup, RIM_LEGEND());
     this.el.append(this.name, this.text, this.controls, this.rims);
   }
   /** Was an jedem Rand geschieht. Neu gerechnet wird nur, wenn sich Zeit, Bewegung oder Fläche geändert haben. */

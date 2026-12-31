@@ -118,6 +118,8 @@ const NOISE = `vec4 noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f *
 // Dreht jede Stufe des Rauschens, sonst wird dessen Würfelraster als Karomuster sichtbar
 const mat3 TURN = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);`;
 
+/** Farben der Plattenränder: ruhig, zusammen, vorbei, auseinander */
+export const RIM_COLORS = ['#5d6a70', '#8b1d5e', '#1f6b52', '#d8521b'];
 /** So viele Tiefdruckwirbel ziehen über die Welt */
 export const STORMS = 11;
 /**
@@ -258,12 +260,12 @@ in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 const screenCode = (relief: boolean) => `${HEAD}${relief ? '\n#define RELIEF' : ''}
 uniform vec2 uCenter; uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uPlateMix, uSel; uniform int uGlobe;
-uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaintMix, uPaintEdge, uPaintKin, uPaintTint, uStripe; uniform samplerCube uPaintOver; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol;
+uniform samplerCube uHeight, uPlate, uLand, uRiver, uPaint; uniform float uPaintMix, uPaintEdge, uPaintKin, uPaintTint, uStripe; uniform samplerCube uPaintOver; uniform float uRiverKm; uniform vec3 uSoil[${SOIL_TINTS.length}]; uniform sampler3D uNoise; uniform sampler2D uPlateCol, uPlateTurn;
 uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
 ${relief ? `in vec3 vWorld; uniform vec3 uEye; uniform float uShade, uDist;\n${SKY}` : ''}
-uniform vec3 uSpace, uSun, uSeason; uniform float uGlyphs, uSunMix, uCloudMix, uFields; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake;
+uniform vec3 uRim[4]; uniform vec3 uSpace, uSun, uSeason; uniform float uGlyphs, uSunMix, uCloudMix, uFields; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake;
 out vec4 o;
 const float PI = 3.14159265;
 ${GROUND}
@@ -796,10 +798,21 @@ void main() {
       vec3 o2 = (i == 0 ? e : i == 1 ? -e : i == 2 ? n : -n) * px * 1.4;
       if (abs(floor(texture(uPlate, w + o2).r * 255.0 + 0.5) - id) > 0.5) border += 0.5;
     }
+    vec3 tone = uRim[0];
+    if (border > 0.0) {
+      // Was hier geschieht, sagt die Bewegung der beiden Platten gegeneinander quer zum Rand. Der Rand selbst ist zackig, deshalb wird weit gemittelt.
+      vec3 way = vec3(0.0); float other = id;
+      for (int k = 1; k < 3; k++) for (int i = 0; i < 12; i++) {
+        float a = float(i) * 0.5236; vec3 t = cos(a) * e + sin(a) * n; vec3 at = w + t * uCell * 0.9 * float(k); float o3 = floor(texture(uPlate, at).r * 255.0 + 0.5);
+        if (abs(o3 - id) > 0.5) { way += t; other = o3; }
+      }
+      vec3 v = cross(texelFetch(uPlateTurn, ivec2(int(other), 0), 0).xyz - texelFetch(uPlateTurn, ivec2(int(id), 0), 0).xyz, d); float fast = length(v), part = dot(v, normalize(way + 1e-6)) / max(fast, 1e-6);
+      tone = fast < 0.3 ? uRim[0] : part < -0.4 ? uRim[1] : part > 0.4 ? uRim[3] : uRim[2];
+    }
     vec3 pc = texelFetch(uPlateCol, ivec2(int(id), 0), 0).rgb;
     float strong = id == uSel ? 0.6 : 0.34;
     col = mix(col, pc, strong * uPlateMix);
-    col = mix(col, vec3(0.64, 0.10, 0.36), min(1.0, border) * uPlateMix);
+    col = mix(col, tone, min(1.0, border) * uPlateMix);
   }
   float cloud = 0.0;
   if (uCloudMix > 0.0) {
