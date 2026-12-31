@@ -70,6 +70,8 @@ class Painter {
     g.setTransform(k, 0, 0, k, 0, 0);
     const vents = view.glyphs ? ventsFor(o.layer, o.style, cam) : 0;
     if (vents) new Overlay(out, cam, s).drawVents(vents);
+    if (o.layer === 'stroemung') new Overlay(out, cam, s).drawStreams();
+    if (o.layer === 'regen') new Overlay(out, cam, s).drawWind();
     let taken: StoryMap['taken'] = [];
     if (A && o.names) { const M = new StoryMap(out, cam, { age: A, sphere: s.sphere, world: s.world } as unknown as Session); M.style = o.style; M.models = setting('zeichen') !== 'aus'; M.draw({ layer: o.layer, realms: mix.names, city: -1, realm: -1, keep: [], trip: null, from: -1, more: 3 }); taken = M.taken; }
     if (o.names) new PlaceMap(out, cam).draw(placesOf(s), { show: setting('naturnamen') === 'aus' ? 'nichts' : o.layer === 'landschaft' || o.layer === 'gelaende' ? 'alles' : 'wasser', style: o.style, taken, more: 3 });

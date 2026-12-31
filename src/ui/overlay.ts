@@ -3,6 +3,7 @@ import { plateHearts } from '../core/plates';
 import { velocityAt } from '../core/tectonics';
 import { Cause } from '../core/world';
 import { dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
+import { STREAM_COLORS, streams } from './seatexts';
 import { drawPin } from './notes';
 import { inkVolcano, volcano } from '../view/model';
 import { STYLES } from '../view/styles';
@@ -23,6 +24,8 @@ export interface OverlayState {
   marker: Vec3 | null;
   /** Windpfeile zeigen */
   wind?: boolean;
+  /** Meeresströmungen zeigen */
+  streams?: boolean;
   /** Bodenschätze zeigen */
   ores?: boolean;
   /** Vulkane zeigen: 1 bei Tag, 2 bei Nacht, sonst mit der Feder in diesen Farben */
@@ -136,6 +139,7 @@ export class Overlay {
     g.clearRect(0, 0, cam.w, cam.h);
     if (st.vents) this.drawVents(st.vents);
     if (st.wind) this.drawWind();
+    if (st.streams) this.drawStreams();
     if (st.ores) this.drawOres();
     if (st.plates) this.drawPlates(st);
     this.drawNotes(st.note ?? -1);
@@ -187,7 +191,7 @@ export class Overlay {
       if (near) { g.fillStyle = fg; g.fillText(sign, p[0], p[1] + 0.5); }
     }
   }
-  private drawWind() {
+  drawWind() {
     const { cam, g } = this, S = this.s.sphere, k = this.s.nature?.climate, gap = 46;
     if (!k) return;
     g.lineCap = g.lineJoin = 'round'; g.strokeStyle = 'rgba(20,48,63,.62)'; g.lineWidth = 1.5;
@@ -203,6 +207,35 @@ export class Overlay {
       g.moveTo(x1 - (v[0] - v[1] * 0.6) * a, y1 - (v[1] + v[0] * 0.6) * a); g.lineTo(x1, y1); g.lineTo(x1 - (v[0] + v[1] * 0.6) * a, y1 - (v[1] - v[0] * 0.6) * a);
       g.stroke();
     }
+  }
+  /** Meeresströmungen als Linien, die mit dem Strom dicker werden: rot bringt Wärme, blau Kälte */
+  drawStreams() {
+    const { cam, g } = this, tone = (v: number) => (v > 0.3 ? STREAM_COLORS.warm : v < -0.3 ? STREAM_COLORS.kalt : STREAM_COLORS.gleich);
+    g.save(); g.lineCap = g.lineJoin = 'round';
+    for (const l of streams(this.s)) {
+      if (l.gap < 800 && l.gap / cam.kmPerPx < 26) continue;
+      const p = l.at.map((d) => cam.toScreen(d)), far = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (p.every((q) => !q || q[0] < -60 || q[1] < -60 || q[0] > cam.w + 60 || q[1] > cam.h + 60)) continue;
+      let run = 0;
+      for (const pass of [0, 1]) for (let i = 1; i < p.length; i++) {
+        const a = p[i - 1], b = p[i];
+        // Am Kartenrand springt die Linie auf die andere Seite
+        if (!a || !b || far(a, b) > cam.w * 0.4) continue;
+        const wide = 1.2 + 3 * Math.min(1, l.fast[i]) * Math.min(1, i / 6);
+        g.lineWidth = pass ? wide : wide + 2; g.strokeStyle = pass ? tone(l.warm[i]) : 'rgba(247,250,250,.5)';
+        g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+        run += pass ? far(a, b) : 0;
+        const end = i === p.length - 1;
+        if (pass && (end || run > 150)) {
+          const o = p[Math.max(0, i - 2)] ?? a, v = far(o, b);
+          run = 0;
+          if (v < 3 || v > cam.w * 0.4) continue;
+          const x = (b[0] - o[0]) / v, y = (b[1] - o[1]) / v, r = 4.5 + wide;
+          g.fillStyle = tone(l.warm[i]); g.beginPath(); g.moveTo(b[0] + x * r, b[1] + y * r); g.lineTo(b[0] - x * r * 0.5 - y * r * 0.75, b[1] - y * r * 0.5 + x * r * 0.75); g.lineTo(b[0] - x * r * 0.5 + y * r * 0.75, b[1] - y * r * 0.5 - x * r * 0.75); g.closePath(); g.fill();
+        }
+      }
+    }
+    g.restore();
   }
   private drawPlates(st: OverlayState) {
     const w = this.s.world, view = fromLonLat(this.cam.lon, this.cam.lat);

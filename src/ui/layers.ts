@@ -3,6 +3,7 @@ import { ROCK_NAMES } from '../core/rocks';
 import { ROCK_COLORS } from './rocktexts';
 import { SOIL_NAMES } from '../core/soils';
 import { SOIL_COLORS } from './climatetexts';
+import { STREAM_COLORS } from './seatexts';
 import { RICH_TINTS } from './wildtexts';
 import { GOODS } from '../core/history/trade';
 import { rulerOf } from '../core/history/persons';
@@ -25,7 +26,7 @@ export const isTinted = (l: string): l is 'gestein' | 'bodenart' | 'tierwelt' | 
 export const isStory = (l: string): l is StoryLayer => STORY_LAYERS.some(([k]) => k === l);
 export const LAYERS = [
   // Schlüssel, Name, Nummer im Shader
-  ['landschaft', 'Landschaft', 4], ['tierwelt', 'Tierreiche', 4], ['vielfalt', 'Artenvielfalt', 4], ['gelaende', 'Höhen', 0], ['boden', 'Boden und Schätze', 5], ['bodenart', 'Bodenarten', 4], ['gestein', 'Gestein', 4], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['klima', 'Klimazonen', 3],
+  ['landschaft', 'Landschaft', 4], ['tierwelt', 'Tierreiche', 4], ['vielfalt', 'Artenvielfalt', 4], ['gelaende', 'Höhen', 0], ['boden', 'Boden und Schätze', 5], ['bodenart', 'Bodenarten', 4], ['gestein', 'Gestein', 4], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['klima', 'Klimazonen', 3], ['stroemung', 'Meeresströmungen', 1],
 ] as const;
 export type EarthLayer = (typeof LAYERS)[number][0];
 export type Layer = EarthLayer | StoryLayer;
@@ -53,6 +54,7 @@ export function legend(l: Layer, A?: Age, act?: LegendActions, fauna?: Row[]): H
   switch (l) {
     case 'temperatur': return scale('Jahresmittel in °C', TEMP_TINTS, (v) => String(v).replace('-', '−'));
     case 'regen': return scale('Regen in mm im Jahr, Pfeile zeigen den Wind', RAIN_TINTS, String);
+    case 'stroemung': return h('div', { class: 'legends' }, h('figure', { class: 'legend' }, h('figcaption', {}, 'Meeresströmungen'), rows([[STREAM_COLORS.warm, 'bringt Wärme zu den Polen'], [STREAM_COLORS.kalt, 'bringt Kälte zum Äquator'], [STREAM_COLORS.gleich, 'fließt quer dazu']]), h('p', { class: 'hint' }, 'Der Wind dreht das Wasser zu großen Wirbeln. Je dicker die Linie, desto schneller der Strom.')), scale('Jahresmittel in °C', TEMP_TINTS, (v) => String(v).replace('-', '−')));
     case 'klima': return swatches('Klimazonen', ZONE_NAMES.slice(1).map((n, i) => [ZONE_COLORS[i + 1], n]));
     case 'landschaft': return swatches('Landschaften', BIOME_NAMES.slice(2).map((n, i) => [BIOME_COLORS[i + 2], n]));
     case 'tierwelt': return fauna?.length ? h('figure', { class: 'legend' }, h('figcaption', {}, 'Tierreiche'), rows(fauna), h('p', { class: 'hint' }, 'In jedem Reich leben eigene Tiere und Pflanzen, weil Meere, Gebirge und Wüsten sie lange getrennt haben. Tippe auf eine Stelle, um zu lesen, was dort lebt.')) : null;
