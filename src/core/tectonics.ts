@@ -806,9 +806,10 @@ function disperse(S: Sphere, W: World, now: Map<number, { c: Vec3; cells: number
   }
   const big = [...parts].filter(([, e]) => e.cells > 0.05 * mass.length).sort((a, b) => b[1].cells - a[1].cells), ids = new Set(big.map(([id]) => id));
   const torn = W.events.filter((e) => e.kind === 'bruch' && W.t - e.t < SCATTER_MYR && ids.has(e.a) && ids.has(e.b)).length > 0;
+  if (!big.length) return false;
   const [id, top] = big[0];
   let broke = false;
-  if (top.cells > 0.3 * mass.length && W.plates.length < MAX_PLATES && rand() < 1 - Math.exp(-dt / (torn ? 25 : 70))) broke = split(S, W, W.plates[id], now.get(id)!.c, noise, rand, true);
+  if (top.cells > 0.3 * mass.length && W.plates.length < MAX_PLATES && rand() < 1 - Math.exp(-dt / (torn ? 25 : 110))) broke = split(S, W, W.plates[id], now.get(id)!.c, noise, rand, true);
   if (torn) {
     const mid = norm(sum);
     for (const [p, e] of big) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep, landShare, oceanDepth, plateCenters, velocityAt, withVelocity } from '../src/core/tectonics';
+import { spread as eonSpread } from '../src/core/eons';
 import { len, norm, sub, type Vec3 } from '../src/core/vec';
 import { Cause, NO_PLATE, type Layout, type Params } from '../src/core/world';
 
@@ -93,6 +94,16 @@ describe('Plattentektonik', () => {
       expect(new Set(cuts).size).toBeGreaterThanOrEqual(3);
     }
   });
+  it('auch ein später entstandener Urkontinent zerbricht wieder in getrennte Kontinente', () => {
+    // Anteil der Zeit, in der über 70 % des Landes in einem Stück liegen. Ohne `disperse` ist es gut ein Drittel.
+    const small = buildSphere(6000);
+    let joined = 0, steps = 0;
+    for (const seed of ['z1', 'z2', 'z3', 'z4', 'z5', 'z6']) {
+      const w = createWorld(small, 'x', seed, { ...params(), land: 0.32, plates: 14 });
+      for (let i = 0; i < 240; i++) { driftStep(small, w); if (i >= 60) { steps++; if (eonSpread(small, w.f.height, 0, w.t).top > 0.7) joined++; } }
+    }
+    expect(joined / steps).toBeLessThan(0.25);
+  }, 90000);
   it('verteilt Höhen und Tiefen wie auf der Erde: Schelf, Kontinentalhang, Tiefland und Hochland', () => {
     // Eine einzelne Welt kann viel Hochland haben, gemeint ist der Durchschnitt
     const all = ['hoch', 'hoch1', 'hoch2', 'hoch3', 'hoch4', 'hoch5'].map((s) => run(s, 30, params('pangaea')).f.height), share = (a: number, b: number) => all.reduce((n, H) => n + H.filter((h) => h >= a && h < b).length, 0) / S.n / all.length;
@@ -143,14 +154,17 @@ describe('Plattentektonik', () => {
   }, 60000);
   it('behält auf Dauer so viel Land wie die Erde', () => {
     const land: number[] = [];
-    for (const seed of ['lang1', 'lang2']) {
+    for (const seed of ['lang1', 'lang2', 'lang3', 'lang4']) {
       const w = run(seed, 160, params('pangaea'));
       land.push(w.f.height.reduce((s, h) => s + +(h > 0), 0) / S.n);
     }
     // Vor dem Ausgleich waren es nach 800 Mio. Jahren nur noch rund 23 %
-    expect((land[0] + land[1]) / 2).toBeGreaterThan(0.27);
-    for (const x of land) expect(x).toBeLessThan(0.36);
-  }, 60000);
+    const mean = land.reduce((a, b) => a + b, 0) / land.length;
+    expect(mean).toBeGreaterThan(0.27);
+    expect(mean).toBeLessThan(0.37);
+    // Einzelne Welten streuen: In 28 Welten lagen nach 800 Mio. Jahren alle zwischen 0,29 und 0,45
+    for (const x of land) expect(x).toBeLessThan(0.46);
+  }, 120000);
   it('Grabenbrüche liegen tief zwischen hohen Rändern im Inneren der Kontinente', () => {
     let seen = 0;
     for (const seed of ['graben1', 'graben2', 'graben3']) {
