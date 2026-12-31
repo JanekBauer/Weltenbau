@@ -6,6 +6,7 @@ import { templateSection } from './template';
 import type { ClimateParams, Layout, Params } from '../core/world';
 import { LAYOUT_TEXTS, MODELS, platesText, type Model } from './earthtexts';
 import { h, icon } from './dom';
+import { previewBox } from './preview';
 
 export interface NewWorld { name: string; seed: string; cells: number; params: Params; /** Handbetrieb, sonst läuft alles von selbst */ self?: Power[]; /** Eigenes Bild als Vorlage */ template?: Template; /** Klima und Meeresspiegel, mit denen sie beginnt */ begin?: Begin }
 export interface Begin { climate?: ClimateParams; sea?: number }
@@ -57,17 +58,22 @@ export function newWorldDialog(start: NewWorld, done: (n: NewWorld) => void) {
   const name = h('input', { type: 'text', id: 'nw-name', maxlength: 40, value: start.name, autocomplete: 'off' });
   const seed = h('input', { type: 'text', id: 'nw-seed', maxlength: 40, value: start.seed, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   const dice = (target: HTMLInputElement, roll: () => string, text: string) =>
-    h('button', { type: 'button', class: 'icon', 'aria-label': text, title: text, onclick: () => { target.value = roll(); } }, icon('wuerfel'));
+    h('button', { type: 'button', class: 'icon', 'aria-label': text, title: text, onclick: () => { target.value = roll(); show(); } }, icon('wuerfel'));
   const p = start.params;
   const how = choice<'auto' | 'hand'>('Wie soll sie entstehen?', [['auto', 'Von selbst'], ['hand', 'Von Hand']], start.self ? 'hand' : 'auto', () => { if (layout.value === 'vorlage') { show(); return; } if (how.value === 'hand') layout.set('leer'); else if (layout.value === 'leer') layout.set('pangaea'); show(); });
   const layout = choice<Layout>('Verteilung des Landes', [['pangaea', 'Urkontinent'], ['erde', 'Kontinente'], ['inseln', 'Inselwelt'], ['leer', 'Nur Ozean'], ['vorlage', 'Eigenes Bild']], p.layout === 'vorlage' ? 'pangaea' : p.layout, () => show());
   layout.el.classList.add('many');
   const own = templateSection(() => show()), start1 = h('button', { type: 'submit', class: 'primary' }, 'Welt entstehen lassen');
-  const land = slider('Anteil der Kontinente', { min: 10, max: 70, value: Math.round(p.land * 100), text: (v) => `${v} %` });
+  const land = slider('Anteil der Kontinente', { min: 10, max: 70, value: Math.round(p.land * 100), text: (v) => `${v} %`, change: () => show() });
   const platesHint = h('p', { class: 'hint' }, platesText(p.plates)), layoutHint = h('p', { class: 'hint' });
-  const plates = slider('Zahl der Platten', { min: 4, max: 30, value: p.plates, text: String, input: (v) => { platesHint.textContent = platesText(v); } });
-  const mountains = slider('Höhe der Gebirge', { min: 40, max: 180, step: 10, value: p.mountains * 100, text: (v) => (v === 100 ? 'wie auf der Erde' : `${v} %`) });
-  const pre = slider('Vorgeschichte', { min: 0, max: 800, step: 50, value: p.prehistory, text: (v) => (v ? `${v} Mio. Jahre` : 'keine') });
+  const plates = slider('Zahl der Platten', { min: 4, max: 30, value: p.plates, text: String, input: (v) => { platesHint.textContent = platesText(v); }, change: () => show() });
+  const mountains = slider('Höhe der Gebirge', { min: 40, max: 180, step: 10, value: p.mountains * 100, text: (v) => (v === 100 ? 'wie auf der Erde' : `${v} %`), change: () => show() });
+  const pre = slider('Vorgeschichte', { min: 0, max: 800, step: 50, value: p.prehistory, text: (v) => (v ? `${v} Mio. Jahre` : 'keine'), change: () => show() });
+  const warm = slider('Wärme', { min: -12, max: 12, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} °C` : 'wie auf der Erde'), change: () => show() });
+  const wet = slider('Regen', { min: 40, max: 200, step: 10, value: 100, text: (v) => (v === 100 ? 'wie auf der Erde' : `${v} %`), change: () => show() });
+  const sea = slider('Meeresspiegel', { min: -400, max: 400, step: 10, value: 0, text: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} m` : 'normal'), change: () => show() });
+  const mini = previewBox(() => { seed.value = randomSeed(); show(); });
+  seed.addEventListener('change', () => show());
   const preHint = h('p', { class: 'hint' }, 'So lange sind die Platten schon gewandert, bevor du die Welt übernimmst. Der Urkontinent zerbricht in den ersten 150 Mio. Jahren. Auf der Zeitleiste kannst du dabei zusehen.'), handHint = h('p', { class: 'hint' });
   let model: Model | undefined;
   const modelHint = h('p', { class: 'hint' }, 'Ein Vorbild stellt die Regler darunter. Du kannst danach alles ändern.');
@@ -76,8 +82,12 @@ export function newWorldDialog(start: NewWorld, done: (n: NewWorld) => void) {
     for (const b of models.children) b.setAttribute('aria-pressed', String(b.textContent === model?.name));
     modelHint.textContent = model?.text ?? 'Ohne Vorbild beginnt die Welt mit dem Klima der Erde. Die Regler bleiben, wie sie sind.';
     if (model) { const q = model.params; layout.set(q.layout); land.set(q.land * 100); plates.set(q.plates); mountains.set((q.mountains ?? 1) * 100); pre.set(q.prehistory); platesHint.textContent = platesText(q.plates); }
+    warm.set(model?.climate?.warm ?? 0); wet.set((model?.climate?.wet ?? 1) * 100); sea.set(model?.sea ?? 0);
     show();
   } }, m.name)));
+  const climate = (): ClimateParams => ({ warm: warm.value, wet: wet.value / 100 });
+  const params = (): Params => { const empty = layout.value === 'leer'; return { layout: layout.value, land: empty ? 0 : land.value / 100, plates: plates.value, mountains: mountains.value / 100, prehistory: empty || layout.value === 'vorlage' ? 0 : pre.value }; };
+  const cells = choice('Genauigkeit', [['40000', 'Schnell'], ['60000', 'Normal'], ['120000', 'Fein']], String(start.cells), () => show());
   const show = () => {
     const empty = layout.value === 'leer', hand = how.value === 'hand', image = layout.value === 'vorlage';
     for (const e of [land.el, pre.el, preHint, layoutHint]) e.hidden = empty || image;
@@ -86,28 +96,30 @@ export function newWorldDialog(start: NewWorld, done: (n: NewWorld) => void) {
     own.el.hidden = !image; start1.disabled = image && !own.ready;
     handHint.hidden = !hand && !empty;
     handHint.textContent = `${empty ? 'Die Welt beginnt als Ozean. Unter „Gelände“ malst du die Kontinente. ' : ''}${hand ? 'Die Zeit rückt nur auf Knopfdruck weiter, und von selbst geschieht nur, was du erlaubst.' : 'Danach läuft alles von selbst weiter.'}`;
+    mini.ask(empty || image ? null : { cells: +cells.value, seed: seed.value.trim(), params: params(), climate: climate(), sea: sea.value });
   };
-  const cells = choice('Genauigkeit', [['40000', 'Schnell'], ['60000', 'Normal'], ['120000', 'Fein']], String(start.cells));
-  const form = h('form', { method: 'dialog' },
+  const form = h('form', { method: 'dialog', class: 'newworld' }, h('div', { class: 'stack' }, mini.el,
     h('div', { class: 'field' }, h('label', { for: 'nw-name' }, 'Name'), h('div', { class: 'row' }, name, dice(name, randomName, 'Namen würfeln'))),
-    h('div', { class: 'field' }, h('span', {}, 'Vorbild'), models, modelHint), how.el, layout.el, layoutHint, own.el, handHint, land.el, plates.el, platesHint, mountains.el, pre.el,
+    h('div', { class: 'field' }, h('span', {}, 'Vorbild'), models, modelHint)), h('div', { class: 'stack' }, how.el, layout.el, layoutHint, own.el, handHint, land.el, plates.el, platesHint, mountains.el, pre.el,
     preHint,
+    h('details', {}, h('summary', {}, 'Klima und Meer'), warm.el, wet.el, sea.el, h('p', { class: 'hint' }, 'Beides kannst du später im Bereich Klima jederzeit ändern.')),
     h('details', {}, h('summary', {}, 'Startwert und Genauigkeit'),
       h('div', { class: 'field' }, h('label', { for: 'nw-seed' }, 'Startwert'), h('div', { class: 'row' }, seed, dice(seed, randomSeed, 'Startwert würfeln'))),
-      h('p', { class: 'hint' }, 'Derselbe Startwert mit denselben Einstellungen ergibt wieder dieselbe Welt.'), cells.el),
+      h('p', { class: 'hint' }, 'Derselbe Startwert mit denselben Einstellungen ergibt wieder dieselbe Welt.'), cells.el)),
     h('footer', {}, start1));
   show();
-  const d = dialog('Neue Welt', form);
+  const d = dialog('Neue Welt', form); d.classList.add('worlds');
+  d.addEventListener('close', () => mini.stop());
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const empty = layout.value === 'leer', template = layout.value === 'vorlage' ? own.template() ?? undefined : undefined;
+    const template = layout.value === 'vorlage' ? own.template() ?? undefined : undefined;
     if (layout.value === 'vorlage' && !template) return;
     d.close();
     done({
       name: name.value.trim() || randomName(), seed: seed.value.trim() || randomSeed(), cells: +cells.value,
-      params: { layout: layout.value, land: empty ? 0 : land.value / 100, plates: plates.value, mountains: mountains.value / 100, prehistory: empty || template ? 0 : pre.value },
+      params: params(),
       template,
-      begin: model && { climate: model.climate, sea: model.sea },
+      begin: { climate: climate(), sea: sea.value },
       self: how.value === 'hand' ? [] : undefined,
     });
   });

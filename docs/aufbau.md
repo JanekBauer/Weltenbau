@@ -17,6 +17,7 @@
 | `src/core/climate.ts` | Temperatur, Wind, Regen und Klimazonen aus dem Gelände |
 | `src/core/nature.ts` | alles, was sich aus dem Gelände ergibt; `nature.worker.ts` rechnet es im Hintergrund |
 | `src/core/quakes.ts` | Erdbebengefahr |
+| `src/core/preview.ts`, `preview.worker.ts` | Vorschau im Fenster „Neue Welt“: rechnet dieselbe Welt mit denselben Zellen in einem eigenen Worker. Eine gröbere Welt liefe nach der Wanderung der Platten ganz anders aus |
 | `src/core/rims.ts` | Punkte und Zeichen an Plattenrändern, die Farbe der Linie rechnet der Shader selbst (`uRim`, `uPlateTurn`) |
 | `src/core/storms.ts` | Bahnen und Häufigkeit tropischer Wirbelstürme, an der Erde geeicht (86 im Jahr), ohne Wirkung auf die Welt |
 | `src/core/waters.ts` | Farbe des Flusswassers |
