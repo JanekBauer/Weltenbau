@@ -4,11 +4,11 @@ import { GOODS } from '../core/history/trade';
 import { GOVS } from '../core/history/types';
 import { h } from './dom';
 
-export type Ref = { kind: 'stadt' | 'reich' | 'krieg' | 'notiz' | 'reise' | 'person' | 'haus' | 'nest' | 'provinz' | 'volk' | 'spiel' | 'schatz' | 'glaube' | 'ware' | 'natur' | 'weg'; id: number };
+export type Ref = { kind: 'stadt' | 'reich' | 'krieg' | 'notiz' | 'reise' | 'person' | 'haus' | 'nest' | 'provinz' | 'volk' | 'spiel' | 'schatz' | 'glaube' | 'ware' | 'natur' | 'weg' | 'kunst'; id: number };
 export type Open = (r: Ref) => void;
-const PLACE = /\{([rckfhpvsg]):(\d+)(?:\|([^}]*))?\}/g;
-const KINDS: Record<string, Ref['kind'] | undefined> = { r: 'reich', c: 'stadt', h: 'haus', p: 'person', v: 'provinz', k: 'volk', s: 'schatz', f: 'glaube', g: 'ware' };
-const nameOf = (A: Age, k: string, id: number, said?: string) => (k === 'g' ? GOODS[id]?.name ?? 'Ware' : k === 's' ? `„${A.relics?.[id]?.name ?? 'Unbekannt'}“` : k === 'p' ? said : (k === 'r' ? A.realms : k === 'c' ? A.cities : k === 'k' ? A.cultures : k === 'h' ? A.houses ?? [] : k === 'v' ? A.provinces ?? [] : A.faiths)[id]?.name) ?? 'Unbekannt';
+const PLACE = /\{([rckfhpvsgw]):(\d+)(?:\|([^}]*))?\}/g;
+const KINDS: Record<string, Ref['kind'] | undefined> = { r: 'reich', c: 'stadt', h: 'haus', p: 'person', v: 'provinz', k: 'volk', s: 'schatz', f: 'glaube', g: 'ware', w: 'kunst' };
+const nameOf = (A: Age, k: string, id: number, said?: string) => (k === 'g' ? GOODS[id]?.name ?? 'Ware' : k === 's' ? `„${A.relics?.[id]?.name ?? 'Unbekannt'}“` : k === 'p' || k === 'w' ? said : (k === 'r' ? A.realms : k === 'c' ? A.cities : k === 'k' ? A.cultures : k === 'h' ? A.houses ?? [] : k === 'v' ? A.provinces ?? [] : A.faiths)[id]?.name) ?? 'Unbekannt';
 /** „Alrich II.“ am Satzende bringt seinen Punkt schon mit. */
 const tail = (name: string, text: string, at: number) => (name.endsWith('.') && text[at] === '.' ? at + 1 : at);
 /** Setzt die heutigen Namen in einen Text mit Platzhaltern ein. */

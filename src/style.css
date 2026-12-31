@@ -646,3 +646,6 @@ dd .stack { display: grid; justify-items: end; gap: 2px; }
 .way { display: flex; flex-wrap: wrap; gap: 0 5px; align-items: baseline; } .way b { margin-left: auto; font-weight: 500; } .place h2 .dot { margin-right: 8px; }
 
 .around { margin-top: 0; }
+.mapkey { display: flex; flex-wrap: wrap; gap: 4px 14px; } .mapkey span { display: inline-flex; align-items: center; gap: 6px; } .mapkey i { width: 13px; height: 13px; border-radius: 2px; border: 1px solid var(--line); }
+.lore .chosen { outline: 3px solid var(--accent, #b5642a); outline-offset: 1px; } .lore .before, .lore .after { box-shadow: inset 5px 0 0 #b5642a; }
+.loreinfo { position: sticky; bottom: 0; display: grid; gap: 6px; padding: 12px 14px; border: 1.5px solid var(--ink); border-radius: 4px; background: var(--paper); } .loreinfo[hidden] { display: none; } .loreinfo p { margin: 0; }

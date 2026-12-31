@@ -51,7 +51,7 @@ export const AREAS: Area[] = [
   { id: 'klima', era: 'erde', icon: 'klima', name: 'Klima', key: 'T', views: ['klima', 'temperatur', 'regen'], tools: [] },
   { id: 'platten', era: 'erde', icon: 'platten', name: 'Platten', key: 'P', views: [], base: 'gelaende', tools: [], rest: 'platten', about: 'Tippe eine Platte an, um sie zu lenken, oder leg eine eigene an.' },
   { id: 'reiche', era: 'voelker', icon: 'reich', name: 'Reiche', key: 'R', views: ['reiche', 'provinzen', 'haeuser'], tools: ['reich', 'provinz'] },
-  { id: 'voelker', era: 'voelker', icon: 'volk', name: 'Völker', key: 'B', views: ['voelker', 'rassen', 'glaube', 'menschen'], tools: ['siedeln', 'volk'] },
+  { id: 'voelker', era: 'voelker', icon: 'volk', name: 'Völker', key: 'B', views: ['voelker', 'rassen', 'glaube', 'wissen', 'menschen'], tools: ['siedeln', 'volk'] },
   { id: 'staedte', era: 'voelker', icon: 'stadt', name: 'Städte', key: 'T', views: ['handel', 'preise'], tools: ['stadt'] },
   { id: 'land', era: 'voelker', icon: 'natur', name: 'Land', key: 'N', views: ['landschaft', 'gelaende', 'boden', 'klima', 'temperatur', 'regen'], tools: [] },
   { id: 'schicksal', era: 'voelker', icon: 'schicksal', name: 'Schicksal', key: 'S', views: [], base: 'reiche', tools: ['schicksal'], about: 'Lass ein Glück oder ein Unglück geschehen und sieh zu, was daraus wird.' },

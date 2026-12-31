@@ -15,6 +15,7 @@ import { armsOf } from '../core/history/arms';
 import { drawArms } from './arms';
 import type { Journey } from '../core/history/travel';
 import type { StoryLayer } from './layers';
+import { loreColor } from './arts';
 import type { Ref } from './storytext';
 import { wayId } from './ways';
 
@@ -54,14 +55,14 @@ export function countyColors(A: Age, S: Sphere, dry: (c: number) => boolean = ()
   return { colors, kin };
 }
 /** Farbe je Zelle für die gewählte Ebene */
-export function storyColors(A: Age, layer: Exclude<StoryLayer, 'provinzen'>, area: number, dry: (c: number) => boolean = () => true): Uint32Array {
-  const out = new Uint32Array(A.pop.length), house = layer === 'haeuser', realm = A.realms.map((r) => num(house ? A.houses?.[rulerOf(A, r)?.house ?? -1]?.color ?? r.color : r.color)), folk = A.cultures.map((k) => num(k.color)), bread = A.cities.filter(alive).map((c) => c.price[0]).sort((a, b) => a - b), usual = bread[bread.length >> 1] || GOODS[0].base, race = A.races.map((r) => num(r.color)), faith = A.faiths.map((f) => num(f.color));
+export function storyColors(A: Age, layer: Exclude<StoryLayer, 'provinzen'>, area: number, dry: (c: number) => boolean = () => true, art = -1): Uint32Array {
+  const lore = layer === 'wissen' ? A.cultures.map((k) => num(loreColor(A, k, art))) : [], out = new Uint32Array(A.pop.length), house = layer === 'haeuser', realm = A.realms.map((r) => num(house ? A.houses?.[rulerOf(A, r)?.house ?? -1]?.color ?? r.color : r.color)), folk = A.cultures.map((k) => num(k.color)), bread = A.cities.filter(alive).map((c) => c.price[0]).sort((a, b) => a - b), usual = bread[bread.length >> 1] || GOODS[0].base, race = A.races.map((r) => num(r.color)), faith = A.faiths.map((f) => num(f.color));
   for (let c = 0; c < out.length; c++) {
     if (!dry(c)) continue;
     if (layer === 'reiche' || layer === 'handel' || house) { if (A.owner[c] !== NO_REALM) out[c] = realm[A.owner[c]]; continue; }
     if (A.folk[c] === NO_FOLK) continue;
     const k = A.cultures[A.folk[c]];
-    out[c] = layer === 'voelker' ? folk[k.id] : layer === 'rassen' ? race[k.race] : layer === 'glaube' ? faith[A.home[c] === NO_CITY ? k.faith : A.cities[A.home[c]].faith] : layer === 'menschen' ? step(DENSITY, A.pop[c] / area) : A.home[c] === NO_CITY ? 0 : step(BREAD, A.cities[A.home[c]].price[0] / usual);
+    out[c] = layer === 'wissen' ? lore[k.id] : layer === 'voelker' ? folk[k.id] : layer === 'rassen' ? race[k.race] : layer === 'glaube' ? faith[A.home[c] === NO_CITY ? k.faith : A.cities[A.home[c]].faith] : layer === 'menschen' ? step(DENSITY, A.pop[c] / area) : A.home[c] === NO_CITY ? 0 : step(BREAD, A.cities[A.home[c]].price[0] / usual);
   }
   return out;
 }
@@ -72,9 +73,9 @@ export function townLights(s: Session, A?: Age) {
   const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop));
   return towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }));
 }
-export function paintStory(view: WorldRenderer, s: Session, A: Age, layer: StoryLayer) {
+export function paintStory(view: WorldRenderer, s: Session, A: Age, layer: StoryLayer, art = -1) {
   const { f: { height }, sea } = s.world, dry = (c: number) => height[c] > sea;
-  if (layer === 'provinzen') { const { colors, kin } = countyColors(A, s.sphere, dry); view.paint(colors, kin); } else view.paint(storyColors(A, layer, 510.07e6 / s.world.cells, dry));
+  if (layer === 'provinzen') { const { colors, kin } = countyColors(A, s.sphere, dry); view.paint(colors, kin); } else view.paint(storyColors(A, layer, 510.07e6 / s.world.cells, dry, art));
   view.paintEdge = layer === 'menschen' || layer === 'preise' ? 0 : 1;
 }
 
@@ -403,7 +404,7 @@ export class StoryMap {
       // Auf großen Flächen steht das Wappen über dem Namen
       if (wide > 130) { const size = Math.min(44, px * 1.15), y = b[1] - size * 0.62; drawArms(g, armsOf(A, A.realms[l.id], this.s.world.seed), p[0], y, size); const q: typeof b = [p[0] - size / 2, y - size * 0.6, p[0] + size / 2, b[1]]; lands.push(q); this.signs.push({ to: holder(l.id), box: q }); }
     }
-    const folk = o.layer === 'voelker';
+    const folk = o.layer === 'voelker' || o.layer === 'wissen';
     if (o.layer === 'provinzen' || folk) for (const l of folk ? this.folks : this.counties) {
       const p = cam.toScreen(l.at), camp = folk && this.camps.has(l.id), wide = l.size / near, px = Math.min(24, Math.max(camp ? 16 : 14, (wide / Math.max(4, l.name.length)) * 1.2));
       if (!on(p, 60) || (wide < 54 && !camp && (folk || l.id !== o.province))) continue;

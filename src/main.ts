@@ -39,6 +39,7 @@ import type { Place } from './core/places';
 import { RADIUS_KM } from './core/sphere';
 import { PlaceMap, type Naming } from './ui/placemap';
 import { PlacePage, placeAt, placesOf } from './ui/places';
+import { ARTS } from './core/history/lore';
 import { relicTrail } from './ui/relictexts';
 import { wayOf } from './ui/ways';
 import { StoryMap, townLights, paintStory } from './ui/storymap';
@@ -370,8 +371,11 @@ function tick(now: number) {
   if (stroke) paintFrame(now);
   const still = s.busy === 'nein' || s.busy === 'erzählt', A = st.era === 'voelker' ? s.age : undefined;
   if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature, still); fieldsDirty = false; storyDirty = true; }
-  if (storyDirty && A && isStory(st.layer)) { paintStory(view, s, A, st.layer); storyDirty = false; }
-  target.paint = A && isStory(st.layer) ? 1 : 0;
+  // Die Seite einer Erfindung färbt die Karte danach, wer sie kennt
+  const art = A && st.page?.kind === 'kunst' ? st.page.id : -1, painted = art >= 0 ? 'wissen' : st.layer;
+  if (art !== paintedArt) { paintedArt = art; storyDirty = true; }
+  if (storyDirty && A && isStory(painted)) { paintStory(view, s, A, painted, art); storyDirty = false; }
+  target.paint = A && isStory(painted) ? 1 : 0;
   view.fields = A && st.layer === 'landschaft' && natural() ? 1 : 0;
   if ((target.sun || target.dark || (view.fields && cam.scale > 1000)) && A !== litBy) { litBy = A; view.lights(townLights(s, A)); }
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
@@ -503,6 +507,7 @@ function exists(r: Ref): boolean {
   if (r.kind === 'natur') return !!placeAt(placesOf(s), r.id);
   const A = st.era === 'voelker' ? s.age : undefined;
   if (r.kind === 'nest') return !!A?.nests?.[r.id];
+  if (r.kind === 'kunst') return !!A && !!ARTS[r.id];
   if (r.kind === 'weg') return !!A && !!wayOf(A, r.id);
   if (r.kind === 'ware') return !!A && !!GOODS[r.id];
   if (r.kind === 'glaube') return !!A?.faiths[r.id];
@@ -610,6 +615,7 @@ const placing = () => st.tool === 'platten' && st.draft?.way === 'setzen' && s.b
 
 /** Welche Ansicht in welchem Bereich zuletzt offen war */
 const lastView: Record<string, Layer> = {};
+let paintedArt = -1;
 function setLayer(l: Layer) {
   st.layer = l;
   // Wechselt die Ansicht von anderswo, folgt die Leiste. Bereiche ohne eigene Ansichten lassen jede zu.
@@ -992,7 +998,7 @@ function tapStory(x: number, y: number, touch: boolean) {
   if (prov >= 0) { openPage({ kind: 'provinz', id: prov }); keepVisible(d); return; }
   const folk = A.folk[s.sphere.locate(...d)], lord = r === NO_REALM || st.layer !== 'haeuser' ? undefined : rulerOf(A, A.realms[r]);
   if (st.layer === 'glaube' && folk !== NO_FOLK) { const town = A.cities[A.home[s.sphere.locate(...d)]]; openPage({ kind: 'glaube', id: (town ?? A.cultures[folk]).faith }); keepVisible(d); return; }
-  if (st.layer === 'voelker' && folk !== NO_FOLK) { openPage({ kind: 'volk', id: folk }); keepVisible(d); return; }
+  if ((st.layer === 'voelker' || st.layer === 'wissen') && folk !== NO_FOLK) { openPage({ kind: 'volk', id: folk }); keepVisible(d); return; }
   if (lord) { openPage({ kind: 'haus', id: lord.house }); keepVisible(d); return; }
   if (r !== NO_REALM && isStory(st.layer)) { openPage({ kind: 'reich', id: r }); keepVisible(d); return; }
   showPlace(x, y);
