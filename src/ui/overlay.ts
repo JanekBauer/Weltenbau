@@ -3,6 +3,7 @@ import { plateHearts } from '../core/plates';
 import { velocityAt } from '../core/tectonics';
 import { Cause } from '../core/world';
 import { cross, dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
+import { WONDERS, WONDER_SIGNS, wondersOf } from './wondertexts';
 import { MOVE_COLORS, MOVE_SIGNS, migrationsOf, whereNow } from './movetexts';
 import { Rim } from '../core/quakes';
 import { rimsOf } from '../core/rims';
@@ -34,6 +35,8 @@ export interface OverlayState {
   streams?: boolean;
   /** Bahnen von Wirbelstürmen zeigen */
   storms?: boolean;
+  /** Naturwunder zeigen */
+  wonders?: boolean;
   /** Tierwanderungen zeigen, dazu der Stand des Jahres von 0 bis 1 oder null für das ganze Jahr */
   herds?: number | null;
   /** Bodenschätze zeigen */
@@ -151,6 +154,7 @@ export class Overlay {
     if (st.wind) this.drawWind();
     if (st.streams) this.drawStreams();
     if (st.storms) this.drawStorms();
+    if (st.wonders) this.drawWonders();
     if (st.herds !== undefined) this.drawHerds(st.herds);
     if (st.ores) this.drawOres();
     if (st.plates) this.drawPlates(st);
@@ -304,6 +308,25 @@ export class Overlay {
     g.restore();
   }
   private moveSigns?: Path2D[];
+  private wonderSigns?: Path2D[];
+  /** Zelle des Naturwunders unter dem Finger, sonst -1 */
+  wonderAt(x: number, y: number, room: number): number {
+    let hit = -1, near = 14 + room;
+    for (const w of wondersOf(this.s)) { const p = this.cam.toScreen(this.s.sphere.at(w.cell)), d = p ? Math.hypot(p[0] - x, p[1] - y) : 99; if (d < near) { near = d; hit = w.cell; } }
+    return hit;
+  }
+  drawWonders() {
+    const { cam, g } = this, big = Math.min(1.4, 0.8 + 6 / cam.kmPerPx), signs = (this.wonderSigns ??= WONDER_SIGNS.map((d) => new Path2D(d)));
+    g.save(); g.lineCap = g.lineJoin = 'round';
+    for (const w of wondersOf(this.s)) {
+      const p = cam.toScreen(this.s.sphere.at(w.cell));
+      if (!p || p[0] < -20 || p[1] < -20 || p[0] > cam.w + 20 || p[1] > cam.h + 20) continue;
+      g.save(); g.translate(p[0], p[1]); g.scale(big, big);
+      g.beginPath(); g.roundRect(-12, -12, 24, 24, 6); g.fillStyle = WONDERS[w.kind].color; g.fill(); g.lineWidth = 1.6; g.strokeStyle = PAPER; g.stroke();
+      g.scale(0.92, 0.92); g.lineWidth = 1.7; g.stroke(signs[w.kind]); g.restore();
+    }
+    g.restore();
+  }
   /** Zeichen am Plattenrand wie auf Karten der Geologen: Zähne auf der oberen Platte, Pfeile weg vom Rand oder an ihm entlang */
   private drawRims() {
     const { cam, g } = this, S = this.s.sphere, r = 5.5, gap = Math.max(S.spacingKm * 1.2, 26 * 2 ** (Math.round(Math.log2(cam.kmPerPx) * 2) / 2)), view = fromLonLat(cam.lon, cam.lat);

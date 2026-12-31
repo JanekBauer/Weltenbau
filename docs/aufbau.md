@@ -19,6 +19,7 @@
 | `src/core/quakes.ts` | Erdbebengefahr |
 | `src/core/coasts.ts` | Küstenart je Zelle, wird nie gespeichert. Für den Shader steckt sie im Regenwert (`+ 16384 × Art`) und landet in der Deckkraft der Plattentextur |
 | `src/core/migrations.ts` | Wanderwege von Zugvögeln, Walen, Herden und Lachsen als günstigste Wege über die Zellen, wird nie gespeichert. `stage` sagt, wo die Tiere zu einer Jahreszeit sind, Texte und Zeichen stehen in `src/ui/movetexts.ts` |
+| `src/core/wonders.ts` | Naturwunder, höchstens fünf je Art mit Abstand zueinander, wird nie gespeichert. Texte, Farben und Zeichen stehen in `src/ui/wondertexts.ts` in derselben Reihenfolge wie `WonderKind` |
 | `src/core/preview.ts`, `preview.worker.ts` | Vorschau im Fenster „Neue Welt“: rechnet dieselbe Welt mit denselben Zellen in einem eigenen Worker. Eine gröbere Welt liefe nach der Wanderung der Platten ganz anders aus |
 | `src/core/rims.ts` | Punkte und Zeichen an Plattenrändern, die Farbe der Linie rechnet der Shader selbst (`uRim`, `uPlateTurn`) |
 | `src/core/storms.ts` | Bahnen und Häufigkeit tropischer Wirbelstürme, an der Erde geeicht (86 im Jahr), ohne Wirkung auf die Welt |

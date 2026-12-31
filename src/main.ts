@@ -40,6 +40,7 @@ import { peoplesDialog } from './ui/peoples';
 import type { Place } from './core/places';
 import { RADIUS_KM } from './core/sphere';
 import { PlaceMap, type Naming } from './ui/placemap';
+import { wonderRows } from './ui/wondertexts';
 import { faunaRows } from './ui/wildtexts';
 import { PlacePage, placeAt, placesOf } from './ui/places';
 import { ARTS } from './core/history/lore';
@@ -442,7 +443,7 @@ function tick(now: number) {
   view.swift = drew = movingUntil > 0;
   view.quality = view.swift ? flow.quality : 1;
   view.draw();
-  overlay.draw({ vents: drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', herds: st.layer === 'wanderungen' ? (target.season ? view.season : null) : undefined, ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
+  overlay.draw({ vents: drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0, plates: st.tool === 'platten', selected: st.selected, marker: st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', wonders: st.layer === 'wunder', herds: st.layer === 'wanderungen' ? (target.season ? view.season : null) : undefined, ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
   storyMap.dark = view.dark > 0.5;
   const air = s.nature?.climate, tilt = -Math.cos(2 * Math.PI * view.season);
   storyMap.frost = air && view.seasonMix > 0.5 && natural() ? (c) => air.sea[c] - 0.006 * Math.max(0, s.world.f.height[c] - s.world.sea) + air.swing[c] * Math.max(-1, Math.min(1, s.sphere.pos[3 * c + 1] * 6)) * tilt < -1 : null;
@@ -565,7 +566,7 @@ function drawLegend() {
   const A = s.age, { extra } = mixed(), key = [st.layer, extra, groundShown(), st.area, st.open, (isStory(st.layer) || extra) && A && [A.year, A.realms.length, A.cultures.length].join(), A && [...A.realms, ...A.races, ...A.cultures, ...A.faiths].map((r) => r.name + r.color).join()].join('|');
   if (key === legendKey) return;
   legendKey = key;
-  drawer.setLegend(!st.open || !areaOf(st.area).views.length || (isStory(st.layer) && !A) ? null : legends(st.layer, groundShown(), A, { open: visit, look: (c) => fly(s.sphere.at(c)) }, st.layer === 'tierwelt' ? faunaRows(s, (c) => fly(s.sphere.at(c))) : undefined, extra));
+  drawer.setLegend(!st.open || !areaOf(st.area).views.length || (isStory(st.layer) && !A) ? null : legends(st.layer, groundShown(), A, { open: visit, look: (c) => fly(s.sphere.at(c)) }, st.layer === 'tierwelt' ? faunaRows(s, (c) => fly(s.sphere.at(c))) : st.layer === 'wunder' ? wonderRows(s, (c) => { const d = s.sphere.at(c); if (!phone.matches) showDir(d); fly(d); }) : undefined, extra));
 }
 function fillWhose() {
   const A = s.age, entry = (value: number, text: string) => h('option', { value }, text);
@@ -703,8 +704,8 @@ function selectPlate(id: number) {
   const mid = overlay.centerOf(id), at = mid && cam.toScreen(mid);
   if (mid && (!at || at[0] < 40 || at[1] < 70 || at[0] > cam.w - 40 || at[1] > cam.h - 70)) { turnToLand = false; fly(mid); } else keepVisible(mid);
 }
-function showPlace(x: number, y: number) {
-  const d = cam.toDir(x, y);
+function showPlace(x: number, y: number) { showDir(cam.toDir(x, y)); }
+function showDir(d: Vec3 | null) {
   if (!d || !s.world) return;
   st.page = null; trail.length = 0;
   st.place = d;
@@ -1023,6 +1024,8 @@ function tapStory(x: number, y: number, touch: boolean) {
     if (id >= 0) openPage({ kind: 'stadt', id });
     return;
   }
+  const sight = st.layer === 'wunder' && st.tool === 'ansehen' ? overlay.wonderAt(x, y, touch ? 8 : 0) : -1;
+  if (sight >= 0) { showDir(s.sphere.at(sight)); return; }
   const way = st.layer === 'handel' && st.tool === 'ansehen' ? storyMap.wayAt(x, y, touch ? 12 : 6) : -1;
   if (way >= 0) { openPage({ kind: 'weg', id: way }); keepVisible(d); return; }
   const r = A.owner[s.sphere.locate(...d)];
@@ -1159,7 +1162,7 @@ const input = new Input(over, {
     if (st.tool === 'schatz' && tapped && s.busy === 'nein') { placeOre(tapped); return; }
     if (st.tool !== 'platten') {
       // Wer ein Zeichen antippt, meint diesen Bodenschatz und nicht die Stelle daneben
-      const o = groundShown() === 'boden' && st.tool === 'ansehen' ? overlay.oreAt(x, y, touch ? 8 : 2) : -1, at = o >= 0 ? cam.toScreen(s.sphere.at(o)) : null;
+      const o = st.tool !== 'ansehen' ? -1 : groundShown() === 'boden' ? overlay.oreAt(x, y, touch ? 8 : 2) : st.layer === 'wunder' ? overlay.wonderAt(x, y, touch ? 8 : 0) : -1, at = o >= 0 ? cam.toScreen(s.sphere.at(o)) : null;
       showPlace(...(at ? [at[0], at[1]] as const : [x, y] as const)); return;
     }
     const d = cam.toDir(x, y);
