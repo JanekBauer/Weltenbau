@@ -249,7 +249,7 @@ function visit(r: Ref | null) {
 const stage = new Stage(s, (r) => visit(r)), desk = new DeskWindow(s, stage, (r) => visit(r), () => nextYear());
 const town = new CityView(s, tell, () => { layout(); });
 const chapters = new StoryPanel(s, {
-  plan: (id) => { toggleMenu(false); town.open(id); },
+  plan: (id) => { toggleMenu(false); town.open(id); }, year: (y) => s.seekYear(y),
   open: visit, middle: () => s.sphere.locate(...(cam.toDir(cam.cx, cam.cy) ?? [0, 0, 1])), look: (at) => fly(at), back: () => (trail.length ? goBack : undefined), said: say, search: openSearch, whatIf: openBranches, book: openBook, lapse: openLapse, trip: (id) => { const c = s.age!.cities[id]; setTool('reise'); startTrip(c.cell); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
   counties: () => (st.layer === 'provinzen' ? undefined : () => { setLayer('provinzen'); lastPage = ''; refresh(); }),
   ...(ROLEPLAY ? { begin: openRole, stage, next: nextYear, skip: skipYears, desk: openDesk } : {}),

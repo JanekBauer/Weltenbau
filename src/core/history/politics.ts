@@ -377,6 +377,16 @@ function exiled(A: Age, r: Realm): Person | undefined {
   return h && (A.people ?? []).filter((p) => living(p) && p.house === h.id && p !== me(A) && A.year - p.born > A.races[A.cultures[p.folk].race].life * 0.2 && !A.realms.some((q) => alive(q) && q.ruler.id === p.id)).sort((a, b) => a.born - b.born)[0];
 }
 
+/** Woraus sich das Verhältnis zweier Nachbarn ergibt: Grund und Gewicht. Die Oberfläche zeigt dieselben Gründe. Die Reihenfolge bestimmt die Rundung, nicht ändern. */
+export function tieParts(A: Age, a: Realm, b: Realm, t: Tie, e: { pairs: [City, City][]; worth: number }): [string, number][] {
+  const ka = A.cultures[a.culture], kb = A.cultures[b.culture], near = ka.id === kb.id ? 22 : akin(A, ka.id, kb.id) ? 11 : ka.race === kb.race ? 4 : -12, faith = a.faith === b.faith ? 10 : schism(A, a.faith, b.faith) ? -20 : -10;
+  return [
+    [near === 22 ? 'dasselbe Volk' : near === 11 ? 'verwandte Völker' : near === 4 ? 'dieselbe Rasse' : 'fremde Rasse', near], [faith === 10 ? 'derselbe Glaube' : faith === -20 ? 'Streit um die Abspaltung des Glaubens' : 'anderer Glaube', faith],
+    ['Gastfreundschaft als Gebot', welcome(A, a, b, e.worth)], ['reger Handel', Math.min(28, e.worth * 0.25)], ['ein kriegerischer Herrscher', -10 * Math.max(a.ruler.war, b.ruler.war)], ['eine lange gemeinsame Grenze', -Math.min(18, e.pairs.length * 2)],
+    ['eine verlorene Stadt', t.grudge ? -14 : 0], ['ihr Vertrag', t.pact === 'bund' ? 14 : t.pact ? 6 : 0],
+  ];
+}
+
 /** Verträge, Kriege, Aufstände und Vereinigungen eines Jahres */
 export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
   const edges = borders(A), r = T.r;
@@ -388,7 +398,7 @@ export function politicsYear(A: Age, G: Ground, T: Teller, on: Runs = runs()) {
     t.touch = A.year;
     if (!on('politik')) continue;
     if (warOf(A, a.id).some((w) => w.sides.flat().includes(b.id))) continue;
-    const goal = (ka.id === kb.id ? 22 : akin(A, ka.id, kb.id) ? 11 : ka.race === kb.race ? 4 : -12) + (a.faith === b.faith ? 10 : schism(A, a.faith, b.faith) ? -20 : -10) + welcome(A, a, b, e.worth) + Math.min(28, e.worth * 0.25) - 10 * Math.max(a.ruler.war, b.ruler.war) - Math.min(18, e.pairs.length * 2) - (t.grudge ? 14 : 0) + (t.pact === 'bund' ? 14 : t.pact ? 6 : 0);
+    const goal = tieParts(A, a, b, t, e).reduce((x, [, v]) => x + v, 0);
     t.mood += (goal - t.mood) * 0.05 + (r() - 0.5) * 7;
     t.mood = clamp(t.mood, -100, 100);
     if (t.grudge && A.year - t.grudge[2] > 120) t.grudge = undefined;
