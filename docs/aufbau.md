@@ -17,6 +17,7 @@
 | `src/core/climate.ts` | Temperatur, Wind, Regen und Klimazonen aus dem Gelände |
 | `src/core/nature.ts` | alles, was sich aus dem Gelände ergibt; `nature.worker.ts` rechnet es im Hintergrund |
 | `src/core/quakes.ts` | Erdbebengefahr |
+| `src/core/storms.ts` | Bahnen und Häufigkeit tropischer Wirbelstürme, an der Erde geeicht (86 im Jahr), ohne Wirkung auf die Welt |
 | `src/core/waters.ts` | Farbe des Flusswassers |
 | `src/core/flow.ts` | Meeresströmungen |
 | `src/core/soils.ts` | Bodenarten |

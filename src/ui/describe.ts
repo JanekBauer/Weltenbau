@@ -92,9 +92,8 @@ export function climateWhy(w: World, k: Climate, lat: number, c: number): string
     else if (r < 450 && k.ocean[c] < 0.35) out.push('Bis hierher hat die Luft ihr Wasser vom Meer schon verloren.');
     else if (r < 450) out.push(a > 60 ? 'Kalte Luft trägt nur wenig Wasser.' : 'Der Wind bringt hier wenig feuchte Luft.');
     else if (a < 14) out.push('Warme, feuchte Luft steigt auf und regnet fast täglich ab.');
-    else if (a < 38 && k.summer[c] > 0.65) out.push('Im Sommer zieht das heiße Land feuchte Meeresluft an.');
-    else if (a < 45 && k.summer[c] < 0.36) out.push('Im Sommer liegt der Ort unter trockener, absinkender Luft, im Winter ziehen Regengebiete durch.');
-    else if (a < 68) out.push('Westwinde bringen das ganze Jahr Regengebiete vom Meer.');
+    // Sommer- und Winterregen erklärt `seasonText`
+    else if (a < 68 && !(a < 38 && k.summer[c] > 0.65) && !(a < 45 && k.summer[c] < 0.36)) out.push('Westwinde bringen das ganze Jahr Regengebiete vom Meer.');
     if (a > 35 && k.ocean[c] > 0.65) out.push('Das nahe Meer macht die Winter mild und die Sommer kühl.');
     else if (a > 35 && k.ocean[c] < 0.25) out.push('Weit weg vom Meer werden Sommer heiß und Winter hart.');
   }

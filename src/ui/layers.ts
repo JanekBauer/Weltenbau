@@ -15,6 +15,7 @@ import { LORE_STEPS, meanLore } from './arts';
 import { h } from './dom';
 import { DENSITY } from './storymap';
 import { BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, ZONE_COLORS } from '../view/shaders';
+import { DRY, HIT_STOPS, WET_STOPS, windColor } from './stormtexts';
 import { oreIcon } from '../view/oremarks';
 import { FOLK_OR_RACE } from './folkpage';
 import type { Ref } from './storytext';
@@ -25,14 +26,14 @@ import { ZONE_NAMES } from './describe';
 export const STORY_LAYERS = [['reiche', 'Reiche'], ['provinzen', 'Provinzen'], ['haeuser', 'Herrscherhäuser'], ['voelker', 'Völker'], ['rassen', 'Rassen'], ['glaube', 'Glauben'], ['wissen', 'Wissen'], ['menschen', 'Bevölkerung'], ['preise', 'Brotpreis'], ['handel', 'Handelswege']] as const;
 export type StoryLayer = (typeof STORY_LAYERS)[number][0];
 /** Ansichten der Erde, die ihre Farbe je Zelle über die Landschaft legen */
-const TINTED = ['gestein', 'bodenart', 'tierwelt', 'vielfalt', 'lagen', 'meeresalter', 'beben'] as const;
+const TINTED = ['gestein', 'bodenart', 'tierwelt', 'vielfalt', 'lagen', 'meeresalter', 'beben', 'regenzeit', 'stuerme'] as const;
 export const isTinted = (l: string): l is (typeof TINTED)[number] => TINTED.includes(l as never);
 /** Ansichten, die auch das Meer einfärben */
-export const isSeaTinted = (l: string) => l === 'meeresalter' || l === 'beben';
+export const isSeaTinted = (l: string) => l === 'meeresalter' || l === 'beben' || l === 'stuerme';
 export const isStory = (l: string): l is StoryLayer => STORY_LAYERS.some(([k]) => k === l);
 export const LAYERS = [
   // Schlüssel, Name, Nummer im Shader
-  ['landschaft', 'Landschaft', 4], ['tierwelt', 'Tierreiche', 4], ['vielfalt', 'Artenvielfalt', 4], ['gelaende', 'Höhen', 0], ['meeresalter', 'Alter des Meeresbodens', 0], ['beben', 'Erdbeben', 0], ['boden', 'Boden und Schätze', 5], ['bodenart', 'Bodenarten', 4], ['gestein', 'Gestein', 4], ['lagen', 'Lagen für Städte', 4], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['klima', 'Klimazonen', 3], ['stroemung', 'Meeresströmungen', 1],
+  ['landschaft', 'Landschaft', 4], ['tierwelt', 'Tierreiche', 4], ['vielfalt', 'Artenvielfalt', 4], ['gelaende', 'Höhen', 0], ['meeresalter', 'Alter des Meeresbodens', 0], ['beben', 'Erdbeben', 0], ['boden', 'Boden und Schätze', 5], ['bodenart', 'Bodenarten', 4], ['gestein', 'Gestein', 4], ['lagen', 'Lagen für Städte', 4], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['regenzeit', 'Regenzeiten', 4], ['klima', 'Klimazonen', 3], ['stroemung', 'Meeresströmungen', 1], ['stuerme', 'Wirbelstürme', 0],
 ] as const;
 export type EarthLayer = (typeof LAYERS)[number][0];
 export type Layer = EarthLayer | StoryLayer;
@@ -63,6 +64,8 @@ export function legend(l: Layer, A?: Age, act?: LegendActions, fauna?: Row[]): H
   switch (l) {
     case 'temperatur': return scale('Jahresmittel in °C', TEMP_TINTS, (v) => String(v).replace('-', '−'));
     case 'regen': return scale('Regen in mm im Jahr, Pfeile zeigen den Wind', RAIN_TINTS, String);
+    case 'regenzeit': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Wann der Regen fällt'), rows([[WET_STOPS[4][1], 'fast nur im Sommer'], [WET_STOPS[3][1], 'mehr im Sommer'], [WET_STOPS[2][1], 'das ganze Jahr'], [WET_STOPS[1][1], 'mehr im Winter'], [WET_STOPS[0][1], 'fast nur im Winter'], [DRY, 'fast nie']]), h('p', { class: 'hint' }, 'Wo der Regen im Sommer kommt, wachsen Reis und Hirse. Weizen, Wein und Oliven mögen Winterregen.'));
+    case 'stuerme': return h('div', { class: 'legends' }, h('figure', { class: 'legend' }, h('figcaption', {}, 'So oft trifft ein Wirbelsturm'), rows([[HIT_STOPS[0][1], 'nie'], [HIT_STOPS[2][1], 'alle 5 bis 10 Jahre'], [HIT_STOPS[3][1], 'alle 2 Jahre'], [HIT_STOPS[4][1], 'jedes Jahr'], [HIT_STOPS[5][1], 'mehrmals im Jahr']])), h('figure', { class: 'legend' }, h('figcaption', {}, 'Bahnen aus einem Jahr'), rows([[windColor(80), 'Sturm'], [windColor(150), 'ab 119 km/h'], [windColor(190), 'ab 178 km/h'], [windColor(230), 'ab 209 km/h']]), h('p', { class: 'hint' }, 'Sie entstehen über Wasser ab 26,5 °C, aber nicht direkt am Äquator, denn dort bringt die Drehung der Erde sie nicht zum Kreisen.')));
     case 'stroemung': return h('div', { class: 'legends' }, h('figure', { class: 'legend' }, h('figcaption', {}, 'Meeresströmungen'), rows([[STREAM_COLORS.warm, 'bringt Wärme zu den Polen'], [STREAM_COLORS.kalt, 'bringt Kälte zum Äquator'], [STREAM_COLORS.gleich, 'fließt quer dazu']]), h('p', { class: 'hint' }, 'Der Wind dreht das Wasser zu großen Wirbeln. Je dicker die Linie, desto schneller der Strom.')), scale('Jahresmittel in °C', TEMP_TINTS, (v) => String(v).replace('-', '−')));
     case 'klima': return swatches('Klimazonen', ZONE_NAMES.slice(1).map((n, i) => [ZONE_COLORS[i + 1], n]));
     case 'landschaft': return swatches('Landschaften', BIOME_NAMES.slice(2).map((n, i) => [BIOME_COLORS[i + 2], n]));

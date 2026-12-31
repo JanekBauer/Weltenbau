@@ -1,5 +1,6 @@
 import { GOODS } from '../core/history/trade';
 import { ORE_NAMES } from '../core/land';
+import { seasonText, stormText, stormsOf } from './stormtexts';
 import { DEPOSITS, depositOf } from './oretexts';
 import { PLACE_WORDS } from '../core/places';
 import { placesOf, titleOf, type PlacePage } from './places';
@@ -151,7 +152,7 @@ export class Panel {
       ...(this.s.nature ? [section(S, w, this.s.nature, st.place, (p) => plateName(w, p))] : []),
       ...(this.s.nature && !land && m <= 0 && !this.inland(c) ? [h('h3', {}, 'Im Meer'), ...[depthText(this.s, c), currentText(this.s, c), nature].filter(Boolean).map((t) => h('p', {}, t))] : nature ? [h('h3', {}, land ? 'Natur' : 'Im Meer'), h('p', {}, nature), ...(land ? [h('p', {}, soilText(soilsOf(S, w, this.s.nature!)[c]))] : [])] : []),
       ...this.wild(c),
-      ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), ...(land ? [climateChart(k, w.f.height[c] - w.sea, lat, c)] : []), h('p', {}, [climateWhy(w, k, lat, c), dayText(lat), land ? currentText(this.s, c) : '', land ? climateTwin(k.sea[c] - LAPSE * Math.max(0, w.f.height[c] - w.sea), k.swing[c], k.rain[c], k.summer[c]) : ''].filter(Boolean).join(' ')), ...(land ? [h('p', {}, dangers(S, w, this.s.nature!, c))] : [])] : []),
+      ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), ...(land ? [climateChart(k, w.f.height[c] - w.sea, lat, c)] : []), h('p', {}, [climateWhy(w, k, lat, c), seasonText(this.s, c), stormText(this.s, c), dayText(lat), land ? currentText(this.s, c) : '', land ? climateTwin(k.sea[c] - LAPSE * Math.max(0, w.f.height[c] - w.sea), k.swing[c], k.rain[c], k.summer[c]) : ''].filter(Boolean).join(' ')), ...(land ? [h('p', {}, dangers(S, w, this.s.nature!, c, stormsOf(this.s)?.hits[c]))] : [])] : []),
       h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.addNote(st.place!) }, 'Notiz hier setzen'),
       h('button', { type: 'button', class: 'link', onclick: () => this.act.showPlate(id) }, `Platte ${plateName(w, id)} ansehen`));
     const heads = [...this.place.querySelectorAll<HTMLElement>('h3')];
