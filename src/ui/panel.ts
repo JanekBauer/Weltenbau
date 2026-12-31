@@ -19,6 +19,7 @@ import { ROCK_NAMES } from '../core/rocks';
 import { lifeOf, lifeText } from './wildtexts';
 import { LAPSE } from '../core/climate';
 import { climateChart, climateTwin, dangers, dayText, soilText, soilsOf } from './climatetexts';
+import { sagaText, told, wonderName } from './sagas';
 import { WONDERS, wonderAt, wonderText } from './wondertexts';
 import { moveText } from './movetexts';
 import { coastText } from './coasttexts';
@@ -173,7 +174,12 @@ export class Panel {
     if (heads.length > 3) this.place.querySelector('.meta')!.after(jumps(heads, (t) => (t.startsWith('Warum') ? 'Entstehung' : t.split(':')[0])));
   }
   private coast(c: number): Node[] { const t = coastText(this.s, c); return t ? [h('h3', {}, `Küste: ${t.name}`), ...t.text.map((x) => h('p', {}, x))] : []; }
-  private wonder(c: number): Node[] { const t = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? wonderAt(this.s, c) : null; return t ? [h('h3', {}, `Naturwunder: ${WONDERS[t.kind].name}`), ...wonderText(t).map((x) => h('p', {}, x))] : []; }
+  private wonder(c: number): Node[] {
+    const w = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? wonderAt(this.s, c) : null;
+    if (!w) return [];
+    const name = wonderName(this.s, w), tale = told(this.s, w);
+    return [h('h3', {}, `Naturwunder: ${WONDERS[w.kind].name}${name ? ` ${name}` : ''}`), ...wonderText(w).map((x) => h('p', {}, x)), ...(tale ? sagaText(tale).map((x) => h('p', {}, x)) : [])];
+  }
   private moves(c: number): Node[] { const t = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? moveText(this.s, c) : []; return t.length ? [h('h3', {}, 'Tierwanderungen'), ...t.map((x) => h('p', {}, x))] : []; }
   private wild(c: number): Node[] {
     const L = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? lifeOf(this.s) : null, t = L ? lifeText(this.s, L, placesOf(this.s), c) : [];

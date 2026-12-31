@@ -39,7 +39,7 @@ export function findWonders(S: Sphere, w: Pick<World, 'f' | 'sea'>, N: Nature): 
   for (let c = 0; c < S.n; c++) if (R.lake[c] === 3 && !pan[c]) {
     const part = [c]; pan[c] = 1;
     for (let i = 0; i < part.length; i++) for (let q = off[part[i]]; q < off[part[i] + 1]; q++) if (R.lake[nb[q]] === 3 && !pan[nb[q]]) { pan[nb[q]] = 1; part.push(nb[q]); }
-    out.push({ kind: WonderKind.Salzebene, cell: part.reduce((a, b) => (height[b] < height[a] ? b : a)), size: step(part.length * one * (0.04 + 0.7 * dice(c, 1) ** 2), 100), flow: 0 });
+    out.push({ kind: WonderKind.Salzebene, cell: part.reduce((a, b) => (height[b] < height[a] ? b : a)), size: step(Math.min(12000 - 3000 * dice(c, 2), part.length * one * (0.04 + 0.7 * dice(c, 1) ** 2)), 100), flow: 0 });
   }
   out.sort((a, b) => b.size - a.size || a.cell - b.cell).splice(MOST);
   for (const p of out) taken.add(p.cell);

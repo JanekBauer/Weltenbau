@@ -1016,6 +1016,8 @@ function tapStory(x: number, y: number, touch: boolean) {
     if (!st.trip || st.trip.to >= 0) startTrip(cell); else if (st.trip.from === cell) say('Tippe auf ein anderes Ziel.'); else endTrip(cell);
     return;
   }
+  const sight = st.layer === 'wunder' && st.tool === 'ansehen' ? overlay.wonderAt(x, y, touch ? 8 : 0) : -1;
+  if (sight >= 0) { showDir(s.sphere.at(sight)); return; }
   const wild = !hit && st.tool === 'ansehen' ? placeMap.hit(x, y, touch ? 6 : 2) : -1;
   if (wild >= 0) { openPage({ kind: 'natur', id: wild }); keepVisible(d); return; }
   if (hit && (hit.kind === 'stadt' || st.tool !== 'stadt')) { openPage(hit); keepVisible(d); return; }
@@ -1028,8 +1030,6 @@ function tapStory(x: number, y: number, touch: boolean) {
     if (id >= 0) openPage({ kind: 'stadt', id });
     return;
   }
-  const sight = st.layer === 'wunder' && st.tool === 'ansehen' ? overlay.wonderAt(x, y, touch ? 8 : 0) : -1;
-  if (sight >= 0) { showDir(s.sphere.at(sight)); return; }
   const way = st.layer === 'handel' && st.tool === 'ansehen' ? storyMap.wayAt(x, y, touch ? 12 : 6) : -1;
   if (way >= 0) { openPage({ kind: 'weg', id: way }); keepVisible(d); return; }
   const r = A.owner[s.sphere.locate(...d)];
