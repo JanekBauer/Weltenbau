@@ -78,6 +78,15 @@ export function heightLike(m: number): string {
   return m > h * 1.25 && h === 4600 ? 'So hoch liegt auf der Erde keine ganze Gegend.' : `Im Mittel liegt ${name} etwa so hoch.`;
 }
 
+/** Wie der Ort im Vergleich mit allem Land dieser Welt liegt */
+export function heightRank(w: { f: { height: ArrayLike<number> }; sea: number }, c: number): string {
+  const H = w.f.height, here = H[c]; let land = 0, under = 0;
+  if (here <= w.sea) return '';
+  for (let i = 0; i < H.length; i++) if (H[i] > w.sea) { land++; if (H[i] < here) under++; }
+  const p = Math.round((100 * under) / land);
+  return p >= 99 ? 'Höher liegt in dieser Welt fast nichts.' : p <= 1 ? 'Tiefer liegt in dieser Welt fast kein Land.' : `Damit liegt der Ort höher als ${p} % des Landes dieser Welt.`;
+}
+
 export interface Model { id: string; name: string; text: string; params: Omit<Params, 'mountains'> & { mountains?: number }; climate?: ClimateParams; sea?: number }
 /** Vorlagen für eine neue Welt. Sie stellen nur die Regler, alles bleibt änderbar. */
 export const MODELS: Model[] = [

@@ -24,7 +24,7 @@ const act = { open() {}, look() {}, mark() {} } as unknown as LegendActions;
 const marks = (l: Layer) => { ids = []; legend(l, undefined, act); return ids.map((x) => +x.split(':')[1]); };
 
 it('Jede Fläche auf der Karte gehört zu einem Eintrag, den die Legende auch zeigt', () => {
-  for (const l of ['landschaft', 'klima', 'gestein', 'bodenart', 'kuesten', 'boden', 'temperatur', 'stroemung', 'regen', 'regenzeit', 'meeresalter', 'beben', 'stuerme', 'gezeiten', 'vielfalt'] as Layer[]) {
+  for (const l of ['landschaft', 'klima', 'gestein', 'bodenart', 'kuesten', 'boden', 'temperatur', 'stroemung', 'regen', 'regenzeit', 'meeresalter', 'beben', 'stuerme', 'gezeiten', 'gelaende', 'vielfalt'] as Layer[]) {
     const shown = new Set(marks(l)), of = entryOf(s, undefined, l)!, used = new Set<number>();
     for (let c = 0; c < S.n; c++) used.add(of(c));
     used.delete(-1);

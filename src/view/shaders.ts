@@ -294,7 +294,7 @@ uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
 ${relief ? `in vec3 vWorld; uniform vec3 uEye; uniform float uShade, uDist;\n${SKY}` : ''}
-uniform vec3 uRim[4]; uniform vec3 uSpace, uSun, uSeason; uniform float uGlyphs, uSunMix, uCloudMix, uFields; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake, uFocus; uniform float uFocusMix, uFocusSea;
+uniform vec3 uRim[4]; uniform vec3 uSpace, uSun, uSeason; uniform float uGlyphs, uSunMix, uCloudMix, uFields; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake, uFocus; uniform float uFocusMix, uFocusSea, uContour;
 out vec4 o;
 const float PI = 3.14159265;
 ${GROUND}
@@ -706,6 +706,13 @@ void main() {
   if (uPaintMix > 0.0 && above > 0.0 && (uStyle == 0 || uStyle == 3)) {
     vec3 calm = vec3(0.90, 0.885, 0.84) * clamp(0.70 + 0.30 * shade, 0.68, 1.05);
     col = mix(col, calm, uPaintMix * 0.92 * smoothstep(0.5, 1.0, uPaintTint));
+  }
+  // Höhenlinien, jede fünfte kräftiger. Wo sie an Steilhängen zu eng lägen, bleiben nur die kräftigen und dann auch die nicht.
+  if (uContour > 0.0 && above > uContour * 0.4 && rim <= 0.0) {
+    for (int k = 0; k < 2; k++) {
+      float gap = uContour * (k == 0 ? 1.0 : 5.0), near5 = abs(fract(above / gap + 0.5) - 0.5) * gap / perPx, wide = k == 0 ? 0.15 : 0.45;
+      col = mix(col, uStyle == 4 ? vec3(0.62, 0.70, 0.72) : vec3(0.38, 0.22, 0.12), (1.0 - smoothstep(wide, wide + 0.9, near5)) * smoothstep(4.0, 11.0, gap / perPx) * (k == 0 ? 0.42 : 0.62));
+    }
   }
   // Flüsse: große sieht man von weit weg, kleine erst beim Hineinzoomen
   if (above > 0.0 && uRiverKm > 0.0 && uDetail > 0.0) {

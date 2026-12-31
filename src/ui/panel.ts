@@ -29,7 +29,7 @@ import { currentText, depthText } from './seatexts';
 import { rockText, section } from './rocktexts';
 import { eonAt } from '../core/eons';
 import { eonSection, eonsOf } from './eontexts';
-import { heightLike } from './earthtexts';
+import { heightLike, heightRank } from './earthtexts';
 import { PlatePage, type PlateActions, type PlateState } from './plates';
 import { landingAt } from '../core/history/harbors';
 import { siteText } from './citytexts';
@@ -154,7 +154,7 @@ export class Panel {
     const sight = this.sight(c), nature = this.s.nature ? natureText(w, this.s.nature, c, (d) => (this.inland(d) ? 'in ein Binnenmeer' : 'ins Meer')) : '';
     this.place.replaceChildren(
       h('header', {}, h('h2', {}, sight ?? terrain(w, c)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: this.act.closePlace }, icon('zu'))),
-      h('p', { class: 'meta' }, `${sight ? `${terrain(w, c)}. ` : ''}${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}.${m > 0 ? ` ${heightLike(m)}` : ''}`),
+      h('p', { class: 'meta' }, `${sight ? `${terrain(w, c)}. ` : ''}${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}.${m > 0 ? ` ${heightLike(m)} ${heightRank(w, c)}` : ''}`),
       ...(sight ? [...this.wonder(c), ...this.around(c)] : this.around(c)),
       ...(st.herds ? this.moves(c) : []),
       ...this.dwellers(st, c),
