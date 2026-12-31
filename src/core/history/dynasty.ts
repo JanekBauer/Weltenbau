@@ -105,9 +105,9 @@ export function kill(A: Age, p: Person, end: string) {
   p.died = A.year; p.end = end;
   closeSeat(A, p);
 }
-/** Räumt die Toten aus dem Stand, sie gehören danach zur Geschichte (`Story.dead`). */
+/** Räumt die Toten aus dem Stand, sie gehören danach zur Geschichte (`Story.dead`). Wessen Rolle ruht, der bleibt, sonst fände sie ihre Erben nicht. */
 export function bury(A: Age): Person[] {
-  const dead = (A.people ?? []).filter((p) => p.died !== undefined && !A.realms.some((r) => alive(r) && r.ruler.id === p.id));
+  const dead = (A.people ?? []).filter((p) => p.died !== undefined && p.id !== A.idle?.who && !A.realms.some((r) => alive(r) && r.ruler.id === p.id));
   if (dead.length) { const gone = new Set(dead); A.people = A.people!.filter((p) => !gone.has(p)); }
   // Bei Toten genügen gerundete Werte
   for (const p of dead) p.stats = p.stats.map((v) => +v.toFixed(2));

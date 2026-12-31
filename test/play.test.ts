@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { bury, ensure } from '../src/core/history/dynasty';
 import { DEEDS, GROUPS, fill, ready } from '../src/core/history/deeds';
 import { endLife } from '../src/core/history/edit';
@@ -16,6 +16,9 @@ import { addFrame, decodeFile, encodeFile } from '../src/core/pack';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
 import { plain } from '../src/ui/storytext';
+
+// Dieser Teil ist im Werkzeug abgeschaltet, soll aber heil bleiben
+vi.mock('../src/core/features', () => ({ ROLEPLAY: true }));
 
 const S = buildSphere(8000), W = createWorld(S, 'Probe', 'rolle', { layout: 'pangaea', land: 0.34, plates: 10, mountains: 1, prehistory: 0 });
 for (let i = 0; i < 20; i++) driftStep(S, W);
@@ -155,6 +158,26 @@ describe('Herrscher-Modus', () => {
     const short = (v: unknown) => JSON.parse(JSON.stringify(v, (_, n) => (typeof n === 'number' ? Number(n.toPrecision(3)) : n))); expect(short(back.story!.now.play)).toEqual(short(A.play));
     const B = back.story!.now; ensure(B); readPlay(B); expect(B.play).toBeDefined();
     for (const junk of [{}, { who: 'x' }, { ...A.play!, cards: null }, { ...A.play!, who: 999999 }, { ...A.play!, will: Number.NaN }]) { B.play = junk as never; readPlay(B); expect(B.play).toBeUndefined(); }
+  });
+  it('ruht in der Weltdatei, solange der Herrscher-Modus aus ist, und geht danach weiter', () => {
+    const A = play(), who = A.play!.who, year = A.year; start(A); act(A, G, { id: 'jagd' });
+    const lent = A.cities.filter((c) => c.lord !== undefined).length, gold = A.realms[kings[0].id].gold, vault = A.play!.books?.vault ?? 0;
+    readPlay(A, false);
+    expect(A.play).toBeUndefined(); expect(A.idle!.who).toBe(who); expect(A.idle!.fiefs.length).toBe(lent); expect(A.cities.some((c) => c.lord !== undefined)).toBe(false); expect(A.realms[kings[0].id].gold).toBeGreaterThanOrEqual(Math.min(gold, gold + vault));
+    const back = structuredClone(A); readPlay(back, true);
+    expect(back.idle).toBeUndefined(); expect(back.play!.who).toBe(who); expect(back.cities.filter((c) => c.lord !== undefined).length).toBe(lent);
+    // Mehrmals sichern und öffnen ändert nichts
+    const again = structuredClone(A); readPlay(again, false); expect(json(again)).toBe(json(A));
+    // Die Welt rechnet genau so, als gäbe es die Rolle nicht, und bleibt nie für eine Entscheidung stehen
+    const none = structuredClone(A); delete none.idle; const H = new Historian(A, G), N = new Historian(none, G);
+    while (A.year < year + 60) { H.year(); N.year(); expect(waiting(A)).toBe(false); }
+    const { idle: _, ...rest } = A; expect(json(rest as Age)).toBe(json(none));
+  });
+  it('sucht nach langer Ruhe die Erben', () => {
+    const A = play(), who = A.play!.who; start(A); readPlay(A, false);
+    endLife(A, G, who); bury(A); expect(person(A, who)).toBeDefined();
+    readPlay(A, true); expect(A.play!.over || (A.play!.who !== who && living(person(A, A.play!.who)))).toBe(true);
+    if (!A.play!.over) { new Historian(A, G).year(); expect(A.play).toBeDefined(); expect(ctx(A, G)).toBeDefined(); }
   });
   it('macht in keinem Volk Kinder zu Eheleuten', () => {
     for (const p of base.people!) if (p.wed !== undefined && p.mate !== undefined && living(p)) expect(p.wed - p.born, `${lifeOf(base, p)}`).toBeGreaterThanOrEqual(17);

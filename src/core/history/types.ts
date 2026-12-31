@@ -166,6 +166,8 @@ export interface Age {
   people?: Person[]; houses?: House[]; next?: number;
   /** Herrscher-Modus: wer gerade selbst gespielt wird */
   play?: Play;
+  /** Dieselbe Rolle, solange der Herrscher-Modus abgeschaltet ist (`core/features.ts`). `fiefs` sind Stadt, Lehnsmann und Reich. Die Rechnung kennt sie nicht. */
+  idle?: Play & { fiefs: [number, number, number][] };
   /** wie viel Magie es gibt, Platz in `MAGIC`, sonst keine */
   magic?: number;
   /** Namen der sechs Schichten */

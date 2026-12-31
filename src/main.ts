@@ -41,6 +41,7 @@ import { StoryPanel } from './ui/storypanel';
 import { DeskWindow } from './ui/desk';
 import { heroDialog } from './ui/hero';
 import { role } from './ui/play';
+import { ROLEPLAY } from './core/features';
 import { portrait } from './ui/portrait';
 import { Stage, pips } from './ui/stage';
 import { MOST_WILL, waiting } from './core/history/me';
@@ -145,7 +146,7 @@ const menu = h('div', { class: 'menu', id: 'menu', hidden: true }, nameRow,
   group('Speichern und öffnen', item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click())),
   group('Bilder und Ausfuhr', item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Zeitraffer als Video', openLapse), item('Für andere Programme', openExport)),
   group('Nachschlagen', item('Alle Städte', openTowns), item('Stammbaum der Völker', openKin), item('Weltbuch', openBook), item('Diagramme', () => openCharts()), item('Kalender', openCalendar)),
-  group('Spielen und erzählen', item('Herrscher spielen', () => openRole()), item('Was wäre wenn', openBranches), item('Notiz setzen', () => pinNext(-1))),
+  group(ROLEPLAY ? 'Spielen und erzählen' : 'Erzählen', ...(ROLEPLAY ? [item('Herrscher spielen', () => openRole())] : []), item('Was wäre wenn', openBranches), item('Notiz setzen', () => pinNext(-1))),
   group('Einstellungen', h('div', { class: 'field' }, h('label', { for: 'kartenstil' }, 'Kartenstil'), look), skies, drawn,
     // Ohne Maus oder Touchpad gibt es hier nichts einzustellen
     h('div', { class: 'wheel' }, wheel.el, h('p', { class: 'hint' }, 'Falls Zoomen und Schieben vertauscht sind, stell hier dein Gerät ein.'))),
@@ -238,7 +239,7 @@ const chapters = new StoryPanel(s, {
   plan: (id) => { toggleMenu(false); town.open(id); },
   open: visit, middle: () => s.sphere.locate(...(cam.toDir(cam.cx, cam.cy) ?? [0, 0, 1])), look: (at) => fly(at), back: () => (trail.length ? goBack : undefined), said: say, search: openSearch, whatIf: openBranches, book: openBook, lapse: openLapse, trip: (id) => { const c = s.age!.cities[id]; setTool('reise'); startTrip(c.cell); }, charts: (realm) => openCharts(realm === undefined ? { key: 'rasse' } : { key: 'schicht', realm }), peoples: openPeoples,
   counties: () => (st.layer === 'provinzen' ? undefined : () => { setLayer('provinzen'); lastPage = ''; refresh(); }),
-  begin: openRole, stage, next: nextYear, skip: skipYears, desk: openDesk,
+  ...(ROLEPLAY ? { begin: openRole, stage, next: nextYear, skip: skipYears, desk: openDesk } : {}),
   move: (id) => { st.moving = id; if (phone.matches) st.panel = false; layout(); say('Tippe auf die neue Stelle für die Stadt.', 8000); },
 });
 const journey = new JourneyPage(s, {
@@ -1133,8 +1134,8 @@ window.addEventListener('keydown', (e) => {
   if (tool) { if (s.busy === 'nein' && (st.era === 'erde' || (s.age && s.nature))) setTool(st.tool === tool ? 'ansehen' : tool); return; }
   switch (e.key.length === 1 ? e.key.toLowerCase() : e.key) {
     case 'z': setEra(st.era === 'erde' ? 'voelker' : 'erde'); break;
-    case 'c': openRole(); break;
-    case 'm': openDesk(); break;
+    case 'c': if (ROLEPLAY) openRole(); break;
+    case 'm': if (ROLEPLAY) openDesk(); break;
     case 'v': setTool('ansehen'); break;
     case 'e': pickArea(st.area); break;
     case 'd': openCharts(); break;

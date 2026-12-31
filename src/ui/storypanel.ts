@@ -241,7 +241,7 @@ export class StoryPanel {
       ...pirateSection(A, (id) => this.act.open({ kind: 'nest', id })),
       ...this.tribes(A),
       ...faithSection(A, this.allFaiths, (o) => { this.allFaiths = o; }, (id) => this.act.open({ kind: 'glaube', id })),
-      ...(role(A) ? [] : [this.playing(A)]),
+      ...(role(A) || !this.act.begin ? [] : [this.playing(A)]),
       this.origin(A),
       h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Chronik'), pick), this.log(log.filter((e) => e.year <= A.year && test(e)), A, 'Noch nichts geschehen.'), this.writer(this.act.middle?.() ?? 0, [], '')),
     ];

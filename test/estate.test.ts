@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AREAS, FUERSORGE, HERRSCHAFT, actsOf } from '../src/core/history/acts';
 import { CARDS, stale } from '../src/core/history/cards';
 import { bury } from '../src/core/history/dynasty';
@@ -22,6 +22,9 @@ import { addFrame, decodeFile, encodeFile } from '../src/core/pack';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
 import { plain } from '../src/ui/storytext';
+
+// Dieser Teil ist im Werkzeug abgeschaltet, soll aber heil bleiben
+vi.mock('../src/core/features', () => ({ ROLEPLAY: true }));
 
 const S = buildSphere(8000), W = createWorld(S, 'Probe', 'amt', { layout: 'pangaea', land: 0.34, plates: 10, mountains: 1, prehistory: 0 });
 for (let i = 0; i < 20; i++) driftStep(S, W);
