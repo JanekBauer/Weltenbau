@@ -10,7 +10,7 @@ import { rulerOf } from '../core/history/persons';
 import { gradeOf, worth } from '../core/history/sites';
 import { NO_FOLK, NO_REALM, type Age } from '../core/history/types';
 import { quakesOf } from '../core/quakes';
-import { RAIN_TINTS, TEMP_TINTS } from '../view/shaders';
+import { RAIN_TINTS, TEMP_TINTS, TINTS } from '../view/shaders';
 import { LORE_STEPS, loreColor } from './arts';
 import { REST_DRAIN, drainsOf } from './basintexts';
 import { soilsOf } from './climatetexts';
@@ -27,7 +27,10 @@ export const SIGNS = 100;
 const ONLY_SIGNS: Layer[] = ['wunder', 'wanderungen', 'handel'];
 export const isSign = (m: Mark | null) => !!m && (m.id >= SIGNS && !isStory(m.layer) && m.layer !== 'flussgebiete' && m.layer !== 'tierwelt' || ONLY_SIGNS.includes(m.layer));
 /** Ansichten, in denen auch das Meer zu einem Eintrag gehört */
-export const marksSea = (l: Layer) => ['temperatur', 'stroemung', 'meeresalter', 'beben', 'stuerme', 'gezeiten'].includes(l);
+export const marksSea = (l: Layer) => ['temperatur', 'stroemung', 'meeresalter', 'beben', 'stuerme', 'gezeiten', 'gelaende'].includes(l);
+
+/** Erste Stufe an Land */
+const SHORE = TINTS.findIndex(([v]) => v === 0);
 
 type Stops = readonly (readonly [number, unknown])[];
 /** Stufe, die an diesem Wert beginnt */
@@ -50,6 +53,7 @@ export function entryOf(s: Session, A: Age | undefined, l: Layer): ((c: number) 
     const house = l === 'haeuser' ? A.realms.map((r) => rulerOf(A, r)?.house ?? -1) : null, own = (c: number) => (A.owner[c] === NO_REALM ? -1 : A.owner[c]);
     return (c) => { if (!dry(c)) return -1; if (house) return house[own(c)] ?? -1; if (l === 'reiche') return own(c); if (A.folk[c] === NO_FOLK) return -1; return l === 'voelker' ? A.folk[c] : l === 'rassen' ? A.cultures[A.folk[c]].race : l === 'glaube' ? faithAt(A, c) : -1; };
   }
+  if (l === 'gelaende') return (c) => (dry(c) ? Math.max(SHORE, band(TINTS, height[c] - w.sea)) : Math.min(SHORE - 1, band(TINTS, height[c] - w.sea)));
   if (l === 'meeresalter') return (c) => (crust[c] ? AGE_STOPS.length : nearest(AGE_STOPS, age[c]));
   if (l === 'beben') { const Q = quakesOf(s.sphere, w); return (c) => nearest(RISKS, Q.risk[c]); }
   const N = s.nature;

@@ -28,6 +28,7 @@
 | `src/core/waters.ts` | Farbe des Flusswassers |
 | `src/core/strands.ts` | Gezeichneter Lauf der Flüsse als Linie, gemeinsam für Karte, Hervorhebung und Antippen. Enthält `bend` aus dem Shader noch einmal in TypeScript: Wer eines ändert, ändert beide |
 | `src/core/flow.ts` | Meeresströmungen |
+| `src/view/contours.ts` | Abstand der Höhenlinien je nach Zoom, gezeichnet werden sie im Shader (`uContour`), nur in der Ansicht „Höhen“ und nicht im Relief, dort flimmern sie in Bewegung |
 | `src/core/moons.ts` | Monde aus dem Samenwort oder aus `World.moons`, Phasen, Spring- und Nippflut |
 | `src/core/tides.ts` | Tidenhub je Meereszelle, wird nie gespeichert |
 | `src/core/soils.ts` | Bodenarten |

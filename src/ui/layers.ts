@@ -15,9 +15,9 @@ import { rulerOf } from '../core/history/persons';
 import { alive, type Age } from '../core/history/types';
 import { ARTS, knows } from '../core/history/lore';
 import { LORE_STEPS, meanLore } from './arts';
-import { h } from './dom';
+import { h, nf } from './dom';
 import { DENSITY } from './storymap';
-import { BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, ZONE_COLORS } from '../view/shaders';
+import { BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS } from '../view/shaders';
 import { DRY, HIT_STOPS, WET_STOPS, windColor } from './stormtexts';
 import { oreIcon } from '../view/oremarks';
 import { FOLK_OR_RACE } from './folkpage';
@@ -69,6 +69,19 @@ const rows = (list: Row[], T?: Tap, from = 0) => h('div', { class: 'swatches' },
 const swatches = (title: string, list: Row[], T?: Tap) => h('figure', { class: 'legend' }, h('figcaption', {}, title),
   rows(list, T));
 
+/** Höhenstufen wie im Schulatlas, erst das Land von unten nach oben, dann das Meer vom Ufer zur Tiefsee */
+function heights(T?: Tap): HTMLElement {
+  const shore = TINTS.findIndex(([v]) => v === 0), m = (v: number) => nf.format(Math.abs(v)), end = (i: number) => TINTS[i + 1]?.[0];
+  const bar = (title: string, ids: number[], mark: (i: number) => string, say: (i: number) => string) => h('figure', { class: 'legend' }, h('figcaption', {}, title), h('div', { class: 'scale' }, ...ids.map((i, k) => {
+    const kids = [h('i', { style: `background:${TINTS[i][1]}` }), h('b', {}, k % 2 ? '' : mark(i))];
+    return T ? button(T, i, undefined, { title: say(i), 'aria-label': say(i) }, ...kids) : h('span', {}, ...kids);
+  })));
+  const land = TINTS.map((_, i) => i).filter((i) => i >= shore), sea = TINTS.map((_, i) => i).filter((i) => i < shore).reverse();
+  return h('div', { class: 'legends' }, bar('Höhe über dem Meer in m', land, (i) => m(TINTS[i][0]), (i) => (end(i) === undefined ? `ab ${m(TINTS[i][0])} m hoch` : `${m(TINTS[i][0])} bis ${m(end(i))} m hoch`)),
+    bar('Tiefe des Meeres in m', sea, (i) => m(end(i)), (i) => (i ? `${m(end(i))} bis ${m(TINTS[i][0])} m tief` : `ab ${m(end(i))} m tief`)), h('p', { class: 'hint hoehenlinien' }, contourText(0)));
+}
+export const contourText = (step: number, relief = false) => (relief ? 'In Karte und Globus erscheinen von nahem Höhenlinien.' : step ? `Höhenlinien alle ${nf.format(step)} m, jede fünfte ist kräftiger.` : 'Zoome hinein, dann erscheinen Höhenlinien.');
+
 const STRIPE_HINTS: Record<Stripe, string> = { voelker: 'Streifen zeigen, wo ein anderes Volk lebt als das der Herrschenden.', rassen: 'Streifen zeigen, wo eine andere Rasse lebt als die der Herrschenden.', glaube: 'Streifen zeigen, wo ein anderer Glaube gilt als der des Reichs.' };
 /** Farberklärung der Ansicht, darüber die von dem, was darüberliegt, darunter die des Untergrunds, wenn er durchscheint */
 export function legends(l: Layer, ground: Layer, A?: Age, act?: LegendActions, fauna?: Row[], extra?: Stripe | null): HTMLElement | null {
@@ -77,7 +90,7 @@ export function legends(l: Layer, ground: Layer, A?: Age, act?: LegendActions, f
   const list = [over, legend(l, A, act, fauna), ground !== l && legend(ground, A, act)].filter((x) => !!x);
   return list.length > 1 ? h('div', { class: 'legends' }, ...list) : list[0] ?? null;
 }
-/** Erklärt die Farben der gewählten Ebene. Gelände braucht keine Legende. */
+/** Erklärt die Farben der gewählten Ebene */
 export function legend(l: Layer, A?: Age, act?: LegendActions, fauna?: Row[]): HTMLElement | null {
   const open = (kind: Ref['kind'], id: number) => act && (() => act.open({ kind, id })), T = act && { l, act };
   switch (l) {
@@ -87,6 +100,7 @@ export function legend(l: Layer, A?: Age, act?: LegendActions, fauna?: Row[]): H
     case 'stuerme': return h('div', { class: 'legends' }, h('figure', { class: 'legend' }, h('figcaption', {}, 'So oft trifft ein Wirbelsturm'), rows([[HIT_STOPS[0][1], 'nie'], [HIT_STOPS[2][1], 'alle 5 bis 10 Jahre'], [HIT_STOPS[3][1], 'alle 2 Jahre'], [HIT_STOPS[4][1], 'jedes Jahr'], [HIT_STOPS[5][1], 'mehrmals im Jahr']], T)), h('figure', { class: 'legend' }, h('figcaption', {}, 'Bahnen aus einem Jahr'), rows([[windColor(80), 'Sturm'], [windColor(150), 'ab 119 km/h'], [windColor(190), 'ab 178 km/h'], [windColor(230), 'ab 209 km/h']], T, 100), h('p', { class: 'hint' }, 'Sie entstehen über Wasser ab 26,5 °C, aber nicht direkt am Äquator, denn dort bringt die Drehung der Erde sie nicht zum Kreisen.')));
     case 'stroemung': return h('div', { class: 'legends' }, h('figure', { class: 'legend' }, h('figcaption', {}, 'Meeresströmungen'), rows([[STREAM_COLORS.warm, 'bringt Wärme zu den Polen'], [STREAM_COLORS.kalt, 'bringt Kälte zum Äquator'], [STREAM_COLORS.gleich, 'fließt quer dazu']], T, 100), h('p', { class: 'hint' }, 'Der Wind dreht das Wasser zu großen Wirbeln. Je dicker die Linie, desto schneller der Strom.')), scale('Jahresmittel in °C', TEMP_TINTS, (v) => String(v).replace('-', '−'), T));
     case 'gezeiten': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Zwischen Ebbe und Flut'), rows([...TIDE_STOPS.map(([, c, n]): Row => [c, n]), [LAND_GREY, 'Land']], T), h('p', { class: 'hint' }, 'Gemessen bei Springflut. In flachen Buchten staut sie sich auf.'), ...(act ? [h('button', { type: 'button', class: 'link', onclick: () => act.moons() }, 'Monde ansehen und ändern')] : []));
+    case 'gelaende': return heights(T);
     case 'klima': return swatches('Klimazonen', ZONE_NAMES.slice(1).map((n, i) => [ZONE_COLORS[i + 1], n]), T);
     case 'landschaft': return swatches('Landschaften', BIOME_NAMES.slice(2).map((n, i) => [BIOME_COLORS[i + 2], n]), T);
     case 'tierwelt': return fauna?.length ? h('figure', { class: 'legend' }, h('figcaption', {}, 'Tierreiche'), rows(fauna, T), h('p', { class: 'hint' }, 'In jedem Reich leben eigene Tiere und Pflanzen, weil Meere, Gebirge und Wüsten sie lange getrennt haben. Tippe auf eine Stelle, um zu lesen, was dort lebt.')) : null;

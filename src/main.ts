@@ -15,7 +15,7 @@ import { chartDialog } from './ui/charts';
 import { choice, defaults, helpDialog, newWorldDialog, slider } from './ui/dialogs';
 import { age, h, icon, nf, onBack, setIcon, type Icon } from './ui/dom';
 import { BIOME_NAMES, ORE_NAMES } from './core/land';
-import { isStory, isTinted, layerNumber, legends, type Layer, type StoryLayer } from './ui/layers';
+import { contourText, isStory, isTinted, layerNumber, legends, type Layer, type StoryLayer } from './ui/layers';
 import { AREAS, HOME, areaOf, areaWithTool, areaWithView, toolInfo, type Era, type Tool } from './ui/areas';
 import { CityView } from './ui/cityview';
 import { Flight } from './ui/flight';
@@ -27,6 +27,7 @@ import { branchDialog } from './ui/branches';
 import { bookView } from './ui/book';
 import { GOODS } from './core/history/trade';
 import { epochAt, epochsOf } from './core/history/epochs';
+import { contourStep } from './view/contours';
 import { calendarDialog, eraText } from './ui/calendar';
 import { moonsDialog } from './ui/moons';
 import { exportDialog } from './ui/export';
@@ -421,6 +422,7 @@ function tick(now: number) {
   if (lit && (lit !== litKey || litAge !== A || changed)) { view.focus(cellsOf(s, A, st.mark!) ?? new Uint8Array(s.world.cells), marksSea(st.mark!.layer)); litKey = lit; litAge = A; }
   // Zeichen heben sich schon ab, wenn das Land darunter nur etwas matter wird
   target.focus = !lit ? 0 : isSign(st.mark) ? 0.5 : 1;
+  view.contour = st.layer === 'gelaende' && still && cam.mode !== 'relief' ? contourStep(cam.kmPerPx) : 0; document.querySelector('.hoehenlinien')?.replaceChildren(contourText(view.contour, cam.mode === 'relief'));
   view.fields = A && st.layer === 'landschaft' && natural() ? 1 : 0;
   if ((target.sun || target.dark || (view.fields && cam.scale > 1000)) && A !== litBy) { litBy = A; view.lights(townLights(s, A)); }
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;

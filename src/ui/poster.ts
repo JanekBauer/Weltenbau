@@ -1,5 +1,6 @@
 /** Die Welt oder ein Ausschnitt als großes Bild, wahlweise mit Spielraster für Rollenspielrunden. */
 import type { Session } from '../app/session';
+import { contourStep } from '../view/contours';
 import { download, fileName, setting } from '../app/storage';
 import type { Age } from '../core/history/types';
 import { RADIUS_KM } from '../core/sphere';
@@ -52,6 +53,7 @@ class Painter {
     view.layer = layerNumber(mix.ground); view.layerMix = s.nature ? 1 : 0; view.paintMix = story || tinted ? 1 : 0; view.paintTint = mix.tint;
     const look = STYLES[o.style]; view.fields = A && o.layer === 'landschaft' && !look.drawn && look.key !== 'nacht' ? 1 : 0;
     if (view.fields && this.lit !== A) { this.lit = A; view.lights(townLights(s, A)); }
+    view.contour = o.layer === 'gelaende' ? contourStep(6371 / p.scale * p.zoom) : 0;
     if (tinted) paintNature(view, s, o.layer, A, mix.bounds);
     if (story) paintStory(view, s, A, mix.fill as StoryLayer, -1, mix.bounds, mix.stripes);
     const vents = view.glyphs ? ventsFor(o.layer, o.style, cam) : 0;
