@@ -2,6 +2,7 @@ import { mulberry32 } from '../core/random';
 import { RADIUS_KM, type Sphere } from '../core/sphere';
 import { zonalTemp } from '../core/climate';
 import { RIVER, deltas } from '../core/rivers';
+import { Reef } from '../core/fish';
 import { waters } from '../core/waters';
 import type { Nature } from '../core/nature';
 import { R2D, add, cross, dot, eastNorth, fromLonLat, norm, scale, sub, type Vec3 } from '../core/vec';
@@ -11,7 +12,7 @@ import { STYLES } from './styles';
 import { glyphSheet } from './glyphs';
 import { Kit, Program, type CubeTarget, type FlatTarget, type Mesh, type Texture, type Uniforms } from './gl';
 import { woodFrag, woodSheet, woodVert } from './woods';
-import { STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, dyeFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
+import { STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, dyeFrag, reefFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
 export const SPACE = '#153243';
@@ -39,7 +40,7 @@ export class WorldRenderer {
   private net?: Mesh;
   private quad: Mesh;
   private grid: Mesh;
-  private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'screen' | 'sky' | 'copy' | 'cloud' | 'light' | 'lake' | 'dye', Program>;
+  private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'screen' | 'sky' | 'copy' | 'cloud' | 'light' | 'lake' | 'dye' | 'reef', Program>;
   /** Das Relief braucht eine eigene Fassung der ganzen Karte. Übersetzt wird sie erst, wenn jemand es ansieht. */
   private lifted?: { depth: Program; skin: Program };
   private signs?: { prog: Program; card: Mesh };
@@ -111,7 +112,7 @@ export class WorldRenderer {
     const make = (vert: string, frag: string) => new Program(gl, vert, frag);
     this.prog = {
       screen: make(screenVert, screenFrag), height: make(cubeVert, heightFrag), land: make(cubeVert, landFrag), paint: make(cubeVert, paintFrag), plate: make(cubeVert, plateFrag),
-      river: make(riverVert, riverFrag), sky: make(screenVert, skyFrag), copy: make(screenVert, copyFrag), cloud: make(screenVert, cloudFrag), light: make(riverVert, lightFrag), lake: make(riverVert, lakeFrag), dye: make(riverVert, dyeFrag),
+      river: make(riverVert, riverFrag), sky: make(screenVert, skyFrag), copy: make(screenVert, copyFrag), cloud: make(screenVert, cloudFrag), light: make(riverVert, lightFrag), lake: make(riverVert, lakeFrag), dye: make(riverVert, dyeFrag), reef: make(riverVert, reefFrag),
     };
     this.heightCube = kit.cube(size, true, true);
     this.plateCube = kit.cube(size, false); this.paintOn = kit.cube(size, false);
@@ -205,11 +206,11 @@ export class WorldRenderer {
     this.u.uSea = this.sea = W.sea;
     this.paintCube(this.heightCube, this.prog.height);
     this.platesFresh = this.landFresh = this.cloudFresh = false;
-    if (N?.rivers !== this.rivers) this.drawRivers(N?.rivers, fans, (c) => f.height[c] <= W.sea, N ? waters(S, f.height, W.sea, N) : undefined);
+    if (N?.rivers !== this.rivers) this.drawRivers(N?.rivers, fans, (c) => f.height[c] <= W.sea, N ? waters(S, f.height, W.sea, N) : undefined, N?.reef);
   }
 
   /** Malt jeden Fluss als weiches Band. Im Bild wird daraus eine Linie, die in jeder Vergrößerung scharf bleibt. */
-  private drawRivers(R?: Nature['rivers'], fans = new Map<number, number>(), sea = (_: number) => true, tone?: Uint8Array) {
+  private drawRivers(R?: Nature['rivers'], fans = new Map<number, number>(), sea = (_: number) => true, tone?: Uint8Array, reef?: Uint8Array) {
     this.rivers = R;
     const S = this.sphere!, km = S.spacingKm * 0.36, reach = km / RADIUS_KM, pos: number[] = [], side: number[] = [], dye: number[] = [], hue: number[] = [], strip = Math.min(1, 14 / km);
     if (R) {
@@ -272,12 +273,12 @@ export class WorldRenderer {
     gl.disable(gl.DEPTH_TEST);
     kit.drop(mesh);
     this.u.uRiverKm = mesh ? km : 0;
-    this.drawLakes(R, dye, hue);
+    this.drawLakes(R, dye, hue, reef);
   }
 
   /** Seen als Ellipsen. In steilem Gelände liegen sie lang und schmal im Tal, wie Seen aus der Eiszeit.
    *  Fließt ein großer See in den nächsten, wie in einem Grabenbruch, verbindet sie ein Streifen zu einem langen See. */
-  private drawLakes(R: Nature['rivers'] | undefined, dye: number[], hue: number[]) {
+  private drawLakes(R: Nature['rivers'] | undefined, dye: number[], hue: number[], reef?: Uint8Array) {
     const { kit } = this, { gl } = kit, S = this.sphere!, pos: number[] = [], side: number[] = [], big = (0.3 * 4 * Math.PI * RADIUS_KM ** 2) / S.n;
     const wide = (c: number) => { const long = 1.15 + 0.9 * ((c * 0.618034) % 1) ** 2; return [Math.sqrt((R!.pool[c] / Math.PI) * long), Math.sqrt(R!.pool[c] / Math.PI / long)]; };
     /** `b` unter null heißt: ein Streifen mit runden Enden statt einer Ellipse */
@@ -297,16 +298,23 @@ export class WorldRenderer {
       lay(at, u, v, 1.25 * size, 0.8 * size); for (let i = side.length - 24; i < side.length; i += 4) side[i + 2] = -side[i + 2];
     }
     const mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined, water = dye.length ? kit.mesh(new Float32Array(dye), 3, new Float32Array(hue)) : undefined;
+    const spot: number[] = [], kind: number[] = [];
+    for (let c = 0; reef && c < S.n; c++) if (reef[c]) {
+      const at = S.at(c), [e, n] = eastNorth(at), ring = reef[c] === Reef.Atoll, r = ring ? 45 / RADIUS_KM : (1.15 * S.spacingKm) / RADIUS_KM;
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { spot.push(...add(at, add(scale(e, x * r), scale(n, y * r)))); kind.push(x, y, ring ? 1 : 0, 0); }
+    }
+    const corals = spot.length ? kit.mesh(new Float32Array(spot), 3, new Float32Array(kind)) : undefined;
     // Überdecken sich zwei Seen, zählt das nähere Ufer
     gl.enable(gl.BLEND); gl.blendEquation(gl.MAX);
     this.lakeCube.faces.forEach((f, face) => {
       kit.target(f, this.lakeCube.size, this.lakeCube.size); gl.clear(gl.COLOR_BUFFER_BIT);
       if (mesh) { this.u.uFace = face; this.prog.lake.use(this.u); kit.draw(mesh); }
+      if (corals) { this.u.uFace = face; this.prog.reef.use(this.u); kit.draw(corals); }
       // Im blauen Kanal steht die Farbe des Flusswassers, siehe `Water`
       if (water) { gl.disable(gl.BLEND); gl.colorMask(false, false, true, false); this.u.uFace = face; this.prog.dye.use(this.u); kit.draw(water); gl.colorMask(true, true, true, true); gl.enable(gl.BLEND); }
     });
     gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
-    kit.drop(mesh); kit.drop(water);
+    kit.drop(mesh); kit.drop(water); kit.drop(corals);
   }
 
   /** Städte als Lichter für die Nachtseite, `size` von 0 bis 1 */

@@ -9,6 +9,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 ## Was schon geht
 
 - Welten erzeugen: ein Urkontinent, der wie Pangaea zerbricht, einzelne Kontinente oder Inseln, mit einstellbarem Landanteil, Plattenzahl, Gebirgshöhe und Vorgeschichte
+- Korallenriffe mit Lagunen, Atolle, Sandmeere und Kieswüsten, Savannen mit Bauminseln
 - Gebirge mit Graten, bewaldeten Tälern und Gletscherzungen, auf der Regenseite grün und grau, im Regenschatten rötlich und kahl
 - Flüsse in der Farbe ihrer Herkunft: Schwarzwasser aus Mooren, milchig vom Gletscher, braun aus trockenem Land, klar aus dem Wald
 - Meeresströmungen aus dem Wind berechnet, mit warmen und kalten Strömen als Linien, dazu Tiefenzonen und Salzgehalt
