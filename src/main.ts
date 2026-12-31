@@ -19,8 +19,9 @@ import { isStory, layerNumber, legend, type Layer } from './ui/layers';
 import { AREAS, HOME, areaOf, areaWithTool, areaWithView, toolInfo, type Era, type Tool } from './ui/areas';
 import { CityView } from './ui/cityview';
 import { Flight } from './ui/flight';
+import { FATE_EARTH } from './ui/fatetexts';
 import { JourneyPage, type Trip } from './ui/journey';
-import { FATES, fate, whyNot, type Fate } from './core/history/fate';
+import { FATES, REACH, fate, foresee, whyNot, type Fate } from './core/history/fate';
 import { NotePage } from './ui/notes';
 import { branchDialog } from './ui/branches';
 import { bookView } from './ui/book';
@@ -179,9 +180,20 @@ const UNDER = -3;
 const newOf = (race: number) => -10 - race;
 const omen = h('select', { 'aria-label': 'Was geschehen soll', onchange: () => { st.fate = omen.value as Fate; omen.blur(); layout(); } },
   ...[false, true].map((good) => h('optgroup', { label: good ? 'Glück' : 'Unglück' }, ...FATES.filter((f) => f.good === good).map((f) => h('option', { value: f.id }, f.name)))));
-const omenText = h('p', { class: 'hint' });
+const omenText = h('p', { class: 'hint' }), omenEarth = h('p', { class: 'hint' }), omenHere = h('p', { class: 'omenhere', 'aria-live': 'polite' });
+/** Unter der Maus steht, wen es dort träfe. Gerechnet wird höchstens alle 80 ms und nur in einer neuen Zelle. */
+let omenAt = '', omenTimer = 0;
+function showOmen() {
+  clearTimeout(omenTimer);
+  omenTimer = window.setTimeout(() => {
+    const A = s.age, G = s.ground, d = st.tool === 'schicksal' && st.hover && cam.toDir(st.hover.x, st.hover.y), cell = d ? s.sphere.locate(...d) : -1, key = `${cell}/${st.fate}/${A?.year}`;
+    if (key === omenAt) return;
+    omenAt = key;
+    omenHere.textContent = A && G && cell >= 0 && s.busy === 'nein' ? plain(A, foresee(A, G, st.fate, cell)) : '';
+  }, 80);
+}
 const toolHint = h('p', { class: 'hint' });
-const options = h('div', { class: 'brush' }, stuff, ore, whose, size.el, strength.el, omen, omenText, toolHint, h('button', { type: 'button', class: 'toggle', onclick: () => setTool(areaOf(st.area).rest ?? 'ansehen') }, 'Fertig'));
+const options = h('div', { class: 'brush' }, stuff, ore, whose, size.el, strength.el, omen, omenText, omenHere, omenEarth, toolHint, h('button', { type: 'button', class: 'toggle', onclick: () => setTool(areaOf(st.area).rest ?? 'ansehen') }, 'Fertig'));
 const drawer = new Drawer({ view: (l) => setLayer(l), tool: (t) => setTool(t === st.tool ? 'ansehen' : t), close: () => { st.open = false; setTool('ansehen'); } }, options);
 
 const play = h('button', { type: 'button', class: 'play', onclick: () => playOrStop() }, icon('start'), h('span', {}, 'Weiterlaufen'));
@@ -429,9 +441,10 @@ function tick(now: number) {
 
 function brushRing() {
   const plate = placing();
-  if (!painting() && !plate) return null;
+  const reach = st.tool === 'schicksal' && s.age ? REACH[st.fate]?.[0] : undefined;
+  if (!painting() && !plate && !(reach && st.hover)) return null;
   const at = stroke ?? st.hover ?? (ringUntil > performance.now() ? { x: cam.cx, y: cam.cy } : null);
-  return at && { x: at.x, y: at.y, km: plate?.km ?? st.km, value: '' };
+  return at && { x: at.x, y: at.y, km: reach ?? plate?.km ?? st.km, value: '' };
 }
 let ringUntil = 0;
 function showBrush() { ringUntil = performance.now() + 900; redraw(); setTimeout(redraw, 950); }
@@ -571,7 +584,8 @@ function layout() {
   const fateful = st.tool === 'schicksal', info = toolInfo(st.tool);
   options.hidden = !info && !platePaint();
   drawer.el.classList.toggle('editing', !options.hidden && st.tool !== 'reise');
-  omen.hidden = omenText.hidden = !fateful;
+  omen.hidden = omenText.hidden = omenEarth.hidden = omenHere.hidden = !fateful;
+  omenEarth.textContent = FATE_EARTH[st.fate]; showOmen();
   omenText.textContent = FATES.find((f) => f.id === st.fate)!.hint;
   toolHint.textContent = info?.hint ?? ''; toolHint.hidden = !info?.hint;
   AREAS.forEach((a, i) => { areaButtons[i].hidden = a.era !== st.era; });
@@ -1137,7 +1151,8 @@ const input = new Input(over, {
   hover(x, y, on) {
     st.hover = on ? { x, y } : null;
     over.style.cursor = on && st.era === 'voelker' && s.age && st.tool === 'ansehen' && (storyMap.hit(x, y, 9) || (st.layer === 'handel' && storyMap.wayAt(x, y, 6) >= 0)) || on && st.tool === 'ansehen' && (overlay.noteAt(x, y, 2) >= 0 || placeMap.hit(x, y, 2) >= 0) ? 'pointer' : '';
-    if (painting() || placing()) redraw();
+    if (painting() || placing() || st.tool === 'schicksal') redraw();
+    if (st.tool === 'schicksal') showOmen();
   },
   undo() { if (s.canUndo) { s.undo(); say('Rückgängig gemacht.', 1600); } },
   redo() { if (s.canRedo) { s.redo(); say('Wiederhergestellt.', 1600); } },
