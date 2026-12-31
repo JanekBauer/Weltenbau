@@ -15,7 +15,7 @@ import { chartDialog } from './ui/charts';
 import { choice, defaults, helpDialog, newWorldDialog, slider } from './ui/dialogs';
 import { age, h, icon, nf, onBack, setIcon, type Icon } from './ui/dom';
 import { BIOME_NAMES, ORE_NAMES } from './core/land';
-import { isStory, layerNumber, legend, type Layer } from './ui/layers';
+import { isStory, isTinted, layerNumber, legend, type Layer } from './ui/layers';
 import { AREAS, HOME, areaOf, areaWithTool, areaWithView, toolInfo, type Era, type Tool } from './ui/areas';
 import { CityView } from './ui/cityview';
 import { Flight } from './ui/flight';
@@ -43,7 +43,7 @@ import { PlacePage, placeAt, placesOf } from './ui/places';
 import { ARTS } from './core/history/lore';
 import { relicTrail } from './ui/relictexts';
 import { wayOf } from './ui/ways';
-import { StoryMap, townLights, paintStory } from './ui/storymap';
+import { StoryMap, townLights, paintNature, paintStory } from './ui/storymap';
 import { STYLES, styleIndex } from './view/styles';
 import { StoryPanel } from './ui/storypanel';
 import { DeskWindow } from './ui/desk';
@@ -387,7 +387,9 @@ function tick(now: number) {
   const art = A && st.page?.kind === 'kunst' ? st.page.id : -1, painted = paintedLayer();
   if (`${art} ${painted}` !== paintedKey) { paintedKey = `${art} ${painted}`; storyDirty = true; }
   if (storyDirty && A && isStory(painted)) { paintStory(view, s, A, painted, art); storyDirty = false; }
-  target.paint = A && isStory(painted) ? 1 : 0;
+  const tinted = isTinted(painted) && !!s.nature && still;
+  if (storyDirty && tinted) { paintNature(view, s); storyDirty = false; }
+  target.paint = (A && isStory(painted)) || tinted ? 1 : 0;
   view.fields = A && st.layer === 'landschaft' && natural() ? 1 : 0;
   if ((target.sun || target.dark || (view.fields && cam.scale > 1000)) && A !== litBy) { litBy = A; view.lights(townLights(s, A)); }
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
@@ -401,7 +403,7 @@ function tick(now: number) {
   }
   // Ebenenwechsel: erst ausblenden, dann die neue Ebene einblenden
   // Landschaft folgt den Platten nicht schnell genug, solange sie wandern, zeigt die Karte deshalb das Gelände
-  const layer = layerNumber((painted === 'landschaft' || isStory(painted)) && (!still || !s.nature) ? 'gelaende' : painted);
+  const layer = layerNumber((painted === 'landschaft' || isStory(painted) || isTinted(painted)) && (!still || !s.nature) ? 'gelaende' : painted);
   if (view.layer !== layer && (view.layerMix <= 0 || layer > 0)) view.layer = layer || view.layer;
   target.layer = layer ? 1 : 0;
   // Sonne, Nacht und Wolken gibt es nur beim bloßen Ansehen der Landschaft, sonst verdecken sie, worum es geht

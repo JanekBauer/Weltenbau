@@ -1,3 +1,5 @@
+import { ROCK_NAMES, Rock } from '../core/rocks';
+import { ROCK_COLORS } from './rocktexts';
 import type { Session } from '../app/session';
 import { BIOME_NAMES, Biome, ORE_NAMES } from '../core/land';
 import { TROOPS } from '../core/history/troops';
@@ -82,6 +84,10 @@ export const TOPICS: Topic[] = [
   { key: 'landschaft', group: 'Erde', name: 'Landschaften', table: (s) => {
     const a = areas(s, s.nature?.land.biome ?? [], (c) => s.nature!.land.biome[c] > 1);
     return { title: 'Landschaften nach Fläche', unit: 'km²', parts: BIOME_NAMES.slice(2).map((name, i) => ({ name, color: i + 2 === Biome.Eis ? '#c3d3da' : BIOME_COLORS[i + 2], value: a[i + 2] ?? 0 })) };
+  } },
+  { key: 'gestein', group: 'Erde', name: 'Gesteine', table: (s) => {
+    const a = areas(s, s.nature?.land.rock ?? [], (c) => s.nature!.land.rock[c] > 0);
+    return { title: 'Gesteine nach Fläche', unit: 'km²', parts: ROCK_NAMES.slice(1).map((name, i) => ({ name, color: i + 1 === Rock.Salz ? '#b9c6c8' : ROCK_COLORS[i + 1], value: a[i + 1] ?? 0 })) };
   } },
   { key: 'klima', group: 'Erde', name: 'Klimazonen', table: (s) => {
     const a = areas(s, s.nature?.climate.zone ?? [], (c) => s.nature!.climate.zone[c] > 0);

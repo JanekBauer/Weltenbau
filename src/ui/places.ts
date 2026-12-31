@@ -1,4 +1,6 @@
 /** Seiten für Flüsse, Gebirge, Meere und alles andere, was die Natur hervorbringt und einen Namen trägt. */
+import { ROCK_NAMES } from '../core/rocks';
+import { rockShare } from './rocktexts';
 import type { Session } from '../app/session';
 import { alive, type Age } from '../core/history/types';
 import { Zone } from '../core/climate';
@@ -77,6 +79,7 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     facts.push(['Höchster Gipfel', `${tens(H(top))} m`]);
     if (alike(PEAKS, H(top), 'hoch')) facts.push(['Zum Vergleich', alike(PEAKS, H(top), 'hoch')]);
     facts.push(['Länge', p.length ? `${about(p.length)} km` : 'unter 300 km'], ['Fläche', km2(p.area)]);
+    facts.push(['Gestein', rockShare(N.land.rock, p.cells).map((x) => `${ROCK_NAMES[x.rock]} (${Math.round(x.share * 100)} %)`).join(', ')]);
     if (springs.length) facts.push(['Hier entspringen', stack(longest(springs))]);
     if (fire.length) facts.push(['Vulkane', nf.format(fire.length)]);
     text.push(why(w, top));

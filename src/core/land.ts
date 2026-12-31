@@ -1,6 +1,7 @@
 import { LAPSE, Zone, zoneOf, type Climate } from './climate';
 import { hashStr, makeNoise, mulberry32 } from './random';
 import { RIVER, type Rivers } from './rivers';
+import { buildRocks } from './rocks';
 import type { Sphere } from './sphere';
 import { clamp, smooth } from './vec';
 import { findVolcanoes } from './volcanoes';
@@ -29,6 +30,8 @@ export interface Land {
   ore: Uint8Array;
   /** Werte von `Volcano`, 0 = keiner */
   volcano: Uint8Array;
+  /** Gestein an der Oberfläche, Werte von `Rock` */
+  rock: Uint8Array;
 }
 
 /** 1 für jede Zelle, die höchstens so viele km von einer markierten entfernt liegt */
@@ -119,5 +122,5 @@ export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'cause
     }
   }
   for (let c = 0; c < n; c++) if (f.ore[c]) ore[c] = f.ore[c] === Ore.Keins || biome[c] <= Biome.Meer ? 0 : f.ore[c];
-  return { biome, fertile, ore, volcano };
+  return { biome, fertile, ore, volcano, rock: buildRocks(S, f, sea, seed, k, r, volcano) };
 }

@@ -13,6 +13,8 @@ import type { StoryPanel } from './storypanel';
 import { rich, type Open, type Ref } from './storytext';
 import { slider } from './dialogs';
 import { handSection } from './hand';
+import { ROCK_NAMES } from '../core/rocks';
+import { rockText, section } from './rocktexts';
 import { heightLike } from './earthtexts';
 import { PlatePage, type PlateActions, type PlateState } from './plates';
 import { ZONE_NAMES, natureText, climateFacts, climateWhy, coords, eventText, plateName, terrain, why } from './describe';
@@ -135,6 +137,8 @@ export class Panel {
       ...this.dwellers(st, c),
       ...this.mine(st, c),
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
+      ...(this.s.nature?.land.rock[c] ? [h('h3', {}, `Gestein: ${ROCK_NAMES[this.s.nature.land.rock[c]]}`), h('p', {}, rockText(S, w, this.s.nature, c))] : []),
+      ...(this.s.nature ? [section(S, w, this.s.nature, st.place, (p) => plateName(w, p))] : []),
       ...(nature ? [h('h3', {}, land ? 'Natur' : 'Im Meer'), h('p', {}, nature)] : []),
       ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), h('p', {}, climateWhy(w, k, toLonLat(st.place)[1] * R2D, c))] : []),
       h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.addNote(st.place!) }, 'Notiz hier setzen'),
