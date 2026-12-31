@@ -5,14 +5,15 @@
 import { Biome } from './land';
 import type { Nature } from './nature';
 import { RIVER } from './rivers';
+import { findShapes } from './shapes';
 import { RADIUS_KM, type Sphere } from './sphere';
 import { add, cross, dot, eastNorth, norm, scale, sub, type Vec3 } from './vec';
 import type { World } from './world';
 
 /** Arten. Die Nummern stehen in Weltdateien: nur hinten anfügen. */
-export const PlaceKind = { Kontinent: 0, Insel: 1, Ozean: 2, Meer: 3, See: 4, Fluss: 5, Gebirge: 6, Wueste: 7, Wald: 8, Sumpf: 9, Vulkan: 10 } as const;
-export const PLACE_WORDS = ['Kontinent', 'Insel', 'Ozean', 'Meer', 'See', 'Fluss', 'Gebirge', 'Wüste', 'Wald', 'Sumpfland', 'Vulkan'];
-export const isWater = (kind: number) => kind >= PlaceKind.Ozean && kind <= PlaceKind.Fluss;
+export const PlaceKind = { Kontinent: 0, Insel: 1, Ozean: 2, Meer: 3, See: 4, Fluss: 5, Gebirge: 6, Wueste: 7, Wald: 8, Sumpf: 9, Vulkan: 10, Halbinsel: 11, Bucht: 12, Meerenge: 13, Landenge: 14, Hochebene: 15, Tiefebene: 16, Inselgruppe: 17 } as const;
+export const PLACE_WORDS = ['Kontinent', 'Insel', 'Ozean', 'Meer', 'See', 'Fluss', 'Gebirge', 'Wüste', 'Wald', 'Sumpfland', 'Vulkan', 'Halbinsel', 'Bucht', 'Meerenge', 'Landenge', 'Hochebene', 'Tiefebene', 'Inselgruppe'];
+export const isWater = (kind: number) => (kind >= PlaceKind.Ozean && kind <= PlaceKind.Fluss) || kind === PlaceKind.Bucht || kind === PlaceKind.Meerenge;
 
 export interface Place {
   /** Art und bezeichnende Zelle in einer Zahl: Mündung, höchster Gipfel, tiefste Mitte */
@@ -27,6 +28,8 @@ export interface Place {
   area: number;
   /** Länge der Linie in km */
   length: number;
+  /** Engen: schmalste Stelle in km. Halbinseln und Buchten: Breite am Ansatz. Inselgruppen: Zahl der Inseln */
+  width: number;
   /** Zellen, bei Flüssen von der Quelle zur Mündung */
   cells: number[];
   /** Fluss: Nummer des Orts, in den er mündet, sonst -1 */
@@ -37,6 +40,8 @@ export interface Places {
   byId: Map<number, Place>;
   /** Alle Orte, zu denen eine Zelle gehört, vom kleinsten zum größten */
   of(c: number): Place[];
+  /** Grenze eines Orts gegen Gleiches, Land gegen Land oder Wasser gegen Wasser, als Linien. Küsten sieht man ohnehin. */
+  rim(p: Place): Vec3[][];
 }
 /** Von Hand vergebener Name. Er gilt für den nächsten Ort derselben Art, auch wenn sich das Land etwas verschiebt. */
 export interface Named { kind: number; at: Vec3; name: string }
@@ -51,7 +56,7 @@ const LEAST = { continent: 2.5e6, island: 6000, lake: 1500, range: 50000, desert
 export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): Places {
   const { n, off, nb } = S, H = W.f.height, sea = W.sea, one = (4 * Math.PI * RADIUS_KM ** 2) / n, list: Place[] = [], mine: Place[][] = Array.from({ length: n });
   const put = (kind: number, cell: number, cells: number[], more: Partial<Place> = {}) => {
-    const p: Place = { id: placeId(kind, cell), kind, cell, cells, area: cells.length * one, at: S.at(cell), path: [], length: 0, into: -1, ...more };
+    const p: Place = { id: placeId(kind, cell), kind, cell, cells, area: cells.length * one, at: S.at(cell), path: [], length: 0, width: 0, into: -1, ...more };
     list.push(p);
     for (const c of cells) (mine[c] ??= []).push(p);
     return p;
@@ -87,10 +92,11 @@ export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): P
   const top = (cells: number[]) => cells.reduce((a, b) => (H[b] > H[a] ? b : a));
   /** Zelle, die der Mitte am nächsten liegt */
   const heart = (cells: number[]) => { const m = norm(cells.reduce<Vec3>((a, c) => add(a, S.at(c)), [0, 0, 0])); return cells.reduce((a, b) => (dot(S.at(b), m) > dot(S.at(a), m) ? b : a)); };
-  const blob = (kind: number, cell: number, cells: number[]) => { const path = axis(S, cells); put(kind, cell, cells, { at: path.length ? path[path.length >> 1] : S.at(heart(cells)), path, length: path.length ? far(path[0], path[path.length - 1]) : 0 }); };
+  const blob = (kind: number, cell: number, cells: number[], width = 0) => { const path = axis(S, cells); put(kind, cell, cells, { at: path.length ? path[path.length >> 1] : S.at(heart(cells)), path, length: path.length ? far(path[0], path[path.length - 1]) : 0, width }); };
 
   // Land: Kontinente und Inseln
-  for (const p of parts((c) => (H[c] > sea ? 0 : -1))) if (p.length * one >= LEAST.island) blob(p.length * one >= LEAST.continent ? PlaceKind.Kontinent : PlaceKind.Insel, heart(p), p);
+  const grounds = parts((c) => (H[c] > sea ? 0 : -1));
+  for (const p of grounds) if (p.length * one >= LEAST.island) blob(p.length * one >= LEAST.continent ? PlaceKind.Kontinent : PlaceKind.Insel, heart(p), p);
 
   // Wasser: Seen am Stück. Meere sind meist alle verbunden, deshalb zählt jede weite, offene Mitte als eigenes Becken.
   const dist = new Int32Array(n).fill(-1), line: number[] = [];
@@ -140,8 +146,33 @@ export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): P
   for (const p of stems) { const d = to[p.cell]; const t = d < 0 ? undefined : stem.get(d) ?? mine[d]?.find((x) => isWater(x.kind)); if (t && t !== p) p.into = t.id; }
 
   for (let c = 0; c < n; c++) if (N.land.volcano[c]) put(PlaceKind.Vulkan, c, [c], { area: 0 });
+  // Formen kommen zuletzt, damit die Namen aller anderen Orte bleiben, wie sie sind
+  const kinds = { halbinsel: PlaceKind.Halbinsel, bucht: PlaceKind.Bucht, enge: PlaceKind.Meerenge, landenge: PlaceKind.Landenge, hoch: PlaceKind.Hochebene, tief: PlaceKind.Tiefebene, inseln: PlaceKind.Inselgruppe };
+  findShapes(S, H, sea, N.rivers.lake, grounds.filter((p) => p.length * one < 400000), (kind, cell, cells, width) => {
+    // Ein Randmeer mit eigenem Namen ist keine Bucht
+    if (kind === 'bucht' && list.some((q) => q.kind === PlaceKind.Meer && mine[cell]?.includes(q) && q.cells.length < cells.length * 1.6)) return;
+    blob(kinds[kind], cell, cells, width);
+  });
   const byId = new Map(list.map((p) => [p.id, p])), rank = (p: Place) => (p.kind === PlaceKind.Fluss ? 1 : p.cells.length + (p.kind === PlaceKind.Vulkan ? 0 : 1));
-  return { list, byId, of: (c) => [...(mine[c] ?? [])].sort((a, b) => rank(a) - rank(b)) };
+  const rim = (p: Place) => outline(S, new Set(p.cells), (a, b) => H[a] > sea === H[b] > sea);
+  return { list, byId, rim, of: (c) => [...(mine[c] ?? [])].sort((a, b) => rank(a) - rank(b)) };
+}
+
+/** Linien zwischen den Zellen eines Gebiets und den Nachbarn, für die `counts` gilt. Ecken sind die Mitten der Dreiecke. */
+export function outline(S: Sphere, mine: Set<number>, counts: (inside: number, outside: number) => boolean): Vec3[][] {
+  const { off, nb } = S, ends = new Map<string, string[]>(), at = new Map<string, Vec3>(), hang = (a: string, b: string) => { const l = ends.get(a); if (l) l.push(b); else ends.set(a, [b]); };
+  for (const c of mine) {
+    const near = new Set(nb.subarray(off[c], off[c + 1]));
+    for (const m of near) if (!mine.has(m) && counts(c, m)) {
+      const both: string[] = [];
+      for (let q = off[m]; q < off[m + 1]; q++) { const o = nb[q]; if (near.has(o) && both.length < 2) { const k = [c, m, o].sort((a, b) => a - b).join(); both.push(k); if (!at.has(k)) at.set(k, norm(add(add(S.at(c), S.at(m)), S.at(o)))); } }
+      if (both.length === 2) { hang(both[0], both[1]); hang(both[1], both[0]); }
+    }
+  }
+  const out: Vec3[][] = [], take = (a: string) => { const b = ends.get(a)?.pop(); if (b === undefined) return; const l = ends.get(b)!; l.splice(l.indexOf(a), 1); return b; };
+  // Erst die offenen Linien von ihrem Ende her, dann die geschlossenen Ringe
+  for (const open of [true, false]) for (const k of ends.keys()) while (ends.get(k)!.length && (!open || ends.get(k)!.length === 1)) { const line = [at.get(k)!]; for (let b = take(k); b !== undefined; b = take(b)) line.push(at.get(b)!); out.push(line); }
+  return out;
 }
 
 /** Längsachse eines Gebiets als sanft gebogene Linie aus fünf Punkten, von Westen nach Osten */

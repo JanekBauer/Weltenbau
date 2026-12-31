@@ -6,10 +6,11 @@ import { alive, type Age } from '../core/history/types';
 import { Zone } from '../core/climate';
 import { Biome } from '../core/land';
 import { namePlaces, type PlaceNames } from '../core/placenames';
-import { PLACE_WORDS, PlaceKind as K, findPlaces, type Place, type Places } from '../core/places';
+import { PLACE_WORDS, PlaceKind as K, findPlaces, isWater, type Place, type Places } from '../core/places';
 import { hashStr } from '../core/random';
 import { R2D, toLonLat, type Vec3 } from '../core/vec';
 import { Volcano } from '../core/volcanoes';
+import { continentHeight, shapeText } from './shapetexts';
 import { climateWhy, coords, why } from './describe';
 import { h, icon, nf } from './dom';
 import { names as listed, type Open } from './storytext';
@@ -30,7 +31,7 @@ export function placesOf(s: Session): Atlasse | null {
 }
 export const unnamed = (p: Place) => `${PLACE_WORDS[p.kind]} ohne Namen`;
 export const titleOf = (A: Atlasse, p: Place) => A.names.get(p.id) ?? unnamed(p);
-export const PLACE_TONES = ['#8a7a55', '#8a7a55', '#2f6f94', '#2f7fa3', '#3d92b3', '#2f7fa3', '#7a4a2a', '#c99a3f', '#3b7a48', '#5a7d5f', '#b4452a'];
+export const PLACE_TONES = ['#8a7a55', '#8a7a55', '#2f6f94', '#2f7fa3', '#3d92b3', '#2f7fa3', '#7a4a2a', '#c99a3f', '#3b7a48', '#5a7d5f', '#b4452a', '#8a7a55', '#2f7fa3', '#2f7fa3', '#8a7a55', '#9a6b45', '#8c9a4a', '#8a7a55'];
 
 /* ---------- Vergleiche mit der Erde ---------- */
 
@@ -92,6 +93,7 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     size(SEAS);
     facts.push(['Mittlere Tiefe', `${tens(usual)} m`], ['Tiefste Stelle', `${tens(deep)} m`]);
     if (into.length) facts.push(['Zuflüsse', stack(longest(into, 5))]);
+    for (const [kind, word] of [[K.Bucht, 'Buchten'], [K.Meerenge, 'Meerengen']]) { const l = L.places.list.filter((q) => q.kind === kind && q.cells.some((c) => mine.has(c))).sort((a, b) => b.area - a.area).slice(0, 5); if (l.length) facts.push([word as string, stack(l)]); }
     text.push(shelf > 0.5 ? 'Der größte Teil ist Flachmeer. Hier liegt der Rand eines Kontinents unter Wasser. Licht erreicht oft den Grund, deshalb sind solche Meere reich an Fischen.' : usual > 3000 ? 'Der Boden besteht aus schwerem Gestein, das an Rücken in der Mitte der Ozeane entsteht und beim Abkühlen immer tiefer sinkt.' : 'Flache Ränder und tiefe Becken wechseln sich ab.');
     if (deep > 7000) text.push('An der tiefsten Stelle taucht eine Platte unter eine andere ab und zieht den Meeresboden mit.');
   } else if (p.kind === K.See) {
@@ -113,10 +115,17 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     const on = N.land.volcano[p.cell] === Volcano.Aktiv;
     facts.push(['Höhe', `${tens(H(p.cell))} m`], ['Zustand', on ? 'aktiv' : 'erloschen']);
     text.push(why(w, p.cell));
+  } else if (p.kind >= K.Halbinsel) {
+    const t = shapeText(s, L, p);
+    for (const [a, b] of t.facts) facts.push([a, typeof b === 'string' ? b : stack(b)]);
+    if (p.kind === K.Bucht) { const mouths = longest(rivers.filter((q) => mine.has(N.rivers.to[q.cell])), 5); if (mouths.length) facts.push(['Zuflüsse', stack(mouths)]); }
+    text.push(...t.text);
   } else {
     size(LANDS);
     facts.push(['Höchster Punkt', `${tens(H(top))} m`]);
     const range = L.places.list.filter((q) => q.kind === K.Gebirge && mine.has(q.cell)), run = longest(rivers.filter((q) => mine.has(q.cells[0])), 3);
+    if (p.kind === K.Kontinent) { const m = mean(H); facts.push(['Mittlere Höhe', `${tens(m)} m`]); text.push(continentHeight(m)); }
+    for (const [kind, word] of [[K.Halbinsel, 'Halbinseln'], [K.Hochebene, 'Hochebenen'], [K.Tiefebene, 'Tiefebenen']]) { const l = L.places.list.filter((q) => q.kind === kind && mine.has(q.cells[0])).sort((a, b) => b.area - a.area).slice(0, 4); if (l.length) facts.push([word as string, stack(l)]); }
     if (range.length) facts.push(['Gebirge', stack(longest(range, 3))]);
     if (run.length) facts.push(['Längste Flüsse', stack(run)]);
     text.push(p.kind === K.Insel ? why(w, p.cell) : 'Kontinente bestehen aus leichterem Gestein als der Meeresboden. Sie tauchen nicht ab, sondern treiben mit ihren Platten, zerbrechen und stoßen wieder zusammen.');
@@ -124,7 +133,7 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
   // Wer hier lebt: Städte am Fluss, an der Küste oder im Gebiet
   const A = s.age;
   if (A) {
-    const water = p.kind === K.Ozean || p.kind === K.Meer || p.kind === K.See, by = (c: number) => { if (mine.has(c)) return true; if (water || p.kind === K.Vulkan) for (let q = S.off[c]; q < S.off[c + 1]; q++) if (mine.has(S.nb[q])) return true; return false; };
+    const water = isWater(p.kind) && p.kind !== K.Fluss, by = (c: number) => { if (mine.has(c)) return true; if (water || p.kind === K.Vulkan) for (let q = S.off[c]; q < S.off[c + 1]; q++) if (mine.has(S.nb[q])) return true; return false; };
     const towns = A.cities.filter((c) => alive(c) && by(c.cell)).sort((a, b) => b.pop - a.pop), lands = [...new Set((water ? towns.map((c) => c.realm) : p.cells.map((c) => A.owner[c])))].map((i) => A.realms[i]).filter((r) => r && alive(r)).sort((a, b) => b.pop - a.pop);
     const some = <T extends { id: number; name: string }>(l: T[], kind: 'stadt' | 'reich') => h('span', { class: 'stack' }, ...l.slice(0, 5).map((x) => h('button', { type: 'button', class: 'ref', onclick: () => open({ kind, id: x.id }) }, x.name)), l.length > 5 ? h('span', {}, `und ${nf.format(l.length - 5)} weitere`) : '');
     if (towns.length) facts.push([water ? 'Städte am Ufer' : p.kind === K.Fluss ? 'Städte am Fluss' : p.kind === K.Vulkan ? 'Städte am Fuß' : 'Größte Städte', some(towns, 'stadt')]);
@@ -174,6 +183,9 @@ export function placeLines(L: Atlasse, height: (c: number) => number): string[] 
   if (sea.length) out.push(`Um sie herum liegen die Weltmeere: ${say(sea)}.`);
   if (run.length) out.push(`Der längste Fluss heißt ${L.names.get(run[0].id)} und ist rund ${about(run[0].length)} km lang${run.length > 1 ? `. Weitere große Flüsse sind ${say(run.slice(1))}` : ''}.`);
   if (hills.length) out.push(`Die höchsten Gipfel ragen in diesen Gebirgen auf: ${say(hills)}.`);
+  const arms = greatest(L, [K.Halbinsel], 3), bays = greatest(L, [K.Bucht], 2), gates = greatest(L, [K.Meerenge], 3);
+  if (arms.length) out.push(`Weit ins Meer ragen die Halbinseln ${say(arms)}${bays.length ? `, tief ins Land reicht das Wasser hier: ${say(bays)}` : ''}.`);
+  if (gates.length) out.push(`Wer von einem Meer ins andere will, fährt durch Engen wie diese: ${say(gates)}.`);
   if (dry.length) out.push(`Die größten Wüsten sind ${say(dry)}.`);
   return out;
 }

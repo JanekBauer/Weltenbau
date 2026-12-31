@@ -21,6 +21,13 @@ const LOOKS: Record<number, Look> = {
   [K.Wald]: { size: 12, most: 16, wide: 0.4, tone: ['#23482c', '#bfe0b8'], weight: 500, rank: 1.5 },
   [K.Sumpf]: { size: 12, most: 15, wide: 0.4, tone: ['#2f4b3c', '#bfe0c8'], weight: 500, rank: 1 },
   [K.Insel]: { size: 12, most: 16, wide: 0.3, tone: ['#3a3224', '#efe7d2'], weight: 700, rank: 2.2 },
+  [K.Halbinsel]: { size: 13, most: 18, wide: 0.5, tone: ['#3a3224', '#efe7d2'], weight: 700, rank: 2.6 },
+  [K.Bucht]: { size: 13, most: 17, wide: 0.3, tone: ['#1d4f68', '#a9d3e6'], weight: 500, rank: 3 },
+  [K.Meerenge]: { size: 11, most: 14, wide: 0.1, tone: ['#1d4f68', '#a9d3e6'], weight: 500, rank: 2 },
+  [K.Landenge]: { size: 11, most: 14, wide: 0.1, tone: ['#3a3224', '#efe7d2'], weight: 700, rank: 2 },
+  [K.Hochebene]: { size: 13, most: 18, wide: 0.7, tone: ['#6b4524', '#ecd0b0'], weight: 500, rank: 2.4 },
+  [K.Tiefebene]: { size: 13, most: 18, wide: 0.7, tone: ['#4b5a28', '#dbe3b4'], weight: 500, rank: 2.1 },
+  [K.Inselgruppe]: { size: 13, most: 17, wide: 0.6, tone: ['#3a3224', '#efe7d2'], weight: 700, rank: 2.4 },
   [K.Vulkan]: { size: 11, most: 13, wide: 0, tone: ['#8a2a14', '#ffb59c'], weight: 700, rank: 0.5 },
 };
 const FACE = 'Alegreya, Georgia, serif';
@@ -35,7 +42,7 @@ export class PlaceMap {
     this.spots = [];
     if (!A) return;
     const { g, cam } = this, near = cam.kmPerPx, look = STYLES[o.style], night = look.key === 'nacht' || !!o.dark, boxes = [...o.taken], chosen = A.places.byId.get(o.chosen ?? -1);
-    if (chosen?.kind === K.Fluss) this.course(chosen, look.mark, look.halo);
+    if (chosen) this.course(chosen.kind === K.Fluss ? [chosen.path] : chosen.kind === K.Vulkan ? [] : this.rim(A, chosen), look.mark, look.halo, chosen.kind !== K.Fluss);
     if (o.show === 'nichts') return;
     g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     const list = this.order(A).filter(({ p, reach }) => reach / near > (p.kind === K.Wald ? 150 : p.kind === K.Fluss ? 90 : 26) && (o.show === 'alles' || (isWater(p.kind) && p.kind !== K.Fluss) || p === chosen));
@@ -49,13 +56,13 @@ export class PlaceMap {
       const size = Math.min(L.most, L.size * Math.max(1, (long / 260) ** 0.35)), text = p.kind === K.Kontinent || p.kind === K.Ozean ? name.toUpperCase() : name;
       g.font = `${isWater(p.kind) ? 'italic ' : ''}${L.weight} ${size}px ${FACE}`;
       const letters = [...text], widths = letters.map((c) => g.measureText(c).width), bare = widths.reduce((a, b) => a + b, 0);
-      const small = p.kind === K.Insel || p.kind === K.Vulkan || p.kind === K.See;
+      const small = p.kind === K.Insel || p.kind === K.Vulkan || p.kind === K.See || p.kind === K.Meerenge || p.kind === K.Landenge;
       if (bare > long * (small ? 2.2 : 0.95) && p !== chosen) continue;
       const gap = Math.max(0, Math.min(L.wide * size, (long * 0.72 - bare) / Math.max(1, letters.length - 1))), full = bare + gap * (letters.length - 1);
       // Der gewählte Ort zeigt seinen Namen immer, auch über anderen
       const busy = p === chosen ? [] : boxes;
       let put = small && bare > long * 0.8 ? null : this.along(p, full, widths, gap, size, busy);
-      if (!put && small && mid) put = this.beside(mid, widths, size, p.kind === K.See ? 0 : Math.min(14, long / 2) + size * 0.7, busy);
+      if (!put && small && mid) put = this.beside(mid, widths, size, p.kind === K.See || p.kind === K.Meerenge || p.kind === K.Landenge ? 0 : Math.min(14, long / 2) + size * 0.7, busy);
       if (!put) continue;
       const tone = p === chosen ? look.mark : L.tone[night ? 1 : 0];
       g.globalAlpha = 1; g.strokeStyle = `rgba(${night ? '10,24,35' : look.halo},${isWater(p.kind) && p.kind !== K.Fluss ? 0.35 : 0.72})`; g.lineWidth = 3; g.fillStyle = tone;
@@ -75,14 +82,16 @@ export class PlaceMap {
     }
     return this.sorted.list;
   }
-  /** Der gewählte Fluss mit seinem ganzen Lauf */
-  private course(p: Place, color: string, halo: string) {
+  private drawn?: { p: Place; rim: Vec3[][] };
+  private rim(A: Atlasse, p: Place) { if (this.drawn?.p !== p) this.drawn = { p, rim: A.places.rim(p) }; return this.drawn.rim; }
+  /** Der gewählte Fluss mit seinem ganzen Lauf oder, gestrichelt, die Grenze eines gewählten Gebiets */
+  private course(lines: Vec3[][], color: string, halo: string, dashed: boolean) {
     const { g, cam } = this;
     g.save(); g.lineCap = g.lineJoin = 'round'; g.beginPath();
-    let last: [number, number] | null = null;
     // Weiche Bögen durch die Mitten zwischen den Zellen
-    for (const d of p.path) { const q = cam.toScreen(d); if (q && last && Math.hypot(q[0] - last[0], q[1] - last[1]) < cam.w * 0.5) g.quadraticCurveTo(last[0], last[1], (last[0] + q[0]) / 2, (last[1] + q[1]) / 2); else if (q) g.moveTo(q[0], q[1]); last = q; }
-    if (last) g.lineTo(last[0], last[1]);
+    for (const line of lines) { let last: [number, number] | null = null; for (const d of line) { const q = cam.toScreen(d); if (q && last && Math.hypot(q[0] - last[0], q[1] - last[1]) < cam.w * 0.5) g.quadraticCurveTo(last[0], last[1], (last[0] + q[0]) / 2, (last[1] + q[1]) / 2); else if (q) g.moveTo(q[0], q[1]); last = q; }
+    if (last) g.lineTo(last[0], last[1]); }
+    if (dashed) g.setLineDash([7, 6]);
     g.strokeStyle = `rgba(${halo},.75)`; g.lineWidth = 6; g.stroke(); g.strokeStyle = color; g.lineWidth = 2.4; g.stroke(); g.restore();
   }
   /** Verteilt die Buchstaben auf der Linie des Orts. Null, wenn kein freies Stück lang und gerade genug ist. */

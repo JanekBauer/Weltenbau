@@ -16,6 +16,7 @@
 | `src/core/tectonics.ts` | Ausgangslage und ein Zeitschritt der Plattentektonik (5 Mio. Jahre) |
 | `src/core/climate.ts` | Temperatur, Wind, Regen und Klimazonen aus dem Gelände |
 | `src/core/nature.ts` | alles, was sich aus dem Gelände ergibt; `nature.worker.ts` rechnet es im Hintergrund |
+| `src/core/shapes.ts` | Halbinseln, Buchten, Engen, Ebenen, Inselgruppen |
 | `src/core/rocks.ts` | Gestein an der Oberfläche, Karst, Erdbebengefahr |
 | `src/core/rivers.ts` | Flüsse und ihre Täler |
 | `src/core/places.ts`, `placenames.ts` | Sucht benennbare Orte der Natur und gibt ihnen Namen |
@@ -238,6 +239,8 @@ Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichs
 `World.self` fehlt, wenn alles von selbst läuft. Steht dort eine Liste, ist der Handbetrieb an, und nur die genannten Kräfte aus `core/powers.ts` wirken bei einem Schritt mit; bei leerer Liste vergeht nur Zeit. Tektonik und Geschichte fragen jede Kraft über `runs(self)` ab. Ohne `self` muss die Rechnung genau dasselbe ergeben wie vorher, der Zufall darf sich also nicht verschieben. Neue Regeln der Simulation brauchen eine Kraft, die sie an- und ausschaltet.
 
 `ROLES` in `ui/hand.ts` sind fertige Aufteilungen für die Völker: Genannt ist, was der Spieler selbst entscheidet, alle übrigen Kräfte laufen.
+
+`core/shapes.ts` sucht Formen für `places.ts`. Halbinseln und Buchten sind, was beim Schrumpfen und Wachsen des Landes oder des Meeres um 430 oder 210 km verschwindet und nur an einer Stelle hängt. Hängt es an zwei Stellen, ist es eine Enge, und der breiteste Weg hindurch zeigt ihre schmalste Stelle. `Places.rim` liefert die gestrichelte Grenze eines gewählten Orts, Küsten lässt sie aus. Texte dazu stehen in `ui/shapetexts.ts`.
 
 `core/rocks.ts` leitet das Gestein aus Entstehung, Alter, Höhe und Wasser ab. Es verändert selbst nichts, weder Boden noch Schätze noch Geschichte. Maßstab sind die Anteile der Erde (GLiM, Hartmann und Moosdorf 2012), `test/rocks.test.ts` wacht darüber. `ui/rocktexts.ts` hält Farben, Texte und den Querschnitt (`section`): Höhen auf einem Großkreis von West nach Ost, darunter die Kruste, die unter Bergen dicker ist. Ansichten der Erde mit eigener Farbe je Zelle (`isTinted` in `ui/layers.ts`) malt `paintNature` in `ui/storymap.ts`.
 
