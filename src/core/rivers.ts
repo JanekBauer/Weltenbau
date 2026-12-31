@@ -24,7 +24,7 @@ const LAKE = 0.004;
 export const RIVER = 220;
 
 /** Kleine Halde: gibt immer die niedrigste Zelle zurück */
-class Heap {
+export class Heap {
   private k: Float64Array; private v: Int32Array; size = 0;
   constructor(n: number) { this.k = new Float64Array(n + 1); this.v = new Int32Array(n + 1); }
   push(key: number, val: number) {

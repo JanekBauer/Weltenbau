@@ -19,6 +19,7 @@ import { ROCK_NAMES } from '../core/rocks';
 import { lifeOf, lifeText } from './wildtexts';
 import { LAPSE } from '../core/climate';
 import { climateChart, climateTwin, dangers, dayText, soilText, soilsOf } from './climatetexts';
+import { moveText } from './movetexts';
 import { coastText } from './coasttexts';
 import { quakeText } from './quaketexts';
 import { currentText, depthText } from './seatexts';
@@ -40,7 +41,7 @@ export interface PanelActions extends PlateActions {
   addNote(at: Vec3): void;
   charts(): void;
 }
-export interface PanelState extends PlateState { /** Weltübersicht gewünscht */ over: boolean; trip: Trip | null; story: boolean; page: Ref | null; place: Vec3 | null }
+export interface PanelState extends PlateState { /** Weltübersicht gewünscht */ over: boolean; /** Ansicht Tierwanderungen: ihr Text steht oben */ herds: boolean; trip: Trip | null; story: boolean; page: Ref | null; place: Vec3 | null }
 
 const LIST = 40;
 const w0 = (s: Session, c: number) => s.world.f.height[c] <= s.world.sea;
@@ -144,6 +145,7 @@ export class Panel {
       h('header', {}, h('h2', {}, terrain(w, c)), h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: this.act.closePlace }, icon('zu'))),
       h('p', { class: 'meta' }, `${m >= 0 ? `Im Mittel ${nf.format(m)} m hoch` : `Im Mittel ${nf.format(-m)} m tief`}, ${coords(st.place)}.${m > 0 ? ` ${heightLike(m)}` : ''}`),
       ...this.around(c),
+      ...(st.herds ? this.moves(c) : []),
       ...this.dwellers(st, c),
       ...this.mine(st, c),
       ...this.siting(st, c),
@@ -154,6 +156,7 @@ export class Panel {
       ...(this.s.nature ? [section(S, w, this.s.nature, st.place, (p) => plateName(w, p))] : []),
       ...(this.s.nature && !land && m <= 0 && !this.inland(c) ? [h('h3', {}, 'Im Meer'), ...[depthText(this.s, c), currentText(this.s, c), nature].filter(Boolean).map((t) => h('p', {}, t))] : nature ? [h('h3', {}, land ? 'Natur' : 'Im Meer'), h('p', {}, nature), ...(land ? [h('p', {}, soilText(soilsOf(S, w, this.s.nature!)[c]))] : [])] : []),
       ...this.wild(c),
+      ...(st.herds ? [] : this.moves(c)),
       ...(k ? [h('h3', {}, land ? `Klima: ${ZONE_NAMES[k.zone[c]]}` : 'Klima'), h('p', {}, climateFacts(w, k, c)), ...(land ? [climateChart(k, w.f.height[c] - w.sea, lat, c)] : []), h('p', {}, [climateWhy(w, k, lat, c), seasonText(this.s, c), stormText(this.s, c), dayText(lat), land ? currentText(this.s, c) : '', land ? climateTwin(k.sea[c] - LAPSE * Math.max(0, w.f.height[c] - w.sea), k.swing[c], k.rain[c], k.summer[c]) : ''].filter(Boolean).join(' ')), ...(land ? [h('p', {}, dangers(S, w, this.s.nature!, c, stormsOf(this.s)?.hits[c]))] : [])] : []),
       h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.act.addNote(st.place!) }, 'Notiz hier setzen'),
       h('button', { type: 'button', class: 'link', onclick: () => this.act.showPlate(id) }, `Platte ${plateName(w, id)} ansehen`));
@@ -161,6 +164,7 @@ export class Panel {
     if (heads.length > 3) this.place.querySelector('.meta')!.after(jumps(heads, (t) => (t.startsWith('Warum') ? 'Entstehung' : t.split(':')[0])));
   }
   private coast(c: number): Node[] { const t = coastText(this.s, c); return t ? [h('h3', {}, `Küste: ${t.name}`), ...t.text.map((x) => h('p', {}, x))] : []; }
+  private moves(c: number): Node[] { const t = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? moveText(this.s, c) : []; return t.length ? [h('h3', {}, 'Tierwanderungen'), ...t.map((x) => h('p', {}, x))] : []; }
   private wild(c: number): Node[] {
     const L = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? lifeOf(this.s) : null, t = L ? lifeText(this.s, L, placesOf(this.s), c) : [];
     return t.length ? [h('h3', {}, 'Pflanzen und Tiere'), ...t.map((x) => h('p', {}, x))] : [];
