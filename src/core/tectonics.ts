@@ -29,6 +29,10 @@ const MAX_PLATES = 250;
 const MAX_SPEED = 9;
 /** Früheste Zeitpunkte, zu denen der Urkontinent aufreißt, in Mio. Jahren */
 const RIFTS = [5, 30, 55, 80, 105, 135];
+/** Ab diesem Anteil der Kontinentkruste in einem Stück gilt eine Landmasse als Urkontinent */
+const SUPER = 0.6;
+/** So lange nach einem Riss zerfällt ein Urkontinent weiter */
+const SCATTER_MYR = 100;
 /** So lange drücken zwei Kontinente gegeneinander, bis sie zu einer Platte verschmelzen. */
 const WELD_MYR = 20;
 
@@ -752,6 +756,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     const big = alive.filter((p) => crust[p.id] > all * 0.14).sort((a, b) => crust[b.id] - crust[a.id]);
     for (const p of big.slice(0, 2)) if ((broke = split(S, W, p, now.get(p.id)!.c, noise, rand, true))) break;
   }
+  if (drifting && !breaking) broke = disperse(S, W, now, noise, rand, dt);
   if (drifting) for (const p of alive) {
     const info = now.get(p.id)!, share = info.cells / n;
     if (broke || breaking || share < 0.1 || W.plates.length >= MAX_PLATES) continue;
@@ -773,6 +778,46 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     const s = len(velocityAt(p.w, info.c));
     if (drifting && s < 1.5 && s > 1e-3) p.w = scale(p.w, 1.12);
   }
+}
+
+/**
+ * Ein Urkontinent hält nicht ewig. Unter ihm staut sich die Wärme des Mantels, nach einiger Zeit reißt er auf, und dem ersten
+ * Riss folgen bald weitere. Solange er zerfällt, treiben alle Stücke von der gemeinsamen Mitte weg, denn dort steigt der Mantel
+ * auf und ringsum taucht Meeresboden ab. Ohne diesen Zug nach außen blieben sie an den Enden der Risse verbunden, und statt
+ * neuer Ozeane entstünden nur Meere mitten im Land. Liefert, ob in diesem Schritt eine Platte gerissen ist.
+ */
+function disperse(S: Sphere, W: World, now: Map<number, { c: Vec3; cells: number }>, noise: Noise3, rand: Rand, dt: number): boolean {
+  const f = W.f, seen = new Uint8Array(S.n);
+  let mass: number[] = [], all = 0;
+  for (let c = 0; c < S.n; c++) {
+    if (!f.crust[c]) continue;
+    all++;
+    if (seen[c]) continue;
+    const list = component(S, c, seen, (m) => f.crust[m] === 1);
+    if (list.length > mass.length) mass = list;
+  }
+  if (mass.length < SUPER * all) return false;
+  const parts = new Map<number, { sum: Vec3; cells: number }>();
+  let sum: Vec3 = [0, 0, 0];
+  for (const c of mass) {
+    const v = S.at(c), e = parts.get(f.plate[c]) ?? { sum: [0, 0, 0] as Vec3, cells: 0 };
+    e.sum = add(e.sum, v); e.cells++; sum = add(sum, v);
+    parts.set(f.plate[c], e);
+  }
+  const big = [...parts].filter(([, e]) => e.cells > 0.05 * mass.length).sort((a, b) => b[1].cells - a[1].cells), ids = new Set(big.map(([id]) => id));
+  const torn = W.events.filter((e) => e.kind === 'bruch' && W.t - e.t < SCATTER_MYR && ids.has(e.a) && ids.has(e.b)).length > 0;
+  if (!big.length) return false;
+  const [id, top] = big[0];
+  let broke = false;
+  if (top.cells > 0.3 * mass.length && W.plates.length < MAX_PLATES && rand() < 1 - Math.exp(-dt / (torn ? 25 : 110))) broke = split(S, W, W.plates[id], now.get(id)!.c, noise, rand, true);
+  if (torn) {
+    const mid = norm(sum);
+    for (const [p, e] of big) {
+      const c = norm(e.sum), out = sub(scale(c, dot(c, mid)), mid);
+      W.plates[p].w = add(W.plates[p].w, scale(cross(c, out), 0.8 * (dt / 5) * CM_YR));
+    }
+  }
+  return broke;
 }
 
 /**
