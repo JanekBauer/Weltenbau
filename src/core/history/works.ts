@@ -100,7 +100,7 @@ export const costOf = (c: City, kind: number, level: number) => WORKS[kind].cost
 /** Warum dieses Gebäude hier nicht weiter ausgebaut werden kann, sonst nichts. `planned` zählt Stufen, die schon in Auftrag sind. */
 export function noSite(A: Age, c: City, kind: number, seat: boolean, planned: [number, number] = [0, 0]): string | undefined {
   const x = WORKS[kind], k = A.cultures[c.culture], level = levelOf(c, kind) + planned[0] + 1;
-  if (x.port && !c.port) return 'Nur am Meer';
+  if (x.port && !c.port) return 'Nur mit Hafen';
   if (x.ore && !x.ore.some((g) => (c.made[g] ?? 0) > 0.5)) return 'Das Umland gibt hier nichts davon her';
   if (x.magic && !(magicOf(A) > 0 && (knows(k, 19) || k.tech > 0.6))) return magicOf(A) ? 'Dein Volk versteht noch nichts von Magie' : 'In dieser Welt gibt es keine Magie';
   if (x.seat && !seat) return 'Nur an deinem Sitz';

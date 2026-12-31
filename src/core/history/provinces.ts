@@ -1,4 +1,5 @@
 /** Provinzen fassen zwei bis fünf Städte eines Reichs zusammen. Zellen gehören über ihre Stadt dazu (`Age.home`), außer jemand hat sie von Hand gemalt (`Age.county`). */
+import { worth } from './sites';
 import { runs, type Runs } from '../powers';
 import { hashStr, mulberry32 } from '../random';
 import { km, type Ground } from './ground';
@@ -180,7 +181,7 @@ export function closeProvince(A: Age, G: Ground, T: Teller, id: number): City | 
   for (const c of G.land) if (A.county[c] === id && A.owner[c] === realm && !taken.has(c)) {
     let edge = 0;
     for (let q = G.S.off[c]; q < G.S.off[c + 1]; q++) if (A.county[G.S.nb[q]] !== id && !G.wet[G.S.nb[q]]) edge++;
-    const v = (room(A, G, c, folkAt(c)) + 1) * (1 + 0.5 * G.river[c]) * (1 - 0.12 * edge);
+    const v = (room(A, G, c, folkAt(c)) + 1) * (0.6 + worth(G, c)) * (1 - 0.12 * edge);
     if (v > most) { most = v; best = c; }
   }
   if (best < 0) return undefined;

@@ -1,4 +1,5 @@
 import { BIOME_NAMES, ORE_NAMES } from '../core/land';
+import { GRADES } from '../core/history/sites';
 import { ROCK_NAMES } from '../core/rocks';
 import { ROCK_COLORS } from './rocktexts';
 import { SOIL_NAMES } from '../core/soils';
@@ -22,11 +23,11 @@ import { ZONE_NAMES } from './describe';
 export const STORY_LAYERS = [['reiche', 'Reiche'], ['provinzen', 'Provinzen'], ['haeuser', 'Herrscherhäuser'], ['voelker', 'Völker'], ['rassen', 'Rassen'], ['glaube', 'Glauben'], ['wissen', 'Wissen'], ['menschen', 'Bevölkerung'], ['preise', 'Brotpreis'], ['handel', 'Handelswege']] as const;
 export type StoryLayer = (typeof STORY_LAYERS)[number][0];
 /** Ansichten der Erde, die ihre Farbe je Zelle über die Landschaft legen */
-export const isTinted = (l: string): l is 'gestein' | 'bodenart' | 'tierwelt' | 'vielfalt' => l === 'gestein' || l === 'bodenart' || l === 'tierwelt' || l === 'vielfalt';
+export const isTinted = (l: string): l is 'gestein' | 'bodenart' | 'tierwelt' | 'vielfalt' | 'lagen' => l === 'gestein' || l === 'bodenart' || l === 'tierwelt' || l === 'vielfalt' || l === 'lagen';
 export const isStory = (l: string): l is StoryLayer => STORY_LAYERS.some(([k]) => k === l);
 export const LAYERS = [
   // Schlüssel, Name, Nummer im Shader
-  ['landschaft', 'Landschaft', 4], ['tierwelt', 'Tierreiche', 4], ['vielfalt', 'Artenvielfalt', 4], ['gelaende', 'Höhen', 0], ['boden', 'Boden und Schätze', 5], ['bodenart', 'Bodenarten', 4], ['gestein', 'Gestein', 4], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['klima', 'Klimazonen', 3], ['stroemung', 'Meeresströmungen', 1],
+  ['landschaft', 'Landschaft', 4], ['tierwelt', 'Tierreiche', 4], ['vielfalt', 'Artenvielfalt', 4], ['gelaende', 'Höhen', 0], ['boden', 'Boden und Schätze', 5], ['bodenart', 'Bodenarten', 4], ['gestein', 'Gestein', 4], ['lagen', 'Lagen für Städte', 4], ['temperatur', 'Temperatur', 1], ['regen', 'Regen und Wind', 2], ['klima', 'Klimazonen', 3], ['stroemung', 'Meeresströmungen', 1],
 ] as const;
 export type EarthLayer = (typeof LAYERS)[number][0];
 export type Layer = EarthLayer | StoryLayer;
@@ -59,6 +60,7 @@ export function legend(l: Layer, A?: Age, act?: LegendActions, fauna?: Row[]): H
     case 'landschaft': return swatches('Landschaften', BIOME_NAMES.slice(2).map((n, i) => [BIOME_COLORS[i + 2], n]));
     case 'tierwelt': return fauna?.length ? h('figure', { class: 'legend' }, h('figcaption', {}, 'Tierreiche'), rows(fauna), h('p', { class: 'hint' }, 'In jedem Reich leben eigene Tiere und Pflanzen, weil Meere, Gebirge und Wüsten sie lange getrennt haben. Tippe auf eine Stelle, um zu lesen, was dort lebt.')) : null;
     case 'vielfalt': return scale('Artenvielfalt an Land, links wenige Arten, rechts viele', RICH_TINTS, (v) => (v === 0 ? 'wenige' : v === 1 ? 'viele' : ''));
+    case 'lagen': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Wie gut sich der Ort für eine Stadt eignet'), rows(GRADES.map(([, c, n]) => [c, n[0].toUpperCase() + n.slice(1)])), h('p', { class: 'hint' }, 'Es zählen Trinkwasser, Flüsse, geschützte Küsten, Erz und guter Boden. In Wüste, Tundra und Hochgebirge braucht es einen triftigen Grund. Handelswege machen später weitere Orte wertvoll. Tippe auf eine Stelle, um die Gründe zu lesen.'));
     case 'bodenart': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Bodenarten'), rows(SOIL_NAMES.slice(1).map((n, i) => [SOIL_COLORS[i + 1], n])), h('p', { class: 'hint' }, 'Tippe auf eine Stelle, um zu lesen, wie der Boden entstand und was darauf wächst.'));
     case 'gestein': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Gestein an der Oberfläche'), rows(ROCK_NAMES.slice(1).map((n, i) => [ROCK_COLORS[i + 1], n])), h('p', { class: 'hint' }, 'Tippe auf eine Stelle, um zu lesen, wie das Gestein entstand, und um in die Tiefe zu sehen.'));
     case 'boden': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Boden von karg (hell) bis fruchtbar (grün)'), h('div', { class: 'swatches' },

@@ -28,7 +28,10 @@ export interface City {
   pop: number;
   wealth: number;
   unrest: number;
+  /** hat einen Hafen. Nur am Meer möglich, aber nicht jede Küstenstadt hat einen. */
   port: boolean;
+  /** warum sie hier entstand, Plätze in `WHY`, das Wichtigste zuerst. Fehlt in älteren Dateien. */
+  why?: number[];
   /** Jahr des Mauerbaus */
   walls?: number;
   wonder?: string;
@@ -159,6 +162,8 @@ export interface Age {
   nests?: Nest[];
   /** berühmte Schätze, fehlt in älteren Dateien */
   relics?: Relic[];
+  /** Landeplätze an Küsten ohne Hafen: wie viel dort los ist, ab 1 entsteht eine Hafenstadt */
+  landings?: { cell: number; use: number; since: number }[];
   /** größte Stadt der Welt, von der zuletzt erzählt wurde */
   prime?: number;
   found: number;

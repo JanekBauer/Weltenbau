@@ -21,6 +21,8 @@ import { currentText, depthText } from './seatexts';
 import { rockText, section } from './rocktexts';
 import { heightLike } from './earthtexts';
 import { PlatePage, type PlateActions, type PlateState } from './plates';
+import { landingAt } from '../core/history/harbors';
+import { siteText } from './citytexts';
 import { ZONE_NAMES, natureText, climateFacts, climateWhy, coords, eventText, plateName, terrain, why } from './describe';
 
 export interface PanelActions extends PlateActions {
@@ -140,6 +142,7 @@ export class Panel {
       ...this.around(c),
       ...this.dwellers(st, c),
       ...this.mine(st, c),
+      ...this.siting(st, c),
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
       ...(this.s.nature?.land.rock[c] ? [h('h3', {}, `Gestein: ${ROCK_NAMES[this.s.nature.land.rock[c]]}`), h('p', {}, rockText(S, w, this.s.nature, c))] : []),
       ...(this.s.nature ? [section(S, w, this.s.nature, st.place, (p) => plateName(w, p))] : []),
@@ -159,6 +162,11 @@ export class Panel {
   private around(c: number): Node[] {
     const L = placesOf(this.s), list = L?.places.of(c) ?? [];
     return list.length ? [h('p', { class: 'around' }, ...list.flatMap((p, i) => [i ? ', ' : '', `${L!.names.has(p.id) ? `${PLACE_WORDS[p.kind]} ` : ''}`, h('button', { type: 'button', class: 'ref', onclick: () => this.open({ kind: 'natur', id: p.id }) }, titleOf(L!, p))]))] : [];
+  }
+  /** Ob hier eine Stadt entstehen könnte und warum */
+  private siting(st: PanelState, c: number): Node[] {
+    const G = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? this.s.ground : undefined, A = st.story ? this.s.age : undefined;
+    return !G || G.wet[c] || A?.cities.some((t) => t.cell === c && t.gone === undefined) ? [] : [h('h3', {}, 'Lage für eine Stadt'), h('p', {}, siteText(G, c, A && landingAt(A, c)?.use))];
   }
   /** Bodenschatz: wer ihn abbaut, mit Verweis auf die Ware */
   private mine(st: PanelState, c: number): Node[] {

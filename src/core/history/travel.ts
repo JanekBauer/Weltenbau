@@ -8,8 +8,8 @@ import { NO_REALM, alive, type Age, type City } from './types';
 
 export const RIDES = [['Zu Fuß', 1], ['Zu Pferd', 0.58], ['Mit dem Wagen', 1.3]] as const;
 export interface Wish { ride: number; ship: boolean }
-/** Tage bis zum Ablegen im Hafen und an offener Küste, wo erst ein Boot gefunden werden muss */
-const PORT = 1, SHORE = 4;
+/** Tage bis zum Ablegen im Hafen, bis zum Anlegen dort und bis man an offener Küste mit dem Beiboot an Land ist. Ablegen geht nur im Hafen einer Stadt. */
+const PORT = 1, DOCK = 0.5, SHORE = 2;
 
 export interface Stop { day: number; what: 'start' | 'stadt' | 'ablegen' | 'landen' | 'ziel'; city?: number; cell: number }
 export interface Danger { text: string; war?: number; /** 1 = lästig, 3 = lebensgefährlich */ weight: number }
@@ -32,7 +32,8 @@ export function travel(A: Age, G: Ground, from: number, to: number, wish: Wish):
     for (let q = S.off[c]; q < S.off[c + 1]; q++) {
       const m = S.nb[q];
       if (G.wet[m] && !wish.ship) continue;
-      const board = !G.wet[c] && G.wet[m] ? (port[c] ? PORT : SHORE) : G.wet[c] && !G.wet[m] ? 0.5 : 0, v = d + (cost(c) + cost(m)) * 0.5 + board;
+      if (G.wet[m] && !G.wet[c] && !port[c]) continue;
+      const board = !G.wet[c] && G.wet[m] ? PORT : G.wet[c] && !G.wet[m] ? (port[m] ? DOCK : SHORE) : 0, v = d + (cost(c) + cost(m)) * 0.5 + board;
       if (v < D[m]) { D[m] = v; back[m] = c; heap.push(v, m); }
     }
   }

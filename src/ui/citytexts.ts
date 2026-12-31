@@ -3,6 +3,8 @@ import { ROCK_NAMES } from '../core/rocks';
 import { ROCK_TEXTS } from './rocktexts';
 import { WARDS, W, urban, type Plan, type P } from '../core/history/cityplan';
 import type { Ground } from '../core/history/ground';
+import { HAMLET } from '../core/history/harbors';
+import { GRADES, HAVEN, WHY, WHY_TEXTS, gradeOf, lacks, merits, whyAt, worth } from '../core/history/sites';
 import { GOODS } from '../core/history/trade';
 import { alive, type Age, type City } from '../core/history/types';
 import { ORE_NAMES } from '../core/land';
@@ -61,11 +63,20 @@ export function likeOnEarth(pop: number): string {
   const [n, name] = EARTH.reduce((a, b) => (Math.abs(Math.log(b[0] / pop)) < Math.abs(Math.log(a[0] / pop)) ? b : a)), f = pop / n;
   return f > 1.6 ? `Größer als ${name}.` : `Etwa so groß wie ${name}.`;
 }
+/** Taugt der Ort für eine Stadt? `use`: Betrieb am Landeplatz, falls es einen gibt */
+export function siteText(G: Ground, c: number, use = 0): string {
+  const v = worth(G, c), list = merits(G, c), dock = use >= HAMLET ? ' Hier liegt ein Fischerdorf, von dem oft Boote in See stechen. Werden es mehr, wächst daraus eine Hafenstadt.' : '';
+  if (!v) return `${lacks(G, c)}${dock}`;
+  return `Die Lage ist ${GRADES[gradeOf(v)][2]}. Dafür spricht: ${names(list.map((m) => (m.why === WHY.Erz ? `Vorkommen von ${ORE_NAMES[G.ore[c]]}` : WHY_TEXTS[m.why].name)))}.${G.coast[c] && G.haven[c] && G.haven[c] < HAVEN ? ' Die Küste ist offen, einen Hafen müssten Molen schützen.' : ''}${dock}`;
+}
 /** Wovon eine Stadt lebt und warum sie wächst oder schrumpft */
 export function cityStory(A: Age, G: Ground | undefined, c: City, rock = 0): string[] {
   const out: string[] = [], r = A.realms[c.realm], ways = A.routes.filter((w) => w.a === c.id || w.b === c.id), all = A.cities.filter(alive), rank = all.filter((x) => x.pop > c.pop).length + 1;
-  const ore = G ? G.ore[c.cell] : 0, place = [c.port ? 'am Meer' : '', G?.river[c.cell] ? 'an einem Fluss' : ''].filter(Boolean).join(' und '), why = [ore > 1 && ORE_NAMES[ore] ? `Im Boden liegt ${ORE_NAMES[ore]}.` : '', G && G.fertile[c.cell] > 0.6 ? 'Der Boden ringsum ist sehr fruchtbar.' : G && G.fertile[c.cell] < 0.15 ? 'Der Boden ringsum gibt wenig her, Getreide kommt von weit her.' : '', G?.volcano[c.cell] ? 'Über den Dächern raucht ein Vulkan.' : ''].filter(Boolean);
-  out.push([`${c.name} liegt ${place || (ways.length > 3 ? 'an einer Kreuzung wichtiger Wege' : 'im Binnenland')}${ways.length ? ` und handelt auf ${ways.length === 1 ? 'einem Weg' : `${nf.format(ways.length)} Wegen`}` : ''}.`, ...why].join(' '));
+  const ore = G ? G.ore[c.cell] : 0, dock = c.why?.[0] === WHY.Landeplatz, why = (c.why ?? []).filter((w) => w !== WHY.Landeplatz && w !== WHY.Kreuzung).slice(0, 2).map((w) => whyAt(G, c.cell, w)), place = why.join(' und ') || [G?.coast[c.cell] ? 'am Wasser' : '', G?.river[c.cell] ? 'an einem Fluss' : ''].filter(Boolean).join(' und '), known = (c.why ?? []).slice(0, 2), soil = [ore > 1 && ORE_NAMES[ore] && !known.includes(WHY.Erz) ? `Im Boden liegt ${ORE_NAMES[ore]}.` : '', G && G.fertile[c.cell] > 0.6 && !known.includes(WHY.Acker) ? 'Der Boden ringsum ist sehr fruchtbar.' : G && G.fertile[c.cell] < 0.15 ? 'Der Boden ringsum gibt wenig her, Getreide kommt von weit her.' : '', G?.volcano[c.cell] ? 'Über den Dächern raucht ein Vulkan.' : ''].filter(Boolean);
+  out.push([`${c.name} liegt ${place || (ways.length > 3 ? 'an einer Kreuzung wichtiger Wege' : 'im Binnenland')}${ways.length ? ` und handelt auf ${ways.length === 1 ? 'einem Weg' : `${nf.format(ways.length)} Wegen`}` : ''}.`, ...soil].join(' '));
+  if (dock) out.push('Von diesem Landeplatz stachen so oft Boote in See, dass aus dem Fischerdorf eine Hafenstadt wurde.');
+  else if (c.why?.includes(WHY.Kreuzung)) out.push('Schon vor der Gründung kamen hier viele Händler vorbei.');
+  if (G?.coast[c.cell]) out.push(c.port ? 'Sie hat einen Hafen, von hier legen Schiffe ab.' : G.haven[c.cell] ? 'Einen Hafen hat sie noch nicht. Den baut sie, sobald sie groß genug ist.' : 'Das Gewässer ist zu klein für einen Seehafen.');
   const best = GOODS.map((g, i) => ({ g, v: c.made[i] * g.base })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v)[0];
   if (best) out.push(`Am meisten bringt ihr ${best.g.name} ein.`);
   if (rock) out.push(`Der Untergrund ist ${ROCK_NAMES[rock]}. ${ROCK_TEXTS[rock].build}`);
