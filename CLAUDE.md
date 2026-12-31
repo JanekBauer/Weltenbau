@@ -17,3 +17,4 @@ Beispiele: `neu/welt-flussprofil-anzeigen`, `fix/karte-namen-ueberlappen`, `doku
 - Keine Zufallsnamen wie `claude/project-thread-sf9ly9`, soweit die Umgebung andere Namen zulässt.
 - Je Thema ein Branch und ein Pull Request. Für das nächste Thema einen neuen Branch von `main` anlegen.
 - Nach dem Merge in `main` löscht Claude den Branch. Vorher prüfen, dass kein Commit darin liegt, der auf `main` fehlt. Im Zweifel stehen lassen und Janek fragen.
+- Claude-Threads in der Cloud dürfen auf GitHub keine Branches löschen (Fehler 403, Stand 31.12.2026). Dort übernimmt das die GitHub-Einstellung „Automatically delete head branches“ unter Settings, General. Die Sperre nicht umgehen.
