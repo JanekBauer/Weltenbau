@@ -74,8 +74,10 @@ export class Camera {
   }
   get kmPerPx() { return RADIUS_KM / this.scale; }
 
-  /** Überhöhung im Relief: Ein hohes Gebirge bleibt in jeder Vergrößerung etwa gleich viele Bildpunkte hoch. */
-  get exaggeration() { return 70 * (this.scale / 1000) ** -0.68; }
+  /** Überhöhung im Relief: Ein hohes Gebirge bleibt in jeder Vergrößerung etwa gleich viele Bildpunkte hoch, aus der Nähe ragt es stärker auf. */
+  get exaggeration() { const k = this.scale / 1000; return 42 * k ** -0.85 + (70 * k ** -0.68 - 42 * k ** -0.85) * smooth(0.8, 5.2, k); }
+  /** Anteil der Überhöhung an einem Ort. Zum Horizont hin wird sie kleiner, siehe `LOWER` in `shaders.ts`. */
+  private lower(d: Vec3, r: { c: Vec3; ahead: Vec3; dist: number }) { return this.exaggeration * (1 - 0.6 * smooth(0.25, 1, dot(add(d, scaled(r.c, -1)), r.ahead) / r.dist)); }
   /** Auge und Achsen der Reliefansicht. Längen in Erdradien. */
   relief() {
     const c = fromLonLat(this.lon, this.lat), [e, n] = eastNorth(c), s = Math.sin(this.yaw), k = Math.cos(this.yaw);
@@ -90,7 +92,7 @@ export class Camera {
       const r = this.relief(), v = norm(add(add(scaled(r.look, r.focal), scaled(r.right, x - this.cx)), scaled(r.up, this.cy - y)));
       let at = r.c;
       for (let i = 0; i < 5; i++) {
-        const R = 1 + this.ground(at) * this.exaggeration, b = dot(r.eye, v), q = b * b - dot(r.eye, r.eye) + R * R;
+        const R = 1 + this.ground(at) * this.lower(at, r), b = dot(r.eye, v), q = b * b - dot(r.eye, r.eye) + R * R;
         if (q < 0) return null;
         at = norm(add(r.eye, scaled(v, -b - Math.sqrt(q))));
       }
@@ -107,9 +109,9 @@ export class Camera {
     return [e[0] * px + n[0] * py + c[0] * z, e[1] * px + n[1] * py + c[1] * z, e[2] * px + n[2] * py + c[2] * z];
   }
   /** Bildpunkt einer Richtung oder null, wenn sie auf der Rückseite liegt */
-  toScreen(d: Vec3): [number, number] | null {
+  toScreen(d: Vec3, /** Meter über dem Boden, nur im Relief */ more = 0): [number, number] | null {
     if (this.mode === 'relief') {
-      const r = this.relief(), v = add(scaled(d, 1 + this.ground(d) * this.exaggeration), scaled(r.eye, -1)), z = dot(v, r.look);
+      const r = this.relief(), v = add(scaled(d, 1 + (this.ground(d) + more / (RADIUS_KM * 1000)) * this.lower(d, r)), scaled(r.eye, -1)), z = dot(v, r.look);
       if (z < r.dist * 0.05 || dot(d, r.eye) < 1) return null;
       return [this.cx + (dot(v, r.right) * r.focal) / z, this.cy - (dot(v, r.up) * r.focal) / z];
     }

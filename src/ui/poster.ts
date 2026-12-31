@@ -18,6 +18,7 @@ import { drawKey, keyOf, paperText, type Key } from './mapkey';
 import { ornament } from './ornament';
 import { Overlay, ventsFor } from './overlay';
 import { PlaceMap } from './placemap';
+import { ventsOf } from './vents';
 import { drainRows } from './basintexts';
 import { wonderRows } from './wondertexts';
 import { faunaRows } from './wildtexts';
@@ -52,6 +53,8 @@ class Painter {
     if (view.fields && this.lit !== A) { this.lit = A; view.lights(townLights(s, A)); }
     if (tinted) paintNature(view, s, o.layer, A, mix.bounds);
     if (story) paintStory(view, s, A, mix.fill as StoryLayer, -1, mix.bounds, mix.stripes);
+    const vents = view.glyphs ? ventsFor(o.layer, o.style, cam) : 0;
+    view.vents = typeof vents === 'number' && vents ? ventsOf(s) : [];
     const across = Math.ceil(W / TILE), down = Math.ceil(H / TILE), size = part < 1 ? [W, H] : [TILE, TILE];
     for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
       if (!go()) return false;
@@ -70,7 +73,6 @@ class Painter {
       g.strokeStyle = 'rgba(20,48,63,.5)'; g.lineWidth = Math.max(1.5, o.cell / 50, 0.6 / part); g.stroke();
     }
     g.setTransform(k, 0, 0, k, 0, 0);
-    const vents = view.glyphs ? ventsFor(o.layer, o.style, cam) : 0;
     if (vents) new Overlay(out, cam, s).drawVents(vents);
     if (o.layer === 'stroemung') new Overlay(out, cam, s).drawStreams();
     if (o.layer === 'flussgebiete') new Overlay(out, cam, s).drawDivides();

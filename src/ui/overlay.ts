@@ -1,7 +1,6 @@
 import type { Session } from '../app/session';
 import { plateHearts } from '../core/plates';
 import { velocityAt } from '../core/tectonics';
-import { Cause } from '../core/world';
 import { cross, dot, eastNorth, fromLonLat, type Vec3 } from '../core/vec';
 import { divides } from './basintexts';
 import { WONDERS, WONDER_SIGNS, wondersOf } from './wondertexts';
@@ -15,9 +14,10 @@ import { STREAM_COLORS, streams } from './seatexts';
 import { drawPin } from './notes';
 import { SIGNS, type Mark } from './focus';
 import { ORE_NAMES } from '../core/land';
-
-import { coneDice, coneOf } from '../core/volcanoes';
-import { inkVolcano, volcano } from '../view/model';
+import { coneHigh, coneSize } from '../view/cones';
+import { fume, inkVolcano } from '../view/model';
+import { RADIUS_KM } from '../core/sphere';
+import { ventsOf } from './vents';
 import { WONDER_HIGH, wonderModel, type WonderLook } from '../view/wondermodel';
 import { oreMark } from '../view/oremarks';
 import { STYLES } from '../view/styles';
@@ -86,32 +86,6 @@ export class Overlay {
   }
   forgetCenters() { this.centersOf = undefined; }
 
-  private vents: { at: Vec3; dice: number; live: boolean; white?: boolean; cone?: number }[] = [];
-  private ventsOf?: Float32Array | Uint8Array;
-  private ventsAt = NaN;
-  /** Vulkane der Welt. Welten ohne dieses Wissen bekommen sie auf Gipfeln, an denen vor kurzem welche entstanden, nie zwei dicht beieinander. */
-  private findVents() {
-    const { world: w, sphere: S } = this.s, { height: h, cause, causeT } = w.f, known = (this.s.nature?.land as { volcano?: Uint8Array } | undefined)?.volcano;
-    if (known) {
-      if (this.ventsOf === known) return;
-      this.ventsOf = known; this.vents = [];
-      // Auf dem Gipfel, gut tausend Meter über dem Fuß, bleibt mancherorts auch im Sommer Schnee liegen
-      const air = this.s.nature!.climate, white = (c: number) => air.sea[c] + air.swing[c] - 0.006 * (h[c] - w.sea + 1300) < 4;
-      known.forEach((v, c) => { if (v && h[c] > w.sea) this.vents.push({ at: S.at(c), dice: coneDice(c), live: v === 2, white: white(c), cone: coneOf(w.f, c) }); });
-      return;
-    }
-    if (this.ventsOf === h && this.ventsAt === w.t) return;
-    this.ventsOf = h; this.ventsAt = w.t; this.vents = [];
-    const gap = Math.cos((2.6 * S.spacingKm) / 6371);
-    for (let c = 0; c < S.n; c++) {
-      if (h[c] - w.sea < 700 || w.t - causeT[c] > 15 || (cause[c] !== Cause.Vulkanbogen && cause[c] !== Cause.Hotspot && cause[c] !== Cause.Inselbogen)) continue;
-      const dice = coneDice(c);
-      if (dice > 0.5) continue;
-      let top = true; for (let k = S.off[c]; k < S.off[c + 1]; k++) if (h[S.nb[k]] > h[c]) { top = false; break; }
-      const at = S.at(c);
-      if (top && this.vents.every((v) => dot(v.at, at) < gap)) this.vents.push({ at, dice: dice * 2, live: dice < 0.38, cone: coneOf(w.f, c) });
-    }
-  }
   /** Alles Antippbare aus dem letzten Bild, das zuletzt Gezeichnete liegt oben */
   private sights: Sight[] = [];
   private only: Mark | null = null;
@@ -124,8 +98,7 @@ export class Overlay {
     return hit;
   }
   drawVents(way: WonderLook) {
-    this.findVents();
-    const { g, cam } = this, pen = typeof way === 'object', size = this.modelSize(pen), seen: { y: number; draw: () => void }[] = [];
+    const { g, cam } = this, vents = ventsOf(this.s), { km, high } = coneSize(cam), pen = typeof way === 'object', size = this.modelSize(pen), seen: { y: number; draw: () => void }[] = [];
     /** Merkt sich eine Zeichnung an diesem Ort. Im Relief wird sie zum Horizont hin kleiner. */
     const put = (at: Vec3, big: number, draw: () => void) => {
       const p = cam.toScreen(at);
@@ -133,7 +106,14 @@ export class Overlay {
       const q = cam.mode === 'relief' ? cam.toScreen(ahead(at, eastNorth(at)[0], 0.01)) : null, near = q ? Math.hypot(q[0] - p[0], q[1] - p[1]) / (0.01 * cam.scale) : 1, k = size * big * Math.max(0.5, Math.min(1.15, near));
       seen.push({ y: p[1], draw: () => { g.save(); g.translate(p[0], p[1]); g.scale(k, k); draw(); g.restore(); } });
     };
-    for (const v of this.vents) { const q = cam.toScreen(v.at), k = size * (0.7 + 0.5 * v.dice); if (q) this.sights.push({ x: q[0], y: q[1], r: 12 * k, high: 24 * k, kind: 'vulkan', name: 'Vulkan', at: v.at }); put(v.at, 0.7 + 0.5 * v.dice, () => (pen ? inkVolcano(g, way.ink, way.paper, v.live, v.dice, v.cone) : volcano(g, v.live, way === 2, v.dice, v.white, v.cone))); }
+    for (const v of vents) {
+      if (pen) { const q = cam.toScreen(v.at), k = size * (0.7 + 0.5 * v.dice); if (q) this.sights.push({ x: q[0], y: q[1], r: 12 * k, high: 24 * k, kind: 'vulkan', name: 'Vulkan', at: v.at }); put(v.at, 0.7 + 0.5 * v.dice, () => inkVolcano(g, way.ink, way.paper, v.live, v.dice, v.cone)); continue; }
+      // Der Berg selbst gehört zum Gelände (`view/cones.ts`), hier kommen nur Glut und Dampf dazu
+      const q = cam.toScreen(v.at), top = cam.toScreen(v.at, coneHigh(v, high, km)), r = (km / RADIUS_KM) * cam.scale;
+      if (!q || !top) continue;
+      this.sights.push({ x: q[0], y: q[1], r: 0.7 * r, high: Math.max(0, q[1] - top[1]), kind: 'vulkan', name: 'Vulkan', at: v.at });
+      if (v.live) seen.push({ y: q[1], draw: () => { g.save(); g.translate(top[0], top[1]); const k = r / 23; g.scale(k, k); fume(g, way === 2, v.dice, v.cone); g.restore(); } });
+    }
     for (const w of wondersOf(this.s)) {
       const at = this.s.sphere.at(w.cell), q = cam.toScreen(at), k = this.wonderSize(pen);
       if (q) this.sights.push({ x: q[0], y: q[1], r: 12 * k, high: Math.max(0, (WONDER_HIGH[w.kind] - 12) * k), kind: 'wunder', name: WONDERS[w.kind].name, at });
