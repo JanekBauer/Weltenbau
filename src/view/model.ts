@@ -65,25 +65,36 @@ export function drawShip(g: G, pennant: string, dark = false) {
 /** Vulkan mit Krater. Der Fuß liegt etwas unter null, die Mitte bei null. Tätige rauchen, und nachts glüht ihr Krater. */
 /** Nicht jeder tätige Vulkan bricht gerade aus: 0 ruht, 0.5 dampft, 1 raucht kräftig */
 const plume = (dice: number) => { const r = (dice * 7.31) % 1; return r < 0.42 ? 0 : r < 0.76 ? 0.5 : 1; };
-export function volcano(g: G, live: boolean, night: boolean, dice: number, white = false) {
+/** Umriss je Bauart: halbe Breite, Gipfel tätig und erloschen, halber Krater */
+const SHAPES = [[36, -8, -6, 3.6], [25, -14, -9, 4.2], [31, -8, -6, 12]];
+export function volcano(g: G, live: boolean, night: boolean, dice: number, white = false, cone = 1) {
   const [light, mid, dark, deep] = night ? ['#565c70', '#3e4358', '#2b3044', '#1b1e2d'] : live ? ['#a5907f', '#836d60', '#5f4d47', '#3a2d2b'] : ['#aaa285', '#8b866b', '#686551', '#57533f'];
   // Erloschene sind abgetragen und flacher
-  const top = live ? -14 : -9;
+  const [wide, high, low, rim] = SHAPES[cone], top = live ? high : low, flat = cone !== 1, sx = wide / 25;
   // Hang mit weichem Fuß, damit er in den Berg übergeht
   const slope = g.createLinearGradient(-22, 0, 22, 0); slope.addColorStop(0, light); slope.addColorStop(0.42, mid); slope.addColorStop(0.62, dark); slope.addColorStop(1, dark);
-  g.save(); g.beginPath(); g.moveTo(-25, 5); g.bezierCurveTo(-14, 3, -9, -7, -4.2, top); g.quadraticCurveTo(0, top + 1.6, 4.2, top); g.bezierCurveTo(9, -7, 14, 3, 25, 5); g.quadraticCurveTo(0, 10, -25, 5); g.closePath(); g.fillStyle = slope; g.fill(); g.clip();
+  g.save(); g.beginPath(); g.moveTo(-wide, 5);
+  if (flat) { g.bezierCurveTo(-wide * 0.7, 3, -rim - 9, top + 2, -rim, top); g.quadraticCurveTo(0, top + 1.6, rim, top); g.bezierCurveTo(rim + 9, top + 2, wide * 0.7, 3, wide, 5); }
+  else { g.bezierCurveTo(-14, 3, -9, -7, -rim, top); g.quadraticCurveTo(0, top + 1.6, rim, top); g.bezierCurveTo(9, -7, 14, 3, wide, 5); }
+  g.quadraticCurveTo(0, 10, -wide, 5); g.closePath(); g.fillStyle = slope; g.fill(); g.clip();
   g.lineWidth = 0.7; g.lineCap = 'round';
-  for (let i = 0; i < 9; i++) { const t = (i + 0.5) / 9 - 0.5; g.strokeStyle = t < 0 ? `rgba(40,30,30,${0.18 + 0.1 * (i % 2)})` : `rgba(255,240,225,${night ? 0.05 : 0.10 + 0.06 * (i % 2)})`; g.beginPath(); g.moveTo(t * 7, top + 2); g.quadraticCurveTo(t * 15, -3, t * 46, 7); g.stroke(); }
-  if (white) {
+  for (let i = 0; i < 9; i++) { const t = (i + 0.5) / 9 - 0.5; g.strokeStyle = t < 0 ? `rgba(40,30,30,${0.18 + 0.1 * (i % 2)})` : `rgba(255,240,225,${night ? 0.05 : 0.10 + 0.06 * (i % 2)})`; g.beginPath(); g.moveTo(t * 1.7 * rim, top + 2); g.quadraticCurveTo(t * (flat ? 2.2 * rim + 20 : 15), flat ? 0 : -3, t * 1.84 * wide, 7); g.stroke(); }
+  if (white && cone !== 2) {
+    g.scale(sx, 1);
     const cap = g.createLinearGradient(-9, 0, 9, 0); cap.addColorStop(0, night ? '#98a2ba' : '#ffffff'); cap.addColorStop(1, night ? '#5d6780' : '#c3cfdb');
     const y = top * 0.42; g.fillStyle = cap; g.beginPath(); g.moveTo(-14, y); g.lineTo(-8.6, y); g.lineTo(-5.6, y - 2.6); g.lineTo(-3.4, y + 1.2); g.lineTo(-0.9, y - 2); g.lineTo(1.6, y + 1.6); g.lineTo(4, y - 2.2); g.lineTo(6.4, y + 0.6); g.lineTo(14, y - 1); g.lineTo(6, top - 3); g.lineTo(-6, top - 3); g.fill();
   }
   g.restore();
-  g.beginPath(); g.ellipse(0, top, 4.2, 1.4, 0, 0, 7); g.fillStyle = deep; g.fill(); g.lineWidth = 0.7; g.strokeStyle = light; g.stroke();
-  const smoke = live ? plume(dice) : 0; if (!smoke) return;
+  g.beginPath(); g.ellipse(0, top, rim, rim * (cone === 2 ? 0.28 : 0.33), 0, 0, 7); g.fillStyle = deep; g.fill(); g.lineWidth = 0.7; g.strokeStyle = light; g.stroke();
+  // In eingestürzten Gipfeln sammelt sich Regen zu einem runden See
+  if (cone === 2) { g.beginPath(); g.ellipse(0, top + 0.9, rim * 0.8, rim * 0.17, 0, 0, 7); g.fillStyle = night ? '#24405e' : '#3f86a8'; g.fill(); if (live) { g.beginPath(); g.moveTo(-1, top + 1.6); g.lineTo(2, top - 0.8); g.lineTo(5, top + 1.6); g.closePath(); g.fillStyle = mid; g.fill(); } }
+  const smoke = live ? (cone === 2 ? Math.min(0.5, plume(dice)) : plume(dice)) : 0; if (!smoke) return;
+  g.translate(0, top + 14);
   if (night) { const glow = g.createRadialGradient(0, -14, 0, 0, -14, 24); glow.addColorStop(0, 'rgba(255,150,60,.75)'); glow.addColorStop(0.3, 'rgba(240,80,30,.35)'); glow.addColorStop(1, 'rgba(220,60,20,0)'); g.fillStyle = glow; g.fillRect(-24, -39, 48, 48); }
-  g.beginPath(); g.ellipse(0, -13.9, 2.9, 0.8, 0, 0, 7); g.fillStyle = night ? '#ffc05a' : '#f0732e'; g.fill();
-  if (smoke === 1) { g.strokeStyle = night ? '#ff8a3a' : '#e0622a'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(1.2, -12.8); g.quadraticCurveTo(2.6, -8, 5.4 + 2 * dice, -4); g.stroke(); }
+  if (cone !== 2) { g.beginPath(); g.ellipse(0, -13.9, 2.9, 0.8, 0, 0, 7); g.fillStyle = night ? '#ffc05a' : '#f0732e'; g.fill(); }
+  // Aus Schildvulkanen läuft dünne Lava in langen Strömen den Hang hinab
+  if (cone === 0) { g.strokeStyle = night ? '#ff8a3a' : '#d9541f'; g.lineWidth = 1; g.beginPath(); g.moveTo(1.5, -13.4); g.bezierCurveTo(7, -12, 11, -11.4, 15 + 4 * dice, -9); if (smoke === 1) { g.moveTo(-2, -13.3); g.bezierCurveTo(-7, -11.6, -9, -10.4, -13, -8.6); } g.stroke(); }
+  else if (smoke === 1) { g.strokeStyle = night ? '#ff8a3a' : '#e0622a'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(1.2, -12.8); g.quadraticCurveTo(2.6, -8, 5.4 + 2 * dice, -4); g.stroke(); }
   // Rauch: Ballen, die nach oben größer und blasser werden und mit dem Wind abdriften
   g.translate(0, -14); g.scale(smoke === 1 ? 1 : 0.6, smoke === 1 ? 1 : 0.62); g.translate(0, 14);
   for (let i = 0; i < 15; i++) {
@@ -95,7 +106,8 @@ export function volcano(g: G, live: boolean, night: boolean, dice: number, white
 }
 
 /** Derselbe Vulkan mit der Feder gezeichnet, für Pergament und Tusche */
-export function inkVolcano(g: G, ink: string, paper: string, live: boolean, dice: number) {
+export function inkVolcano(g: G, ink: string, paper: string, live: boolean, dice: number, cone = 1) {
+  if (cone !== 1) return inkFlat(g, ink, paper, live, dice, cone === 2);
   const top = live ? -13 : -8;
   g.lineJoin = g.lineCap = 'round'; g.strokeStyle = ink; g.lineWidth = 1.1;
   g.beginPath(); g.moveTo(-13, 4); g.quadraticCurveTo(-5, 1, -3.4, top); g.quadraticCurveTo(-1.5, top + 1.6, 0, top + 0.6); g.quadraticCurveTo(1.6, top + 1.8, 3.4, top); g.quadraticCurveTo(5, 1, 13, 4);
@@ -103,8 +115,21 @@ export function inkVolcano(g: G, ink: string, paper: string, live: boolean, dice
   g.beginPath(); g.moveTo(-13, 4); g.quadraticCurveTo(-5, 1, -3.4, top); g.quadraticCurveTo(-1.5, top + 1.6, 0, top + 0.6); g.quadraticCurveTo(1.6, top + 1.8, 3.4, top); g.quadraticCurveTo(5, 1, 13, 4); g.stroke();
   // Schraffur auf der Schattenseite
   g.lineWidth = 0.7; g.beginPath(); for (let i = 0; i < 5; i++) { const t = i / 4; g.moveTo(1.4 + 1.6 * t, top + 3 + t * 5); g.lineTo(2.6 + 6.6 * t, top + 8 + t * (-top - 5)); } g.stroke();
-  const smoke = live ? plume(dice) : 0; if (!smoke) return;
+  if (live) inkSmoke(g, ink, paper, plume(dice), dice, top);
+}
+function inkSmoke(g: G, ink: string, paper: string, smoke: number, dice: number, top: number) {
+  if (!smoke) return;
   // Rauch als aufgerollte Wolke
+  g.strokeStyle = ink;
   g.lineWidth = 0.95; g.fillStyle = paper; const lean = 2 + 3 * dice, puffs = smoke === 1 ? 0 : 2;
   for (const [x, y, r] of [[lean + 4, top - 15, 4.4], [lean, top - 11, 3.7], [lean * 0.4, top - 6.6, 2.9], [0, top - 3, 2]].slice(puffs) as [number, number, number][]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.beginPath(); g.arc(x, y, r, 1.9, 6.6); g.stroke(); g.beginPath(); g.arc(x + r * 0.15, y + r * 0.1, r * 0.45, 2.6, 6); g.stroke(); }
+}
+/** Flacher Schild oder eingestürzter Gipfel mit der Feder */
+function inkFlat(g: G, ink: string, paper: string, live: boolean, dice: number, broken: boolean) {
+  const top = live ? -7 : -5, r = broken ? 9 : 2.6, w = broken ? 21 : 25;
+  g.lineJoin = g.lineCap = 'round'; g.strokeStyle = ink; g.fillStyle = paper; g.lineWidth = 1.1;
+  g.beginPath(); g.moveTo(-w, 4); g.bezierCurveTo(-w * 0.6, 2.4, -r - 6, top + 1.6, -r, top); if (!broken) g.quadraticCurveTo(0, top + 1.4, r, top); else g.lineTo(r, top); g.bezierCurveTo(r + 6, top + 1.6, w * 0.6, 2.4, w, 4); g.fill(); g.stroke();
+  if (broken) { g.beginPath(); g.ellipse(0, top, r, 2.6, 0, 0, 7); g.fill(); g.stroke(); g.lineWidth = 0.7; g.beginPath(); g.moveTo(-5, top + 0.4); g.quadraticCurveTo(0, top + 1.2, 5, top + 0.4); g.stroke(); }
+  g.lineWidth = 0.7; g.beginPath(); for (let i = 0; i < 5; i++) { const t = i / 4; g.moveTo(r + 1 + 6 * t, top + 3.4 + 2 * t); g.lineTo(r + 4 + (w - r - 9) * t, Math.min(3.4, top + 7 + 3 * t)); } g.stroke();
+  if (live) inkSmoke(g, ink, paper, broken ? Math.min(0.5, plume(dice)) : plume(dice), dice, top);
 }
