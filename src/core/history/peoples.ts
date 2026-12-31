@@ -156,3 +156,11 @@ const WATERS = [w('ach a er au el itz'), w('lin ril nen sir wae ion'), w('un az 
 export const riverName = (r: Rand, s: Speech) => tidy(stem(r, s) + (r() < 0.35 ? middle(r, s) : '') + pick(r, WATERS[s.tongue]), s);
 /** Bloßer Name ohne Endung, die etwas bedeutet, für Berge, Meere und Wälder */
 export const wildName = (r: Rand, s: Speech) => tidy(stem(r, s) + middle(r, s) + (r() < 0.55 ? pick(r, TONGUES[s.tongue].end) : ''), s);
+
+/** Zwölf Wörter, die jede Sprache hat. Sie zeigen Verwandtschaft: Tochtersprachen behalten die meisten und verschieben ihre Laute. */
+export const MEANINGS = ['Wasser', 'Sonne', 'Mutter', 'Berg', 'Brot', 'Feuer', 'Freund', 'Nacht', 'Haus', 'Herz', 'Weg', 'Lied'];
+/** Kleines Wörterbuch, ganz aus den Lauten der Sprache abgeleitet. Hier wird nicht gewürfelt, sonst änderte sich die Geschichte. */
+export const wordbook = (s: Speech): string[] => MEANINGS.map((_, i) => {
+  const t = TONGUES[s.tongue], x = t.on[s.on[(i * 7 + 2) % s.on.length]] + t.mid[s.mid[(i * 3 + (i >= s.on.length ? 1 : 0)) % s.mid.length]] + (i % 3 ? '' : t.end[(i * 5 + s.tongue) % t.end.length]);
+  return tidy(x, s).toLowerCase();
+});

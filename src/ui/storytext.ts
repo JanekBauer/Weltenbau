@@ -43,6 +43,11 @@ export function line(series: Series, key: string, from: number, to: number): num
   for (let i = from; i <= to; i++) out.push(s && i >= s.from ? s.v[i - s.from] ?? 0 : 0);
   return out;
 }
+/** Eine Reihe als Punkte (Jahr, Wert), ab dem ersten Wert über null */
+export function pointsOf(series: Series, key: string, A: Age): [number, number][] {
+  const s = series[key], to = lastEntry(A);
+  return s ? line(series, key, s.from, to).map((v, i): [number, number] => [Math.max(1, (s.from + i) * STEP), v]).slice(Math.max(0, s.v.findIndex((v) => v > 0))) : [];
+}
 export const lastEntry = (A: Age) => Math.floor(A.year / STEP);
 export const stateOf = (c: City) => (c.pop > 400000 ? 'Weltstadt' : c.pop > 120000 ? 'Großstadt' : c.pop > 30000 ? 'Stadt' : c.pop > 6000 ? 'Kleinstadt' : 'Siedlung');
 export { alive };

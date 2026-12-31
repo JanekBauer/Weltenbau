@@ -6,6 +6,9 @@ import { dialog } from './dialogs';
 import { h, nf } from './dom';
 import { relicsIn } from '../core/history/relics';
 import { short } from './chart';
+import { curve } from './citytexts';
+import { RULE_EARTH, creedOf } from './faithtexts';
+import { pointsOf } from './storytext';
 import type { StoryPanel } from './storypanel';
 
 /** „dem Reinen Kult der Sonne“, „dem Glauben der Erde“ */
@@ -39,9 +42,12 @@ export function faithPage(P: StoryPanel, A: Age, f: Faith): HTMLElement[] {
     h('section', { class: 'place' }, P.head(P.name(f.name, 'Name des Glaubens', (v) => s.editStory((B) => { B.faiths[f.id].name = v; }))),
       h('p', { class: 'meta' }, f.gone !== undefined ? `Glaube vom Jahr ${f.since} bis ${f.gone}` : up ? `Abgespalten im Jahr ${f.since}` : `Glaube seit dem Jahr ${f.since}`),
       f.rule !== undefined && RULES[f.rule] ? h('p', {}, `Wichtigstes Gebot: ${RULES[f.rule].name}. ${RULES[f.rule].hint}`) : '',
+      f.rule !== undefined && RULE_EARTH[f.rule] ? h('p', { class: 'hint' }, RULE_EARTH[f.rule]) : '',
       P.facts([['Gläubige', f.gone === undefined ? `${short(Math.round(souls))} (${nf.format(+(100 * souls / Math.max(1, all)).toFixed(1))} % der Welt)` : null], ['Städte', towns.length ? nf.format(towns.length) : null], ['Heilige Stadt', holy ? P.ref('stadt', holy.id, holy.name) : null], ['Reliquien', relics.length ? h('span', { class: 'stack' }, ...relics.map((x) => P.ref('schatz', x.id, x.name))) : null], ['Völker', folk.length ? h('span', { class: 'stack' }, ...folk.slice(0, 6).map((k) => P.ref('volk', k.id, k.name))) : null]]),
       h('div', { class: 'between' }, h('span', {}, 'Farbe auf der Karte'), color),
       f.gone === undefined ? P.edit('glaube', 'Gebot ändern', P.pick('gl-gebot', 'Wichtigstes Gebot', RULES.map((x, i) => [i, x.name]), f.rule ?? 0, (v) => s.editStory((B) => { B.faiths[f.id].rule = v; }))) : ''),
+    ...((C) => (C ? [h('section', {}, h('h2', {}, 'Lehre und Bräuche'), h('p', {}, C.text), h('p', {}, C.feast), h('p', { class: 'hint' }, `Auf der Erde: ${C.earth}`))] : []))(creedOf(f.name)),
+    ...((C) => (C ? [h('section', {}, h('h2', {}, 'Gläubige im Lauf der Zeit'), C)] : []))(curve(pointsOf(s.story!.series, `glaube.${f.id}`, A))),
     ...(realms.length ? [h('section', {}, h('h2', {}, 'Reiche'), ...P.long('gl-reiche', realms.map((r) => place('reich', r, r.color))))] : []),
     ...(towns.length ? [h('section', {}, h('h2', {}, 'Städte'), ...P.long('gl-staedte', towns.map((c) => place('stadt', c))))] : []),
     ...(up || below.length ? [h('section', {}, h('h2', {}, 'Verwandte'), h('div', { class: 'list' }, ...(up ? [row(up, 'Davon hat er sich abgespalten')] : []), ...below.map((x) => row(x, `abgespalten im Jahr ${x.since}${x.gone !== undefined ? `, erloschen ${x.gone}` : ''}`))))] : []),
