@@ -28,6 +28,7 @@ import { bookView } from './ui/book';
 import { GOODS } from './core/history/trade';
 import { epochAt, epochsOf } from './core/history/epochs';
 import { calendarDialog, eraText } from './ui/calendar';
+import { moonsDialog } from './ui/moons';
 import { exportDialog } from './ui/export';
 import { posterDialog } from './ui/poster';
 import { timelapseDialog } from './ui/timelapse';
@@ -167,7 +168,7 @@ const menu = h('div', { class: 'menu', id: 'menu', hidden: true }, nameRow,
   item('Suchen', openSearch), item('Neue Welt', newWorld),
   group('Speichern und öffnen', item('Welt als Datei sichern', saveFile), item('Weltdatei öffnen', () => picker.click())),
   group('Bilder und Ausfuhr', item('Karte als Bild', openPoster), item('Ansicht als Bild', saveImage), item('Zeitraffer als Video', openLapse), item('Für andere Programme', openExport)),
-  group('Nachschlagen', item('Alle Städte', openTowns), item('Stammbaum der Völker', openKin), item('Weltbuch', openBook), item('Diagramme', () => openCharts()), item('Kalender', openCalendar)),
+  group('Nachschlagen', item('Alle Städte', openTowns), item('Stammbaum der Völker', openKin), item('Weltbuch', openBook), item('Diagramme', () => openCharts()), item('Kalender', openCalendar), item('Monde', openMoons)),
   group(ROLEPLAY ? 'Spielen und erzählen' : 'Erzählen', ...(ROLEPLAY ? [item('Herrscher spielen', () => openRole())] : []), item('Was wäre wenn', openBranches), item('Notiz setzen', () => pinNext(-1))),
   group('Einstellungen', h('div', { class: 'field' }, h('label', { for: 'kartenstil' }, 'Kartenstil'), look), skies, drawn,
     // Ohne Maus oder Touchpad gibt es hier nichts einzustellen
@@ -312,7 +313,7 @@ const panel = new Panel(s, {
   climate: (c) => { s.beginEdit(); s.setClimate(c); refresh(); },
   goTo,
   charts: () => openCharts(),
-  close: closeSheet, back: goBack, addNote,
+  close: closeSheet, back: goBack, addNote, moons: openMoons,
 }, chapters, visit, new NotePage(s, {
   close: () => { if (trail.length) goBack(); else if (phone.matches) closeSheet(); else openPage(null); }, look: (n) => fly(n.at), said: say,
   move: (id) => pinNext(id),
@@ -587,7 +588,7 @@ function drawLegend() {
   const A = s.age, { extra } = mixed(), key = [st.layer, extra, groundShown(), st.area, st.open, (isStory(st.layer) || extra) && A && [A.year, A.realms.length, A.cultures.length].join(), A && [...A.realms, ...A.races, ...A.cultures, ...A.faiths].map((r) => r.name + r.color).join()].join('|');
   if (key === legendKey) return;
   legendKey = key;
-  drawer.setLegend(!st.open || !areaOf(st.area).views.length || (isStory(st.layer) && !A) ? null : legends(st.layer, groundShown(), A, { open: visit, look: (c) => fly(s.sphere.at(c)), mark: markEntry }, st.layer === 'tierwelt' ? faunaRows(s, (c) => fly(s.sphere.at(c))) : st.layer === 'wunder' ? wonderRows(s, (c) => { const d = s.sphere.at(c); if (!phone.matches) showDir(d); fly(d); }) : groundShown() === 'flussgebiete' ? drainRows(s, (c) => fly(s.sphere.at(c))) : undefined, extra));
+  drawer.setLegend(!st.open || !areaOf(st.area).views.length || (isStory(st.layer) && !A) ? null : legends(st.layer, groundShown(), A, { open: visit, look: (c) => fly(s.sphere.at(c)), mark: markEntry, moons: openMoons }, st.layer === 'tierwelt' ? faunaRows(s, (c) => fly(s.sphere.at(c))) : st.layer === 'wunder' ? wonderRows(s, (c) => { const d = s.sphere.at(c); if (!phone.matches) showDir(d); fly(d); }) : groundShown() === 'flussgebiete' ? drainRows(s, (c) => fly(s.sphere.at(c))) : undefined, extra));
   if (!drawer.mark(st.mark && `${st.mark.layer}:${st.mark.id}`) && st.mark) { st.mark = null; redraw(); }
 }
 function showMark() { drawer.mark(st.mark && `${st.mark.layer}:${st.mark.id}`); drawer.fit(); redraw(); }
@@ -882,6 +883,8 @@ function toldStory(): boolean {
 function openKin() { if (!s.age?.cultures.length) { say('Noch gibt es hier keine Völker. Erschaffe zuerst welche.'); return; } setEra('voelker'); kinDialog(s, visit); }
 function openBook() { if (toldStory()) void bookView(s, small, tell).catch(tell); }
 function openPoster() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } posterDialog(s, cam, st.layer, small, st.era === 'voelker', view.style, tell); }
+function showTides() { const a = areaWithView(st.era, 'gezeiten')!.id; if (st.area !== a || !st.open) openArea(a); setLayer('gezeiten'); }
+function openMoons() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } moonsDialog(s, say, st.layer === 'gezeiten' ? undefined : showTides); }
 function openCalendar() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } calendarDialog(s, st.era === 'voelker', say); }
 function openExport() { if (s.busy !== 'nein') { say('Halte zuerst die Zeit an.'); return; } exportDialog(s, st.era === 'voelker', tell); }
 function openLapse() { if (toldStory()) timelapseDialog(s, small, tell); }

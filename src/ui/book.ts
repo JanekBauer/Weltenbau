@@ -30,6 +30,7 @@ import { govText } from './realmtexts';
 import { EPOCH_EARTH, records } from './records';
 import { warStory } from './wartexts';
 import { calendarPart, when } from './calendar';
+import { moonPart } from './moons';
 import { chapters, rulersOf, spread } from './retell';
 import css from './book.css?inline';
 
@@ -89,6 +90,7 @@ export async function writeBook(s: Session, map: (A: Age | undefined) => string,
   const creeds = A.faiths.filter((f) => f.gone === undefined).map((f) => ({ f, C: towns.filter((c) => c.faith === f.id) })).filter((x) => x.C.length).sort((a, b) => b.C.length - a.C.length);
   if (creeds.length) add('Die Glauben', h('div', { class: 'cols' }, ...creeds.map(({ f, C }) => h('section', { class: 'folk' }, h('h3', {}, h('i', { style: `background:${f.color}` }), f.name),
     creedOf(f.name) ? p(creedOf(f.name)!.text) : '', p(`${f.from !== undefined ? `Im Jahr ${f.since} von „${A.faiths[f.from].name}“ abgespalten. ` : f.since > 1 ? `Seit dem Jahr ${f.since} verkündet. ` : ''}${C.length === 1 ? 'Eine Stadt folgt' : `${nf.format(C.length)} Städte folgen`} ihm.${f.holy !== undefined && alive(A.cities[f.holy]) ? ` Seine heilige Stadt ist ${A.cities[f.holy].name}, sie gehört zu ${A.realms[A.cities[f.holy].realm].name}.` : ''}${f.rule !== undefined ? ` Sein wichtigstes Gebot ist ${{ Kampf: 'der Kampf', Frieden: 'der Frieden' }[RULES[f.rule]?.name] ?? `die ${RULES[f.rule]?.name}`}.` : ''}`)))));
+  add('Die Monde', ...moonPart(s));
   if (w.calendar) add('Der Kalender', ...calendarPart(w.calendar));
   for (const [i, c] of parts.entries()) {
     if (!(await tick(`Kapitel ${i + 1} von ${parts.length} wird geschrieben.`))) return null;

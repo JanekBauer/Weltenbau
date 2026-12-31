@@ -23,6 +23,7 @@ import { WONDERS, wonderAt, wonderText } from './wondertexts';
 import { moveText } from './movetexts';
 import { basinText } from './basintexts';
 import { coastText } from './coasttexts';
+import { tideText } from './tidetexts';
 import { quakeText } from './quaketexts';
 import { currentText, depthText } from './seatexts';
 import { rockText, section } from './rocktexts';
@@ -46,6 +47,7 @@ export interface PanelActions extends PlateActions {
   back(): void;
   addNote(at: Vec3): void;
   charts(): void;
+  moons(): void;
 }
 export interface PanelState extends PlateState { /** Weltübersicht gewünscht */ over: boolean; /** Ansicht Tierwanderungen: ihr Text steht oben */ herds: boolean; trip: Trip | null; story: boolean; page: Ref | null; place: Vec3 | null }
 
@@ -160,6 +162,7 @@ export class Panel {
       ...this.siting(st, c),
       h('h3', {}, 'Warum ist das hier so?'), h('p', {}, why(w, c)),
       ...this.coast(c),
+      ...this.tide(c),
       ...this.basin(c),
       h('h3', {}, 'Erdbeben'), h('p', {}, quakeText(this.s, c)),
       ...(this.s.nature?.land.rock[c] ? [h('h3', {}, `Gestein: ${ROCK_NAMES[this.s.nature.land.rock[c]]}`), h('p', {}, rockText(this.s.nature, c))] : []),
@@ -174,6 +177,7 @@ export class Panel {
     if (heads.length > 3) this.place.querySelector('.meta')!.after(jumps(heads, (t) => (t.startsWith('Warum') ? 'Entstehung' : t.split(':')[0])));
   }
   private coast(c: number): Node[] { const t = coastText(this.s, c); return t ? [h('h3', {}, `Küste: ${t.name}`), ...t.text.map((x) => h('p', {}, x))] : []; }
+  private tide(c: number): Node[] { const t = tideText(this.s, c); return t.length ? [h('h3', {}, 'Ebbe und Flut'), ...t.map((x) => h('p', {}, x)), h('button', { type: 'button', class: 'link', onclick: () => this.act.moons() }, 'Monde ansehen und ändern')] : []; }
   private basin(c: number): Node[] {
     const t = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? basinText(this.s, c) : null, L = placesOf(this.s), r = t?.river;
     return t ? [h('h3', {}, 'Flussgebiet'), ...t.text.map((x) => h('p', {}, x)), ...(r && L ? [h('p', {}, 'Der Hauptfluss: ', h('button', { type: 'button', class: 'ref', onclick: () => this.open({ kind: 'natur', id: r.id }) }, titleOf(L, r)))] : [])] : [];

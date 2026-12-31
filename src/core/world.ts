@@ -1,4 +1,5 @@
 import type { Calendar } from './calendar';
+import type { Moon } from './moons';
 import type { Named } from './places';
 import type { Power } from './powers';
 import type { Vec3 } from './vec';
@@ -105,6 +106,8 @@ export interface World {
   named?: Named[];
   /** Eigener Kalender, fehlt er, zählt die Welt nur Jahre */
   calendar?: Calendar;
+  /** Eigene Monde, fehlen sie, folgen sie aus dem Samenwort. Leer = kein Mond */
+  moons?: Moon[];
   /** Handbetrieb: Die Zeit rückt nur auf Knopfdruck weiter. Darin stehen alle Kräfte, die bei einem Schritt wirken. Fehlt die Liste, läuft die Zeit von selbst. */
   self?: Power[];
   f: Fields;
