@@ -1148,7 +1148,7 @@ town.wheel(input.wheel);
 window.addEventListener('keydown', (e) => {
   const at = e.target as HTMLElement;
   if (at.closest('dialog') || town.isOpen) return;
-  if (at.matches('input[type=text], textarea')) return;
+  if (at.matches('input[type=text], input[type=search], textarea')) return;
   // Mitten im Strich oder beim Ziehen einer Stadt gelten keine Tasten
   if (stroke || dragging || carried >= 0) return;
   if (e.key === 'Escape') { if (flight) land(); else if (!menu.hidden) { toggleMenu(false); menuBtn.focus(); } else if (st.pinning !== null) { st.pinning = null; note.classList.remove('on'); } else if (st.moving >= 0) { st.moving = -1; note.classList.remove('on'); } else if (st.draft) { st.draft = null; settle(); } else if (st.place) { st.place = null; settle(); } else if (st.page) openPage(null); else if (toolInfo(st.tool)) setTool('ansehen'); else if (st.over) openPage(null); else if (st.open) pickArea(st.area); return; }
