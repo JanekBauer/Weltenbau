@@ -372,8 +372,8 @@ function tick(now: number) {
   const still = s.busy === 'nein' || s.busy === 'erzählt', A = st.era === 'voelker' ? s.age : undefined;
   if (fieldsDirty) { view.setSphere(s.sphere); view.upload(s.world, s.nature, still); fieldsDirty = false; storyDirty = true; }
   // Die Seite einer Erfindung färbt die Karte danach, wer sie kennt
-  const art = A && st.page?.kind === 'kunst' ? st.page.id : -1, painted = art >= 0 ? 'wissen' : st.layer;
-  if (art !== paintedArt) { paintedArt = art; storyDirty = true; }
+  const art = A && st.page?.kind === 'kunst' ? st.page.id : -1, painted = paintedLayer();
+  if (`${art} ${painted}` !== paintedKey) { paintedKey = `${art} ${painted}`; storyDirty = true; }
   if (storyDirty && A && isStory(painted)) { paintStory(view, s, A, painted, art); storyDirty = false; }
   target.paint = A && isStory(painted) ? 1 : 0;
   view.fields = A && st.layer === 'landschaft' && natural() ? 1 : 0;
@@ -389,7 +389,7 @@ function tick(now: number) {
   }
   // Ebenenwechsel: erst ausblenden, dann die neue Ebene einblenden
   // Landschaft folgt den Platten nicht schnell genug, solange sie wandern, zeigt die Karte deshalb das Gelände
-  const layer = layerNumber((st.layer === 'landschaft' || isStory(st.layer)) && (!still || !s.nature) ? 'gelaende' : st.layer);
+  const layer = layerNumber((painted === 'landschaft' || isStory(painted)) && (!still || !s.nature) ? 'gelaende' : painted);
   if (view.layer !== layer && (view.layerMix <= 0 || layer > 0)) view.layer = layer || view.layer;
   target.layer = layer ? 1 : 0;
   // Sonne, Nacht und Wolken gibt es nur beim bloßen Ansehen der Landschaft, sonst verdecken sie, worum es geht
@@ -421,7 +421,7 @@ function tick(now: number) {
   storyMap.dark = view.dark > 0.5;
   const air = s.nature?.climate, tilt = -Math.cos(2 * Math.PI * view.season);
   storyMap.frost = air && view.seasonMix > 0.5 && natural() ? (c) => air.sea[c] - 0.006 * Math.max(0, s.world.f.height[c] - s.world.sea) + air.swing[c] * Math.max(-1, Math.min(1, s.sphere.pos[3 * c + 1] * 6)) * tilt < -1 : null;
-  if (A) storyMap.draw({ layer: st.layer, city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, good: st.page?.kind === 'ware' ? st.page.id : -1, way: st.page?.kind === 'weg' ? st.page.id : undefined, stops: st.page?.kind === 'schatz' ? relicTrail(s.story!, A, st.page.id).map((t) => A.cities[t.city].cell) : undefined, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
+  if (A) storyMap.draw({ layer: paintedLayer(), city: st.page?.kind === 'stadt' ? st.page.id : -1, province: st.tool === 'provinz' ? strokeProv >= 0 ? strokeProv : st.prov : st.page?.kind === 'provinz' ? st.page.id : -1, realm: st.page?.kind === 'reich' ? st.page.id : st.page?.kind === 'spiel' ? A.play?.seat ?? -1 : -1, good: st.page?.kind === 'ware' ? st.page.id : -1, way: st.page?.kind === 'weg' ? st.page.id : undefined, stops: st.page?.kind === 'schatz' ? relicTrail(s.story!, A, st.page.id).map((t) => A.cities[t.city].cell) : undefined, all: st.allTowns, keep: overlay.noteBoxes, trip: journey.find(st.trip), rider: flight, from: st.trip?.from ?? -1 });
   placeMap.draw(st.tool === 'platten' ? null : placesOf(s), { show: naming(), style: view.style, dark: view.dark > 0.5, taken: [...(A ? storyMap.taken : []), ...overlay.noteBoxes], chosen: st.page?.kind === 'natur' ? st.page.id : undefined });
   if (moving) viewDirty = true;
   if ((viewDirty || movingUntil) && !frame) frame = requestAnimationFrame(tick);
@@ -615,7 +615,9 @@ const placing = () => st.tool === 'platten' && st.draft?.way === 'setzen' && s.b
 
 /** Welche Ansicht in welchem Bereich zuletzt offen war */
 const lastView: Record<string, Layer> = {};
-let paintedArt = -1;
+let paintedKey = '';
+/** Die Seiten von Erfindung, Glauben und Volk zeigen auf der Karte, wo es sie gibt, solange sie offen sind. */
+const paintedLayer = (): Layer => { const k = st.era === 'voelker' && s.age ? st.page?.kind : undefined; return k === 'kunst' ? 'wissen' : k === 'glaube' && s.age!.faiths[st.page!.id] ? 'glaube' : k === 'volk' && st.layer !== 'rassen' ? 'voelker' : st.layer; };
 function setLayer(l: Layer) {
   st.layer = l;
   // Wechselt die Ansicht von anderswo, folgt die Leiste. Bereiche ohne eigene Ansichten lassen jede zu.

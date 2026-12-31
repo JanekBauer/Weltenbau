@@ -7,10 +7,20 @@ import { short } from './chart';
 import { h, nf } from './dom';
 import { kinDialog } from './kin';
 import { loreDialog } from './lore';
+import { MEANINGS, languageName, soundChanges, townEndings, wordbook } from '../core/history/peoples';
+import { curve } from './citytexts';
+import { names, pointsOf } from './storytext';
 import type { StoryPanel } from './storypanel';
 import { nature } from './storytext';
 
 export const FOLK_OR_RACE = 'Eine Rasse ist die Abstammung, etwa Menschen oder Elfen. Ein Volk ist ein Teil davon mit eigener Sprache.';
+/** Sprache mit einem kleinen Wörterbuch, daneben dieselben Wörter bei Mutter, Töchtern und Schwestern */
+function language(P: StoryPanel, A: Age, k: Culture): HTMLElement {
+  const up = k.from === undefined ? undefined : A.cultures[k.from], kin = [...(up ? [up] : []), ...A.cultures.filter((x) => x.from === k.id), ...A.cultures.filter((x) => up && x.from === up.id && x !== k)].slice(0, 2), own = wordbook(k.speech), other = kin.map((x) => wordbook(x.speech)), shifts = up ? soundChanges(k.speech, up.speech) : [];
+  return h('section', {}, h('h2', {}, 'Sprache'), h('p', {}, `Sie sprechen ${languageName(k.name)}. Ihre Städte enden gern auf ${names(townEndings(k.speech).map((x) => `-${x}`))}.${up && shifts.length ? ` Seit der Trennung von den ${up.name} hat sich die Aussprache verschoben: ${names(shifts)}.` : ''}`),
+    h('table', { class: 'words' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, languageName(k.name).replace(/^Sprache der /, '')), ...kin.map((x) => h('th', {}, P.ref('volk', x.id, x.name))))), h('tbody', {}, ...MEANINGS.map((m, i) => h('tr', {}, h('th', {}, m), h('td', {}, own[i]), ...other.map((w) => h('td', {}, w[i])))))),
+    h('p', { class: 'hint' }, kin.length ? 'Auf der Erde ist es ebenso: Aus lateinisch „pes“ und „tres“ wurde in den germanischen Sprachen f und th, englisch „foot“ und „three“. Jacob Grimm beschrieb diese Regel 1822.' : 'Trennt sich später ein Teil des Volks ab, steht hier daneben, was aus den Wörtern geworden ist.'));
+}
 export function folkPage(P: StoryPanel, A: Age, k: Culture): HTMLElement[] {
   const s = P.s, race = A.races[k.race], towns = A.cities.filter((c) => alive(c) && c.culture === k.id).sort((a, b) => b.pop - a.pop), kids = A.cultures.filter((x) => x.from === k.id), log = s.story!.log.filter((e) => e.year <= A.year && e.text.includes(`{k:${k.id}}`));
   let people = 0, cells = 0;
@@ -24,7 +34,8 @@ export function folkPage(P: StoryPanel, A: Age, k: Culture): HTMLElement[] {
       h('p', { class: 'meta' }, `Volk der Rasse ${race.name}${k.gone !== undefined ? `, erloschen im Jahr ${k.gone}` : k.since !== undefined ? `, eigene Sprache seit dem Jahr ${k.since}` : ''}`),
       P.facts([['Bevölkerung', k.gone === undefined ? `${short(Math.round(people + inTown))} (${nf.format(+(100 * (people + inTown) / Math.max(1, all)).toFixed(1))} % der Welt)` : null], ['Stadtbewohner', inTown ? short(Math.round(inTown)) : null], ['Fläche', `${short(cells * 510.07e6 / A.folk.length)} km²`], ['Städte', nf.format(towns.length)], ['Zeitalter', ageName(k.tech)], ['Glaube', A.faiths[k.faith] ? P.ref('glaube', k.faith, A.faiths[k.faith].name) : null]]),
       h('div', { class: 'between' }, h('span', {}, 'Farbe auf der Karte'), color), h('p', { class: 'hint' }, FOLK_OR_RACE)),
-    ...(k.gone === undefined ? [h('section', {}, h('h2', {}, 'Lebensart'), h('p', {}, nature(race)), h('p', {}, styleOf(k.race).look))] : []),
+    ...(k.gone === undefined ? [h('section', {}, h('h2', {}, 'Lebensart'), h('p', {}, nature(race)), h('p', {}, styleOf(k.race).look), curve(pointsOf(s.story!.series, `volk.${k.id}`, A)) ?? '')] : []),
+    language(P, A, k),
     ...(realms.length ? [h('section', {}, h('h2', {}, 'Ihre Reiche'), ...P.long('mehr-reiche', realms.map((r) => h('button', { type: 'button', class: 'realmrow', onclick: () => P.act.open({ kind: 'reich', id: r.id }) }, h('i', { style: `background:${r.color}` }), h('span', {}, r.name), h('b', {}, short(Math.round(r.pop)))))))] : []),
     ...(k.gone === undefined ? [h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Wissen'), h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => loreDialog(s, (r) => P.act.open(r), k.id) }, 'Alles zeigen')),
       arts.length ? h('p', {}, `Sie kennen ${nf.format(arts.length)} von ${ARTS.length} Erfindungen. Zuletzt gelernt:`) : h('p', { class: 'hint' }, 'Noch haben sie nichts erfunden.'), ...P.long('mehr-wissen', arts.map(([i, y]) => h('button', { type: 'button', class: 'realmrow who', onclick: () => P.act.open({ kind: 'kunst', id: +i }) }, h('span', {}, ARTS[+i].name, h('small', {}, giftText(ARTS[+i]))), h('b', {}, String(y)))), 4))] : []),
