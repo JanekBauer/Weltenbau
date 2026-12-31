@@ -5,6 +5,7 @@ import { styleOf } from '../core/history/townstyle';
 import { alive, type Age, type Culture } from '../core/history/types';
 import { short } from './chart';
 import { h, nf } from './dom';
+import { landSection } from './landtexts';
 import { kinDialog } from './kin';
 import { realmsWith } from './mixture';
 import { loreDialog } from './lore';
@@ -36,6 +37,7 @@ export function folkPage(P: StoryPanel, A: Age, k: Culture): HTMLElement[] {
       P.facts([['Bevölkerung', k.gone === undefined ? `${short(Math.round(people + inTown))} (${nf.format(+(100 * (people + inTown) / Math.max(1, all)).toFixed(1))} % der Welt)` : null], ['Stadtbewohner', inTown ? short(Math.round(inTown)) : null], ['Fläche', `${short(cells * 510.07e6 / A.folk.length)} km²`], ['Städte', nf.format(towns.length)], ['Zeitalter', ageName(k.tech)], ['Glaube', A.faiths[k.faith] ? P.ref('glaube', k.faith, A.faiths[k.faith].name) : null]]),
       h('div', { class: 'between' }, h('span', {}, 'Farbe auf der Karte'), color), h('p', { class: 'hint' }, FOLK_OR_RACE)),
     ...(k.gone === undefined ? [h('section', {}, h('h2', {}, 'Lebensart'), h('p', {}, nature(race)), h('p', {}, styleOf(k.race).look), curve(pointsOf(s.story!.series, `volk.${k.id}`, A)) ?? '')] : []),
+    ...(cells ? landSection(s, A, (c) => A.folk[c] === k.id, P.act.open) : []),
     language(P, A, k),
     ...realmsWith(P, A, 'folk', k.id, 'mehr-reiche', 'Reiche, in denen sie leben'),
     ...(k.gone === undefined ? [h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Wissen'), h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => loreDialog(s, (r) => P.act.open(r), k.id) }, 'Alles zeigen')),
