@@ -5,6 +5,8 @@ import { styleOf } from '../core/history/townstyle';
 import { alive, type Age, type Culture } from '../core/history/types';
 import { short } from './chart';
 import { h, nf } from './dom';
+import { toldBy } from './sagas';
+import { WONDERS } from './wondertexts';
 import { HABITS, dailyOf } from './dailytexts';
 import { landSection, surveyLand } from './landtexts';
 import { kinDialog } from './kin';
@@ -29,6 +31,11 @@ function daily(P: StoryPanel, A: Age, k: Culture): HTMLElement[] {
   const L = surveyLand(P.s, (c) => A.folk[c] === k.id, A.pop), d = L && dailyOf(P.s, A, k.id, L.home);
   return d ? [h('section', {}, h('h2', {}, 'Alltag'), h('dl', { class: 'facts daily' }, ...d.rows.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, `${b}.`)]), ...(HABITS[k.race] && k.race < 6 ? [h('dt', {}, 'Sitten'), h('dd', {}, HABITS[k.race])] : [])), h('p', { class: 'hint' }, d.earth))] : [];
 }
+/** Naturwunder im Land des Volks und was man sich darüber erzählt */
+function sagas(P: StoryPanel, k: Culture): HTMLElement[] {
+  const list = toldBy(P.s, k.id);
+  return list.length ? [h('section', {}, h('h2', {}, 'Sagen und Naturwunder'), ...P.long('mehr-sagen', list.map((t) => h('div', { class: 'saga' }, h('button', { type: 'button', class: 'realmrow who', onclick: () => P.act.look(P.s.sphere.at(t.wonder.cell)) }, h('i', { style: `background:${WONDERS[t.wonder.kind].color}` }), h('span', {}, t.name, h('small', {}, `${WONDERS[t.wonder.kind].name}${t.holy ? ', heiliger Ort' : ''}`))), h('p', {}, t.saga)))))] : [];
+}
 export function folkPage(P: StoryPanel, A: Age, k: Culture): HTMLElement[] {
   const s = P.s, race = A.races[k.race], towns = A.cities.filter((c) => alive(c) && c.culture === k.id).sort((a, b) => b.pop - a.pop), kids = A.cultures.filter((x) => x.from === k.id), log = s.story!.log.filter((e) => e.year <= A.year && e.text.includes(`{k:${k.id}}`));
   let people = 0, cells = 0;
@@ -45,6 +52,7 @@ export function folkPage(P: StoryPanel, A: Age, k: Culture): HTMLElement[] {
     ...(k.gone === undefined ? [h('section', {}, h('h2', {}, 'Lebensart'), h('p', {}, nature(race)), h('p', {}, styleOf(k.race).look), curve(pointsOf(s.story!.series, `volk.${k.id}`, A)) ?? '')] : []),
     ...(cells ? landSection(s, A, (c) => A.folk[c] === k.id, P.act.open) : []),
     ...(cells && k.gone === undefined ? daily(P, A, k) : []),
+    ...(cells && k.gone === undefined ? sagas(P, k) : []),
     language(P, A, k),
     ...realmsWith(P, A, 'folk', k.id, 'mehr-reiche', 'Reiche, in denen sie leben'),
     ...(k.gone === undefined ? [h('section', {}, h('div', { class: 'between' }, h('h2', {}, 'Wissen'), h('button', { type: 'button', class: 'toggle', disabled: !free, onclick: () => loreDialog(s, (r) => P.act.open(r), k.id) }, 'Alles zeigen')),
