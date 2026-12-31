@@ -653,3 +653,4 @@ dd .stack { display: grid; justify-items: end; gap: 2px; }
 .tie small { grid-column: 2 / -1; margin: -6px 0 8px; color: var(--soft); font-size: 15px; line-height: 1.35; }
 .words { border-collapse: collapse; width: 100%; } .words th { text-align: left; font-weight: 400; color: var(--soft); padding: 3px 8px 3px 0; } .words td { padding: 3px 8px 3px 0; font-style: italic; } .words tbody tr { border-top: 1px solid var(--line); }
 .motto { font-style: italic; }
+.troops .use { grid-column: 1 / -1; text-align: left; font-size: 14px; color: var(--soft); }

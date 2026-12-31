@@ -25,6 +25,7 @@ import { provinceOf } from '../core/history/provinces';
 import type { Vec3 } from '../core/vec';
 import { armySection } from './army';
 import { battleList } from './battle';
+import { tideFigure, warStory } from './wartexts';
 import { armsDialog, armsSvg } from './arms';
 import { short } from './chart';
 import { slider } from './dialogs';
@@ -244,6 +245,7 @@ export class StoryPanel {
       ...handSection(this.s, false),
       ...(role(A) ? [this.playing(A)] : []),
       ...(wars.length ? [h('section', {}, h('h2', {}, 'Im Krieg'), h('div', { class: 'list' }, ...wars.map((w) => this.ref('krieg', w.id, plain(A, w.name)))))] : []),
+      ...((L) => (L.length ? [h('section', {}, h('h2', {}, 'Die blutigsten Kriege'), h('div', { class: 'list' }, ...L.map((w) => h('button', { type: 'button', class: 'realmrow', onclick: () => this.act.open({ kind: 'krieg', id: w.id }) }, h('i', { style: `background:${A.realms[w.sides[0][0]].color}` }), h('span', {}, `${plain(A, w.name)}, ab ${w.start}`), h('b', {}, `${short(w.dead)} Tote`)))))] : []))([...A.wars].filter((w) => w.dead > 0).sort((a, b) => b.dead - a.dead).slice(0, 5)),
       h('section', {}, h('h2', {}, 'Reiche'), h('div', { class: 'list' }, ...(R.length ? R.slice(0, 8).map((r) => this.chip(r)) : [h('p', { class: 'hint' }, 'Noch keine. Ein Reich beginnt mit seiner ersten Stadt.')])), ...(R.length > 8 ? [h('details', { open: this.allRealms, ontoggle: (e: Event) => { this.allRealms = (e.target as HTMLDetailsElement).open; } }, h('summary', {}, `${R.length - 8} weitere`), h('div', { class: 'list' }, ...R.slice(8).map((r) => this.chip(r))))] : [])),
       ...this.eras(A, eras, era),
       ...relicSection(this, A),
@@ -369,9 +371,11 @@ export class StoryPanel {
       h('h3', {}, `Grund: ${reasonName(w.reason)}`), h('p', {}, ...rich(A, w.why, this.act.open)),
       h('h3', {}, 'Angreifer'), h('p', {}, ...side(w.sides[0])), h('h3', {}, 'Verteidiger'), h('p', {}, ...side(w.sides[1])),
       this.facts([['Schlachten', nf.format(w.battles.length)], ['Tote', people(w.dead)], ['Stand', w.end === undefined ? (Math.abs(w.score) < 1 ? 'offen' : w.score > 0 ? 'Angreifer im Vorteil' : 'Verteidiger im Vorteil') : null]]),
+      h('h3', {}, 'Verlauf'), ...((F) => (F ? [F] : []))(tideFigure(A, w)), ...warStory(A, w).map((t) => h('p', {}, ...rich(A, t, this.act.open))), ...(w.result ? [h('p', {}, ...rich(A, w.result, this.act.open))] : []),
+      ...(w.battles.length ? [h('p', { class: 'hint' }, 'Die Nummern auf der Karte zeigen, wo und in welcher Reihenfolge gekämpft wurde.')] : []),
       ...(w.end === undefined ? [h('h3', {}, 'Selbst entscheiden'),
         this.pick('kr-stadt', 'Stadt erobern lassen', [[-1, 'Stadt wählen'], ...w.sides.flat().flatMap((id) => citiesOf(A, id)).sort((a, b) => a.name.localeCompare(b.name)).map((c): [number, string] => [c.id, `${c.name} (${A.realms[c.realm].name})`])], -1, (v) => { if (v >= 0) this.s.editStory((B) => conquer(B, w.id, v)); }),
         h('div', { class: 'buttons' }, ...([['Angreifer siegen', 0], ['Verteidiger siegen', 1], ['Unentschieden', null]] as const).map(([n, v]) => h('button', { type: 'button', class: 'toggle', disabled: this.s.busy !== 'nein', onclick: () => this.s.editStory((B) => settleWar(B, w.id, v)) }, n)))] : []),
-      ...(w.result ? [h('p', {}, ...rich(A, w.result, this.act.open))] : []), ...battleList(this, A, w))];
+      ...battleList(this, A, w))];
   }
 }

@@ -238,6 +238,21 @@ export class StoryMap {
     g.restore();
   }
 
+  /** Schlachten eines Kriegs in ihrer Reihenfolge. Wurde ein Ort mehrmals umkämpft, trägt ein Schild alle Nummern. */
+  private campaign(cells: number[], war: number) {
+    const { g } = this, at = new Map<number, number[]>();
+    cells.forEach((c, i) => at.set(c, [...(at.get(c) ?? []), i + 1]));
+    g.save(); g.font = '700 14px "Alegreya Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const [c, list] of at) {
+      const p = this.cam.toScreen(this.s.sphere.at(c));
+      if (!p) continue;
+      const text = list.length > 3 ? `${list[0]} bis ${list.at(-1)}` : list.join(', '), wide = Math.max(20, g.measureText(text).width + 12), x = p[0] - 6 - wide / 2, y = p[1] - 16;
+      this.signs.push({ to: { kind: 'krieg', id: war }, box: [x - wide / 2, y - 10, x + wide / 2, y + 10] });
+      g.beginPath(); g.roundRect(x - wide / 2, y - 10, wide, 20, 10); g.fillStyle = RED; g.fill(); g.strokeStyle = PAPER; g.lineWidth = 2; g.stroke(); g.fillStyle = PAPER; g.fillText(text, x, y + 1);
+    }
+    g.restore();
+  }
+
   /** Wohin eine Ware fließt: je mehr, desto dicker, mit Pfeil in der Mitte */
   private goodWays(good: number, near: number) {
     const { g, cam } = this, list = this.ways.map((w) => ({ w, v: w.flow[good] ?? 0 })).filter((x) => x.v), top = Math.max(1e-6, ...list.map((x) => Math.abs(x.v))), tone = GOODS[good].color;
@@ -258,7 +273,7 @@ export class StoryMap {
     }
   }
 
-  draw(o: { layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; /** Reisender während eines Flugs */ rider?: { at: Vec3; sea: boolean; left: boolean } | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** Nur die Wege dieser Ware, in ihrer Farbe und mit Richtung */ good?: number; /** gewählter Handelsweg */ way?: number; /** Zellen, in denen ein Schatz nacheinander lag */ stops?: number[]; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
+  draw(o: { /** Krieg, dessen Schlachten nummeriert erscheinen */ war?: number; layer: string; city: number; realm: number; /** hervorgehobene Provinz */ province?: number; keep: [number, number, number, number][]; trip: Journey | null; /** Reisender während eines Flugs */ rider?: { at: Vec3; sea: boolean; left: boolean } | null; from: number; /** jede Stadt zeigen, auch aus der Ferne */ all?: boolean; /** Nur die Wege dieser Ware, in ihrer Farbe und mit Richtung */ good?: number; /** gewählter Handelsweg */ way?: number; /** Zellen, in denen ein Schatz nacheinander lag */ stops?: number[]; /** so viel mal mehr Städte und Namen, für große Bilder */ more?: number }) {
     const { g, cam } = this, A = this.s.age, S = this.s.sphere;
     this.spots = []; this.signs = []; this.taken = [];
     ({ ink: INK, paper: PAPER, mark: RED, halo: HALO } = STYLES[this.style]);
@@ -304,7 +319,8 @@ export class StoryMap {
     if (o.trip) this.drawTrip(o.trip); else if (o.from >= 0) this.flag(cam.toScreen(S.at(o.from)));
     const fights: { x: number; y: number; colors: string[]; war: number }[] = [];
     // Schlachten der letzten zehn Jahre, nach dem Frieden verblassen sie bald
-    for (const w of A.wars) if ((w.end ?? A.year) > A.year - 4) for (const b of w.battles) if (b.year > A.year - 10) {
+    if (o.war !== undefined && A.wars[o.war]) this.campaign(A.wars[o.war].battles.map((b) => b.cell), o.war);
+    for (const w of A.wars) if (w.id !== o.war && (w.end ?? A.year) > A.year - 4) for (const b of w.battles) if (b.year > A.year - 10) {
       const p = cam.toScreen(S.at(b.cell));
       if (!on(p)) continue;
       if (this.models && cam.mode === 'relief' && w.end === undefined && b === w.battles[w.battles.length - 1] && b.year > A.year - 3 && near < 6) {

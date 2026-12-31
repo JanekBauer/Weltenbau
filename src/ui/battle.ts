@@ -1,6 +1,6 @@
 /** Schlacht nachspielen: ansehen, wie sie war, oder selbst Befehle geben */
 import type { Session } from '../app/session';
-import { ORDERS, answer, exchange, fallen, left, open, replay, type Fight } from '../core/history/battle';
+import { ORDERS, answer, exchange, fallen, left, open, replay, wonBy, type Fight } from '../core/history/battle';
 import { canRewrite, rewrite } from '../core/history/edit';
 import { me } from '../core/history/me';
 import { FIELDS, TROOPS, troopName } from '../core/history/troops';
@@ -12,6 +12,8 @@ import { short } from './chart';
 import { choice, dialog } from './dialogs';
 import { h, nf } from './dom';
 import type { StoryPanel } from './storypanel';
+import { plain } from './storytext';
+import { tollText, troopUse, whyWon } from './wartexts';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -20,13 +22,13 @@ export function battleList(P: StoryPanel, A: Age, w: War): Node[] {
   const list = w.battles.map((b, i) => ({ b, i })).filter((x) => x.b.told).reverse();
   if (!list.length) return w.battles.length ? [h('p', { class: 'hint' }, 'Von diesen Schlachten sind keine Einzelheiten überliefert.')] : [];
   return [h('h3', {}, 'Schlachten nachspielen'), h('div', { class: 'list' }, ...list.slice(0, 30).map(({ b, i }) => {
-    const win = A.realms[b.told!.who[w.sides[b.won].includes(b.told!.who[0]) ? 0 : 1]];
+    const win = A.realms[b.told!.who[wonBy(w, b)]];
     return h('button', { type: 'button', class: 'realmrow', disabled: P.s.busy !== 'nein', onclick: () => battleDialog(P.s, w.id, i, (t) => P.act.said?.(t)) }, h('i', { class: 'dot', style: `background:${win.color}` }), h('span', {}, `${A.cities[b.told!.city].name}, Jahr ${b.year}`), h('b', {}, `Sieg für ${win.name}`));
   }))];
 }
 
 export function battleDialog(s: Session, war: number, at: number, say: (t: string) => void) {
-  const A = s.age!, w = A.wars[war], b = w.battles[at], t = b.told!, city = A.cities[t.city], realms = t.who.map((r) => A.realms[r]), won = (w.sides[b.won].includes(t.who[0]) ? 0 : 1) as 0 | 1, seed = hashStr(`${s.world.seed}/${war}/${at}`);
+  const A = s.age!, w = A.wars[war], b = w.battles[at], t = b.told!, city = A.cities[t.city], realms = t.who.map((r) => A.realms[r]), won = wonBy(w, b), seed = hashStr(`${s.world.seed}/${war}/${at}`);
   const seat = A.play && me(A) ? A.play.seat ?? -1 : -1, part = t.who.indexOf(seat), real = part >= 0 && b.year === A.year && !t.led && canRewrite(A, war, at);
   // Gleiche Farben auf beiden Seiten ließen sich auf dem Feld nicht unterscheiden
   const near = (a: string, c: string) => [1, 3, 5].reduce((x, i) => x + Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(c.slice(i, i + 2), 16)), 0) < 130;
@@ -98,11 +100,12 @@ export function battleDialog(s: Session, war: number, at: number, say: (t: strin
       ...(may || counts ? [] : [h('p', { class: 'hint' }, 'Die Geschichte bleibt, wie sie war.')]));
   };
 
+  const reasons = h('details', { class: 'edit' }, h('summary', {}, 'Warum es so ausging'), ...whyWon(w, b).map((x) => h('p', {}, plain(A, x))), h('p', { class: 'hint' }, tollText(w, b)));
   const legend = h('details', { class: 'edit' }, h('summary', {}, 'Die Heere im Einzelnen'), ...[0, 1].flatMap((i) => {
     const k = A.cultures[realms[i].culture], mix = t.mix[i].map((v) => v / 100);
-    return [h('h3', {}, realms[i].name), armyBar(mix), h('dl', { class: 'facts troops' }, ...TROOPS.flatMap((_, j) => (mix[j] > 0 ? [h('dt', { title: TROOPS[j].hint }, sign(j), troopName(A, k, j)), h('dd', {}, `${short(Math.round(t.men[i] * mix[j]))} (${nf.format(t.mix[i][j])} %)`)] : [])))];
+    return [h('h3', {}, realms[i].name), armyBar(mix), h('dl', { class: 'facts troops' }, ...TROOPS.flatMap((_, j) => (mix[j] > 0 ? [h('dt', { title: TROOPS[j].hint }, sign(j), troopName(A, k, j)), h('dd', {}, `${short(Math.round(t.men[i] * mix[j]))} (${nf.format(t.mix[i][j])} %)`), h('dd', { class: 'use' }, troopUse(j))] : [])))];
   }));
-  const d = dialog(`Schlacht um ${city.name}`, h('div', { class: 'battle' }, sides, canvas, tale, bar, legend));
+  const d = dialog(`Schlacht um ${city.name}`, h('div', { class: 'battle' }, sides, canvas, tale, bar, reasons, legend));
   d.classList.add('tabletop', 'battlefield');
   const size = new ResizeObserver(() => { if (!moving) void field.show(F, step, false); });
   size.observe(canvas);

@@ -5,6 +5,7 @@ import { type Age, type Realm } from '../core/history/types';
 import { short } from './chart';
 import { h, nf } from './dom';
 import type { StoryPanel } from './storypanel';
+import { TROOP_TEXTS, troopUse } from './wartexts';
 
 export const armyBar = (mix: readonly number[]) => h('div', { class: 'strata', 'aria-hidden': 'true' }, ...mix.map((v, i) => (v > 0.004 ? h('i', { style: `flex:${v};background:${TROOPS[i].color}` }) : null)));
 /** Anteile von Hand: Ein Regler hebt eine Art an, die übrigen teilen sich den Rest wie bisher. */
@@ -23,6 +24,7 @@ export function armySection(P: StoryPanel, A: Age, r: Realm): Node {
   const last = [...mix.keys()].filter((i) => mix[i] >= 0.005).sort((a, b) => mix[b] - mix[a]), lacks = TROOPS.map((_, i) => i).filter((i) => !canRaise(k, i) && (TROOPS[i].art! < 19 || A.magic));
   return h('section', {}, h('h2', {}, 'Heer'), armyBar(mix),
     h('dl', { class: 'facts troops' }, ...last.flatMap((i) => [h('dt', { title: TROOPS[i].hint }, h('i', { class: 'dot', style: `background:${TROOPS[i].color}` }), troopName(A, k, i)), h('dd', {}, `${short(Math.round(r.army * mix[i]))} (${nf.format(Math.round(mix[i] * 100))} %)`)])),
+    h('details', { class: 'edit' }, h('summary', {}, 'Was diese Truppen können'), ...last.flatMap((i) => [h('h3', {}, troopName(A, k, i)), h('p', {}, `${TROOPS[i].hint} ${troopUse(i)}`), h('p', { class: 'hint' }, TROOP_TEXTS[i])])),
     P.edit('heer', 'Aufstellung ändern', h('p', { class: 'hint' }, mine ? 'Dein Heer übt sich nach und nach in die neue Aufstellung ein, das dauert einige Jahre.' : 'Die übrigen Truppen teilen sich den Rest.'),
       ...TROOPS.flatMap((t, i) => (canRaise(k, i) ? [P.slide(troopName(A, k, i), aim[i] * 100, (v) => `${v} %`, (v) => save(setShare(aim, i, v / 100))), h('p', { class: 'hint' }, t.hint)] : [])),
       ...lacks.map((i) => h('p', { class: 'hint' }, `${troopName(A, k, i)}: Dafür fehlt den ${k.name} noch das Wissen „${lackOf(i)}“.`)),
