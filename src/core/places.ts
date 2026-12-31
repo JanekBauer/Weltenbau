@@ -4,6 +4,7 @@
  */
 import { Biome } from './land';
 import type { Nature } from './nature';
+import { Reef } from './fish';
 import { RISE, peaksOf } from './peaks';
 import { RIVER } from './rivers';
 import { strandsOf } from './strands';
@@ -13,9 +14,11 @@ import { add, cross, dot, eastNorth, norm, scale, sub, type Vec3 } from './vec';
 import type { World } from './world';
 
 /** Arten. Die Nummern stehen in Weltdateien: nur hinten anfügen. */
-export const PlaceKind = { Kontinent: 0, Insel: 1, Ozean: 2, Meer: 3, See: 4, Fluss: 5, Gebirge: 6, Wueste: 7, Wald: 8, Sumpf: 9, Vulkan: 10, Halbinsel: 11, Bucht: 12, Meerenge: 13, Landenge: 14, Hochebene: 15, Tiefebene: 16, Inselgruppe: 17, Gipfel: 18, Pass: 19 } as const;
-export const PLACE_WORDS = ['Kontinent', 'Insel', 'Ozean', 'Meer', 'See', 'Fluss', 'Gebirge', 'Wüste', 'Wald', 'Sumpfland', 'Vulkan', 'Halbinsel', 'Bucht', 'Meerenge', 'Landenge', 'Hochebene', 'Tiefebene', 'Inselgruppe', 'Gipfel', 'Pass'];
-export const isWater = (kind: number) => (kind >= PlaceKind.Ozean && kind <= PlaceKind.Fluss) || kind === PlaceKind.Bucht || kind === PlaceKind.Meerenge;
+export const PlaceKind = { Kontinent: 0, Insel: 1, Ozean: 2, Meer: 3, See: 4, Fluss: 5, Gebirge: 6, Wueste: 7, Wald: 8, Sumpf: 9, Vulkan: 10, Halbinsel: 11, Bucht: 12, Meerenge: 13, Landenge: 14, Hochebene: 15, Tiefebene: 16, Inselgruppe: 17, Gipfel: 18, Pass: 19, Eis: 20, Grasland: 21, Tundra: 22, Riff: 23 } as const;
+export const PLACE_WORDS = ['Kontinent', 'Insel', 'Ozean', 'Meer', 'See', 'Fluss', 'Gebirge', 'Wüste', 'Wald', 'Sumpfland', 'Vulkan', 'Halbinsel', 'Bucht', 'Meerenge', 'Landenge', 'Hochebene', 'Tiefebene', 'Inselgruppe', 'Gipfel', 'Pass', 'Gletschereis', 'Grasland', 'Tundra', 'Korallenriff'];
+export const isWater = (kind: number) => (kind >= PlaceKind.Ozean && kind <= PlaceKind.Fluss) || kind === PlaceKind.Bucht || kind === PlaceKind.Meerenge || kind === PlaceKind.Riff;
+/** Nur ein Zeichen auf der Karte, keine Fläche */
+export const isMark = (kind: number) => kind === PlaceKind.Gipfel || kind === PlaceKind.Pass;
 
 export interface Place {
   /** Art und bezeichnende Zelle in einer Zahl: Mündung, höchster Gipfel, tiefste Mitte */
@@ -30,7 +33,7 @@ export interface Place {
   area: number;
   /** Länge der Linie in km */
   length: number;
-  /** Engen: schmalste Stelle in km. Halbinseln und Buchten: Breite am Ansatz. Inselgruppen: Zahl der Inseln. Gipfel: Schartenhöhe in m */
+  /** Engen: schmalste Stelle in km. Halbinseln und Buchten: Breite am Ansatz. Inselgruppen: Zahl der Inseln. Gipfel: Schartenhöhe in m. Riffe: 1 bei einem Atoll */
   width: number;
   /** Zellen, bei Flüssen von der Quelle zur Mündung */
   cells: number[];
@@ -53,7 +56,7 @@ export const placeId = (kind: number, cell: number) => kind * SPAN + cell;
 const far = (a: Vec3, b: Vec3) => RADIUS_KM * Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
 
 /** Kleinste Größen in km² und km, ab denen etwas einen Namen bekommt */
-const LEAST = { continent: 2.5e6, island: 6000, lake: 1500, range: 50000, desert: 150000, wood: 250000, marsh: 60000, river: 350, basin: 350 };
+const LEAST = { continent: 2.5e6, island: 6000, lake: 1500, range: 50000, desert: 150000, wood: 250000, marsh: 60000, ice: 60000, grass: 250000, reef: 450, river: 350, basin: 350 };
 
 export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): Places {
   const { n, off, nb } = S, H = W.f.height, sea = W.sea, one = (4 * Math.PI * RADIUS_KM ** 2) / n, list: Place[] = [], mine: Place[][] = Array.from({ length: n });
@@ -166,7 +169,12 @@ export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): P
   const ranges = (c: number) => !!mine[c]?.some((q) => q.kind === PlaceKind.Gebirge), { peaks, passes } = peaksOf(S, H, sea, N), tops = new Set(list.filter((p) => p.kind === PlaceKind.Gebirge).map((p) => p.cell));
   for (const p of peaks) if ((p.rise >= RISE ? ranges(p.cell) : tops.has(p.cell)) && !N.land.volcano[p.cell]) put(PlaceKind.Gipfel, p.cell, [p.cell], { area: 0, width: p.rise });
   for (const c of passes) if (ranges(c) && !N.rivers.pool[c]) put(PlaceKind.Pass, c, [c], { area: 0 });
-  const byId = new Map(list.map((p) => [p.id, p])), rank = (p: Place) => (p.kind === PlaceKind.Fluss ? 1 : p.cells.length + (p.kind === PlaceKind.Vulkan || p.kind >= PlaceKind.Gipfel ? 0 : 1));
+  // Offenes Land, Eis und Riffe, dazu die Hartlaubwälder, die lange fehlten
+  const grass = new Set<number>([Biome.Savanne, Biome.Steppe, Biome.Grasland]);
+  for (const [kind, least, most, key] of [[PlaceKind.Eis, LEAST.ice, Infinity, (c: number) => (B[c] === Biome.Eis ? 0 : -1)], [PlaceKind.Wald, LEAST.wood / 2, 1700, (c: number) => (B[c] === Biome.Hartlaub ? 0 : -1)], [PlaceKind.Grasland, LEAST.grass, 1700, (c: number) => (grass.has(B[c]) ? B[c] : -1)], [PlaceKind.Tundra, LEAST.grass, 1700, (c: number) => (B[c] === Biome.Tundra ? 0 : -1)]] as const)
+    for (const p of parts(key)) for (const q of split(p, most)) if (q.length * one >= least) blob(kind, heart(q), q);
+  for (const p of parts((c) => N.reef[c] - 1)) { const atoll = N.reef[p[0]] === Reef.Atoll; for (const q of split(p, 1300)) if (atoll || q.length * S.spacingKm >= LEAST.reef) blob(PlaceKind.Riff, heart(q), q, atoll ? 1 : 0); }
+  const byId = new Map(list.map((p) => [p.id, p])), rank = (p: Place) => (p.kind === PlaceKind.Fluss ? 1 : p.cells.length + (p.kind === PlaceKind.Vulkan || isMark(p.kind) ? 0 : 1));
   const rim = (p: Place) => outline(S, new Set(p.cells), (a, b) => H[a] > sea === H[b] > sea);
   return { list, byId, rim, of: (c) => [...(mine[c] ?? [])].sort((a, b) => rank(a) - rank(b)) };
 }

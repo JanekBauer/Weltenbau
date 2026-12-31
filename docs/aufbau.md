@@ -135,6 +135,10 @@ Eichung mit dem Relief der Erde: Der größte Fluss mündet dort, wo der Amazona
 
 `core/peaks.ts` findet Gipfel und Pässe: Das Land taucht von oben nach unten auf, und wo zwei Inseln zusammenwachsen, liegt die Scharte. Ein Gipfel braucht 350 m Schartenhöhe (`RISE`), der höchste Berg eines Gebirges nur 100 m. Benannt wird nur, was in einem Gebirge liegt. Beide stehen in `findPlaces` hinter den kurzen Flüssen, damit ältere Namen gleich bleiben. `ui/peaktexts.ts` schreibt die Seiten und zeichnet die Silhouette.
 
+`ui/groundtexts.ts` beschreibt Wälder, Wüsten, Sümpfe und Meere aus Klima, Gestein und Gewässern, `ui/groundviews.ts` zeichnet sie. Alles sind Schätzungen aus vorhandenen Daten, die Simulation liest sie nicht. Baumzahlen folgen Crowther und andere 2015, Torf Hugelius und andere 2020. Das Salz eines Binnenmeers hängt an Regen, Flüssen und Verdunstung (`waterOf`), auch `depthText` nimmt diesen Wert.
+
+`ui/openland.ts` macht dasselbe für Eis, Grasland, Tundra und Riffe (`PlaceKind` 20 bis 23). Sie stehen wie die Hartlaubwälder ganz am Ende von `findPlaces`, damit ältere Namen gleich bleiben. `isMark` nennt die Arten, die nur ein Zeichen und keine Fläche haben. Die Eisdicke folgt aus der Breite (Nye), der Dauerfrost aus der Mitteltemperatur mit 25 °C je Kilometer Tiefe.
+
 ## Geschichte
 
 Eine Geschichte (`Story`) gehört zu genau einem Weltalter. Läuft die Erde weiter, endet sie. `Age` ist der Stand eines Jahres, `Historian.year()` rechnet das nächste:

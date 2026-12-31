@@ -11,14 +11,17 @@ import { Biome } from '../core/land';
 import { namePlaces, type PlaceNames } from '../core/placenames';
 import { PLACE_WORDS, PlaceKind as K, findPlaces, isWater, type Place, type Places } from '../core/places';
 import { hashStr } from '../core/random';
-import { R2D, toLonLat, type Vec3 } from '../core/vec';
+import { type Vec3 } from '../core/vec';
 import { WATER_NAMES, waters } from '../core/waters';
 import { Volcano } from '../core/volcanoes';
 import { lakeOf, lakeText } from './laketexts';
 import { eruptions, volcanoText } from './volcanotexts';
+import { bogOf, bogText, waterOf as seaWater, waterText, wasteOf, wasteText, woodShares, woodText } from './groundtexts';
+import { bogView, seaView, wasteView, woodView } from './groundviews';
+import { openText, openView } from './openland';
 import { passText, peakText, skyline } from './peaktexts';
 import { continentHeight, shapeText } from './shapetexts';
-import { climateWhy, coords, why } from './describe';
+import { coords, why } from './describe';
 import { h, icon, nf } from './dom';
 import { names as listed, rich, type Open } from './storytext';
 
@@ -39,7 +42,7 @@ export function placesOf(s: Session): Atlasse | null {
 export const unnamed = (p: Place) => `${PLACE_WORDS[p.kind]} ohne Namen`;
 /** Ohne Namen hilft die Größe, einen Ort vom anderen zu unterscheiden */
 export const titleOf = (A: Atlasse, p: Place) => A.names.get(p.id) ?? (p.kind === K.Fluss ? `Fluss, ${about(p.length)} km` : p.area >= 1 ? `${PLACE_WORDS[p.kind]}, ${km2(p.area)}` : unnamed(p));
-export const PLACE_TONES = ['#8a7a55', '#8a7a55', '#2f6f94', '#2f7fa3', '#3d92b3', '#2f7fa3', '#7a4a2a', '#c99a3f', '#3b7a48', '#5a7d5f', '#b4452a', '#8a7a55', '#2f7fa3', '#2f7fa3', '#8a7a55', '#9a6b45', '#8c9a4a', '#8a7a55', '#5b3517', '#7a5a3a'];
+export const PLACE_TONES = ['#8a7a55', '#8a7a55', '#2f6f94', '#2f7fa3', '#3d92b3', '#2f7fa3', '#7a4a2a', '#c99a3f', '#3b7a48', '#5a7d5f', '#b4452a', '#8a7a55', '#2f7fa3', '#2f7fa3', '#8a7a55', '#9a6b45', '#8c9a4a', '#8a7a55', '#5b3517', '#7a5a3a', '#6fa9c4', '#a39a3f', '#7f8f80', '#d0606c'];
 
 /* ---------- Vergleiche mit der Erde ---------- */
 
@@ -65,14 +68,6 @@ export function alike(list: [number, string][], v: number, word: string): string
   return f >= 1.25 && f < 5 ? `${f < 1.75 ? 'anderthalbmal' : ['', '', 'doppelt', 'dreimal', 'viermal', 'fünfmal'][Math.round(f)]} so ${word} wie ${near[1]}` : f > 0.4 && f <= 0.8 ? `${f < 0.6 ? 'halb' : 'nicht ganz'} so ${word} wie ${near[1]}` : '';
 }
 const about = (n: number) => nf.format(+n.toPrecision(2)), km2 = (n: number) => (n >= 1e6 ? `${nf.format(+(n / 1e6).toPrecision(2))} Mio. km²` : `${about(n)} km²`), tens = (n: number) => nf.format(Math.round(n / 10) * 10);
-const FOREST: Partial<Record<number, string>> = {
-  [Biome.Regenwald]: 'Es ist das ganze Jahr warm und nass. Die Nährstoffe stecken in den Pflanzen und kaum im Boden, deshalb werden gerodete Felder schnell karg.',
-  [Biome.Trockenwald]: 'In der Trockenzeit werfen die Bäume ihr Laub ab, um Wasser zu sparen. Mit dem ersten Regen treiben sie neu aus.',
-  [Biome.Laubwald]: 'Das Laub der Bäume verrottet jedes Jahr zu Humus. Wo solche Wälder gerodet werden, entsteht gutes Ackerland.',
-  [Biome.Mischwald]: 'Laubbäume und Nadelbäume wachsen nebeneinander, weil die Winter kalt, aber die Sommer lang genug sind.',
-  [Biome.Nadelwald]: 'Nadeln überstehen Frost und Schnee, und die Bäume können im kurzen Sommer sofort wachsen. Der Boden ist sauer und für Felder schlecht.',
-};
-
 /** Zahlen und Erklärung zu einem Ort */
 function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, string | Node][]; text: string[] } {
   const N = s.nature!, w = s.world, H = (c: number) => w.f.height[c] - w.sea, S = s.sphere, { flow, lake } = N.rivers, link = (q: Place) => h('button', { type: 'button', class: 'ref', onclick: () => open({ kind: 'natur', id: q.id }) }, titleOf(L, q));
@@ -122,6 +117,7 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     if (into.length) facts.push(['Zuflüsse', stack(longest(into, 5))]);
     for (const [kind, word] of [[K.Bucht, 'Buchten'], [K.Meerenge, 'Meerengen']]) { const l = L.places.list.filter((q) => q.kind === kind && q.cells.some((c) => mine.has(c))).sort((a, b) => b.area - a.area).slice(0, 5); if (l.length) facts.push([word as string, stack(l)]); }
     text.push(shelf > 0.5 ? 'Der größte Teil ist Flachmeer. Hier liegt der Rand eines Kontinents unter Wasser. Licht erreicht oft den Grund, deshalb sind solche Meere reich an Fischen.' : usual > 3000 ? 'Der Boden besteht aus schwerem Gestein, das an Rücken in der Mitte der Ozeane entsteht und beim Abkühlen immer tiefer sinkt.' : 'Flache Ränder und tiefe Becken wechseln sich ab.');
+    const t = waterText(seaWater(S, w, N, p), p); facts.push(...t.facts); text.push(...t.text);
     if (deep > 7000) text.push('An der tiefsten Stelle taucht eine Platte unter eine andere ab und zieht den Meeresboden mit.');
   } else if (p.kind === K.See) {
     size(LAKES);
@@ -131,13 +127,15 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
   } else if (p.kind === K.Wueste) {
     size(DESERTS);
     facts.push(['Regen im Jahr', `${tens(mean((c) => N.climate.rain[c]))} mm`]);
-    text.push(climateWhy(w, N.climate, toLonLat(p.at)[1] * R2D, p.cell), 'Eine Wüste ist trocken, aber nicht überall Sand. Auf der Erde bestehen die meisten Wüsten vor allem aus Fels und Geröll, nur etwa ein Fünftel ist Sandmeer. Wo der Wind fast immer aus derselben Richtung weht, reihen sich die Dünen quer zu ihm. Helle Rinnen im Kies sind trockene Täler, Wadis, die nach seltenem Regen plötzlich Wasser führen.');
+    const t = wasteText(wasteOf(S, w, N, p)), through = longest(rivers.filter((q) => q.cells.some((c) => mine.has(c)) && !mine.has(q.cells[0])), 3);
+    facts.push(...t.facts); text.push(...t.text);
+    if (through.length) { facts.push([through.length > 1 ? 'Flüsse von außen' : 'Fluss von außen', stack(through)]); text.push('Sein Wasser kommt aus regenreichem Land weit weg und fließt durch die Wüste, ohne hier Zufluss zu bekommen. An solchen Ufern liegt ein grüner Streifen mitten im Sand, so wie am Nil.'.replace(/^Sein/, through.length > 1 ? 'Ihr' : 'Sein').replace('fließt', 'zieht')); }
   } else if (p.kind === K.Wald) {
-    facts.push(['Fläche', km2(p.area)], ['Regen im Jahr', `${tens(mean((c) => N.climate.rain[c]))} mm`]);
-    text.push(FOREST[N.land.biome[p.cell]] ?? '');
+    facts.push(['Fläche', km2(p.area)]);
+    const t = woodText(w, N, p); facts.push(...t.facts); text.push(...t.text);
   } else if (p.kind === K.Sumpf) {
     facts.push(['Fläche', km2(p.area)]);
-    text.push('Das Land ist so flach, dass Wasser kaum abfließt. Abgestorbene Pflanzen verrotten unter Wasser nur langsam und werden zu Torf, aus dem in Millionen Jahren Kohle werden kann.');
+    const t = bogText(bogOf(S, w, N, p)); facts.push(...t.facts); text.push('Das Land ist so flach, dass Wasser kaum abfließt.', ...t.text);
   } else if (p.kind === K.Vulkan) {
     const on = N.land.volcano[p.cell] === Volcano.Aktiv;
     const t = volcanoText(s, L.places, p), log = eruptions(s, p.cell);
@@ -148,6 +146,9 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
   } else if (p.kind === K.Gipfel || p.kind === K.Pass) {
     const t = p.kind === K.Pass ? passText(s, L, p, open) : peakText(s, L, p, open);
     facts.push(...t.facts); text.push(...t.text);
+  } else if (p.kind >= K.Eis) {
+    if (p.kind !== K.Riff) facts.push(['Fläche', km2(p.area)]);
+    const t = openText(S, w, N, p); facts.push(...t.facts); text.push(...t.text);
   } else if (p.kind >= K.Halbinsel) {
     const t = shapeText(s, L, p);
     for (const [a, b] of t.facts) facts.push([a, typeof b === 'string' ? b : stack(b)]);
@@ -164,7 +165,7 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     text.push(p.kind === K.Insel ? why(w, p.cell) : 'Kontinente bestehen aus leichterem Gestein als der Meeresboden. Sie tauchen nicht ab, sondern treiben mit ihren Platten, zerbrechen und stoßen wieder zusammen.');
   }
   // Wald, Wüste, Sumpf, Gebirge und Inseln haben eine eigene Tierwelt
-  const wild = [K.Wald, K.Wueste, K.Sumpf, K.Gebirge, K.Insel, K.Hochebene].includes(p.kind as never) ? lifeOf(s) : null;
+  const wild = [K.Wald, K.Wueste, K.Sumpf, K.Gebirge, K.Insel, K.Hochebene, K.Eis, K.Grasland, K.Tundra].includes(p.kind as never) ? lifeOf(s) : null;
   if (wild && wild.realm[p.cell] >= 0) { const t = lifeText(s, wild, L, p.cell); if (t.length) text.push(p.kind === K.Insel ? `${t[0]} ${t[2]}` : t[0]); }
   // Wer hier lebt: Städte am Fluss, an der Küste oder im Gebiet
   const A = s.age;
@@ -223,6 +224,7 @@ export class PlacePage {
       ...(from ? [h('p', { class: 'around' }, h('button', { type: 'button', class: 'ref', onclick: () => act.spot(from) }, 'Genau diese Stelle ansehen'), ...(also.length ? ['. Auch hier: ', ...also.flatMap((q, i) => [i ? ', ' : '', link(q)])] : []))] : []),
       ...(p.kind === K.Fluss ? ride.slice(0, 3) : []),
       ...(p.kind === K.Gebirge ? skyline(s, L, p, act.open) : []),
+      ...(p.kind === K.Wald ? woodView(woodShares(s.nature!, p)[0]?.[0] ?? -1, p.id) : p.kind === K.Wueste ? wasteView(wasteOf(s.sphere, s.world, s.nature!, p), p.id) : p.kind === K.Sumpf ? bogView(bogOf(s.sphere, s.world, s.nature!, p), p.id) : p.kind === K.Meer || p.kind === K.Ozean ? seaView(s, p, act.mark) : p.kind >= K.Eis ? openView(s, p) : []),
       h('dl', { class: 'facts' }, ...facts.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])),
       ...text.map((t) => h('p', {}, t)),
       ...ride.slice(3),
