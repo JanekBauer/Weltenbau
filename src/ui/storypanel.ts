@@ -30,7 +30,7 @@ import { EPOCH_EARTH, records } from './records';
 import { armsDialog, armsSvg } from './arms';
 import { short } from './chart';
 import { slider } from './dialogs';
-import { h, icon, nf } from './dom';
+import { h, icon, nf, jumps } from './dom';
 import { court, housePage, past, personPage, titleFor } from './family';
 import { folkPage } from './folkpage';
 import { handSection, writeDialog } from './hand';
@@ -127,9 +127,8 @@ export class StoryPanel {
     this.el.replaceChildren(...kids);
     const heads = [...this.el.querySelectorAll<HTMLElement>(':scope > section:not(.place) h2')], head = this.el.querySelector('.place > header');
     if (heads.length < 4 || !head) return;
-    const jump = (to: HTMLElement) => { const box = to.closest<HTMLElement>('.panel'), bar = box?.querySelector<HTMLElement>('.sheetbar'); if (box) box.scrollTop += to.getBoundingClientRect().top - box.getBoundingClientRect().top - (bar?.offsetHeight ?? 0) - 10; };
     const meta = this.el.querySelector('.place > .meta');
-    (meta ?? head).after(h('nav', { class: 'jump', 'aria-label': 'Abschnitte dieser Seite' }, ...heads.map((x) => h('button', { type: 'button', onclick: () => jump(x) }, x.textContent!))));
+    (meta ?? head).after(jumps(heads));
   }
   /** Lange Liste: die ersten Zeilen sofort, der Rest zum Aufklappen */
   long(key: string, rows: Node[], first = 5): Node[] {

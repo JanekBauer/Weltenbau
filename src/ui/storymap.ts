@@ -1,4 +1,5 @@
 /** Zeichnet Städte, Wege, Schlachten und Namen der Geschichte über die Karte und liefert die Flächenfarben. */
+import { SOIL_COLORS, soilsOf } from './climatetexts';
 import type { Layer } from './layers';
 import { faunaColor, lifeOf, richColor } from './wildtexts';
 import { ROCK_COLORS } from './rocktexts';
@@ -88,9 +89,9 @@ export function townLights(s: Session, A?: Age) {
 }
 /** Färbt jede Landzelle nach einer Eigenschaft der Natur. Mit `A` laufen die Grenzen der Reiche darüber. */
 export function paintNature(view: WorldRenderer, s: Session, layer: Layer, A?: Age) {
-  const { rock } = s.nature!.land, hex = (c: string) => parseInt(c.slice(1), 16), out = new Uint32Array(rock.length), life = layer === 'gestein' ? null : lifeOf(s);
-  const tint = !life ? ROCK_COLORS.map(hex) : layer === 'tierwelt' ? life.realms.map((r) => hex(faunaColor(life, r.id))) : Array.from({ length: 101 }, (_, i) => hex(richColor(i / 100)));
-  for (let c = 0; c < out.length; c++) if (rock[c]) out[c] = tint[!life ? rock[c] : layer === 'tierwelt' ? life.realm[c] : Math.round(life.rich[c] * 100)];
+  const { rock } = s.nature!.land, hex = (c: string) => parseInt(c.slice(1), 16), out = new Uint32Array(rock.length), life = layer === 'tierwelt' || layer === 'vielfalt' ? lifeOf(s) : null, ground = layer === 'bodenart' ? soilsOf(s.sphere, s.world, s.nature!) : rock;
+  const tint = !life ? (layer === 'bodenart' ? SOIL_COLORS : ROCK_COLORS).map(hex) : layer === 'tierwelt' ? life.realms.map((r) => hex(faunaColor(life, r.id))) : Array.from({ length: 101 }, (_, i) => hex(richColor(i / 100)));
+  for (let c = 0; c < out.length; c++) if (rock[c]) out[c] = tint[!life ? ground[c] : layer === 'tierwelt' ? life.realm[c] : Math.round(life.rich[c] * 100)];
   view.paint(out, A && realmKin(A, s.sphere, (c) => s.world.f.height[c] > s.world.sea));
   view.paintEdge = 0;
 }

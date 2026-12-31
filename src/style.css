@@ -50,6 +50,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .scale i { display: block; height: 12px; }
 .scale b { display: block; font-weight: 400; font-size: 15px; font-variant-numeric: tabular-nums; line-height: 1.2; min-height: 1.2em; white-space: nowrap; }
 .section { margin: 10px 0 4px; } .section svg { stroke: none; display: block; width: 100%; height: auto; border-radius: 4px; } .section figcaption { margin-top: 6px; color: var(--soft); font-size: 15px; line-height: 1.3; }
+.climograph { margin: 8px 0 10px; } .climograph svg { display: block; width: 100%; height: auto; stroke: none; } .climograph text { font-size: 10px; fill: var(--soft); } .climograph .warm { fill: #a8321f; } .climograph .wet { fill: #23607f; } .climograph .grid { stroke: var(--line); stroke-width: .6; } .climograph .zero { stroke: var(--ink); stroke-width: 1; } .climograph .rain { fill: #4a8db5; } .climograph .dry { fill: #e3bf7a; } .climograph .temp { fill: none; stroke: #b8331d; stroke-width: 2.2; } .climograph figcaption { margin-top: 4px; color: var(--soft); font-size: 15px; line-height: 1.3; }
 .swatches { display: grid; gap: 1px; }
 .swatches > * { display: flex; align-items: center; gap: 8px; min-height: 25px; font-size: 16px; line-height: 1.15; text-align: left; }
 .swatches em { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font: 700 11px/1 'Alegreya Sans', sans-serif; box-shadow: 0 0 0 1px rgb(20 48 63 / .6); }

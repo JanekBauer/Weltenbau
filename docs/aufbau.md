@@ -16,6 +16,7 @@
 | `src/core/tectonics.ts` | Ausgangslage und ein Zeitschritt der Plattentektonik (5 Mio. Jahre) |
 | `src/core/climate.ts` | Temperatur, Wind, Regen und Klimazonen aus dem Gelände |
 | `src/core/nature.ts` | alles, was sich aus dem Gelände ergibt; `nature.worker.ts` rechnet es im Hintergrund |
+| `src/core/soils.ts` | Bodenarten |
 | `src/core/life.ts` | Tierreiche und Artenvielfalt |
 | `src/core/shapes.ts` | Halbinseln, Buchten, Engen, Ebenen, Inselgruppen |
 | `src/core/rocks.ts` | Gestein an der Oberfläche, Karst, Erdbebengefahr |
@@ -241,6 +242,8 @@ Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichs
 `World.self` fehlt, wenn alles von selbst läuft. Steht dort eine Liste, ist der Handbetrieb an, und nur die genannten Kräfte aus `core/powers.ts` wirken bei einem Schritt mit; bei leerer Liste vergeht nur Zeit. Tektonik und Geschichte fragen jede Kraft über `runs(self)` ab. Ohne `self` muss die Rechnung genau dasselbe ergeben wie vorher, der Zufall darf sich also nicht verschieben. Neue Regeln der Simulation brauchen eine Kraft, die sie an- und ausschaltet.
 
 `ROLES` in `ui/hand.ts` sind fertige Aufteilungen für die Völker: Genannt ist, was der Spieler selbst entscheidet, alle übrigen Kräfte laufen.
+
+`core/soils.ts` ordnet jeder Zelle eine Bodenart zu, aus Klima, Pflanzen, Gestein und Wasser. Die Fruchtbarkeit rechnet weiter allein `land.ts`. `ui/climatetexts.ts` hält Texte und Farben der Böden, das Klimadiagramm nach Walter und Lieth (Monate aus Mittel, Schwankung und Sommeranteil), die Vergleichsstädte (`TOWNS`, gerundete Klimawerte), Tageslänge und Naturgefahren.
 
 `core/life.ts` teilt das Land in Tierreiche. Landmassen, die in einer Eiszeit zusammenhingen, bilden eine Einheit. Große werden geteilt, wobei Wege über hohe Berge und Wüsten teurer sind, darum liegen die Grenzen dort. Ferne Inseln bekommen eigene Reiche. Jedes Reich folgt einem Vorbild der Erde (`Model`), `ui/wildtable.ts` nennt dazu je Landschaft Pflanzen und Tiere. `rich` ist die Artenvielfalt aus Wärme, Wasser, Relief und Inselgröße. Alles wird erst gerechnet, wenn eine Ansicht oder Seite danach fragt (`lifeOf` in `ui/wildtexts.ts`), und verändert nichts.
 
