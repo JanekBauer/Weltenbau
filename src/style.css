@@ -49,6 +49,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .scale span { flex: 1; min-width: 0; }
 .scale i { display: block; height: 12px; }
 .scale b { display: block; font-weight: 400; font-size: 15px; font-variant-numeric: tabular-nums; line-height: 1.2; min-height: 1.2em; white-space: nowrap; }
+.section { margin: 10px 0 4px; } .section svg { stroke: none; display: block; width: 100%; height: auto; border-radius: 4px; } .section figcaption { margin-top: 6px; color: var(--soft); font-size: 15px; line-height: 1.3; }
 .swatches { display: grid; gap: 1px; }
 .swatches > * { display: flex; align-items: center; gap: 8px; min-height: 25px; font-size: 16px; line-height: 1.15; text-align: left; }
 .swatches em { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font: 700 11px/1 'Alegreya Sans', sans-serif; box-shadow: 0 0 0 1px rgb(20 48 63 / .6); }
@@ -601,7 +602,7 @@ dialog footer.row { display: flex; gap: 10px; } dialog footer.row .toggle { flex
 .drawer .hint { line-height: 1.25; }
 .views { display: grid; gap: 1px; margin: 0 -6px; }
 .views button { min-height: 36px; padding: 0 8px; text-align: left; border-radius: 4px; font-weight: 500; }
-.views button:hover { background: var(--wash); }
+.views button:not([aria-pressed=true]):hover { background: var(--wash); }
 .views [aria-pressed=true] { background: var(--ink); color: var(--paper); }
 .tooling { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .tooling.single { grid-template-columns: 1fr; }

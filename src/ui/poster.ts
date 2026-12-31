@@ -10,14 +10,14 @@ import { WorldRenderer } from '../view/renderer';
 import { quietSeam } from './atlas';
 import { choice, dialog } from './dialogs';
 import { h, nf } from './dom';
-import { LAYERS, STORY_LAYERS, isStory, layerNumber, type Layer } from './layers';
+import { LAYERS, STORY_LAYERS, isStory, isTinted, layerNumber, type Layer } from './layers';
 import { drawPin } from './notes';
 import { drawKey, keyOf, paperText, type Key } from './mapkey';
 import { ornament } from './ornament';
 import { Overlay, ventsFor } from './overlay';
 import { PlaceMap } from './placemap';
 import { placesOf } from './places';
-import { StoryMap, paintStory, townLights } from './storymap';
+import { StoryMap, paintNature, paintStory, townLights } from './storymap';
 
 interface Order extends Cut { layer: Layer; style: number; names: boolean; notes: boolean; frame: boolean; key: Key | null }
 const TILE = 2048;
@@ -42,9 +42,10 @@ class Painter {
     Object.assign(cam, { lon: p.lon, lat: p.lat, scale: p.scale / p.zoom, wide: p.w / p.zoom });
     const story = isStory(o.layer) && !!A;
     view.style = o.style; view.glyphs = setting('zeichen') !== 'aus';
-    view.layer = layerNumber(o.layer); view.layerMix = s.nature ? 1 : 0; view.paintMix = story ? 1 : 0;
+    view.layer = layerNumber(o.layer); view.layerMix = s.nature ? 1 : 0; view.paintMix = story || (isTinted(o.layer) && s.nature) ? 1 : 0;
     const look = STYLES[o.style]; view.fields = A && o.layer === 'landschaft' && !look.drawn && look.key !== 'nacht' ? 1 : 0;
     if (view.fields && this.lit !== A) { this.lit = A; view.lights(townLights(s, A)); }
+    if (isTinted(o.layer) && s.nature) paintNature(view, s);
     if (story) paintStory(view, s, A, o.layer as never);
     const across = Math.ceil(W / TILE), down = Math.ceil(H / TILE), size = part < 1 ? [W, H] : [TILE, TILE];
     for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {

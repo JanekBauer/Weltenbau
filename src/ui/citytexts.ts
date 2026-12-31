@@ -1,4 +1,6 @@
 /** Was eine Stadt ausmacht: Lage, Größe im Vergleich zur Erde, Verlauf, Viertel und Wunderwerke. Reine Anzeige, nichts davon wirkt auf die Simulation. */
+import { ROCK_NAMES } from '../core/rocks';
+import { ROCK_TEXTS } from './rocktexts';
 import { WARDS, W, urban, type Plan, type P } from '../core/history/cityplan';
 import type { Ground } from '../core/history/ground';
 import { GOODS } from '../core/history/trade';
@@ -60,12 +62,13 @@ export function likeOnEarth(pop: number): string {
   return f > 1.6 ? `Größer als ${name}.` : `Etwa so groß wie ${name}.`;
 }
 /** Wovon eine Stadt lebt und warum sie wächst oder schrumpft */
-export function cityStory(A: Age, G: Ground | undefined, c: City): string[] {
+export function cityStory(A: Age, G: Ground | undefined, c: City, rock = 0): string[] {
   const out: string[] = [], r = A.realms[c.realm], ways = A.routes.filter((w) => w.a === c.id || w.b === c.id), all = A.cities.filter(alive), rank = all.filter((x) => x.pop > c.pop).length + 1;
   const ore = G ? G.ore[c.cell] : 0, place = [c.port ? 'am Meer' : '', G?.river[c.cell] ? 'an einem Fluss' : ''].filter(Boolean).join(' und '), why = [ore > 1 && ORE_NAMES[ore] ? `Im Boden liegt ${ORE_NAMES[ore]}.` : '', G && G.fertile[c.cell] > 0.6 ? 'Der Boden ringsum ist sehr fruchtbar.' : G && G.fertile[c.cell] < 0.15 ? 'Der Boden ringsum gibt wenig her, Getreide kommt von weit her.' : '', G?.volcano[c.cell] ? 'Über den Dächern raucht ein Vulkan.' : ''].filter(Boolean);
   out.push([`${c.name} liegt ${place || (ways.length > 3 ? 'an einer Kreuzung wichtiger Wege' : 'im Binnenland')}${ways.length ? ` und handelt auf ${ways.length === 1 ? 'einem Weg' : `${nf.format(ways.length)} Wegen`}` : ''}.`, ...why].join(' '));
   const best = GOODS.map((g, i) => ({ g, v: c.made[i] * g.base })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v)[0];
   if (best) out.push(`Am meisten bringt ihr ${best.g.name} ein.`);
+  if (rock) out.push(`Der Untergrund ist ${ROCK_NAMES[rock]}. ${ROCK_TEXTS[rock].build}`);
   if (c.fades) out.push(`Seit dem Jahr ${c.fades} fehlt ihr die Grundlage. Die Leute ziehen fort, und eines Tages stehen hier nur noch Ruinen.`);
   else {
     const near = ways.map((w) => A.cities[w.a === c.id ? w.b : w.a].pop), mean = near.reduce((a, b) => a + b, 0) / (near.length || 1), bread = c.price[0] / GOODS[0].base;

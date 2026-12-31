@@ -9,6 +9,7 @@ Es gibt kein Konto und keinen Server. Deine Welt bleibt auf deinem Gerät: Der B
 ## Was schon geht
 
 - Welten erzeugen: ein Urkontinent, der wie Pangaea zerbricht, einzelne Kontinente oder Inseln, mit einstellbarem Landanteil, Plattenzahl, Gebirgshöhe und Vorgeschichte
+- Gestein an der Oberfläche, von Kalkstein bis Basalt, mit eigener Ansicht, Erklärung je Ort, Erdbebengefahr und Querschnitt durch die Erdkruste
 - Klima aus Sonne, Wind und Gebirgen: Temperatur, Regen und Klimazonen als Ebenen, mit Reglern für Wärme und Regen
 - Flüsse, die aus dem Regen entstehen und Täler graben, dazu Landschaften, fruchtbare Böden und Bodenschätze, alles auch selbst zu malen
 - Zeit laufen lassen, anhalten, zurückspulen und ab jedem Punkt neu entscheiden
