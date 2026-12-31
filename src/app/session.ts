@@ -165,7 +165,7 @@ export class Session {
     if (m.type === 'error') return this.fail(m.message);
     // Name und Meeresspiegel lassen sich ändern, während gerechnet wird
     if (this.busy === 'läuft') { m.world.name = this.world.name; m.world.sea = this.world.sea; m.world.climate = this.world.climate; m.world.charts = this.world.charts; m.world.notes = this.world.notes; m.world.named = this.world.named; m.world.calendar = this.world.calendar; m.world.self = this.world.self; }
-    else m.world.self = this.making;
+    else { m.world.self = this.making; if (m.done && this.begin) { if (this.begin.climate) m.world.climate = { ...this.begin.climate }; m.world.sea = this.begin.sea ?? m.world.sea; } }
     this.adopt(m.world);
     this.progress = m.progress;
     if (m.done || m.world.t % FRAME_MYR === 0) this.frames = addFrame(this.frames, m.world);
@@ -177,8 +177,10 @@ export class Session {
 
   /** Handbetrieb der Welt, die gerade entsteht */
   private making?: Power[];
-  create(name: string, seed: string, cells: number, params: Params, self?: Power[], template?: Template) {
-    this.making = self;
+  /** Klima und Meeresspiegel der entstehenden Welt. Sie gelten erst am Ende der Vorgeschichte. */
+  private begin?: { climate?: ClimateParams; sea?: number };
+  create(name: string, seed: string, cells: number, params: Params, self?: Power[], template?: Template, begin?: { climate?: ClimateParams; sea?: number }) {
+    this.making = self; this.begin = begin;
     this.finish();
     // Eine halb entstandene Welt ist kein Stand, zu dem jemand zurück möchte
     if (this.world && this.busy !== 'entsteht') this.remember(this.checkpoint());

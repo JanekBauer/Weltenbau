@@ -236,6 +236,10 @@ Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichs
 
 `World.self` fehlt, wenn alles von selbst läuft. Steht dort eine Liste, ist der Handbetrieb an, und nur die genannten Kräfte aus `core/powers.ts` wirken bei einem Schritt mit; bei leerer Liste vergeht nur Zeit. Tektonik und Geschichte fragen jede Kraft über `runs(self)` ab. Ohne `self` muss die Rechnung genau dasselbe ergeben wie vorher, der Zufall darf sich also nicht verschieben. Neue Regeln der Simulation brauchen eine Kraft, die sie an- und ausschaltet.
 
+`ROLES` in `ui/hand.ts` sind fertige Aufteilungen für die Völker: Genannt ist, was der Spieler selbst entscheidet, alle übrigen Kräfte laufen.
+
+`ui/earthtexts.ts` hält die Texte zur Erde. `borders` ordnet jeden Rand einer Platte ein (zusammen, auseinander, vorbei, gemischt, ruhig), gemittelt je Zelle, weil der Rand in Zacken verläuft. `MODELS` sind die Vorbilder im Dialog „Neue Welt“: Sie stellen nur Regler. Klima und Meeresspiegel eines Vorbilds setzt `Session.receive` erst am Ende der Vorgeschichte, damit die Tektonik dieselbe bleibt.
+
 Die Verteilung `'leer'` beginnt als Ozean mit stehenden Platten. Land entsteht dann mit den Pinseln `land` und `meer` in `core/edit.ts`. Ob der Handbetrieb an ist, gehört zur Welt und zur Datei, aber nicht zum Rückgängigmachen.
 
 ## Stadtpläne

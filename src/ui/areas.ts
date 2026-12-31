@@ -13,12 +13,12 @@ export type Era = 'erde' | 'voelker';
 /** `icon`, Beschriftung, Taste und was auf der Karte zu tun ist */
 interface ToolInfo { icon: Icon; name: string; key: string; hint?: string }
 export const TOOLS = {
-  land: { icon: 'land', name: 'Land', key: 'A' },
-  meer: { icon: 'meer', name: 'Ozean', key: 'O' },
-  heben: { icon: 'heben', name: 'Heben', key: 'H' },
-  senken: { icon: 'senken', name: 'Senken', key: 'S' },
-  glaetten: { icon: 'glaetten', name: 'Glätten', key: 'X' },
-  natur: { icon: 'stift', name: 'Landschaft malen', key: 'J' },
+  land: { icon: 'land', name: 'Land', key: 'A', hint: 'Malt neuen Kontinent. Er ist aus leichtem Gestein, taucht nie ab und wandert mit seiner Platte.' },
+  meer: { icon: 'meer', name: 'Ozean', key: 'O', hint: 'Macht aus Land tiefen Meeresboden. So trennst du Kontinente oder öffnest eine Meerenge.' },
+  heben: { icon: 'heben', name: 'Heben', key: 'H', hint: 'Mehrmals darüber malen macht Gebirge. Regen fällt dann auf der Seite, von der der Wind kommt, dahinter wird es trocken.' },
+  senken: { icon: 'senken', name: 'Senken', key: 'S', hint: 'Für Täler, Becken und Buchten. Unter dem Meeresspiegel läuft das Land voll.' },
+  glaetten: { icon: 'glaetten', name: 'Glätten', key: 'X', hint: 'Gleicht Höhen an, so wie es Wind und Wasser in vielen Millionen Jahren tun.' },
+  natur: { icon: 'stift', name: 'Landschaft malen', key: 'J', hint: 'Gilt vor dem Klima. Mit „Automatisch“ malst du deine Landschaft wieder weg.' },
   schatz: { icon: 'stift', name: 'Bodenschatz setzen', key: 'U', hint: 'Tippe auf die Stelle an Land.' },
   reich: { icon: 'stift', name: 'Reich malen', key: 'A' },
   provinz: { icon: 'stift', name: 'Provinz malen', key: 'P' },
