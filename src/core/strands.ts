@@ -1,0 +1,98 @@
+/**
+ * Gezeichneter Lauf der Flüsse. Die Karte verbiegt die geraden Kanten der Zellen (`bend` im Shader). Früher wurde der Fluss mit verbogen.
+ * Wo sich die Verbiegung überschlägt, zerfiel er dabei in Ringe und lose Stücke. Hier läuft die Rechnung andersherum:
+ * Jeder Punkt des Laufs wird einmal dorthin gelegt, wo die Karte sein Tal zeigt. So bleibt jeder Fluss eine einzige Linie,
+ * und Zeichnung, Hervorhebung und Antippen benutzen dieselbe. Wird nie gespeichert.
+ */
+import { mulberry32 } from './random';
+import { RIVER, type Rivers } from './rivers';
+import { RADIUS_KM, type Sphere } from './sphere';
+import { add, clamp, norm, scale, smooth, type Vec3 } from './vec';
+
+/** Würfel der Zufallswerte mit 64 Stufen je Kante, den auch der Shader benutzt */
+export const NOISE_SIZE = 64;
+let block: Uint8Array | undefined;
+export function noiseBlock(): Uint8Array {
+  if (!block) { const r = mulberry32(4711); block = new Uint8Array(NOISE_SIZE ** 3 * 4); for (let i = 0; i < block.length; i++) block[i] = r() * 256; }
+  return block;
+}
+/** Dasselbe wie `noise` im Shader: vier weiche Zufallswerte von -1 bis 1 */
+export function noise(x: number, y: number, z: number, out: number[] = []): number[] {
+  const B = noiseBlock(), i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), s = (f: number) => f * f * (3 - 2 * f), a = s(x - i), b = s(y - j), c = s(z - k);
+  out[0] = out[1] = out[2] = out[3] = -1;
+  for (let q = 0; q < 8; q++) {
+    const u = q & 1, v = (q >> 1) & 1, w = q >> 2, g = ((u ? a : 1 - a) * (v ? b : 1 - b) * (w ? c : 1 - c) * 2) / 255, at = ((((k + w) & 63) * 64 + ((j + v) & 63)) * 64 + ((i + u) & 63)) * 4;
+    for (let m = 0; m < 4; m++) out[m] += B[at + m] * g;
+  }
+  return out;
+}
+/** Dreht wie `TURN` im Shader */
+const turn = (d: Vec3): Vec3 => [-0.8 * d[1] - 0.6 * d[2], 0.8 * d[0] + 0.36 * d[1] - 0.48 * d[2], 0.6 * d[0] - 0.48 * d[1] + 0.64 * d[2]];
+/** Dasselbe wie `bend(d, wildness(d))` im Shader: die Stelle im Zellnetz, die die Karte bei `d` zeigt. `cell` ist die Breite einer Zelle in Radiant. */
+export function bend(d: Vec3, cell: number): Vec3 {
+  const q = turn(d), t = turn(q), k = 0.9 / cell, f = k * 2.3, wild = 0.45 + 1.1 * smooth(-0.25, 0.45, noise(q[0] * 2.3 + 3, q[1] * 2.3 + 3, q[2] * 2.3 + 3)[0]);
+  const a = noise(q[0] * k, q[1] * k, q[2] * k), b = noise(t[0] * f + 7, t[1] * f + 7, t[2] * f + 7), s = cell * wild;
+  return norm([d[0] + (a[1] * 0.55 + b[1] * 0.28) * s, d[1] + (a[2] * 0.55 + b[2] * 0.28) * s, d[2] + (a[3] * 0.55 + b[3] * 0.28) * s]);
+}
+/** Umkehrung von `bend`: wo die Karte die Stelle `to` des Zellnetzes zeigt. Die Suche beginnt bei `from`, damit Nachbarpunkte beieinander bleiben. */
+export function unbend(to: Vec3, cell: number, from: Vec3 = to): Vec3 {
+  let d = from, best = from, least = Infinity;
+  for (let i = 0; i < 14; i++) {
+    const b = bend(d, cell), x = to[0] - b[0], y = to[1] - b[1], z = to[2] - b[2], miss = Math.hypot(x, y, z);
+    if (miss < least) { least = miss; best = d; }
+    if (miss < 0.01 * cell) break;
+    d = norm([d[0] + 0.75 * x, d[1] + 0.75 * y, d[2] + 0.75 * z]);
+  }
+  return best;
+}
+
+/** Punkte je Zelle */
+export const STEPS = 8;
+export interface Strand {
+  /** Zellen von der Quelle bis zur Mündung, ohne das Ziel. Eine Salzpfanne, in der er versiegt, gehört dazu. */ cells: number[];
+  /** Linie von der Quelle bis ins Ziel, `STEPS` Punkte je Zelle. Punkt `i * STEPS` gehört zu Zelle `i`. */ line: Vec3[];
+  /** So viele Punkte liegen an Land. Dahinter führt die Linie noch ein Stück ins Meer, damit an der Küste keine Lücke bleibt. */ shore: number;
+}
+const known = new WeakMap<Rivers, Strand[]>();
+/** Alle Flüsse einer Welt, der wasserreichste zuerst. An jeder Mündung zweier Arme gibt der wasserreichere den Lauf vor, der andere endet genau auf dessen Linie. */
+export function strandsOf(S: Sphere, height: ArrayLike<number>, sea: number, R: Rivers): Strand[] {
+  let out = known.get(R);
+  if (out) return out;
+  const { to, flow, order, carve } = R, cell = Math.sqrt((4 * Math.PI) / S.n), main = new Int32Array(S.n).fill(-1), river = (c: number) => flow[c] >= RIVER && height[c] > sea, ends: number[] = [];
+  for (const c of order) if (river(c) && to[c] >= 0 && (main[to[c]] < 0 || flow[c] > flow[main[to[c]]])) main[to[c]] = c;
+  for (const c of order) if (river(c) && (to[c] < 0 ? main[c] >= 0 : !(main[to[c]] === c && river(to[c])))) ends.push(c);
+  const where = new Map<number, Vec3>();
+  out = [];
+  // Ein Nebenfluss kommt nach dem Fluss, in den er mündet: von der Mündung her gesehen steht dessen Zelle weiter hinten in `order`
+  for (const end of ends.reverse()) {
+    const cells: number[] = [];
+    for (let c = end; c >= 0 && river(c); c = main[c]) cells.push(c);
+    cells.reverse();
+    const goal = to[end], join = where.get(goal), knots = (goal >= 0 ? [...cells, goal] : cells).map((c) => S.at(c)), n = knots.length - 1, raw: Vec3[] = [];
+    // Weicher Bogen durch die Nähe der Zellmitten (quadratische B-Splines), dann jeder Punkt an seine Stelle auf der Karte
+    for (let i = 0; i < n * STEPS + 1; i++) {
+      const k = Math.min(n, Math.round(i / STEPS)), t = i / STEPS - k, a = knots[Math.max(0, k - 1)], b = knots[k], c = knots[Math.min(n, k + 1)];
+      const p = k === 0 || k === n ? norm(add(scale(b, 1 - Math.abs(t)), scale(k ? a : c, Math.abs(t)))) : norm(add(add(scale(a, 0.5 * (0.5 - t) ** 2), scale(b, 0.75 - t * t)), scale(c, 0.5 * (0.5 + t) ** 2)));
+      raw.push(unbend(p, cell, raw.length ? raw[raw.length - 1] : undefined));
+    }
+    if (join) raw[raw.length - 1] = join;
+    // Glätten: Was enger ist als eine halbe Zelle, war nur die Verbiegung. Die Enden bleiben.
+    let line = raw;
+    for (let r = 0; r < 14; r++) line = line.map((p, i) => (i && i < line.length - 1 ? norm(add(scale(p, 2), add(line[i - 1], line[i + 1]))) : p));
+    // Schlingen im flachen Land, im Gebirge folgt der Lauf geradewegs seinem Tal. Die Schlingen sind flacher als lang, darum kreuzt sich der Fluss nicht.
+    line = line.map((p, i) => {
+      const c = cells[Math.min(cells.length - 1, Math.round(i / STEPS))], fade = Math.min(1, (line.length - 1 - i) / STEPS, (i + 2) / STEPS), flat = (1 - 0.8 * smooth(250, 1400, height[c] - sea)) * Math.max(0, fade) * cell;
+      if (flat <= 0) return p;
+      const q = turn(p), f = 2.1 / cell, g = 5.2 / cell, a = noise(q[0] * f + 11, q[1] * f + 11, q[2] * f + 11), b = noise(q[0] * g, q[1] * g, q[2] * g);
+      return norm([p[0] + (a[1] * 0.11 + b[1] * 0.04) * flat, p[1] + (a[2] * 0.11 + b[2] * 0.04) * flat, p[2] + (a[3] * 0.11 + b[3] * 0.04) * flat]);
+    });
+    cells.forEach((c, i) => where.set(c, line[Math.min(i * STEPS + 1, line.length - 1)]));
+    const up = height[end] + carve[end] - sea, down = sea - height[goal], coast = goal >= 0 && height[goal] <= sea ? clamp(up / (up + down || 1), 0.4, 1) : 1;
+    out.push({ cells, line, shore: Math.min(line.length, Math.round((n - 1 + coast) * STEPS) + 1) });
+  }
+  out.sort((a, b) => flow[b.cells[b.cells.length - 1]] - flow[a.cells[a.cells.length - 1]]);
+  known.set(R, out);
+  return out;
+}
+/** Länge einer Linie in km */
+export const lineKm = (l: Vec3[]) => l.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1], p[2] - l[i - 1][2]) * RADIUS_KM : 0), 0);

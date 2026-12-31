@@ -112,7 +112,7 @@ export class PlaceMap {
   /** Verteilt die Buchstaben auf der Linie des Orts. Null, wenn kein freies Stück lang und gerade genug ist. */
   private along(p: Place, full: number, widths: number[], gap: number, size: number, boxes: Box[]): [number, number, number][] | null {
     const { cam } = this, river = p.kind === K.Fluss, runs: [number, number][][] = [[]];
-    for (const d of p.path as Vec3[]) {
+    for (const d of river ? p.path.filter((_, i) => i % 4 === 0) : p.path) {
       const q = cam.toScreen(d), run = runs[runs.length - 1], a = run[run.length - 1];
       if (!q || (a && Math.hypot(q[0] - a[0], q[1] - a[1]) > cam.w * 0.5)) { if (run.length) runs.push(q ? [q] : []); } else run.push(q);
     }

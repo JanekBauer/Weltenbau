@@ -116,6 +116,7 @@ export function buildRivers(S: Sphere, height: Float32Array, sea: number, k: Cli
       }
     }
     flow.fill(0);
+    const bed = new Uint8Array(n);
     for (let i = count - 1; i >= 0; i--) {
       const c = order[i], d = to[c];
       if (id[c]) {
@@ -127,7 +128,9 @@ export function buildRivers(S: Sphere, height: Float32Array, sea: number, k: Cli
       }
       // In Trockengebieten versickert ein Teil des Flusses
       else flow[c] = Math.max(0, flow[c] + runoff[c]) * (runoff[c] < 1 ? 0.97 : 1);
-      if (d >= 0) flow[d] += flow[c];
+      // Ein Fluss hört nicht mitten im Land auf. Verliert er in der Wüste Wasser, bleibt ein schmaler Lauf bis zum See, zur Salzpfanne oder zum Meer.
+      if (!id[c] && bed[c]) flow[c] = Math.max(flow[c], RIVER);
+      if (d >= 0) { flow[d] += flow[c]; if (flow[c] >= RIVER) bed[d] = 1; }
     }
     for (let i = 0; i < count; i++) { const c = order[i]; if (id[c]) { if (to[c] >= 0 && id[to[c]] === id[c]) lake[c] = lake[to[c]]; flow[c] = Math.max(0, flow[c]); } }
     return level;
@@ -139,7 +142,7 @@ export function buildRivers(S: Sphere, height: Float32Array, sea: number, k: Cli
     const low = (c: number) => { for (let q = off[c]; q < off[c + 1]; q++) if (h[nb[q]] < h[c]) return false; return true; };
     for (let c = 0; c < n; c++) if (height[c] > sea + 20 && !id[c] && thirst[c] > 0 && level[c] - h[c] > 220 && k.rain[c] < 420 && low(c)) pans.push(c);
     route();
-    pans = pans.filter((c) => flow[c] < 9 * thirst[c]);
+    pans = pans.filter((c) => flow[c] < 5 * thirst[c]);
   }
   // Mehrmals abwechselnd: Wasser suchen, dann Täler eintiefen. Mehr Wasser und mehr Gefälle graben tiefer.
   for (let round = 0; round < 3; round++) {
@@ -168,6 +171,8 @@ export function buildRivers(S: Sphere, height: Float32Array, sea: number, k: Cli
 function pools(S: Sphere, height: Float32Array, sea: number, k: Climate, r: Pick<Rivers, 'flow' | 'lake' | 'to'>, deep: Float32Array, thirst: Float32Array): Float32Array {
   const { n, off, nb } = S, out = new Float32Array(n), area = S.spacingKm ** 2;
   for (let c = 0; c < n; c++) {
+    // Endet ein ganzer Fluss in einer Senke, steht dort Wasser: ein Salzsee wie der Tschadsee, so groß, dass er alles verdunstet
+    if (r.lake[c] === 3 && r.flow[c] >= RIVER && thirst[c] > 0) { out[c] = Math.max(1200, area * Math.min(0.8, r.flow[c] / thirst[c])); continue; }
     if (height[c] <= sea || r.lake[c] || r.to[c] < 0 || height[r.to[c]] <= sea) continue;
     let top = height[c], coast = false, bottom = true, wide = 0;
     for (let q = off[c]; q < off[c + 1]; q++) { top = Math.max(top, height[nb[q]]); if (deep[nb[q]] > deep[c]) bottom = false; if (deep[nb[q]] > 120) wide++; if (height[nb[q]] <= sea) coast = true; }

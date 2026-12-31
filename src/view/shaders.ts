@@ -660,19 +660,8 @@ void main() {
   }
   // Flüsse: große sieht man von weit weg, kleine erst beim Hineinzoomen
   if (above > 0.0 && uRiverKm > 0.0 && uDetail > 0.0) {
-    // Schlingen im flachen Land, im Gebirge folgt der Lauf geradewegs seinem Tal
-    float loops = 1.0 - 0.75 * smoothstep(250.0, 1400.0, above);
-    vec3 rd = TURN * d * (0.62 / uCell);
-    vec3 rw = bend(d, wildness(d)) + (noise(rd * 1.7 + 11.0).yzw * 0.08 + noise(rd * 4.6).yzw * 0.028) * uCell * loops;
-    // Aus der Nähe kommen engere Schlingen dazu, wie beim Mississippi je etwa zehnmal so lang wie der Fluss breit
-    loops *= loops;
-    rw += (noise(TURN * d * 190.0 + 4.0).yzw * 0.0017 * smoothstep(300.0, 900.0, uScale) + noise(d * 430.0 + 8.0).yzw * 0.0007 * smoothstep(900.0, 2200.0, uScale)) * loops;
-    // Wo die Verbiegung das Bild streckt, würde auch der Fluss breiter. Die Streckung wird deshalb herausgerechnet.
-    // Es zählt nur die Richtung quer zum Fluss.
-    vec4 rv = texture(uRiver, rw); vec3 dx = dFdx(rw), dy = dFdy(rw); vec2 aside = rv.rg * 255.0 - 128.0;
-    float stretch = min(length(dx), length(dy)) / px;
-    if (length(aside) > 1.5) { aside = normalize(aside); vec3 re = normalize(vec3(rw.z, 0.0, -rw.x)), over = re * aside.x + cross(normalize(rw), re) * aside.y; stretch = length(vec2(dot(dx, over), dot(dy, over))) / px; }
-    stretch = clamp(stretch, 0.2, 1.6);
+    // Der Lauf steht schon dort, wo er hingehört, siehe core/strands.ts. Er darf nicht mit bend verbogen werden, sonst zerfällt er in Ringe.
+    vec3 rw = d; vec4 rv = texture(uRiver, rw);
     if (rv.a > 0.02) {
       float big = rv.b * 3.0, away = 1.0 - rv.a, exact = length((rv.rg * 255.0 - 128.0) / 127.0);
       // Wo zwei Flüsse zusammenkommen, heben sich die Richtungen auf. Weiter als einen Texel darf der genaue Abstand deshalb nicht vom groben abweichen,
@@ -682,7 +671,7 @@ void main() {
       // Aus der Nähe reicht das gemittelte Bild nicht: An Mündungen und engen Kehren mischen sich zwei Läufe zu Zacken.
       // Widersprechen sich die vier Nachbartexel, zählt deshalb der Abstand zur Geraden, die jeder für sich kennt.
       if (uScale > 1500.0 && abs(d.y) < 0.99) { vec2 sharp = nearRiver(normalize(rw)); if (sharp.x < 1.0) off = mix(off, max(sharp.x, off * (1.0 - sharp.y)), smoothstep(1500.0, 2600.0, uScale)); }
-      float dist = off * uRiverKm / (6371.0 * px * stretch);
+      float dist = off * uRiverKm / (6371.0 * px);
       // Die Breite wächst mit der Wurzel der Wassermenge
       float wide = max(0.4 + 0.75 * big, (0.9 + 0.75 * pow(10.0, 0.45 * big)) / (6371.0 * px) * 0.5);
       float show = smoothstep(-0.25, 0.25, big - 0.9 + 0.75 * log2(max(uScale, 60.0) / 420.0));
@@ -699,6 +688,8 @@ void main() {
         }
         float dye = texture(uLake, rw).b * 4.0 - 1.0;
         if (dye > -0.5) river = dye < 1.0 ? mix(vec3(0.12, 0.23, 0.28), river, max(dye, 0.0)) : dye < 2.0 ? mix(river, vec3(0.30, 0.60, 0.66), dye - 1.0) : mix(vec3(0.30, 0.60, 0.66), vec3(0.52, 0.44, 0.29), dye - 2.0);
+        // Trübes Wasser bleibt als Wasser zu erkennen. Ganz braun sähe es im Bergland aus wie eine Straße.
+        river = mix(river, vec3(0.20, 0.42, 0.52), 0.55 * smoothstep(1.6, 3.0, dye));
         river = mix(river, vec3(0.17, 0.36, 0.42), 0.6 * lush * smoothstep(1.4, 0.4, big));
         // Am Ufer liegt ein dunkler Saum, zur Mitte hin spiegelt sich der Himmel
         river *= mix(1.0, 0.80 + 0.30 * smoothstep(0.0, wide * 0.6, wide - dist), smoothstep(1.6, 3.5, wide));
@@ -1024,7 +1015,7 @@ void main() {
   else return;
   // Der Fuß steht frei von Küste, Fluss und See
   if (texture(uHeight, warp(normalize(d - n * uGlyphStep * 0.3))).r * 1000.0 < uSea + 4.0 || texture(uHeight, warp(normalize(d + e * uGlyphStep * 0.45))).r * 1000.0 < uSea || texture(uHeight, warp(normalize(d - e * uGlyphStep * 0.45))).r * 1000.0 < uSea) return;
-  vec3 b = bend(d, wildness(d)); vec4 rv = texture(uRiver, b);
+  vec3 b = bend(d, wildness(d)); vec4 rv = texture(uRiver, d);
   if (row > 0.5 && uRiverKm > 0.0 && rv.a > 0.62 && rv.b * 3.0 > 0.9 - 0.75 * log2(max(uScale, 60.0) / 420.0)) return;
   if ((texture(uLake, b).r - 0.5) * ${(2 * LAKE_REACH).toFixed(1)} > -min(uGlyphStep * 2500.0, 30.0)) return;
   vOwn = texture(uPaint, w); if (uPaintKin > 0.0) vOwn.a = step(0.5, vOwn.a); vOwn.a *= uPaintMix * uPaintTint;

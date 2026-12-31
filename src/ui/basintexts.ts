@@ -140,6 +140,9 @@ function reader(s: Session, run: Course, R: ReturnType<typeof reaches>, from: Ve
   for (const r of R) { const pts = run.slice(r.from, r.to + 1); svg.append(el('path', { d: `M${f(x(pts[0].km))} ${T}L${pts.map((q) => `${f(x(q.km))} ${f(y(q.up))}`).join('L')}L${f(x(pts[pts.length - 1].km))} ${T}Z`, fill: BIOME_COLORS[r.biome] })); }
   svg.append(el('path', { d: `M${run.map((q) => `${f(x(q.km))} ${f(y(q.up))}`).join('L')}`, fill: 'none', stroke: '#1c6ea4', 'stroke-width': 2.4, 'stroke-linejoin': 'round' }));
   svg.append(el('path', { d: `M0 ${T + 6}L${run.map((q) => `${f(x(q.km))} ${f(z(q.deep))}`).join('L')}L${W} ${T + 6}Z`, fill: '#3b87b5' }));
+  // Höhenlinien mit Zahlen, dazu die Höhe der Quelle
+  const lift = [50, 100, 200, 250, 500, 1000, 2000].find((v) => top / v <= 3.6) ?? 2500, scale = { 'font-size': 11, 'font-family': '"Alegreya Sans", sans-serif', fill: '#46606d', stroke: '#e6f0f3', 'stroke-width': 2.5, 'paint-order': 'stroke' };
+  for (let v = lift; v < top * 0.97; v += lift) svg.append(el('line', { x1: 0, x2: W, y1: f(y(v)), y2: f(y(v)), stroke: '#46606d', 'stroke-width': 0.6, 'stroke-dasharray': '2 3', opacity: 0.7 }), el('text', { x: W - 3, y: f(y(v) - 2), 'text-anchor': 'end', ...scale }, `${nf.format(v)} m`));
   const words = { 'font-size': 13, 'font-family': '"Alegreya Sans", sans-serif' };
   svg.append(el('text', { x: W - 5, y: T + 21, 'text-anchor': 'end', ...words, fill: '#fff' }, 'Tiefe'), el('text', { x: 0, y: T + B + 21, ...words, fill: '#46606d' }, `Quelle, km ${nf.format(Math.round(long))}`), el('text', { x: W, y: T + B + 21, 'text-anchor': 'end', ...words, fill: '#46606d' }, 'Mündung, km 0'));
   const line = el('line', { y1: 0, y2: T + 6 + B, stroke: '#b01657', 'stroke-width': 1.6 }), dot = el('circle', { r: 4.5, fill: '#b01657', stroke: '#fff', 'stroke-width': 1.5 }); svg.append(line, dot);
