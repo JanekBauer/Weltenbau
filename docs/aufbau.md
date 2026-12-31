@@ -251,6 +251,8 @@ Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichs
 
 `ROLES` in `ui/hand.ts` sind fertige Aufteilungen für die Völker: Genannt ist, was der Spieler selbst entscheidet, alle übrigen Kräfte laufen.
 
+Im Gebirge merkt sich `ground` in `gRidge`, ob ein Bildpunkt auf einem Grat oder im Tal liegt. Danach richten sich Fels, Matten, Bergwald und Gletscherzungen in `screenCode`, alles nur gezeichnet.
+
 `core/waters.ts` mischt flussabwärts, was der Boden jeder Zelle abgibt: Schlamm, Humus und Gletschermehl. Seen lassen es absetzen. Die Farbe liegt im blauen Kanal von `lakeCube`, gemalt als schmaler Streifen (`dyeFrag`), der größere Fluss zuletzt. Die Breite eines Flusses wird im Bild quer zum Lauf gemessen, sonst schwillt er an, wo die Verbiegung staucht. Nebenflüsse münden in den Bogen des wasserreichsten Zuflusses ein (`drawRivers`).
 
 `core/flow.ts` rechnet Meeresströmungen nach Stommel: Der Wind dreht das Wasser, die Kugelform drängt die Wirbel an ihren Westrand. Jede Landmasse hat ringsum einen gemeinsamen Wert der Stromfunktion, der sich einstellt, sonst könnte kein Strom um einen Kontinent am Pol kreisen. Das Klima benutzt weiter seine eigene, gröbere Näherung (`Climate.current`), damit sich an Wetter und Geschichte nichts ändert. `streams` in `ui/seatexts.ts` legt gleichmäßig verteilte Linien hinein, `Overlay.drawStreams` zeichnet sie.

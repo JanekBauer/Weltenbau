@@ -184,6 +184,8 @@ vec3 warp(vec3 d) {
   return b + n * uCell * uDetail * wild;
 }
 // Gefälle der Zellen in Metern je Kilometer, zeigt bergab. Wird je Bildpunkt höchstens einmal gebraucht und nur im Gebirge.
+// Lage im Gelände nach dem letzten Aufruf von ground: über 0 Grat, unter 0 Tal
+float gRidge = 0.0;
 vec3 gFall = vec3(0.0); bool gKnown = false;
 void findFall(vec3 d) {
   gKnown = true;
@@ -224,6 +226,7 @@ float ground(vec3 d) {
     q = TURN * (q + v.yzw * 0.22 / f); down = TURN * down; axis = TURN * axis;
     a *= 0.54; f *= 1.93;
   }
+  gRidge = s;
   return h + rough * s * uDetail;
 }`;
 
@@ -356,7 +359,7 @@ void main() {
   }
 #endif
   vec3 e = normalize(vec3(d.z, 0.0, -d.x) + vec3(1e-6, 0.0, 0.0)), n = cross(d, e);
-  float eps = px * 1.3, h = ground(d);
+  float eps = px * 1.3, h = ground(d), ridge_ = gRidge;
   float hx, hy;
   if (uSwift > 0.5) {
     // Höhen der Nachbarpunkte sind schon da. Aus ihnen folgt die Neigung nach Osten und Norden.
@@ -388,7 +391,7 @@ void main() {
   // Auch Seen sind am Ufer heller und zur Mitte hin tiefer
   if (rim > 0.0) col *= mix(vec3(1.07, 1.05, 1.03), vec3(0.84, 0.90, 0.95), deep);
   // Schräglicht von Nordwesten; aus der Ferne überhöht, damit Gebirge lesbar bleiben
-  float boost = 22.0 * pow(uScale / 300.0, -0.55);
+  float boost = 22.0 * pow(uScale / 300.0, -0.55) * (1.0 + 1.5 * smoothstep(700.0, 2200.0, above) * smoothstep(700.0, 2600.0, uScale));
   vec2 slope = vec2(hx - h, hy - h) / (eps * 6371000.0) * boost * (above > 0.0 ? 1.0 : 0.4);
   float shade = dot(normalize(vec3(-slope, 1.0)), normalize(vec3(-0.55, 0.6, 0.9))) / 0.7415;
   if (above > 0.0 && uDetail > 0.0) {
@@ -508,7 +511,15 @@ void main() {
           bog = mix(bog, mix(vec3(0.20, 0.33, 0.38), vec3(0.15, 0.27, 0.26), warm), min(pool, 1.0) * 0.78) * (1.0 - 0.08 * (1.0 - big));
           lay = mix(lay, bog, moor);
         }
-        lay = mix(lay, vec3(0.60, 0.54, 0.48), smoothstep(1700.0, 3600.0, above + g.x * 500.0) * 0.8);
+        // Gebirge: rötlicher Fels in trockener, grauer in feuchter Luft. In feuchten, milden Tälern wachsen Matten, weiter unten Wald.
+        float rock = max(1.0 - smoothstep(0.05, 0.17, distance(ld.rgb, vec3(0.604, 0.549, 0.494))), 0.85 * smoothstep(1700.0, 3600.0, above + g.x * 500.0));
+        if (rock > 0.0) {
+          float wet = smoothstep(0.22, 0.75, air.b), low = ridge_ + 0.18 * g2.y;
+          vec3 stone = mix(vec3(0.70, 0.56, 0.43), vec3(0.57, 0.555, 0.53), wet) * (1.0 + 0.24 * clamp(ridge_, -0.8, 0.8) + 0.08 * g2.x);
+          stone = mix(stone, vec3(0.50, 0.57, 0.35), 0.85 * wet * smoothstep(0.20, -0.20, low) * smoothstep(5.0, 9.0, warmest));
+          stone = mix(stone, vec3(0.31, 0.45, 0.29) * (1.0 + 0.16 * g2.z), 0.72 * wet * smoothstep(-0.12, -0.55, low + 0.22 * g2.w) * smoothstep(9.0, 12.5, warmest));
+          lay = mix(lay, stone, rock);
+        }
       } else {
         float s = ld.a * 4.0; int i = int(min(s, 3.0));
         lay = mix(uSoil[i], uSoil[i + 1], clamp(s - float(i), 0.0, 1.0));
@@ -519,7 +530,14 @@ void main() {
     snow *= 1.0 - uLayerMix * (uLayer == 4 || (uLayer >= 3 && above <= 0.0) ? 0.0 : 1.0);
     col = mix(col, lay, uLayerMix);
   }
-  col = mix(col, vec3(0.97, 0.985, 0.99) * clamp(0.55 + 0.45 * shade, 0.6, 1.05) * glaze, snow);
+  // Firn im Schatten schimmert bläulich, so bleiben Grate auch im Schnee lesbar
+  float firn = smoothstep(700.0, 1800.0, above) * smoothstep(700.0, 1600.0, uScale);
+  col = mix(col, vec3(0.97, 0.985, 0.99) * mix(vec3(clamp(0.55 + 0.45 * shade, 0.6, 1.05)), mix(vec3(0.60, 0.70, 0.80), vec3(1.02), smoothstep(0.45, 1.12, shade + 0.25 * ridge_)), firn) * glaze, snow);
+  if (above > 900.0 && uDetail > 0.0 && uSeason.z < 0.5) {
+    // Gletscherzungen: Wo genug Schnee fällt, fließt das Eis in den Tälern weit unter die Schneegrenze
+    float tongue = smoothstep(6.0, 3.0, warmest + 0.5 * rough) * smoothstep(0.0, -0.30, ridge_) * smoothstep(0.30, 0.55, air.b) * smoothstep(900.0, 1500.0, above) * (1.0 - snow) * smoothstep(700.0, 1600.0, uScale);
+    col = mix(col, vec3(0.74, 0.86, 0.91) * (0.62 + 0.42 * clamp(shade, 0.5, 1.2)) * (1.0 + 0.06 * noise(TURN * d * 1500.0).x), tongue * 0.92);
+  }
   bool thematic = uLayerMix > 0.5 && uLayer > 0 && uLayer != 4;
   vec3 paper = vec3(1.0), river = vec3(0.20, 0.45, 0.62), shoreInk = vec3(0.16, 0.36, 0.45);
   float shore = 0.75;
@@ -610,11 +628,11 @@ void main() {
       if (uStyle == 0 && !thematic) {
         if (uLayer == 4 && show > 0.0) {
           // In trockenem Land säumt ein grüner Streifen den Fluss, wie am Nil
-          float side = off * uRiverKm + 5.0 * noise(TURN * d * 520.0).x + 2.0 * noise(d * 1700.0).y, lush = smoothstep(0.42, 0.14, air.b) * smoothstep(6.0, 12.0, warmest) * (1.0 - snow);
+          float side = off * uRiverKm + 5.0 * noise(TURN * d * 520.0).x + 2.0 * noise(d * 1700.0).y, lush = smoothstep(0.42, 0.14, air.b) * smoothstep(6.0, 12.0, warmest) * (1.0 - snow) * (1.0 - smoothstep(-7.0, 1.0, pan));
           col = mix(col, vec3(0.38, 0.56, 0.24) * (0.94 + 0.12 * noise(d * 2600.0).z), 0.8 * lush * show * uLayerMix * (1.0 - smoothstep(3.0 + 2.5 * big, 6.0 + 4.0 * big, side)));
         }
         float dye = texture(uLake, rw).b * 4.0 - 1.0;
-        if (dye > -0.5) river = dye < 1.0 ? mix(vec3(0.12, 0.23, 0.28), river, max(dye, 0.0)) : dye < 2.0 ? mix(river, vec3(0.30, 0.60, 0.66), dye - 1.0) : mix(vec3(0.30, 0.60, 0.66), vec3(0.56, 0.50, 0.34), dye - 2.0);
+        if (dye > -0.5) river = dye < 1.0 ? mix(vec3(0.12, 0.23, 0.28), river, max(dye, 0.0)) : dye < 2.0 ? mix(river, vec3(0.30, 0.60, 0.66), dye - 1.0) : mix(vec3(0.30, 0.60, 0.66), vec3(0.52, 0.44, 0.29), dye - 2.0);
         // Am Ufer liegt ein dunkler Saum, zur Mitte hin spiegelt sich der Himmel
         river *= mix(1.0, 0.80 + 0.30 * smoothstep(0.0, wide * 0.6, wide - dist), smoothstep(1.6, 3.5, wide));
       }
