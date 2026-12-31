@@ -721,7 +721,15 @@ void main() {
     col = mix(col, uStyle == 3 ? vec3(0.72, 0.84, 0.88) : vec3(0.97, 0.99, 1.0), close * uDetail * 0.70 * surf);
   }
   col = mix(col, shoreInk, line * shore);
-  if (uPaintMix > 0.0 && above > 0.0) {
+  // Unter null heißt: Die Farbe verläuft weich und gilt auch für den Meeresboden
+  bool wide_ = uPaintMix > 0.0 && uPaintEdge < 0.0;
+  if (wide_ && rim <= 0.0) {
+    vec3 b = bend(d, wildness(d)), sum = texture(uPaint, b).rgb * 2.0;
+    for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472; vec3 way = (cos(a) * e + sin(a) * n) * uCell; sum += texture(uPaint, b + way * 0.38).rgb + 0.7 * texture(uPaint, b + way * 0.75).rgb; }
+    sum /= 12.2;
+    col = mix(col, sum * clamp(0.50 + 0.50 * shade, 0.55, 1.10) * (above > 0.0 ? 1.0 : 0.94), uPaintMix * uPaintTint * (above > 0.0 ? 0.80 : 0.86) * (1.0 - 0.5 * line));
+  }
+  if (uPaintMix > 0.0 && above > 0.0 && (!wide_ || uPaintKin > 0.0)) {
     vec4 own = texture(uPaint, wd);
     // Je näher an der Grenze, desto kräftiger die Farbe, wie in alten Atlanten
     float near = 0.0, cut = 0.0, inner = 0.0, mark = own.a;

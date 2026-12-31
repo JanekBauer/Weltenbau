@@ -3,7 +3,7 @@ import { buildNature } from '../src/core/nature';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
 import { crustKm, rockShare, rockText, slices, ROCK_COLORS, ROCK_TEXTS } from '../src/ui/rocktexts';
-import { ROCK_NAMES, Rock, karst, quakes } from '../src/core/rocks';
+import { ROCK_NAMES, Rock, karst } from '../src/core/rocks';
 
 const S = buildSphere(8000), sum = new Array(9).fill(0); let all = 0;
 for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
@@ -28,9 +28,7 @@ it('Texte und Querschnitt passen zum Ort', () => {
   expect(P[0].x).toBe(0); expect(P.at(-1)!.x).toBe(3000); expect(mid.height).toBeGreaterThan(1000);
   // Unter Gebirgen ist die Kruste dicker, unter dem Ozean dünn
   expect(crustKm({ height: 5000, land: true })).toBeGreaterThan(60); expect(crustKm({ height: -4000, land: false })).toBe(7);
-  expect(rockText(S, W, N, top).length).toBeGreaterThan(40); expect(rockText(S, W, N, W.f.height.findIndex((h) => h < 0))).toBe('');
+  expect(rockText(N, top).length).toBeGreaterThan(40); expect(rockText(N, W.f.height.findIndex((h) => h < 0))).toBe('');
   expect(karst(Rock.Kalk, 900)).toBe(true); expect(karst(Rock.Kalk, 200)).toBe(false); expect(karst(Rock.Granit, 900)).toBe(false);
   expect(rockShare(N.land.rock, [...N.land.rock.keys()]).reduce((a, x) => a + x.share, 0)).toBeLessThanOrEqual(1);
-  const danger = [0, 0, 0, 0]; for (let c = 0; c < S.n; c += 7) if (W.f.height[c] > 0) danger[quakes(S, W, c)]++;
-  expect(danger[3]).toBeGreaterThan(0); expect(danger[0]).toBeGreaterThan(danger[3]);
 });

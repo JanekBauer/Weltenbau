@@ -3,7 +3,7 @@ import type { Climate } from '../core/climate';
 import { LAPSE, Zone } from '../core/climate';
 import type { Nature } from '../core/nature';
 import { RIVER } from '../core/rivers';
-import { quakes } from '../core/rocks';
+import { Rim, quakesOf } from '../core/quakes';
 import { SOIL_NAMES, buildSoils } from '../core/soils';
 import type { Sphere } from '../core/sphere';
 import { R2D } from '../core/vec';
@@ -90,10 +90,10 @@ export function dangers(S: Sphere, w: World, N: Nature, c: number): string {
   const H = (m: number) => w.f.height[m] - w.sea, k = N.climate, lat = Math.abs(Math.asin(S.pos[c * 3 + 1])) * R2D, list: string[] = [], ring = new Set([c]);
   if (H(c) <= 0) return '';
   for (let i = 0; i * S.spacingKm < 260; i++) for (const m of [...ring]) for (let q = S.off[m]; q < S.off[m + 1]; q++) ring.add(S.nb[q]);
-  const near = [...ring], t = k.sea[c] - LAPSE * H(c), coast = [...S.nb.subarray(S.off[c], S.off[c + 1])].some((m) => H(m) <= 0 && !N.rivers.lake[m]), quake = quakes(S, w, c);
-  if (quake > 1) list.push(quake === 3 ? 'schwere Erdbeben' : 'Erdbeben');
+  const near = [...ring], t = k.sea[c] - LAPSE * H(c), coast = [...S.nb.subarray(S.off[c], S.off[c + 1])].some((m) => H(m) <= 0 && !N.rivers.lake[m]), quake = quakesOf(S, w), risk = quake.risk[c];
+  if (risk > 0.3) list.push(risk > 0.6 ? 'schwere Erdbeben' : 'Erdbeben');
   if (near.some((m) => N.land.volcano[m] === Volcano.Aktiv)) list.push('Vulkanausbrüche');
-  if (coast && quake === 3) list.push('Flutwellen nach Seebeben');
+  if (coast && risk > 0.3 && quake.kind[c] === Rim.Abtauchen && H(c) < 600) list.push('Flutwellen nach Seebeben');
   // Wirbelstürme brauchen Meerwasser ab etwa 26 °C und genug Abstand vom Äquator, damit sie sich drehen
   if (lat > 7 && lat < 34 && near.some((m) => H(m) <= 0 && !N.rivers.lake[m] && k.sea[m] + k.swing[m] > 26.5 && k.current[m] > -2)) list.push('tropische Wirbelstürme');
   if (N.rivers.flow[c] >= RIVER * 5) list.push('Hochwasser');

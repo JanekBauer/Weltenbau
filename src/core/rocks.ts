@@ -53,15 +53,3 @@ export function buildRocks(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'caus
 
 /** Kalk löst sich in Regenwasser: Dort gibt es Höhlen, Dolinen und Bäche, die im Boden verschwinden. */
 export const karst = (rock: number, rain: number) => rock === Rock.Kalk && rain > 550;
-/** Erdbebengefahr von 0 bis 3: Ränder, an denen sich Platten gerade jetzt bewegen, sind am gefährlichsten. */
-export function quakes(S: Sphere, W: { t: number; f: Pick<Fields, 'cause' | 'causeT' | 'plate'> }, c: number): number {
-  const edge = (m: number) => { const K = W.f.cause[m]; return W.t - W.f.causeT[m] <= 10 && (K === Cause.Kollision || K === Cause.Vulkanbogen || K === Cause.Inselbogen || K === Cause.Graben || K === Cause.Riss); };
-  // Beben entstehen bis einige Hundert Kilometer hinter dem Rand
-  let ring = [c], seen = new Set(ring);
-  for (let d = 0; d * S.spacingKm < 450; d++) {
-    const next: number[] = [];
-    for (const m of ring) for (let q = S.off[m]; q < S.off[m + 1]; q++) { const o = S.nb[q]; if (W.f.plate[o] !== W.f.plate[m] && (edge(m) || edge(o))) return d * S.spacingKm < 170 ? 3 : 2; if (!seen.has(o)) { seen.add(o); next.push(o); } }
-    ring = next;
-  }
-  return edge(c) ? 1 : 0;
-}

@@ -16,6 +16,7 @@
 | `src/core/tectonics.ts` | Ausgangslage und ein Zeitschritt der Plattentektonik (5 Mio. Jahre) |
 | `src/core/climate.ts` | Temperatur, Wind, Regen und Klimazonen aus dem Gelände |
 | `src/core/nature.ts` | alles, was sich aus dem Gelände ergibt; `nature.worker.ts` rechnet es im Hintergrund |
+| `src/core/quakes.ts` | Erdbebengefahr |
 | `src/core/waters.ts` | Farbe des Flusswassers |
 | `src/core/flow.ts` | Meeresströmungen |
 | `src/core/soils.ts` | Bodenarten |
@@ -272,6 +273,8 @@ Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichs
 Im Gebirge merkt sich `ground` in `gRidge`, ob ein Bildpunkt auf einem Grat oder im Tal liegt. Danach richten sich Fels, Matten, Bergwald und Gletscherzungen in `screenCode`, alles nur gezeichnet.
 
 Riffe stehen im Deckkraft-Kanal von `lakeCube` (`reefFrag`): bis 0,5 Küstenriff, darüber der Abstand zur Mitte eines Atolls. Sandmeer, Kieswüste, Savanne und Steppe erkennt `screenCode` an der Farbe der Landschaft, deshalb dort die Farben aus `BIOME_COLORS` mitändern.
+
+`core/quakes.ts` leitet die Erdbebengefahr aus Lage und Bewegung der Platten ab, sie ändert nichts an der Welt. Ansichten, die auch das Meer färben, stehen in `isSeaTinted`; `paintEdge` unter null lässt ihre Farben weich verlaufen.
 
 `core/waters.ts` mischt flussabwärts, was der Boden jeder Zelle abgibt: Schlamm, Humus und Gletschermehl. Seen lassen es absetzen. Die Farbe liegt im blauen Kanal von `lakeCube`, gemalt als schmaler Streifen (`dyeFrag`), der größere Fluss zuletzt. Die Breite eines Flusses wird im Bild quer zum Lauf gemessen, sonst schwillt er an, wo die Verbiegung staucht. Nebenflüsse münden in den Bogen des wasserreichsten Zuflusses ein (`drawRivers`).
 

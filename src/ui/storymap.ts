@@ -1,6 +1,8 @@
 /** Zeichnet Städte, Wege, Schlachten und Namen der Geschichte über die Karte und liefert die Flächenfarben. */
+import { LAND_GREY, ageColor, riskColor } from './quaketexts';
+import { quakesOf } from '../core/quakes';
 import { SOIL_COLORS, soilsOf } from './climatetexts';
-import type { Layer } from './layers';
+import { isSeaTinted, type Layer } from './layers';
 import { faunaColor, lifeOf, richColor } from './wildtexts';
 import { ROCK_COLORS } from './rocktexts';
 import type { Session } from '../app/session';
@@ -103,6 +105,12 @@ export function townLights(s: Session, A?: Age) {
 }
 /** Färbt jede Landzelle nach einer Eigenschaft der Natur. `bounds`: wessen Grenzen darüber laufen. */
 export function paintNature(view: WorldRenderer, s: Session, layer: Layer, A?: Age, bounds: Cover | null = null) {
+  if (isSeaTinted(layer)) {
+    const { crust, age, height } = s.world.f, Q = layer === 'beben' ? quakesOf(s.sphere, s.world) : null, grey = parseInt(LAND_GREY.slice(1), 16);
+    view.paint(Uint32Array.from(age, (a, c) => (Q ? riskColor(Q.risk[c]) : crust[c] ? grey : ageColor(a))), A && bounds ? kinOf(A, s.sphere, bounds, (c) => height[c] > s.world.sea) : undefined);
+    view.paintEdge = -1;
+    return;
+  }
   const { rock } = s.nature!.land, hex = (c: string) => parseInt(c.slice(1), 16), out = new Uint32Array(rock.length), life = layer === 'tierwelt' || layer === 'vielfalt' ? lifeOf(s) : null, ground = layer === 'bodenart' ? soilsOf(s.sphere, s.world, s.nature!) : rock, G = layer === 'lagen' ? s.ground! : null;
   const tint = !life ? (layer === 'bodenart' ? SOIL_COLORS : ROCK_COLORS).map(hex) : layer === 'tierwelt' ? life.realms.map((r) => hex(faunaColor(life, r.id))) : Array.from({ length: 101 }, (_, i) => hex(richColor(i / 100)));
   if (G) { const steps = GRADES.map(([, c]) => hex(c)); for (const c of G.land) out[c] = steps[gradeOf(worth(G, c))]; }
