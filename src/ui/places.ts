@@ -10,6 +10,7 @@ import { Zone } from '../core/climate';
 import { Biome } from '../core/land';
 import { namePlaces, type PlaceNames } from '../core/placenames';
 import { PLACE_WORDS, PlaceKind as K, findPlaces, isWater, type Place, type Places } from '../core/places';
+import { seaBorders } from '../core/seas';
 import { hashStr } from '../core/random';
 import { type Vec3 } from '../core/vec';
 import { WATER_NAMES, waters } from '../core/waters';
@@ -43,6 +44,16 @@ export const unnamed = (p: Place) => `${PLACE_WORDS[p.kind]} ohne Namen`;
 /** Ohne Namen hilft die Größe, einen Ort vom anderen zu unterscheiden */
 export const titleOf = (A: Atlasse, p: Place) => A.names.get(p.id) ?? (p.kind === K.Fluss ? `Fluss, ${about(p.length)} km` : p.area >= 1 ? `${PLACE_WORDS[p.kind]}, ${km2(p.area)}` : unnamed(p));
 export const PLACE_TONES = ['#8a7a55', '#8a7a55', '#2f6f94', '#2f7fa3', '#3d92b3', '#2f7fa3', '#7a4a2a', '#c99a3f', '#3b7a48', '#5a7d5f', '#b4452a', '#8a7a55', '#2f7fa3', '#2f7fa3', '#8a7a55', '#9a6b45', '#8c9a4a', '#8a7a55', '#5b3517', '#7a5a3a', '#6fa9c4', '#a39a3f', '#7f8f80', '#d0606c'];
+
+/** Warum das Meer dort endet, wo es endet */
+export function borderText(list: { name: string; rift: number; wide: number; line: boolean }[]): string {
+  if (!list.length) return '';
+  const say = (l: { name: string }[]) => listed(l.map((b) => `„${b.name}“`)), even = list.filter((b) => b.line), ridge = list.filter((b) => !b.line && b.rift > 0.6), gate = list.filter((b) => !b.line && b.rift <= 0.6), out: string[] = [];
+  if (ridge.length) out.push(`Von ${say(ridge)} trennt es ein Rücken am Meeresgrund, der stellenweise als Inselkette auftaucht, so wie die Aleuten das Beringmeer vom Pazifik trennen.`);
+  if (gate.length) out.push(`Zu ${say(gate)} verläuft die Grenze an der engsten Stelle zwischen zwei Küsten${gate.length === 1 ? `. Das Tor ist dort etwa ${nf.format(Math.max(50, Math.round(gate[0].wide / 50) * 50))} km breit` : ''}.`);
+  if (even.length) out.push(`Zu ${say(even)} gibt es keine natürliche Grenze, dort liegt nur offenes Wasser. Deshalb gilt der Äquator, so wie zwischen Nord- und Südpazifik.`);
+  return out.join(' ');
+}
 
 /* ---------- Vergleiche mit der Erde ---------- */
 
@@ -114,9 +125,12 @@ function tell(s: Session, L: Atlasse, p: Place, open: Open): { facts: [string, s
     const deep = -Math.min(...p.cells.map(H)), usual = -mean(H), shelf = p.cells.filter((c) => H(c) > -250).length / p.cells.length;
     size(SEAS);
     facts.push(['Mittlere Tiefe', `${tens(usual)} m`], ['Tiefste Stelle', `${tens(deep)} m`]);
+    const seas = seaBorders(S, w.f.height, w.sea, p.cells, (c) => L.places.of(c).find((q) => q.kind === K.Ozean || q.kind === K.Meer)?.id ?? -1).slice(0, 6).map((b) => ({ ...b, to: L.places.byId.get(b.other)! }));
+    if (seas.length) facts.push(['Grenzt an', stack(seas.map((b) => b.to))]);
     if (into.length) facts.push(['Zuflüsse', stack(longest(into, 5))]);
     for (const [kind, word] of [[K.Bucht, 'Buchten'], [K.Meerenge, 'Meerengen']]) { const l = L.places.list.filter((q) => q.kind === kind && q.cells.some((c) => mine.has(c))).sort((a, b) => b.area - a.area).slice(0, 5); if (l.length) facts.push([word as string, stack(l)]); }
     text.push(shelf > 0.5 ? 'Der größte Teil ist Flachmeer. Hier liegt der Rand eines Kontinents unter Wasser. Licht erreicht oft den Grund, deshalb sind solche Meere reich an Fischen.' : usual > 3000 ? 'Der Boden besteht aus schwerem Gestein, das an Rücken in der Mitte der Ozeane entsteht und beim Abkühlen immer tiefer sinkt.' : 'Flache Ränder und tiefe Becken wechseln sich ab.');
+    text.push(borderText(seas.map((b) => ({ ...b, name: titleOf(L, b.to) }))));
     const t = waterText(seaWater(S, w, N, p), p); facts.push(...t.facts); text.push(...t.text);
     if (deep > 7000) text.push('An der tiefsten Stelle taucht eine Platte unter eine andere ab und zieht den Meeresboden mit.');
   } else if (p.kind === K.See) {

@@ -8,6 +8,7 @@ import { Reef } from './fish';
 import { RISE, peaksOf } from './peaks';
 import { RIVER } from './rivers';
 import { strandsOf } from './strands';
+import { basins, offshore } from './seas';
 import { findShapes } from './shapes';
 import { RADIUS_KM, type Sphere } from './sphere';
 import { add, cross, dot, eastNorth, norm, scale, sub, type Vec3 } from './vec';
@@ -56,7 +57,7 @@ export const placeId = (kind: number, cell: number) => kind * SPAN + cell;
 const far = (a: Vec3, b: Vec3) => RADIUS_KM * Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
 
 /** Kleinste Größen in km² und km, ab denen etwas einen Namen bekommt */
-const LEAST = { continent: 2.5e6, island: 6000, lake: 1500, range: 50000, desert: 150000, wood: 250000, marsh: 60000, ice: 60000, grass: 250000, reef: 450, river: 350, basin: 350 };
+const LEAST = { continent: 2.5e6, island: 6000, lake: 1500, range: 50000, desert: 150000, wood: 250000, marsh: 60000, ice: 60000, grass: 250000, reef: 450, river: 350, ocean: 12e6 };
 
 export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): Places {
   const { n, off, nb } = S, H = W.f.height, sea = W.sea, one = (4 * Math.PI * RADIUS_KM ** 2) / n, list: Place[] = [], mine: Place[][] = Array.from({ length: n });
@@ -103,22 +104,13 @@ export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): P
   const grounds = parts((c) => (H[c] > sea ? 0 : -1));
   for (const p of grounds) if (p.length * one >= LEAST.island) blob(p.length * one >= LEAST.continent ? PlaceKind.Kontinent : PlaceKind.Insel, heart(p), p);
 
-  // Wasser: Seen am Stück. Meere sind meist alle verbunden, deshalb zählt jede weite, offene Mitte als eigenes Becken.
-  const dist = new Int32Array(n).fill(-1), line: number[] = [];
-  for (let c = 0; c < n; c++) if (H[c] > sea) { dist[c] = 0; line.push(c); }
-  for (let i = 0; i < line.length; i++) for (let q = off[line[i]]; q < off[line[i] + 1]; q++) if (dist[nb[q]] < 0) { dist[nb[q]] = dist[line[i]] + 1; line.push(nb[q]); }
+  // Wasser: Seen am Stück. Meere sind meist alle verbunden, `seas.ts` teilt sie an Engen und Rücken.
+  const gone = offshore(S, H, sea);
   for (const p of parts((c) => (H[c] <= sea ? 0 : -1))) {
-    const area = p.length * one, deepest = p.reduce((a, b) => (dist[b] > dist[a] ? b : a));
+    const area = p.length * one, deepest = p.reduce((a, b) => (gone[b] > gone[a] ? b : a));
     if (N.rivers.lake[p[0]] === 1 || N.rivers.lake[p[0]] === 2) { if (area >= LEAST.lake) blob(PlaceKind.See, deepest, p); continue; }
-    const wide = (c: number) => dist[c] * S.spacingKm * 0.93, seeds: number[] = [];
-    for (const c of [...p].sort((a, b) => dist[b] - dist[a] || a - b)) {
-      if (wide(c) < LEAST.basin && seeds.length) break;
-      if (seeds.length < 30 && seeds.every((s) => far(S.at(s), S.at(c)) > 1.05 * (wide(s) + wide(c)))) seeds.push(c);
-    }
-    const own = new Map<number, number>(seeds.map((c, i) => [c, i])), flood = [...seeds], cells: number[][] = seeds.map((c) => [c]);
-    for (let i = 0; i < flood.length; i++) for (let q = off[flood[i]]; q < off[flood[i] + 1]; q++) { const m = nb[q]; if (H[m] <= sea && !own.has(m)) { const k = own.get(flood[i])!; own.set(m, k); cells[k].push(m); flood.push(m); } }
     // Der Name eines Meers liegt waagrecht in seiner Mitte
-    seeds.forEach((c, i) => { const at = S.at(c), [e] = eastNorth(at), w = Math.min(1.1, (wide(c) * 0.95) / RADIUS_KM), path = [-1, -0.5, 0, 0.5, 1].map((t) => norm(add(at, scale(e, Math.tan(w * t * 0.9))))); put(cells[i].length * one > 9e6 ? PlaceKind.Ozean : PlaceKind.Meer, c, cells[i], { path, length: 2 * w * RADIUS_KM }); });
+    for (const { cell: c, wide, cells } of basins(S, p, gone)) { const at = S.at(c), [e] = eastNorth(at), w = Math.min(1.1, (wide * 0.95) / RADIUS_KM), path = [-1, -0.5, 0, 0.5, 1].map((t) => norm(add(at, scale(e, Math.tan(w * t * 0.9))))); put(cells.length * one > LEAST.ocean ? PlaceKind.Ozean : PlaceKind.Meer, c, cells, { path, length: 2 * w * RADIUS_KM }); }
   }
   for (let c = 0; c < n; c++) if (N.rivers.pool[c] >= LEAST.lake) put(PlaceKind.See, c, [c], { area: N.rivers.pool[c] });
 
