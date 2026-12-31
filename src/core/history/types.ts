@@ -1,4 +1,5 @@
 import type { Arms } from './arms';
+import type { Envoy } from './envoys';
 import type { Play } from './me';
 import type { House, Person } from './persons';
 import type { Race, Speech } from './peoples';
@@ -96,6 +97,8 @@ export interface Realm {
   might?: number;
   /** von Hand gestaltetes Wappen, sonst entsteht es aus Farbe und Nummer */
   arms?: Arms;
+  /** Völker, die im Reich zahlreich sind und am Hof vertreten sein wollen, siehe envoys.ts */
+  envoys?: Envoy[];
   /** Anteile der Schichten, Summe 1 */
   strata: number[];
   /** beschlossene Gesetze, Plätze in `AREAS`. Fehlt es, gilt das Übliche. */

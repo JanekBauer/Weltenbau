@@ -6,11 +6,13 @@ import type { World } from '../world';
 import { faithYear } from './faith';
 import { km, type Ground } from './ground';
 import { courtYear, ensure } from './dynasty';
+import { envoyYear } from './envoys';
 import { aid, barriers, hoards, storeYear } from './estate';
 import { gifts, loreYear } from './lore';
 import { relicYear } from './relics';
 import { RACES, folkName, newSpeech, faithName, type Race } from './peoples';
 import { freshColor } from './distinct';
+import { faithAt, makeupOf } from './makeup';
 import { newTownName, wane } from './ruins';
 import { addRealm, checkRealm, cityOf, politicsYear, realmYear } from './politics';
 import { harborYear, landingYear, trafficOf } from './harbors';
@@ -160,7 +162,7 @@ export class Historian {
       A.dirty = false;
     }
     if (A.cities.length) {
-      tradeYear(A, barriers(A), hoards(A) ? () => { const x = ctx(A, G, T); if (x) storeYear(x); } : undefined); cityYear(A, G, T, on); realmYear(A, G, T, on); troopsYear(A, on); courtYear(A, G, T, on); if (on('helden')) relicYear(A, G, T); politicsYear(A, G, T, on);
+      tradeYear(A, barriers(A), hoards(A) ? () => { const x = ctx(A, G, T); if (x) storeYear(x); } : undefined); cityYear(A, G, T, on); realmYear(A, G, T, on); troopsYear(A, on); courtYear(A, G, T, on); if (on('familien')) envoyYear(A, T); if (on('helden')) relicYear(A, G, T); politicsYear(A, G, T, on);
       // Zerstörte und verlassene Städte haben ab sofort kein Umland und keine Wege mehr
       if (A.dirty) { spread(A, G); A.dirty = false; }
       provinceYear(A, G, T, on);
@@ -180,16 +182,13 @@ export class Historian {
 
 /** Trägt alle fünf Jahre jede zählbare Größe ein. */
 export function record(A: Age, put: (key: string, value: number) => void) {
-  const race = A.races.map(() => 0), folk = A.cultures.map(() => 0), faith = A.faiths.map(() => 0), realmRace = new Map<string, number>();
-  const count = (k: number, realm: number, p: number) => {
-    folk[k] += p; race[A.cultures[k].race] += p;
-    if (realm !== NO_REALM) { const key = `r${realm}.rasse.${A.cultures[k].race}`; realmRace.set(key, (realmRace.get(key) ?? 0) + p); }
-  };
-  for (let c = 0; c < A.pop.length; c++) if (A.pop[c] > 0) { count(A.folk[c], A.owner[c], A.pop[c]); const h = A.home[c]; faith[h === NO_CITY ? A.cultures[A.folk[c]].faith : A.cities[h].faith] += A.pop[c]; }
+  const race = A.races.map(() => 0), folk = A.cultures.map(() => 0), faith = A.faiths.map(() => 0);
+  const count = (k: number, f: number, p: number) => { folk[k] += p; race[A.cultures[k].race] += p; faith[f] += p; };
+  for (let c = 0; c < A.pop.length; c++) if (A.pop[c] > 0) count(A.folk[c], faithAt(A, c), A.pop[c]);
   let urban = 0, wealth = 0;
   const made = GOODS.map(() => 0), sold = GOODS.map(() => 0), price = GOODS.map(() => 0), used = GOODS.map(() => 0), realmMade = new Map<string, number>(), towns = A.cities.filter(alive);
   for (const c of towns) {
-    count(c.culture, c.realm, c.pop); faith[c.faith] += c.pop; urban += c.pop; wealth += c.wealth;
+    count(c.culture, c.faith, c.pop); urban += c.pop; wealth += c.wealth;
     c.made.forEach((v, g) => { v += c.extra?.[g] ?? 0; made[g] += v; const n = needOf(c, g); price[g] += c.price[g] * n; used[g] += n; const key = `r${c.realm}.ware.${g}`; realmMade.set(key, (realmMade.get(key) ?? 0) + v); });
   }
   for (const w of A.routes) w.flow.forEach((f, g) => { sold[g] += Math.abs(f); });
@@ -204,7 +203,8 @@ export function record(A: Age, put: (key: string, value: number) => void) {
   strata[4] += Math.max(0, all - strata.reduce((a, b) => a + b, 0));
   strata.forEach((v, i) => put(`schicht.${i}`, v));
   arms.forEach((v, i) => { if (v > 0) put(`truppe.${i}`, v); });
-  for (const m of [realmRace, realmMade]) for (const [k, v] of m) put(k, v);
+  for (const [k, v] of realmMade) put(k, v);
+  for (const [r, m] of makeupOf(A)) for (const [name, side] of [['rasse', m.race], ['volk', m.folk], ['glaube', m.faith]] as const) for (const [k, v] of side) put(`r${r}.${name}.${k}`, v);
   GOODS.forEach((_, g) => { put(`ware.${g}`, made[g]); put(`handel.${g}`, sold[g]); put(`preis.${g}`, used[g] ? price[g] / used[g] : 0); });
   put('stadtvolk', urban); put('landvolk', Math.max(0, all - urban)); put('staedte', towns.length); put('reiche', A.realms.filter(alive).length); put('kriege', A.wars.filter((w) => w.end === undefined).length); put('tote', A.wars.reduce((a, w) => a + w.dead, 0)); put('vermoegen', wealth);
   if (A.weather) put('witterung', 100 + 100 * A.weather.now * 0.2);
