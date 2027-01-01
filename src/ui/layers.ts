@@ -5,7 +5,7 @@ import { BIOME_NAMES, ORE_NAMES } from '../core/land';
 import { GRADES } from '../core/history/sites';
 import { ROCK_NAMES } from '../core/rocks';
 import { ROCK_COLORS } from './rocktexts';
-import { SOIL_NAMES } from '../core/soils';
+import { SOIL_GROUPS, SOIL_NAMES } from '../core/soils';
 import { SOIL_COLORS } from './climatetexts';
 import { AGE_STOPS, LAND_GREY, RISK_STOPS } from './quaketexts';
 import { STREAM_COLORS } from './seatexts';
@@ -53,6 +53,8 @@ export interface LegendActions {
 }
 /** Farbe, Name, wohin der Tipp führt, und die Nummer des Eintrags für `entryOf` in `focus.ts`, sonst zählt der Platz in der Liste */
 export type Row = [color: string, name: string, go?: () => void, id?: number];
+/** Ab dieser Nummer meint ein Eintrag der Bodenarten eine ganze Gruppe aus `SOIL_GROUPS` */
+export const GROUPS_FROM = 50;
 interface Tap { l: Layer; act: LegendActions }
 const button = (T: Tap, id: number, go: (() => void) | undefined, props: Record<string, unknown>, ...kids: (Node | string)[]) =>
   h('button', { type: 'button', 'data-mark': `${T.l}:${id}`, 'aria-pressed': 'false', onclick: () => T.act.mark(T.l, id, go), ...props }, ...kids);
@@ -66,6 +68,13 @@ const rows = (list: Row[], T?: Tap, from = 0) => h('div', { class: 'swatches' },
   const dot = h('i', { style: `background:${c}` });
   return T ? button(T, id ?? from + i, go, {}, dot, n) : h(go ? 'button' : 'span', go ? { type: 'button', onclick: go } : {}, dot, n);
 }));
+/** Eine Gruppe von Böden. Ihre einzelnen Böden klappen auf, solange sie oder einer von ihnen hervorgehoben ist. */
+const soilGroup = (g: (typeof SOIL_GROUPS)[number], i: number, T?: Tap) => {
+  const single = rows(g.soils.map((k): Row => [SOIL_COLORS[k], SOIL_NAMES[k], undefined, k - 1]), T);
+  if (!T) return single;
+  single.classList.add('kinds');
+  return h('div', { class: 'kindgroup' }, h('div', { class: 'swatches' }, button(T, GROUPS_FROM + i, undefined, {}, h('span', { class: 'chips' }, ...g.soils.map((k) => h('i', { style: `background:${SOIL_COLORS[k]}` }))), g.name)), single);
+};
 const swatches = (title: string, list: Row[], T?: Tap) => h('figure', { class: 'legend' }, h('figcaption', {}, title),
   rows(list, T));
 
@@ -112,7 +121,7 @@ export function legend(l: Layer, A?: Age, act?: LegendActions, fauna?: Row[]): H
     case 'beben': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Gefahr durch Erdbeben'), rows([[RISK_STOPS[0][1], 'selten und leicht'], [RISK_STOPS[2][1], 'spürbar'], [RISK_STOPS[3][1], 'stark'], [RISK_STOPS[4][1], 'schwer'], [RISK_STOPS[5][1], 'am schwersten']], T), h('p', { class: 'hint' }, 'Neun von zehn Beben entstehen an den Rändern der Platten. Tippe auf eine Stelle, um zu lesen, was dort geschieht.'));
     case 'flussgebiete': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Wohin der Regen fließt'), rows(fauna ?? [], T), h('p', { class: 'hint' }, 'Jeder Farbton ist ein Meer, jede Fläche das Gebiet eines Flusses. An den dicken Linien trennt sich das Wasser. Tippe auf eine Zeile, um zur größten Mündung zu kommen.'));
     case 'kuesten': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Küsten'), rows(COAST_NAMES.slice(1).map((n, i) => [COAST_COLORS[i + 1], n]), T), h('p', { class: 'hint' }, 'Tippe auf eine Küste, um zu lesen, wie sie entstand und was sie für Schiffe bedeutet.'));
-    case 'bodenart': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Bodenarten'), rows(SOIL_NAMES.slice(1).map((n, i) => [SOIL_COLORS[i + 1], n]), T), h('p', { class: 'hint' }, 'Tippe auf eine Stelle, um zu lesen, wie der Boden entstand und was darauf wächst.'));
+    case 'bodenart': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Bodenarten'), ...SOIL_GROUPS.map((g, i) => soilGroup(g, i, T)), h('p', { class: 'hint' }, 'Tippe auf eine Gruppe, um ihre Böden einzeln zu sehen, oder auf eine Stelle der Karte, um zu lesen, wie der Boden entstand und was darauf wächst.'));
     case 'gestein': return h('figure', { class: 'legend' }, h('figcaption', {}, 'Gestein an der Oberfläche'), rows(ROCK_NAMES.slice(1).map((n, i) => [ROCK_COLORS[i + 1], n]), T), h('p', { class: 'hint' }, 'Tippe auf eine Stelle, um zu lesen, wie das Gestein entstand, und um in die Tiefe zu sehen.'));
     case 'boden': {
       const best = SOIL_TINTS.length - 1, soil = scale('Fruchtbarkeit des Bodens', SOIL_TINTS.map((c, i) => [i, c] as const), (v) => (v === 0 ? 'karg' : v === best ? 'reich' : ''), T, (i) => `Stufe ${i + 1} von ${best + 1}, von karg bis fruchtbar`);
