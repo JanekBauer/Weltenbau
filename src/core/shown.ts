@@ -3,7 +3,7 @@
  * Zelle als die nächste. Wer wissen will, worauf jemand tippt, fragt hier und nicht `Sphere.locate`. Wird nie gespeichert.
  */
 import { RADIUS_KM, type Sphere } from './sphere';
-import { bend, noise, turn, unbend, wildness } from './strands';
+import { bend, noise, seenAt, turn, wildness } from './strands';
 import type { Rivers } from './rivers';
 import { add, clamp, cross, dot, eastNorth, norm, scale, smooth, sub, type Vec3 } from './vec';
 
@@ -82,7 +82,7 @@ export function shoreOf(S: Sphere, R: Pick<Rivers, 'pool' | 'to'>, c: number): V
   const old = known.get(c);
   if (old) return old;
   // Ein feines Netz um den See, das so weit wächst, wie Wasser liegt. Das Ufer läuft dort, wo der Weg zum Ufer null ist.
-  const mid = unbend(S.at(c), cellOf(S)), [e, n] = eastNorth(mid), step = Math.max(1.2, Math.sqrt(R.pool[c]) / 22) / RADIUS_KM, spot = (i: number, j: number) => norm(add(mid, add(scale(e, i * step), scale(n, j * step))));
+  const mid = seenAt(S.at(c), cellOf(S)), [e, n] = eastNorth(mid), step = Math.max(1.2, Math.sqrt(R.pool[c]) / 22) / RADIUS_KM, spot = (i: number, j: number) => norm(add(mid, add(scale(e, i * step), scale(n, j * step))));
   const W = 4096, key = (i: number, j: number) => (i + W / 2) * W + j + W / 2, seen = new Map<number, number>(), depth = (i: number, j: number) => { const k = key(i, j); let v = seen.get(k); if (v === undefined) seen.set(k, (v = lakeNear(S, R, spot(i, j)).km || 1e-6)); return v; };
   let start: [number, number] | null = null;
   for (let r = 0; r < 12 && !start; r++) for (let i = -r; i <= r && !start; i++) for (let j = -r; j <= r; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r && depth(i, j) > 0) { start = [i, j]; break; }
