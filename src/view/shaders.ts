@@ -87,6 +87,10 @@ void main() {
   o = vec4((-vSide.x * normalize(vSide.zw) * 127.0 + 128.0) / 255.0, vSide.y, 1.0 - far);
   gl_FragDepth = far;
 }`;
+/** Talsohle entlang der Flüsse: rot = Höhe des Wassers in km, blau = Nähe zur Mitte, beide nur gültig, wo grün über null ist. */
+export const bedFrag = `${HEAD}
+in vec4 vSide; out vec4 o;
+void main() { float far = min(abs(vSide.x), 1.0); o = vec4(vSide.y, 1.0, 1.0 - far, 1.0); gl_FragDepth = far; }`;
 /** Seen als Entfernung zum Ufer: `side` = Platz im Quadrat und halbe Achsen in km. Im Bild steht 0,5 für das Ufer, darüber liegt Wasser.
  *  Salzpfannen kommen mit negativer erster Achse und stehen ebenso in Grün. */
 export const LAKE_REACH = 40;
@@ -170,7 +174,7 @@ export const GROUND = `// Bildpunkte oder Gitterpunkte je Radiant an dieser Stel
 float gScale = 1.0;
 uniform float uSwift;
 ${NOISE}
-uniform samplerCube uRiver; uniform float uRiverKm;
+uniform samplerCube uRiver, uBed; uniform float uRiverKm;
 ${CONE_CODE}
 ${SCAPE_CODE}
 // Mal glatte Strandküste, mal zerklüftete Fjorde, wie auf der Erde je nach Gegend verschieden
@@ -262,7 +266,13 @@ float ground(vec3 d) {
   }
 #endif
   gRidge *= calm;
-  return h + rough * s * uDetail * calm + vent.x + scape.x;
+  h += rough * s * uDetail * calm + vent.x + scape.x;
+  // Am Fluss gilt die Höhe des Wassers, und die fällt zur Mündung hin. Sonst liefe er über Kuppen, die nur gezeichnet sind.
+  if (above > 0.0 && uRiverKm > 0.0) {
+    vec4 bed = texture(uBed, d);
+    if (bed.g > 0.01) h = mix(h, uSea + bed.r / bed.g * 1000.0, smoothstep(0.1, 0.85, bed.b) * smoothstep(0.0, 25.0, above) * calm * uDetail);
+  }
+  return h;
 }`;
 
 /** Himmel in Blickrichtung `way`: unten dunstig hell, oben tiefblau, um die Sonne ein Schein */

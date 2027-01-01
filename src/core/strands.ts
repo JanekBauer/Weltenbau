@@ -52,6 +52,9 @@ export interface Strand {
   /** Zellen von der Quelle bis zur Mündung, ohne das Ziel. Eine Salzpfanne, in der er versiegt, gehört dazu. */ cells: number[];
   /** Linie von der Quelle bis ins Ziel, `STEPS` Punkte je Zelle. Punkt `i * STEPS` gehört zu Zelle `i`. */ line: Vec3[];
   /** So viele Punkte liegen an Land. Dahinter führt die Linie noch ein Stück ins Meer, damit an der Küste keine Lücke bleibt. */ shore: number;
+  /** Höhe des Wassers über dem Meer in m an jedem Punkt der Linie, zur Mündung hin nie höher. Die Karte legt das Land am Ufer auf diese Höhe. */ level: Float32Array;
+  /** Zuläufe aus Seen auf Meereshöhe: von der Mitte des Sees bis zum Punkt `at` der Linie. Nur zum Zeichnen. */
+  inlets: { line: Vec3[]; at: number; flow: number }[];
 }
 const known = new WeakMap<Rivers, Strand[]>();
 /** Alle Flüsse einer Welt, der wasserreichste zuerst. An jeder Mündung zweier Arme gibt der wasserreichere den Lauf vor, der andere endet genau auf dessen Linie. */
@@ -61,7 +64,9 @@ export function strandsOf(S: Sphere, height: ArrayLike<number>, sea: number, R: 
   const { to, flow, order, carve } = R, cell = Math.sqrt((4 * Math.PI) / S.n), main = new Int32Array(S.n).fill(-1), river = (c: number) => flow[c] >= RIVER && height[c] > sea, ends: number[] = [];
   for (const c of order) if (river(c) && to[c] >= 0 && (main[to[c]] < 0 || flow[c] > flow[main[to[c]]])) main[to[c]] = c;
   for (const c of order) if (river(c) && (to[c] < 0 ? main[c] >= 0 : !(main[to[c]] === c && river(to[c])))) ends.push(c);
-  const where = new Map<number, Vec3>();
+  // Abflüsse von Seen auf Meereshöhe: erste Landzelle und Zelle des Sees
+  const source = new Map<number, number>(), where = new Map<number, Vec3>();
+  for (const c of order) if (height[c] <= sea && to[c] >= 0 && river(to[c])) source.set(to[c], c);
   out = [];
   // Ein Nebenfluss kommt nach dem Fluss, in den er mündet: von der Mündung her gesehen steht dessen Zelle weiter hinten in `order`
   for (const end of ends.reverse()) {
@@ -88,7 +93,17 @@ export function strandsOf(S: Sphere, height: ArrayLike<number>, sea: number, R: 
     });
     cells.forEach((c, i) => where.set(c, line[Math.min(i * STEPS + 1, line.length - 1)]));
     const up = height[end] + carve[end] - sea, down = sea - height[goal], coast = goal >= 0 && height[goal] <= sea ? clamp(up / (up + down || 1), 0.4, 1) : 1;
-    out.push({ cells, line, shore: Math.min(line.length, Math.round((n - 1 + coast) * STEPS) + 1) });
+    const level = new Float32Array(line.length), bed = [...cells, ...(goal >= 0 ? [goal] : [])].map((c) => Math.max(0, height[c] + carve[c] - sea));
+    for (let i = 0, low = Infinity; i < level.length; i++) { const k = Math.min(bed.length - 1, Math.floor(i / STEPS)), l = Math.min(bed.length - 1, k + 1); level[i] = low = Math.min(low, bed[k] + (bed[l] - bed[k]) * (i / STEPS - k)); }
+    const inlets: Strand['inlets'] = [];
+    cells.forEach((c, i) => {
+      const lake = source.get(c), at = i ? Math.min(i * STEPS + 1, line.length - 1) : 0;
+      if (lake === undefined || (i && flow[lake] < RIVER)) return;
+      const from = S.at(lake), goal = bend(line[at], cell), way: Vec3[] = [];
+      for (let j = 0; j < STEPS; j++) way.push(unbend(norm(add(scale(from, 1 - j / STEPS), scale(goal, j / STEPS))), cell, way[j - 1]));
+      inlets.push({ line: [...way, line[at]], at, flow: Math.min(flow[lake], flow[c]) });
+    });
+    out.push({ cells, line, level, inlets, shore: Math.min(line.length, Math.round((n - 1 + coast) * STEPS) + 1) });
   }
   out.sort((a, b) => flow[b.cells[b.cells.length - 1]] - flow[a.cells[a.cells.length - 1]]);
   known.set(R, out);
