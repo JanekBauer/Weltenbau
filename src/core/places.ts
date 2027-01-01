@@ -7,7 +7,8 @@ import type { Nature } from './nature';
 import { Reef } from './fish';
 import { RISE, peaksOf } from './peaks';
 import { RIVER } from './rivers';
-import { strandsOf } from './strands';
+import { shoreOf } from './shown';
+import { strandsOf, unbend } from './strands';
 import { basins, offshore } from './seas';
 import { findShapes } from './shapes';
 import { RADIUS_KM, type Sphere } from './sphere';
@@ -46,7 +47,7 @@ export interface Places {
   byId: Map<number, Place>;
   /** Alle Orte, zu denen eine Zelle gehört, vom kleinsten zum größten */
   of(c: number): Place[];
-  /** Grenze eines Orts gegen Gleiches, Land gegen Land oder Wasser gegen Wasser, als Linien. Küsten sieht man ohnehin. */
+  /** Ufer eines Sees im Hochland, so wie es gezeichnet ist. Leer bei allem, was aus ganzen Zellen besteht: Das umrandet der Shader (`Renderer.focus`). */
   rim(p: Place): Vec3[][];
 }
 /** Von Hand vergebener Name. Er gilt für den nächsten Ort derselben Art, auch wenn sich das Land etwas verschiebt. */
@@ -67,6 +68,8 @@ export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): P
     for (const c of cells) (mine[c] ??= []).push(p);
     return p;
   };
+  /** Wo die Karte die Mitte einer Zelle zeigt */
+  const seen = (c: number) => unbend(S.at(c), Math.sqrt((4 * Math.PI) / n)), isPool = (p: Place) => p.kind === PlaceKind.See && H[p.cell] > sea && N.rivers.pool[p.cell] > 0;
   /** Zusammenhängende Stücke aller Zellen, für die `key` dieselbe Zahl ab 0 liefert */
   const parts = (key: (c: number) => number): number[][] => {
     const seen = new Uint8Array(n), out: number[][] = [];
@@ -112,7 +115,7 @@ export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): P
     // Der Name eines Meers liegt waagrecht in seiner Mitte
     for (const { cell: c, wide, cells } of basins(S, p, gone)) { const at = S.at(c), [e] = eastNorth(at), w = Math.min(1.1, (wide * 0.95) / RADIUS_KM), path = [-1, -0.5, 0, 0.5, 1].map((t) => norm(add(at, scale(e, Math.tan(w * t * 0.9))))); put(cells.length * one > LEAST.ocean ? PlaceKind.Ozean : PlaceKind.Meer, c, cells, { path, length: 2 * w * RADIUS_KM }); }
   }
-  for (let c = 0; c < n; c++) if (N.rivers.pool[c] >= LEAST.lake) put(PlaceKind.See, c, [c], { area: N.rivers.pool[c] });
+  for (let c = 0; c < n; c++) if (N.rivers.pool[c] >= LEAST.lake) put(PlaceKind.See, c, [c], { area: N.rivers.pool[c], at: seen(c) });
 
   // Gebirge, Wüsten, Wälder und Sümpfe
   const rough = (c: number) => { let lo = H[c], hi = H[c]; for (let q = off[c]; q < off[c + 1]; q++) { lo = Math.min(lo, H[nb[q]]); hi = Math.max(hi, H[nb[q]]); } return hi - Math.max(lo, sea); };
@@ -159,15 +162,15 @@ export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): P
   flowsInto();
   // Gipfel und Pässe nur in Gebirgen. Vulkane stehen schon in der Liste.
   const ranges = (c: number) => !!mine[c]?.some((q) => q.kind === PlaceKind.Gebirge), { peaks, passes } = peaksOf(S, H, sea, N), tops = new Set(list.filter((p) => p.kind === PlaceKind.Gebirge).map((p) => p.cell));
-  for (const p of peaks) if ((p.rise >= RISE ? ranges(p.cell) : tops.has(p.cell)) && !N.land.volcano[p.cell]) put(PlaceKind.Gipfel, p.cell, [p.cell], { area: 0, width: p.rise });
-  for (const c of passes) if (ranges(c) && !N.rivers.pool[c]) put(PlaceKind.Pass, c, [c], { area: 0 });
+  for (const p of peaks) if ((p.rise >= RISE ? ranges(p.cell) : tops.has(p.cell)) && !N.land.volcano[p.cell] && !N.rivers.pool[p.cell]) put(PlaceKind.Gipfel, p.cell, [p.cell], { area: 0, at: seen(p.cell), width: p.rise });
+  for (const c of passes) if (ranges(c) && !N.rivers.pool[c]) put(PlaceKind.Pass, c, [c], { area: 0, at: seen(c) });
   // Offenes Land, Eis und Riffe, dazu die Hartlaubwälder, die lange fehlten
   const grass = new Set<number>([Biome.Savanne, Biome.Steppe, Biome.Grasland]);
   for (const [kind, least, most, key] of [[PlaceKind.Eis, LEAST.ice, Infinity, (c: number) => (B[c] === Biome.Eis ? 0 : -1)], [PlaceKind.Wald, LEAST.wood / 2, 1700, (c: number) => (B[c] === Biome.Hartlaub ? 0 : -1)], [PlaceKind.Grasland, LEAST.grass, 1700, (c: number) => (grass.has(B[c]) ? B[c] : -1)], [PlaceKind.Tundra, LEAST.grass, 1700, (c: number) => (B[c] === Biome.Tundra ? 0 : -1)]] as const)
     for (const p of parts(key)) for (const q of split(p, most)) if (q.length * one >= least) blob(kind, heart(q), q);
   for (const p of parts((c) => N.reef[c] - 1)) { const atoll = N.reef[p[0]] === Reef.Atoll; for (const q of split(p, 1300)) if (atoll || q.length * S.spacingKm >= LEAST.reef) blob(PlaceKind.Riff, heart(q), q, atoll ? 1 : 0); }
   const byId = new Map(list.map((p) => [p.id, p])), rank = (p: Place) => (p.kind === PlaceKind.Fluss ? 1 : p.cells.length + (p.kind === PlaceKind.Vulkan || isMark(p.kind) ? 0 : 1));
-  const rim = (p: Place) => outline(S, new Set(p.cells), (a, b) => H[a] > sea === H[b] > sea);
+  const rim = (p: Place) => (isPool(p) ? shoreOf(S, N.rivers, p.cell) : []);
   return { list, byId, rim, of: (c) => [...(mine[c] ?? [])].sort((a, b) => rank(a) - rank(b)) };
 }
 

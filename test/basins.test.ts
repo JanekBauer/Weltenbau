@@ -48,11 +48,11 @@ describe('Lauf eines Flusses', () => {
 });
 describe('Orte antippen', () => {
   it('findet Flüsse, Seen und Gebirge unter dem Finger', () => {
-    for (const p of rivers.filter((x) => x.length > 600).slice(0, 15)) expect([K.Fluss, K.See, K.Vulkan]).toContain(placeUnder(P, S, N, p.path[p.path.length >> 1], 10, 6, true)?.kind);
-    for (const p of P.list.filter((x) => x.kind === K.See)) expect(placeUnder(P, S, N, S.at(p.cell), 3, 6, false)?.kind).toBe(K.See);
+    for (const p of rivers.filter((x) => x.length > 600).slice(0, 15)) expect([K.Fluss, K.See, K.Vulkan]).toContain(placeUnder(P, S, N, p.path[p.path.length >> 1], 10, 6, 'landschaft', S.locate(...p.path[p.path.length >> 1]))?.kind);
+    for (const p of P.list.filter((x) => x.kind === K.See)) expect(placeUnder(P, S, N, p.at, 3, 6, false, p.cell)?.kind).toBe(K.See);
     const sea = P.list.find((p) => p.kind === K.Ozean)!;
-    expect(placeUnder(P, S, N, S.at(sea.cell), 20, 6, true)?.id).toBe(sea.id);
-    expect(placeUnder(P, S, N, S.at(sea.cell), 20, 6, false)).toBeNull();
+    expect(placeUnder(P, S, N, S.at(sea.cell), 20, 6, 'landschaft', sea.cell)?.id).toBe(sea.id);
+    expect(placeUnder(P, S, N, S.at(sea.cell), 20, 6, false, sea.cell)).toBeNull();
   });
   it('kennt zu jedem See Tiefe, Wassermenge und Salz', () => {
     for (const p of P.list.filter((x) => x.kind === K.See)) {

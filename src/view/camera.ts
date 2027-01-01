@@ -18,8 +18,9 @@ export class Camera {
   /** Bildmitte in CSS-Pixeln; verschoben, wenn Leisten Platz wegnehmen */
   cx = 0;
   cy = 0;
-  /** Nur im Relief: Neigung aus der Senkrechten und Blickrichtung, in Radiant */
+  /** Nur im Relief: Neigung aus der Senkrechten, in Radiant */
   tilt = 0.9;
+  /** Himmelsrichtung, die im Bild oben liegt, in Radiant. Auf dem Globus ist das Norden, nur nahe den Polen darf sie abweichen. */
   yaw = 0;
   /** Höhe des gezeichneten Bodens über der Kugel in Erdradien, ohne Überhöhung */
   ground: (d: Vec3) => number = () => 0;
@@ -48,6 +49,8 @@ export class Camera {
   setMode(m: Mode) {
     if (m === this.mode) return;
     const whole = this.scale <= this.fit() * 1.15;
+    // Auf dem Globus liegt Norden oben, auch wenn das Relief gedreht war
+    if (m === 'globus') this.yaw = 0;
     this.mode = m;
     if (whole || m === 'relief') this.scale = Math.max(this.scale, this.fit());
     if (whole && m !== 'relief') this.scale = this.fit();
@@ -59,13 +62,18 @@ export class Camera {
     this.tilt = clamp(this.tilt, 0.25, 1.25); this.yaw = wrap(this.yaw);
     this.lon = wrap(this.lon);
     let maxLat = 1.5;
+    if (this.mode === 'globus') maxLat = 1.566;
     if (this.mode === 'karte') {
       // Karte nicht weiter schieben, als dass der Rand die Mitte der freien Fläche erreicht
       const half = this.freeH / 2 / this.scale;
       maxLat = half >= PI / 2 ? 0 : PI / 2 - half * 0.6;
     }
     this.lat = clamp(this.lat, -maxLat, maxLat);
+    // Wer vom Pol wegfährt, hat nach und nach wieder Norden oben
+    if (this.mode === 'globus') { const most = PI * this.polar; this.yaw = clamp(this.yaw, -most, most); }
   }
+  /** 0 fern der Pole, 1 in ihrer Nähe: Dort dreht sich schon bei kleinen Schritten die Richtung nach Norden */
+  private get polar() { return smooth(0.8, 1.2, Math.abs(this.lat)); }
   /** Streckung in Ost-West-Richtung: beim Hineinzoomen auf der Karte winkeltreu zur Bildmitte */
   get kx(): number {
     if (this.mode !== 'karte') return 1;
@@ -113,7 +121,7 @@ export class Camera {
     }
     const r2 = px * px + py * py;
     if (r2 > 1) return null;
-    const c = fromLonLat(this.lon, this.lat), [e, n] = eastNorth(c), z = Math.sqrt(1 - r2);
+    const [c, e, n] = this.globe(), z = Math.sqrt(1 - r2);
     return [e[0] * px + n[0] * py + c[0] * z, e[1] * px + n[1] * py + c[1] * z, e[2] * px + n[2] * py + c[2] * z];
   }
   /** Bildpunkt einer Richtung oder null, wenn sie auf der Rückseite liegt */
@@ -130,14 +138,16 @@ export class Camera {
       const [lon, lat] = toLonLat(d);
       return [this.cx + wrap(lon - this.lon) * this.kx * this.scale, this.cy - (lat - this.lat) * this.scale];
     }
-    const v = this.view(), [c, e, n] = (v.globe ??= this.axes());
+    const [c, e, n] = this.globe();
     if (dot(d, c) < 0.03) return null;
     return [this.cx + dot(d, e) * this.scale, this.cy - dot(d, n) * this.scale];
   }
-  private axes(): [Vec3, Vec3, Vec3] { const c = fromLonLat(this.lon, this.lat); return [c, ...eastNorth(c)]; }
+  /** Globus: Bildmitte, rechts und oben als Richtungen */
+  globe() { const v = this.view(); return (v.globe ??= this.axes()); }
+  private axes(): [Vec3, Vec3, Vec3] { const c = fromLonLat(this.lon, this.lat), [e, n] = eastNorth(c), s = Math.sin(this.yaw), k = Math.cos(this.yaw); return [c, add(scaled(e, k), scaled(n, -s)), add(scaled(e, s), scaled(n, k))]; }
   panBy(dx: number, dy: number) {
-    if (this.mode === 'relief') {
-      const y = dy / Math.cos(this.tilt), s = Math.sin(this.yaw), k = Math.cos(this.yaw);
+    if (this.mode !== 'karte') {
+      const y = this.mode === 'relief' ? dy / Math.cos(this.tilt) : dy, s = Math.sin(this.yaw), k = Math.cos(this.yaw);
       [dx, dy] = [dx * k - y * s, y * k + dx * s];
     }
     const k = this.mode !== 'karte' ? Math.max(0.2, Math.cos(this.lat)) : this.kx;
@@ -154,11 +164,24 @@ export class Camera {
     for (let i = 0; i < 3; i++) {
       const now = this.toDir(x, y);
       if (!now) return;
+      if (this.mode !== 'karte' && this.polar > 0) { this.roll(now, before); continue; }
       const [l0, b0] = toLonLat(before), [l1, b1] = toLonLat(now);
       this.lon += clamp(wrap(l0 - l1), -0.3, 0.3);
       this.lat += clamp(b0 - b1, -0.3, 0.3);
       this.limit();
     }
+  }
+  /** Rollt die Kugel auf kürzestem Weg, bis `to` dort liegt, wo jetzt `from` liegt. Über Länge und Breite gerechnet, würde sich das Bild am Pol im Kreis drehen. */
+  private roll(from: Vec3, to: Vec3) {
+    const axis = cross(from, to), s = Math.hypot(...axis), k = dot(from, to);
+    if (s < 1e-12) return;
+    const a = scaled(axis, 1 / s), turn = (v: Vec3): Vec3 => add(add(scaled(v, k), scaled(cross(a, v), s)), scaled(a, dot(a, v) * (1 - k)));
+    const [c, , up] = this.axes(), top = turn(up);
+    [this.lon, this.lat] = toLonLat(turn(c));
+    this.limit();
+    const [e, n] = eastNorth(fromLonLat(this.lon, this.lat));
+    this.yaw += wrap(Math.atan2(dot(top, e), dot(top, n)) - this.yaw) * this.polar;
+    this.limit();
   }
   centerOn(d: Vec3) { [this.lon, this.lat] = toLonLat(d); this.limit(); }
 }

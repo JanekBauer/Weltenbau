@@ -53,15 +53,17 @@ export class PlaceMap {
     this.spots = [];
     if (!A) return;
     const { g, cam } = this, near = cam.kmPerPx, look = STYLES[o.style], night = look.key === 'nacht' || !!o.dark, boxes = [...o.taken], chosen = A.places.byId.get(o.chosen ?? -1);
-    if (chosen) this.course(chosen.kind === K.Fluss ? [chosen.path] : chosen.kind === K.Vulkan || isMark(chosen.kind) ? [] : this.rim(A, chosen), look.mark, look.halo, chosen.kind !== K.Fluss);
-    if (o.show === 'nichts') return;
+    if (chosen) this.course(chosen.kind === K.Fluss ? [chosen.path] : this.rim(A, chosen), look.mark, look.halo, chosen.kind !== K.Fluss);
+    if (chosen && (chosen.kind === K.Vulkan || isMark(chosen.kind))) this.target(chosen, look.mark, look.halo);
+    if (o.show === 'nichts' && !chosen) return;
     g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    const list = this.order(A).filter(({ p, reach }) => reach / near > (p.kind === K.Wald || p.kind === K.Grasland || p.kind === K.Tundra ? 150 : p.kind === K.Fluss ? 90 : 26) && (o.show === 'alles' || (isWater(p.kind) && p.kind !== K.Fluss) || p === chosen));
+    const list = this.order(A).filter(({ p, reach }) => p === chosen || reach / near > (p.kind === K.Wald || p.kind === K.Grasland || p.kind === K.Tundra ? 150 : p.kind === K.Fluss ? 90 : 26) && (o.show === 'alles' || (isWater(p.kind) && p.kind !== K.Fluss) || p === chosen));
     if (o.show === 'alles') for (const { p, reach } of list) if (isMark(p.kind)) this.sign(p, reach / near, p === chosen ? look.mark : LOOKS[p.kind].tone[night ? 1 : 0], night ? '10,24,35' : look.halo, boxes);
     const m = g.getTransform();
     let left = Math.round((cam.w * cam.h) / 17000 + 10) * (o.more ?? 1);
     for (const { p, reach } of chosen ? [...list.filter((x) => x.p === chosen), ...list.filter((x) => x.p !== chosen)] : list) {
       if (left <= 0) break;
+      if (o.show === 'nichts' && p !== chosen) break;
       const L = LOOKS[p.kind], mid = cam.toScreen(p.at), name = A.names.get(p.id), long = reach / near;
       if (!name || (p.kind !== K.Fluss && (!mid || mid[0] < -80 || mid[1] < -40 || mid[0] > cam.w + 80 || mid[1] > cam.h + 40))) continue;
       // Ein Name, der größer wäre als sein Gebiet, gehört nicht auf die Karte. Wer nah heran ist, braucht keinen Kontinent mehr.
@@ -86,6 +88,17 @@ export class PlaceMap {
       left--;
     }
     g.restore();
+  }
+  /** Der gewählte Gipfel, Pass oder Vulkan: ein kräftiger Ring mit vier Strichen darum und das Zeichen in derselben Farbe */
+  private target(p: Place, color: string, halo: string) {
+    const { g, cam } = this, q = cam.toScreen(p.at);
+    if (!q) return;
+    g.save(); g.lineCap = 'round'; g.beginPath();
+    g.arc(q[0], q[1], 17, 0, 7);
+    for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { g.moveTo(q[0] + x * 21, q[1] + y * 21); g.lineTo(q[0] + x * 28, q[1] + y * 28); }
+    g.strokeStyle = `rgba(${halo},.85)`; g.lineWidth = 7; g.stroke(); g.strokeStyle = color; g.lineWidth = 3; g.stroke();
+    g.restore();
+    if (isMark(p.kind)) this.sign(p, 140, color, halo, []);
   }
   /** Kleines Dreieck für einen Gipfel, zwei Bögen für einen Pass */
   private sign(p: Place, long: number, color: string, halo: string, boxes: Box[]) {

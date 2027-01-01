@@ -1,5 +1,6 @@
 /** Bäume für das Relief. Jeder ist ein räumlicher Körper, den der Shader je Bildpunkt abtastet: Er hat Licht- und Schattenseite und sieht von oben anders aus als von der Seite. */
-import { GROUND, HEAD, LAKE_REACH, PLACE } from './shaders';
+import { LAKE_REACH } from '../core/shown';
+import { GROUND, HEAD, PLACE } from './shaders';
 
 export const woodVert = `${HEAD}
 #define RELIEF

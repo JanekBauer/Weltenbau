@@ -9,7 +9,10 @@ import { faithAt } from '../core/history/makeup';
 import { rulerOf } from '../core/history/persons';
 import { gradeOf, worth } from '../core/history/sites';
 import { NO_FOLK, NO_REALM, type Age } from '../core/history/types';
+import { PlaceKind, isWater, type Place } from '../core/places';
 import { quakesOf } from '../core/quakes';
+import { patchOf } from '../core/shown';
+import type { Vec3 } from '../core/vec';
 import { SOIL_GROUPS } from '../core/soils';
 import { RAIN_TINTS, TEMP_TINTS, TINTS } from '../view/shaders';
 import { LORE_STEPS, loreColor } from './arts';
@@ -28,7 +31,8 @@ export const SIGNS = 100;
 const ONLY_SIGNS: Layer[] = ['wunder', 'wanderungen', 'handel'];
 export const isSign = (m: Mark | null) => !!m && (m.id >= SIGNS && !isStory(m.layer) && m.layer !== 'flussgebiete' && m.layer !== 'tierwelt' || ONLY_SIGNS.includes(m.layer));
 /** Ansichten, in denen auch das Meer zu einem Eintrag gehört */
-export const marksSea = (l: Layer) => ['temperatur', 'stroemung', 'meeresalter', 'beben', 'stuerme', 'gezeiten', 'gelaende'].includes(l);
+const SEA_TOO: Layer[] = ['temperatur', 'stroemung', 'meeresalter', 'beben', 'stuerme', 'gezeiten', 'gelaende'];
+export const marksWhere = (l: Layer) => (SEA_TOO.includes(l) ? 'alles' : 'land');
 
 /** Erste Stufe an Land */
 const SHORE = TINTS.findIndex(([v]) => v === 0);
@@ -78,6 +82,16 @@ export function entryOf(s: Session, A: Age | undefined, l: Layer): ((c: number) 
     case 'flussgebiete': { const D = drainsOf(s); return D && land((c) => { const b = D.B.of[c]; return b < 0 ? -1 : D.drains[D.to[b]].color === REST_DRAIN.color ? REST_DRAIN.id : D.to[b]; }); }
     default: return null;
   }
+}
+/**
+ * Fläche, die durch Antippen gewählt ist: ein Ort der Natur oder, wo keiner einen Namen trägt, das zusammenhängende Stück Landschaft um die Stelle.
+ * null bei Flüssen, Gipfeln, Vulkanen und Seen im Hochland, die zeichnet `PlaceMap` selbst.
+ */
+export function chosenArea(s: Session, p: Place | undefined, spot: Vec3 | null): { key: string; where: 'land' | 'wasser'; cells(): Uint8Array } | null {
+  const H = s.world.f.height, sea = s.world.sea, mask = (list: number[]) => { const out = new Uint8Array(s.world.cells); for (const c of list) out[c] = 1; return out; };
+  if (p) return p.area > 0 && p.kind !== PlaceKind.Fluss && !(p.kind === PlaceKind.See && H[p.cell] > sea) ? { key: `ort:${p.id}`, where: isWater(p.kind) ? 'wasser' : 'land', cells: () => mask(p.cells) } : null;
+  const B = s.nature?.land.biome, c = spot && B?.length === s.world.cells ? s.cellAt(spot) : -1;
+  return c >= 0 && H[c] > sea ? { key: `stelle:${c}`, where: 'land', cells: () => mask(patchOf(s.sphere, c, (x) => (H[x] > sea ? B![x] : -1))) } : null;
 }
 /** Alle Zellen eines Eintrags. null, wenn er keine Flächen meint */
 export function cellsOf(s: Session, A: Age | undefined, m: Mark): Uint8Array | null {

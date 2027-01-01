@@ -231,7 +231,7 @@ export class PlacePage {
     this.save = () => s.namePlace(p, this.name.value.trim(), own);
     this.keep = () => s.namePlace(p, own?.name ?? '', own, this.text.value.trim());
     this.text.disabled = !free; this.text.value = this.text.defaultValue = own?.text ?? '';
-    const from = this.from, also = from ? L.places.of(s.sphere.locate(...from)).filter((q) => q !== p).slice(0, 4) : [], past = happened(s, p), link = (q: Place) => h('button', { type: 'button', class: 'ref', onclick: () => act.open({ kind: 'natur', id: q.id }) }, titleOf(L, q));
+    const from = this.from, also = from ? L.places.of(s.cellAt(from)).filter((q) => q !== p).slice(0, 4) : [], past = happened(s, p), link = (q: Place) => h('button', { type: 'button', class: 'ref', onclick: () => act.open({ kind: 'natur', id: q.id }) }, titleOf(L, q));
     const ride = p.kind === K.Fluss ? riverCourse(s, p, from, act.mark) : [];
     this.el.replaceChildren(h('section', { class: 'place' }, h('header', {}, this.name, h('button', { type: 'button', class: 'icon', 'aria-label': 'Ort schließen', onclick: () => act.close() }, icon('zu'))),
       h('p', { class: 'meta' }, `${PLACE_WORDS[p.kind]}, ${coords(p.at)}`),
