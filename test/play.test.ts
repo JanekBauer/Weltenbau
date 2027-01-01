@@ -161,9 +161,11 @@ describe('Herrscher-Modus', () => {
   });
   it('ruht in der Weltdatei, solange der Herrscher-Modus aus ist, und geht danach weiter', () => {
     const A = play(), who = A.play!.who, year = A.year; start(A); act(A, G, { id: 'jagd' });
-    const lent = A.cities.filter((c) => c.lord !== undefined).length, gold = A.realms[kings[0].id].gold, vault = A.play!.books?.vault ?? 0;
+    const lent = A.cities.filter((c) => c.lord !== undefined).length, gold = A.realms[kings[0].id].gold, books = A.play!.books, fresh = books?.fresh;
+    // Beim Stilllegen kommt der Kronschatz zurück, und der Neuanfang eines verschuldeten Throns wird wieder verrechnet
+    const returned = gold + (books?.vault ?? 0) + (fresh ? fresh[0] - fresh[1] : 0);
     readPlay(A, false);
-    expect(A.play).toBeUndefined(); expect(A.idle!.who).toBe(who); expect(A.idle!.fiefs.length).toBe(lent); expect(A.cities.some((c) => c.lord !== undefined)).toBe(false); expect(A.realms[kings[0].id].gold).toBeGreaterThanOrEqual(Math.min(gold, gold + vault));
+    expect(A.play).toBeUndefined(); expect(A.idle!.who).toBe(who); expect(A.idle!.fiefs.length).toBe(lent); expect(A.cities.some((c) => c.lord !== undefined)).toBe(false); expect(A.realms[kings[0].id].gold).toBeCloseTo(returned, 6);
     const back = structuredClone(A); readPlay(back, true);
     expect(back.idle).toBeUndefined(); expect(back.play!.who).toBe(who); expect(back.cities.filter((c) => c.lord !== undefined).length).toBe(lent);
     // Mehrmals sichern und öffnen ändert nichts

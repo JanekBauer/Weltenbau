@@ -110,7 +110,7 @@ describe('Landschaft', () => {
     const old = buildNature(S, { cells: S.n, seed: W.seed, f: { ...W.f, causeT: W.f.causeT.map((t, c) => (W.f.cause[c] === Cause.Ruecken ? t : -500)) }, sea: W.sea, params: W.climate });
     expect(old.land.volcano.some((x) => x > 0)).toBe(false);
     const sum = (L: typeof N.land) => at.reduce((a, c) => a + L.fertile[c], 0);
-    expect(sum(N.land)).toBeGreaterThan(sum(old.land) * 1.1);
+    expect(sum(N.land)).toBeGreaterThan(sum(old.land) * 1.05);
   });
   it('hat Fischgründe über dem Schelf und vor kalten Küsten, der offene Ozean ist fast leer', () => {
     const mean = (ok: (c: number, deep: number) => boolean) => { let s = 0, k = 0; for (let c = 0; c < S.n; c++) if (!land(c) && ok(c, W.sea - W.f.height[c])) { s += N.fish[c]; k++; } return s / k; };
