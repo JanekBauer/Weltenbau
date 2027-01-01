@@ -33,6 +33,17 @@ const RIFTS = [5, 30, 55, 80, 105, 135];
 const SLACK = 0.04;
 /** Wie leicht eine Küstenzelle im Meer verschwindet, nach der Zahl ihrer Nachbarn im Meer. Vorsprünge gehen zuerst, so bleiben die Küsten glatt. */
 const gnaw = (wet: number) => (wet >= 4 ? 0.3 : wet === 3 ? 0.15 : 0.03);
+/** Tiefland liegt auf der Erde zur Hälfte unter 400 m. Was über dem Meer liegt, wird gestaucht, die Küste bleibt dabei, wo sie ist. */
+const plains = (level: number) => (level <= 0 ? level : level * (0.6 + 0.4 * smooth(500, 2000, level)));
+/** Ungefähre Höhe der Schneegrenze in Metern, `y` ist der Sinus der Breite: in den Tropen gut 5000 m, am Pol auf Meereshöhe */
+const snowLine = (y: number) => 5200 * (1 - smooth(0.35, 1, Math.abs(y)));
+/**
+ * Anteil der Höhe, den Regen, Flüsse und Eis in 5 Mio. Jahren abtragen. `slope` ist das Gefälle zum tiefsten Nachbarn in m je km:
+ * An steilen Rändern schneiden sich Flüsse schnell ein, das Innere eines Hochlands wie Tibet bleibt lange stehen.
+ * Über der Schneegrenze hobeln Gletscher, deshalb werden Gebirge in kalten Breiten nicht so hoch.
+ */
+const wear = (h: number, slope: number, y: number) =>
+  0.034 * (1 + 0.5 * smooth(1500, 3000, h)) + 0.055 * smooth(700, 2500, h) * smooth(1, 9, slope) + 0.05 * smooth(0, 1500, h - snowLine(y));
 /** Ab diesem Anteil der Kontinentkruste in einem Stück gilt eine Landmasse als Urkontinent */
 const SUPER = 0.6;
 /** So lange nach einem Riss zerfällt ein Urkontinent weiter */
@@ -604,14 +615,15 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   if (collide.length) {
     const sp = spread(S, collide, 1100, (m) => G.crust[m] === 1);
     for (const c of sp.cells) {
-      const s = sp.src[c], v = rel[s], x = sp.km[c] / (220 + 65 * v);
+      // Die untere Platte faltet sich zu einem schmalen Gebirge wie der Himalaya, auf der oberen hebt sich dahinter ein breites Hochland wie Tibet
+      const s = sp.src[c], v = rel[s], below = G.plate[c] === under[s], wide = below ? 160 + 35 * v : 220 + 65 * v, x = sp.km[c] / wide;
       if (x >= 1) {
         // Das Gewicht des Gebirges drückt das Vorland ein. Dort sammelt sich Schutt, es entstehen weite Ebenen.
         if (x < 1.45 && G.height[c] > 60) G.height[c] -= Math.min(G.height[c] - 40, 170 * k * press[s] * Math.sin((Math.PI * (x - 1)) / 0.45));
         continue;
       }
       const ridge = chains(noise, pos[c * 3], pos[c * 3 + 1], pos[c * 3 + 2], sp.km[c], gap);
-      const up = 2100 * k * mt * Math.min(1.3, 0.3 + v / 6) * press[s] * (1 - x * x) ** 2 * (0.35 + 1.0 * ridge);
+      const up = 2100 * k * mt * Math.min(1.3, 0.3 + v / 6) * press[s] * (below ? (1 - x * x) ** 2 * (0.35 + ridge) : 1.4 * (1 - x ** 3) ** 2 * (0.6 + 0.65 * ridge));
       G.height[c] += up * clamp(1 - G.height[c] / (9000 * Math.max(0.4, mt)), 0, 1);
       if (up > 200) mark(c, Cause.Kollision, G.plate[c] === under[s] ? G.plate[s] : under[s]);
     }
@@ -694,8 +706,10 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     for (let c = 0; c < n; c++) {
       let sum = 0, same = 0, seaSide = false, active = false;
       const deg = off[c + 1] - off[c];
+      let low = old[c];
       for (let q = off[c]; q < off[c + 1]; q++) {
         const m = nb[q];
+        if (old[m] < low) low = old[m];
         if (was[m] === was[c]) { sum += old[m]; same++; }
         if (!was[m]) seaSide = true;
         if (front[m]) active = true;
@@ -704,15 +718,15 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
         if (same) H[c] += (sum / same - old[c]) * 0.05 * k;
         // Leichte Kruste schwimmt auf. Wie hoch, hängt von langsamen Strömungen im Mantel ab: Manche Senke bleibt ein Flachmeer.
                 // Über heißem Mantel wölben sich weite Hochländer auf, wie im Süden Afrikas oder in Brasilien
-        const high = 880 * smooth(0.08, 0.42, still.broad[c]), level = 150 + thick + high + still.level[c];
+        const high = 880 * smooth(0.08, 0.42, still.broad[c]), level = plains(150 + thick + high + still.level[c]);
         // Unter alten Gebirgen steckt dicke, leichte Kruste, die nachhebt, was der Regen abträgt. So blieben Ural und Appalachen über 300 Mio. Jahre stehen.
-        const root = G.cause[c] === Cause.Kollision ? 650 * (1 - smooth(250, 600, W.t - G.causeT[c])) * still.root[c] : 0;
+        const root = G.cause[c] === Cause.Kollision ? 780 * (1 - smooth(250, 600, W.t - G.causeT[c])) * still.root[c] : 0;
         const plain = clamp(level, -130, 600 + high) + root;
         // Eingesunkene Becken bleiben eine Weile unter Wasser, dann sind sie zugeschüttet
         const sunk = G.cause[c] === Cause.Senke;
         if (sunk && W.t - G.causeT[c] > 60 + ((G.causeT[c] * 7.3) % 80)) G.cause[c] = Cause.Kern;
         if (sunk) H[c] += (-120 - H[c]) * 0.35 * k;
-        else if (H[c] > plain) H[c] -= (H[c] - plain) * 0.034 * (1 + 1.2 * smooth(1500, 3000, H[c])) * k; // Steile Hochgebirge trägt das Wetter viel schneller ab als Hügel
+        else if (H[c] > plain) H[c] -= (H[c] - plain) * Math.min(0.5, wear(H[c], (old[c] - Math.max(0, low)) / S.spacingKm, pos[c * 3 + 1]) * k);
         if (H[c] < -160) H[c] += (-160 - H[c]) * 0.3 * k;
         if (seaSide) {
           if (!active && H[c] > -90 && H[c] < 1500) H[c] += (-90 - H[c]) * 0.14 * hold * k;
