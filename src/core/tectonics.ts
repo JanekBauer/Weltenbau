@@ -29,6 +29,10 @@ const MAX_PLATES = 250;
 const MAX_SPEED = 9;
 /** Früheste Zeitpunkte, zu denen der Urkontinent aufreißt, in Mio. Jahren */
 const RIFTS = [5, 30, 55, 80, 105, 135];
+/** Weicht der Anteil des Landes so weit vom eingestellten ab, wirkt der Ausgleich an den Küsten voll */
+const SLACK = 0.04;
+/** Wie leicht eine Küstenzelle im Meer verschwindet, nach der Zahl ihrer Nachbarn im Meer. Vorsprünge gehen zuerst, so bleiben die Küsten glatt. */
+const gnaw = (wet: number) => (wet >= 4 ? 0.3 : wet === 3 ? 0.15 : 0.03);
 /** Ab diesem Anteil der Kontinentkruste in einem Stück gilt eine Landmasse als Urkontinent */
 const SUPER = 0.6;
 /** So lange nach einem Riss zerfällt ein Urkontinent weiter */
@@ -173,7 +177,8 @@ function continents(S: Sphere, crust: Uint8Array, params: Params, rand: Rand, no
     for (const b of bays) best = Math.min(best, (Math.acos(clamp(dot(u, b.v), -1, 1)) - b.r) * 1.2);
     score[c] = best + 0.3 * fbm(noise, v[0] * 2.6 + 5, v[1] * 2.6, v[2] * 2.6, 6, 0.58);
   }
-  const limit = score.slice().sort()[clamp(Math.floor((1 - params.land) * n), 0, n - 1)];
+  // Inseln haben viel Küste, also viel Schelf unter Wasser. Dafür brauchen sie von Anfang an mehr Kruste.
+  const limit = score.slice().sort()[clamp(Math.floor((1 - params.land * (islands ? 1.25 : 1)) * n), 0, n - 1)];
   for (let c = 0; c < n; c++) crust[c] = score[c] >= limit ? 1 : 0;
   if (!islands) for (const [want, size] of [[0, 0.02], [1, 0.0006]] as const) {
     const seen = new Uint8Array(n);
@@ -257,6 +262,11 @@ export function createWorld(S: Sphere, name: string, seed: string, params: Param
   }
 
   if (drawn) settleDrawn(S, f, drawn, coast, noise);
+  // Kleine Landmassen sind fast nur Küste und lägen halb unter Wasser. Die Kontinente heben sich, bis so viel Land trocken liegt wie eingestellt.
+  else {
+    const H = f.height.filter((_, c) => f.crust[c]).sort(), dry = Math.round(Math.min(params.land * S.n, 0.95 * H.length)), up = dry ? 1 - H[H.length - dry] : 0;
+    if (up > 0) for (let c = 0; c < S.n; c++) if (f.crust[c]) f.height[c] += up;
+  }
 
   // Alte Nahtgebirge, wo die Kerne vor langer Zeit zusammengewachsen sind
   const seam: number[] = [];
@@ -668,9 +678,15 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     for (let c = 0; c < n; c++) { crust += G.crust[c]; if (H[c] > 0) dry++; }
     // Schrumpft das Land durch Zusammenstöße, ist die Kruste dicker geworden und schwimmt höher auf
     const want = W.params.land, thick = want ? 250 * clamp((0.9 * want - dry / n) / (0.25 * want), 0, 1) : 0;
-    const lack = clamp(1 - crust / Math.max(1, 1.12 * want * n), 0, 0.4), was = G.crust.slice(), basin = smallBasins(S, was);
+    // Inseln sind fast nur Küste und brauchen mehr Schelf, deshalb zählt auch, wie viel Land wirklich trocken liegt.
+    const short = clamp((want - dry / n - 0.01) / SLACK, 0, 1), lack = Math.max(clamp(1 - crust / Math.max(1, 1.12 * want * n), 0, 0.4), 0.02 * short), was = G.crust.slice(), basin = smallBasins(S, was);
     const quiet: number[] = [];
     for (let c = 0; c < n; c++) if (was[c] && !front[c]) for (let q = off[c]; q < off[c + 1]; q++) if (!was[nb[q]]) { quiet.push(c); break; }
+    // Ohne Gegengewicht verlanden mehr Buchten, als Land verloren geht, und die Kontinente wachsen immer weiter zu. Liegt mehr Land
+    // trocken als eingestellt, ruht das Verlanden, und Brandung und abtauchende Platten nagen die Küsten ab.
+    const over = want ? clamp((dry / n - want + 0.01) / SLACK, 0, 1) : 0, fill = 1 - over;
+    // Fehlt Land, sinken die Küsten langsamer ein. Sonst verlöre eine Inselwelt, die fast nur aus Küste besteht, anfangs ein Viertel.
+    const hold = 1 - 0.9 * Math.min(1, 2.5 * short);
     const margin = spread(S, quiet, 1300, (m) => !was[m] && G.cause[m] !== Cause.Graben);
     for (let c = 0; c < n; c++) {
       let sum = 0, same = 0, seaSide = false, active = false;
@@ -696,9 +712,9 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
         else if (H[c] > plain) H[c] -= (H[c] - plain) * 0.034 * (1 + 1.2 * smooth(1500, 3000, H[c])) * k; // Steile Hochgebirge trägt das Wetter viel schneller ab als Hügel
         if (H[c] < -160) H[c] += (-160 - H[c]) * 0.3 * k;
         if (seaSide) {
-          if (!active && H[c] > -90 && H[c] < 1500) H[c] += (-90 - H[c]) * 0.14 * k;
+          if (!active && H[c] > -90 && H[c] < 1500) H[c] += (-90 - H[c]) * 0.14 * hold * k;
           // Die Brandung nimmt Spitzen weg, die nur noch an einer Zelle hängen
-          if (same <= 1 && G.cause[c] !== Cause.Inselbogen && rand() < 0.12 * k) { G.crust[c] = 0; G.age[c] = 80; H[c] = -1200; G.cause[c] = Cause.Ruecken; G.causeBy[c] = NO_PLATE; }
+          if ((same <= 1 && G.cause[c] !== Cause.Inselbogen && rand() < 0.12 * k) || (over && rand() < over * gnaw(deg - same) * k)) { G.crust[c] = 0; G.age[c] = 80; H[c] = -1200; G.cause[c] = Cause.Ruecken; G.causeBy[c] = NO_PLATE; }
         } else if (!sunk) {
           if (H[c] < level) H[c] += (level - H[c]) * 0.09 * k;
         }
@@ -716,7 +732,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
         H[c] += (bed - H[c]) * (dead ? 0.16 : island ? 0.05 : 0.3) * k;
         if (G.cause[c] === Cause.Inselbogen && H[c] > 350) { G.crust[c] = 1; G.age[c] = 0; }
         // Buchten, enge Spalten und abgeschnittene Becken füllen sich mit dem Schutt der Kontinente ringsum
-        else if (land >= 2 && rand() < k * (basin[c] ? 0.4 : active ? 0 : land >= 4 ? 0.12 : land === 3 ? lack * 2 : land === 2 ? lack * 0.5 : 0)) { G.crust[c] = 1; G.age[c] = 0; H[c] = -140; G.cause[c] = Cause.Kern; G.causeBy[c] = NO_PLATE; }
+        else if (land >= 2 && rand() < k * (basin[c] ? 0.4 * fill : active ? 0 : land >= 4 ? 0.12 * fill : land === 3 ? lack * 2 : land === 2 ? lack * 0.5 : 0)) { G.crust[c] = 1; G.age[c] = 0; H[c] = -140; G.cause[c] = Cause.Kern; G.causeBy[c] = NO_PLATE; }
         else if (G.cause[c] === Cause.Graben && W.t - G.causeT[c] > 15) { G.cause[c] = Cause.Ruecken; G.causeBy[c] = NO_PLATE; }
       }
     }

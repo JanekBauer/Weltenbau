@@ -1,4 +1,4 @@
-import { dab, type Brush } from '../core/edit';
+import { dab, keepPainted, type Brush } from '../core/edit';
 import { Ore } from '../core/land';
 import { addPlate, dissolvePlate, placePlate, settlePlates, type PlateFill } from '../core/plates';
 import { addFrame, decodeFile, encodeFile, restoreSnapshot, takeSnapshot, type Snapshot } from '../core/pack';
@@ -293,6 +293,7 @@ export class Session {
     if (!this.pending) return;
     const dropped = this.world.t < this.end;
     settlePlates(this.world);
+    this.world = keepPainted(this.world, restoreSnapshot(this.world, this.pending.now).f.height);
     this.remember(this.pending);
     this.pending = undefined;
     this.frames = addFrame(this.frames, this.world);

@@ -82,3 +82,11 @@ export function dab(S: Sphere, w: World, brush: Brush, d: Vec3, radiusKm: number
     else if (f.crust[c] && f.height[c] < w.sea - 1500) { f.crust[c] = 0; f.age[c] = 60; }
   }
 }
+
+/** Zellen über dem Nullpunkt, nach ihm richtet `driftStep` den Anteil des Landes. Gespeicherte Höhen sind gerundet, deshalb ab 0,5 m. */
+const dryCells = (height: Float32Array) => height.reduce((k, h) => k + +(h >= 0.5), 0);
+/** Was jemand von Hand an Land dazumalt oder wegnimmt, ändert den eingestellten Anteil. Sonst trüge die Zeit es wieder ab. Lässt `w` unverändert. */
+export function keepPainted(w: World, before: Float32Array): World {
+  const more = (dryCells(w.f.height) - dryCells(before)) / w.cells;
+  return more ? { ...w, params: { ...w.params, land: Math.max(0, Math.min(0.95, w.params.land + more)) } } : w;
+}
