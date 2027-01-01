@@ -44,7 +44,7 @@ import { RADIUS_KM } from './core/sphere';
 import { PlaceMap, type Naming } from './ui/placemap';
 import { eonAt } from './core/eons';
 import { eonName, eonsOf } from './ui/eontexts';
-import { placeUnder } from './core/course';
+import { placeUnder, type Areas } from './core/course';
 import { drainRows } from './ui/basintexts';
 import { wonderRows } from './ui/wondertexts';
 import { faunaRows } from './ui/wildtexts';
@@ -77,7 +77,7 @@ import { Overlay, ventsFor, type Sight } from './ui/overlay';
 import { scapesOf } from './ui/scapelist';
 import { ventsOf } from './ui/vents';
 import { Panel } from './ui/panel';
-import { cellsOf, isSign, marksSea, type Mark } from './ui/focus';
+import { cellsOf, chosenArea, isSign, marksWhere, type Mark } from './ui/focus';
 import type { PlateDraft } from './ui/plates';
 import { Drawer } from './ui/drawer';
 import { PLAIN, blend } from './ui/blend';
@@ -215,7 +215,7 @@ const mixer = new Mixer('untergrund', () => { storyDirty = true; legendKey = '';
 const mixed = () => { const l = paintedLayer(); return blend(l, st.era !== 'voelker' || !s.age || flight ? PLAIN : mixer.wish); };
 /** Welches Land zu sehen ist, auch unter den Reichen. Auf schlichtem Grund die Ansicht selbst. */
 const groundShown = (): Layer => { const m = mixed(); return m.tint < 1 && isStory(st.layer) ? m.ground : st.layer; };
-const drawer = new Drawer({ view: (l) => setLayer(l), tool: (t) => setTool(t === st.tool ? 'ansehen' : t), close: () => { st.open = false; setTool('ansehen'); }, unmark: () => { st.mark = null; showMark(); } }, options, mixer.el);
+const drawer = new Drawer({ view: (l) => setLayer(l), tool: (t) => setTool(t === st.tool ? 'ansehen' : t), close: () => { st.open = false; setTool('ansehen'); }, home: () => goHome(), unmark: () => { st.mark = null; showMark(); } }, options, mixer.el);
 
 const play = h('button', { type: 'button', class: 'play', onclick: () => playOrStop() }, icon('start'), h('span', {}, 'Weiterlaufen'));
 /** Im Herrscher-Modus: die eigene Figur, und weiter bis zur nächsten Entscheidung */
@@ -418,10 +418,13 @@ function tick(now: number) {
   target.paint = told || tinted ? 1 : 0;
   // Beim Ausblenden bleibt die Deckkraft, wie sie war, und wo noch nichts zu sehen ist, gilt sie sofort
   if (target.paint) { target.tint = mix.tint; if (view.paintMix <= 0) view.paintTint = mix.tint; }
-  const lit = st.mark && still ? `${st.mark.layer}:${st.mark.id}` : '';
-  if (lit && (lit !== litKey || litAge !== A || changed)) { view.focus(cellsOf(s, A, st.mark!) ?? new Uint8Array(s.world.cells), marksSea(st.mark!.layer)); litKey = lit; litAge = A; }
+  // Was angetippt ist, geht der Legende vor. Das Stück Landschaft um eine Stelle nur dort, wo die Karte die Natur selbst zeigt.
+  const open = st.page?.kind === 'natur' ? placesOf(s)?.places.byId.get(st.page.id) : undefined, area = still && st.tool === 'ansehen' && !view.plateMix ? chosenArea(s, open, !st.page && wildAreas() ? st.place : null) : null;
+  const lit = area?.key ?? (st.mark && still ? `${st.mark.layer}:${st.mark.id}` : '');
+  if (lit && (lit !== litKey || litAge !== A || changed)) { if (area) view.focus(area.cells(), area.where); else view.focus(cellsOf(s, A, st.mark!) ?? new Uint8Array(s.world.cells), marksWhere(st.mark!.layer)); litKey = lit; litAge = A; }
+  if (lit) view.focusDull = area ? 0.42 : 1;
   // Zeichen heben sich schon ab, wenn das Land darunter nur etwas matter wird
-  target.focus = !lit ? 0 : isSign(st.mark) ? 0.5 : 1;
+  target.focus = !lit ? 0 : area ? 1 : isSign(st.mark) ? 0.5 : 1;
   view.contour = st.layer === 'gelaende' && still && cam.mode !== 'relief' ? contourStep(cam.kmPerPx) : 0; document.querySelector('.hoehenlinien')?.replaceChildren(contourText(view.contour, cam.mode === 'relief'));
   view.fields = A && st.layer === 'landschaft' && natural() ? 1 : 0;
   if ((target.sun || target.dark || (view.fields && cam.scale > 1000)) && A !== litBy) { litBy = A; view.lights(townLights(s, A)); }
@@ -720,6 +723,13 @@ function openArea(id: string) {
   setLayer(lastView[id] ?? a.views[0] ?? a.base!);
   setTool(a.rest ?? 'ansehen');
 }
+/** Zurück zur Ansicht, mit der jede Welt beginnt: Landschaft bei der Erde, Reiche bei den Völkern */
+function goHome() {
+  const id = HOME[st.era];
+  delete lastView[id];
+  st.mark = null;
+  openArea(id);
+}
 /** Noch einmal auf denselben Bereich getippt, schließt ihn. */
 function pickArea(id: string) { if (id === st.area && st.open && !(phone.matches && st.panel)) { st.open = false; setTool('ansehen'); } else openArea(id); }
 function setStyle(i: number) { view.style = storyMap.style = i; look.value = String(i); skies.hidden = STYLES[i].key !== 'satellit'; drawn.hidden = !STYLES[i].drawn && cam.mode !== 'relief'; view.glyphs = storyMap.models = drawnOn.checked; redraw(); }
@@ -787,6 +797,8 @@ function goTo(e: GeoEvent) {
   refresh();
 }
 
+/** Eine andere Welt beginnt in der Standardansicht, egal was vorher zu sehen war */
+function startView() { const wide = st.open; for (const k of Object.keys(lastView)) delete lastView[k]; goHome(); st.open = wide && !phone.matches; layout(); }
 function newWorld() {
   const w = s.world;
   newWorldDialog(w ? { ...defaults(small), cells: w.cells, params: { ...w.params } } : defaults(small), (n) => {
@@ -794,6 +806,7 @@ function newWorld() {
     turnToLand = true;
     wanted = 0; switchTo = null;
     setEra('erde');
+    startView();
     st.trip = null;
     s.create(n.name, n.seed, n.cells, n.params, n.self, n.template, n.begin);
     cam.reset();
@@ -948,6 +961,7 @@ async function openFile(f: File) {
   try {
     await s.open(await readWorld(f));
     st.page = null; st.trip = null; trail.length = 0; setEra(s.age ? 'voelker' : 'erde');
+    startView();
     st.place = null; st.selected = -1;
     cam.reset();
     layout();
@@ -1049,10 +1063,12 @@ function endTrip(cell: number) {
   const wide = 2 * Math.max(...pts.map((p) => Math.acos(Math.min(1, p[0] * mid[0] + p[1] * mid[1] + p[2] * mid[2])))), room = Math.min(cam.freeW, cam.freeH - (phone.matches ? panel.el.offsetHeight : 0)) * 0.7;
   fly(mid, Math.min(Math.max(cam.scale, 500), room / Math.max(0.03, wide)));
 }
+/** Ansichten, in denen die Karte die Natur selbst zeigt und ihre Flächen zum Antippen da sind */
+const wildAreas = (): Areas => (st.layer === 'landschaft' || st.layer === 'gelaende' ? st.layer : false);
 /** Fluss, See, Gebirge oder anderer Ort der Natur unter dem Finger. Flächen zählen nur dort, wo die Karte die Natur selbst zeigt. */
-function natureUnder(x: number, y: number, touch: boolean, areas = st.layer === 'landschaft' || st.layer === 'gelaende'): Place | null {
+function natureUnder(x: number, y: number, touch: boolean, areas = wildAreas()): Place | null {
   const d = cam.toDir(x, y), L = d && s.nature ? placesOf(s) : null;
-  return d && L ? placeUnder(L.places, s.sphere, s.nature!, d, cam.kmPerPx, touch ? 11 : 6, areas) : null;
+  return d && L ? placeUnder(L.places, s.sphere, s.nature!, d, cam.kmPerPx, touch ? 11 : 6, areas, s.cellAt(d)) : null;
 }
 /** Ansichten, in denen es um die Zeichen selbst geht: Dort gehen sie Städten und Namen vor */
 const SIGNED: Layer[] = ['wunder', 'wanderungen', 'stuerme', 'boden'];
@@ -1099,11 +1115,11 @@ function tapStory(x: number, y: number, touch: boolean) {
   const way = st.layer === 'handel' && st.tool === 'ansehen' ? storyMap.wayAt(x, y, touch ? 12 : 6) : -1;
   if (way >= 0) { openPage({ kind: 'weg', id: way }); keepVisible(d); return; }
   if (st.tool === 'ansehen' && tapNature(x, y, touch)) return;
-  const r = A.owner[s.sphere.locate(...d)];
-  const prov = st.layer === 'provinzen' ? countyOf(A, s.sphere.locate(...d)) : -1;
+  const here = s.cellAt(d), r = A.owner[here];
+  const prov = st.layer === 'provinzen' ? countyOf(A, here) : -1;
   if (prov >= 0) { openPage({ kind: 'provinz', id: prov }); keepVisible(d); return; }
-  const folk = A.folk[s.sphere.locate(...d)], lord = r === NO_REALM || st.layer !== 'haeuser' ? undefined : rulerOf(A, A.realms[r]);
-  if (st.layer === 'glaube' && folk !== NO_FOLK) { const town = A.cities[A.home[s.sphere.locate(...d)]]; openPage({ kind: 'glaube', id: (town ?? A.cultures[folk]).faith }); keepVisible(d); return; }
+  const folk = A.folk[here], lord = r === NO_REALM || st.layer !== 'haeuser' ? undefined : rulerOf(A, A.realms[r]);
+  if (st.layer === 'glaube' && folk !== NO_FOLK) { const town = A.cities[A.home[here]]; openPage({ kind: 'glaube', id: (town ?? A.cultures[folk]).faith }); keepVisible(d); return; }
   if ((st.layer === 'voelker' || st.layer === 'wissen') && folk !== NO_FOLK) { openPage({ kind: 'volk', id: folk }); keepVisible(d); return; }
   if (lord) { openPage({ kind: 'haus', id: lord.house }); keepVisible(d); return; }
   if (r !== NO_REALM && isStory(st.layer)) { openPage({ kind: 'reich', id: r }); keepVisible(d); return; }
@@ -1238,7 +1254,7 @@ const input = new Input(over, {
     const d = cam.toDir(x, y);
     const plate = placing();
     if (d && plate) { dropPlate(d, plate); return; }
-    if (d && s.world && !st.draft) selectPlate(s.world.f.plate[s.sphere.locate(...d)]);
+    if (d && s.world && !st.draft) selectPlate(s.world.f.plate[s.cellAt(d)]);
   },
   info(x, y) { const q = overlay.sightAt(x, y, 8); if (q) openSight(q); else showPlace(x, y); },
   hover(x, y, on) {

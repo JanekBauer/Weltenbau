@@ -1,5 +1,6 @@
 import { GOODS } from '../core/history/trade';
-import { ORE_NAMES } from '../core/land';
+import { BIOME_NAMES, ORE_NAMES } from '../core/land';
+import { patchOf } from '../core/shown';
 import { seasonText, stormText, stormsOf } from './stormtexts';
 import { DEPOSITS, depositOf } from './oretexts';
 import { PLACE_WORDS } from '../core/places';
@@ -149,7 +150,7 @@ export class Panel {
   private drawPlace(st: PanelState) {
     this.place.hidden = !st.place;
     if (!st.place) return;
-    const { world: w, sphere: S } = this.s, c = S.locate(...st.place), m = Math.round((w.f.height[c] - w.sea) / 10) * 10, id = w.f.plate[c];
+    const { world: w, sphere: S } = this.s, c = this.s.cellAt(st.place), m = Math.round((w.f.height[c] - w.sea) / 10) * 10, id = w.f.plate[c];
     const lat = toLonLat(st.place)[1] * R2D, k = this.s.nature?.climate, land = k && k.zone[c] > 0;
     const sight = this.sight(c), nature = this.s.nature ? natureText(w, this.s.nature, c, (d) => (this.inland(d) ? 'in ein Binnenmeer' : 'ins Meer')) : '';
     this.place.replaceChildren(
@@ -198,7 +199,8 @@ export class Panel {
   /** Fluss, Gebirge, Meer oder Wald, zu dem die Stelle gehört */
   private around(c: number): Node[] {
     const L = placesOf(this.s), list = L?.places.of(c) ?? [];
-    return list.length ? [h('p', { class: 'around' }, ...list.flatMap((p, i) => [i ? ', ' : '', `${L!.names.has(p.id) ? `${PLACE_WORDS[p.kind]} ` : ''}`, h('button', { type: 'button', class: 'ref', onclick: () => this.open({ kind: 'natur', id: p.id }) }, titleOf(L!, p))]))] : [];
+    const w = this.s.world, B = this.s.nature?.land.biome, wild = B && w.f.height[c] > w.sea && this.s.busy !== 'läuft' ? [h('p', { class: 'around' }, `${BIOME_NAMES[B[c]]}, am Stück etwa ${nf.format(+((patchOf(this.s.sphere, c, (x) => (w.f.height[x] > w.sea ? B[x] : -1)).length * 510.07e6) / w.cells).toPrecision(2))} km².`)] : [];
+    return list.length ? [...wild, h('p', { class: 'around' }, ...list.flatMap((p, i) => [i ? ', ' : '', `${L!.names.has(p.id) ? `${PLACE_WORDS[p.kind]} ` : ''}`, h('button', { type: 'button', class: 'ref', onclick: () => this.open({ kind: 'natur', id: p.id }) }, titleOf(L!, p))]))] : wild;
   }
   /** Ob hier eine Stadt entstehen könnte und warum */
   private siting(st: PanelState, c: number): Node[] {

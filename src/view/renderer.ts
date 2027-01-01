@@ -1,6 +1,7 @@
 import { CONES, coneData, type Vent } from './cones';
 import { SCAPES, scapeData, type Scape } from './scapes';
 import { mulberry32 } from '../core/random';
+import { LAKE_REACH, poolShapes } from '../core/shown';
 import { RADIUS_KM, type Sphere } from '../core/sphere';
 import { zonalTemp } from '../core/climate';
 import { coastsOf } from '../core/coasts';
@@ -17,7 +18,7 @@ import { STYLES } from './styles';
 import { glyphSheet } from './glyphs';
 import { Kit, Program, type CubeTarget, type FlatTarget, type Mesh, type Texture, type Uniforms } from './gl';
 import { woodFrag, woodVert } from './woods';
-import { RIM_COLORS, STORMS, cloudFrag, lightFrag, LAKE_REACH, lakeFrag, dyeFrag, reefFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, liftedVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
+import { RIM_COLORS, STORMS, cloudFrag, lightFrag, lakeFrag, dyeFrag, reefFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, liftedVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
 export const SPACE = '#153243';
@@ -93,6 +94,8 @@ export class WorldRenderer {
   paintEdge = 1;
   /** Wie stark alles zurücktritt, was `focus` nicht meint */
   focusMix = 0;
+  /** 1: Alles andere wird grau und blass, wie bei der Legende. Darunter bleibt es besser zu lesen. */
+  focusDull = 1;
   /** Wie deckend die Flächenfarbe ist: 1 = auf ruhigem Grund, 0.5 = das Land scheint durch, 0 = nur ein Saum an den Grenzen */
   paintTint = 1;
   /** 0 = nur grobe Zellen (während die Platten wandern), 1 = volles Gelände */
@@ -143,8 +146,8 @@ export class WorldRenderer {
       uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uFields: 0, uContour: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uShade: 0, uGlyphs: 0, uLight3: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
       uScapes: 0, uScape: new Array<number>(SCAPES * 4).fill(0), uScapeHow: new Array<number>(SCAPES * 4).fill(0), uScapeWay: new Array<number>(SCAPES * 3).fill(0),
       uCones: 0, uCone: new Array<number>(CONES * 4).fill(0), uConeHow: new Array<number>(CONES * 4).fill(0), uBeyond: [0, 0, 0],
-      uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uSwift: 0, uStyle: 0,
-      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uFocus: this.paintOn, uFocusMix: 0, uFocusSea: 0, uNoise: kit.block(NOISE_SIZE, noiseBlock()), uPlateCol: kit.table(256, 1, pc), uPlateTurn: (this.turnTex = kit.table(256, 1, this.turns)), uRim: RIM_COLORS.flatMap(rgb),
+      uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uRoll: [1, 0], uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uSwift: 0, uStyle: 0,
+      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uFocus: this.paintOn, uFocusMix: 0, uFocusSea: 0, uFocusDull: 1, uNoise: kit.block(NOISE_SIZE, noiseBlock()), uPlateCol: kit.table(256, 1, pc), uPlateTurn: (this.turnTex = kit.table(256, 1, this.turns)), uRim: RIM_COLORS.flatMap(rgb),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
       uTemp: TEMP_TINTS.flatMap(([, c]) => rgb(c)), uTempStep: TEMP_TINTS.map(([v]) => v), uRain: RAIN_TINTS.flatMap(([, c]) => rgb(c)), uRainStep: RAIN_TINTS.map(([v]) => v),
       uTint: TINTS.flatMap(([, c]) => rgb(c)), uStep: TINTS.map(([h]) => h),
@@ -188,17 +191,18 @@ export class WorldRenderer {
     this.cover(this.paintOn, colors, kin);
     this.stamp++;
   }
-  /** Hebt Zellen hervor, alles andere tritt mit `focusMix` zurück. `sea`: Auch Meereszellen können gemeint sein, sonst gilt nur Land. */
-  focus(cells: Uint8Array, sea: boolean) {
+  /** Hebt Zellen hervor, alles andere tritt mit `focusMix` zurück. `where` sagt, ob nur Land, nur Wasser oder beides gemeint sein kann. */
+  focus(cells: Uint8Array, where: 'land' | 'wasser' | 'alles') {
     const S = this.sphere!, f = this.pos, kin = this.u.uPaintKin, at = (this.u.uFocus = this.focusOn ??= this.kit.cube(this.paintOn.size, false));
     for (let c = 0; c < S.n; c++) {
       let v = cells[c];
-      // Die gezeichnete Küste weicht von den Zellen ab. Wasser übernimmt deshalb das Land daneben, das Meer selbst bleibt matt.
-      if (!v && !sea && this.data[c * 4] <= this.sea) for (let q = S.off[c]; q < S.off[c + 1]; q++) if (this.data[S.nb[q] * 4] > this.sea) { v = cells[S.nb[q]]; break; }
+      // Die gezeichnete Küste weicht von den Zellen ab. Wasser übernimmt deshalb das Land daneben und umgekehrt, was nicht gemeint ist, bleibt matt.
+      const wet = this.data[c * 4] <= this.sea;
+      if (!v && where !== 'alles' && wet === (where === 'land')) for (let q = S.off[c]; q < S.off[c + 1]; q++) if (this.data[S.nb[q] * 4] <= this.sea !== wet) { v = cells[S.nb[q]]; break; }
       f[c * 4 + 3] = v ? 0xffffff : 0;
     }
     this.kit.fill(this.posTex!, DATA_W, this.rows, this.pos);
-    this.u.uPaintKin = 0; this.u.uFocusSea = sea ? 1 : 0;
+    this.u.uPaintKin = 0; this.u.uFocusSea = where === 'land' ? 0 : where === 'alles' ? 1 : 2;
     this.paintCube(at, this.prog.paint);
     this.u.uPaintKin = kin;
     this.stamp++;
@@ -300,22 +304,14 @@ export class WorldRenderer {
     this.drawLakes(R, dye, hue, reef);
   }
 
-  /** Seen als Ellipsen. In steilem Gelände liegen sie lang und schmal im Tal, wie Seen aus der Eiszeit.
-   *  Fließt ein großer See in den nächsten, wie in einem Grabenbruch, verbindet sie ein Streifen zu einem langen See. */
+  /** Seen, Salzpfannen und Riffe. Die Form der Seen steht in `poolShapes` (core/shown.ts), damit Karte, Umrandung und Antippen dieselbe benutzen. */
   private drawLakes(R: Nature['rivers'] | undefined, dye: number[], hue: number[], reef?: Uint8Array) {
-    const { kit } = this, { gl } = kit, S = this.sphere!, pos: number[] = [], side: number[] = [], big = (0.3 * 4 * Math.PI * RADIUS_KM ** 2) / S.n;
-    const wide = (c: number) => { const long = 1.15 + 0.9 * ((c * 0.618034) % 1) ** 2; return [Math.sqrt((R!.pool[c] / Math.PI) * long), Math.sqrt(R!.pool[c] / Math.PI / long)]; };
+    const { kit } = this, { gl } = kit, S = this.sphere!, pos: number[] = [], side: number[] = [];
     /** `b` unter null heißt: ein Streifen mit runden Enden statt einer Ellipse */
     const lay = (at: Vec3, u: Vec3, v: Vec3, a: number, b: number) => {
       for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { pos.push(...add(at, add(scale(u, (i * (a + LAKE_REACH)) / RADIUS_KM), scale(v, (j * (Math.abs(b) + LAKE_REACH)) / RADIUS_KM)))); side.push(i, j, a, b); }
     };
-    for (let c = 0; R && c < S.n; c++) if (R.pool[c] > 0) {
-      const at = S.at(c), [e, n] = eastNorth(at), to = R.to[c], way = to >= 0 ? sub(S.at(to), at) : e;
-      let x = dot(way, e), y = dot(way, n); const l = Math.hypot(x, y) || 1; x /= l; y /= l;
-      const [a, b] = wide(c), u = add(scale(e, x), scale(n, y)), v = add(scale(e, -y), scale(n, x));
-      lay(at, u, v, a, b);
-      if (to >= 0 && R.pool[c] > big && R.pool[to] > big) { const w = 0.9 * Math.min(b, wide(to)[1]); lay(add(at, scale(way, 0.5)), u, v, (Math.hypot(...way) * RADIUS_KM) / 2 + w, -w); }
-    }
+    for (let c = 0; R && c < S.n; c++) for (const q of poolShapes(S, R, c)) lay(q.at, q.u, q.v, q.a, q.b);
     // Salzpfannen, in denen die Flüsse der Trockengebiete enden. Je mehr Wasser ankommt, desto größer.
     for (let c = 0; R && c < S.n; c++) if (R.lake[c] === 3 && !(R.pool[c] > 0)) {
       const at = S.at(c), [e, n] = eastNorth(at), t = c * 2.4, u = add(scale(e, Math.cos(t)), scale(n, Math.sin(t))), v = add(scale(e, -Math.sin(t)), scale(n, Math.cos(t))), size = Math.min(0.42 * S.spacingKm, 15 + 9 * Math.sqrt(R.flow[c] / RIVER));
@@ -376,7 +372,7 @@ export class WorldRenderer {
     const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k));
     if (this.plateMix > 0) { for (const p of this.moving) this.turns.set(velocityScale(p.w), p.id * 4); this.kit.fill(this.turnTex, 256, 1, this.turns); }
     const mid = fromLonLat(c.lon, c.lat), cones = coneData(this.vents, c, mid), scapes = scapeData(this.scapes, c, mid); Object.assign(u, { uScapes: scapes.count, uScape: scapes.at, uScapeHow: scapes.how, uScapeWay: scapes.way, uCones: cones.count, uCone: cones.at, uConeHow: cones.how });
-    const looks = [cones.count, cones.at.slice(0, 4), scapes.count, scapes.at.slice(0, 4), this.plateMix > 0 && this.moving.map((p) => p.w).join(), this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.paintTint, this.focusMix, this.swift, this.style, this.cloudMix, this.sunMix, this.eve, this.dark, this.fields, this.hour, this.glyphs, this.seasonMix && [this.season, this.seasonMix]].join();
+    const looks = [cones.count, cones.at.slice(0, 4), scapes.count, scapes.at.slice(0, 4), this.plateMix > 0 && this.moving.map((p) => p.w).join(), this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.paintTint, this.focusMix, this.focusDull, this.swift, this.style, this.cloudMix, this.sunMix, this.eve, this.dark, this.fields, this.hour, this.glyphs, this.seasonMix && [this.season, this.seasonMix]].join();
     const all = [looks, w, h, c.mode, c.cx, c.cy, c.scale, c.lon, c.lat, c.kx, c.yaw, c.tilt, c.w, c.h, c.exaggeration].join();
     if (all === this.drawn && !always) return;
     this.drawn = all;
@@ -388,14 +384,14 @@ export class WorldRenderer {
     if (this.cloudMix > 0 && !this.cloudFresh) { this.cloudCube.faces.forEach((f, face) => { u.uFace = face; this.pass(this.prog.cloud, f, this.cloudCube.size, this.cloudCube.size); }); this.cloudFresh = true; }
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     u.uDetail = this.detail; u.uPlateMix = this.plateMix; u.uSel = this.selected; u.uSwift = this.swift ? 1 : 0;
-    u.uStyle = this.style; u.uSpace = SPACES[this.style] ?? DEEP; u.uFields = this.fields; u.uContour = this.contour; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge; u.uPaintTint = this.paintTint; u.uFocusMix = this.focusMix; u.uStripe = this.stripes ? k : 0; u.uCloudMix = c.mode === 'relief' ? 0 : this.cloudMix; u.uSunMix = this.sunMix;
+    u.uStyle = this.style; u.uSpace = SPACES[this.style] ?? DEEP; u.uFields = this.fields; u.uContour = this.contour; u.uLayer = this.layer; u.uLayerMix = this.layerMix; u.uPaintMix = this.paintMix; u.uPaintEdge = this.paintEdge; u.uPaintTint = this.paintTint; u.uFocusMix = this.focusMix; u.uFocusDull = this.focusDull; u.uStripe = this.stripes ? k : 0; u.uCloudMix = c.mode === 'relief' ? 0 : this.cloudMix; u.uSunMix = this.sunMix;
     u.uSeason = [-Math.cos(2 * Math.PI * this.season), Math.sin(2 * Math.PI * this.season), this.seasonMix];
     u.uGlyphs = signs ? 1 : 0;
     if (c.mode === 'relief') { this.drawRelief(w, h, k, woods); return; }
     u.uCenter = [c.cx * k, (c.h - c.cy) * k];
-    u.uScale = c.scale * k; u.uLon = c.lon; u.uLat = c.lat; u.uKx = c.kx;
+    u.uScale = c.scale * k; u.uLon = c.lon; u.uLat = c.lat; u.uKx = c.kx; u.uRoll = c.mode === 'globus' ? [Math.cos(c.yaw), Math.sin(c.yaw)] : [1, 0];
     // Die Sonne steht fest zum Betrachter, so bleibt beim Drehen immer dieselbe Seite hell
-    const at = fromLonLat(c.lon, c.lat), [e, n] = eastNorth(at);
+    const [at, e, n] = c.globe();
     u.uSun = norm(add(add(scale(e, SUNS[this.hour][0]), scale(n, SUNS[this.hour][1])), scale(at, SUNS[this.hour][2])));
     u.uGlobe = c.mode === 'globus' ? 1 : 0;
     this.pass(this.prog.screen, null, w, h);

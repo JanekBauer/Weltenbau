@@ -27,10 +27,12 @@ export function noise(x: number, y: number, z: number, out: number[] = []): numb
   return out;
 }
 /** Dreht wie `TURN` im Shader */
-const turn = (d: Vec3): Vec3 => [-0.8 * d[1] - 0.6 * d[2], 0.8 * d[0] + 0.36 * d[1] - 0.48 * d[2], 0.6 * d[0] - 0.48 * d[1] + 0.64 * d[2]];
+export const turn = (d: Vec3): Vec3 => [-0.8 * d[1] - 0.6 * d[2], 0.8 * d[0] + 0.36 * d[1] - 0.48 * d[2], 0.6 * d[0] - 0.48 * d[1] + 0.64 * d[2]];
+/** Dasselbe wie im Shader: mal glatte, mal zerklüftete Gegend */
+export function wildness(d: Vec3): number { const q = turn(d); return 0.45 + 1.1 * smooth(-0.25, 0.45, noise(q[0] * 2.3 + 3, q[1] * 2.3 + 3, q[2] * 2.3 + 3)[0]); }
 /** Dasselbe wie `bend(d, wildness(d))` im Shader: die Stelle im Zellnetz, die die Karte bei `d` zeigt. `cell` ist die Breite einer Zelle in Radiant. */
 export function bend(d: Vec3, cell: number): Vec3 {
-  const q = turn(d), t = turn(q), k = 0.9 / cell, f = k * 2.3, wild = 0.45 + 1.1 * smooth(-0.25, 0.45, noise(q[0] * 2.3 + 3, q[1] * 2.3 + 3, q[2] * 2.3 + 3)[0]);
+  const q = turn(d), t = turn(q), k = 0.9 / cell, f = k * 2.3, wild = wildness(d);
   const a = noise(q[0] * k, q[1] * k, q[2] * k), b = noise(t[0] * f + 7, t[1] * f + 7, t[2] * f + 7), s = cell * wild;
   return norm([d[0] + (a[1] * 0.55 + b[1] * 0.28) * s, d[1] + (a[2] * 0.55 + b[2] * 0.28) * s, d[2] + (a[3] * 0.55 + b[3] * 0.28) * s]);
 }

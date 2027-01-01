@@ -21,6 +21,7 @@ import NatureWorker from '../core/nature.worker?worker&inline';
 import type { SimReply, SimRequest } from '../core/sim.worker';
 import SimWorker from '../core/sim.worker?worker&inline';
 import { hashStr } from '../core/random';
+import { shownCell } from '../core/shown';
 import { buildSphere, type Sphere } from '../core/sphere';
 import type { Vec3 } from '../core/vec';
 import type { ClimateParams, GeoEvent, KeptChart, Note, Params, World } from '../core/world';
@@ -56,6 +57,8 @@ export type Busy = 'nein' | 'entsteht' | 'läuft' | 'erzählt';
 export class Session {
   sphere!: Sphere;
   world!: World;
+  /** Zelle, die die Karte an dieser Stelle zeigt. Für alles, was jemand antippt, siehe core/shown.ts. */
+  cellAt(d: Vec3): number { return shownCell(this.sphere, this.world.f.height, this.world.sea, d); }
   frames: Snapshot[] = [];
   busy: Busy = 'nein';
   /** Geschichte der Völker, sobald es eine gibt */

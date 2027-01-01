@@ -1,3 +1,4 @@
+import { LAKE_REACH } from '../core/shown';
 import { CONE_CODE } from './cones';
 import { SCAPE_CODE } from './scapes';
 import { GLYPH_COLS, GLYPH_ROWS } from './glyphs';
@@ -89,7 +90,6 @@ void main() {
 }`;
 /** Seen als Entfernung zum Ufer: `side` = Platz im Quadrat und halbe Achsen in km. Im Bild steht 0,5 für das Ufer, darüber liegt Wasser.
  *  Salzpfannen kommen mit negativer erster Achse und stehen ebenso in Grün. */
-export const LAKE_REACH = 40;
 export const lakeFrag = `${HEAD}
 in vec4 vSide; out vec4 o;
 void main() {
@@ -294,7 +294,7 @@ uniform vec3 uTint[${TINTS.length}]; uniform float uStep[${TINTS.length}];
 uniform vec3 uTemp[${TEMP_TINTS.length}]; uniform float uTempStep[${TEMP_TINTS.length}]; uniform vec3 uRain[${RAIN_TINTS.length}]; uniform float uRainStep[${RAIN_TINTS.length}];
 uniform vec3 uZone[${ZONE_COLORS.length}]; uniform int uLayer; uniform float uLayerMix;
 ${relief ? `in vec3 vWorld; uniform vec3 uEye; uniform float uShade, uDist;\n${SKY}` : ''}
-uniform vec3 uRim[4]; uniform vec3 uSpace, uSun, uSeason; uniform float uGlyphs, uSunMix, uCloudMix, uFields; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake, uFocus; uniform float uFocusMix, uFocusSea, uContour;
+uniform vec3 uRim[4]; uniform vec3 uSpace, uSun, uSeason; uniform float uGlyphs, uSunMix, uCloudMix, uFields; uniform int uStyle; uniform samplerCube uCloud, uLight, uLake, uFocus; uniform vec2 uRoll; uniform float uFocusMix, uFocusSea, uFocusDull, uContour;
 out vec4 o;
 const float PI = 3.14159265;
 ${GROUND}
@@ -354,6 +354,8 @@ void main() {
   gScale = uScale;
   float edge = 1.0, px = 1.0 / uScale, glow = 0.0, z = 1.0; vec3 space = uSpace, halo = vec3(0.36, 0.52, 0.58);
   if (uGlobe == 1) {
+    // Über dem Pol darf die Kugel gedreht stehen
+    p = vec2(p.x * uRoll.x + p.y * uRoll.y, p.y * uRoll.x - p.x * uRoll.y);
     float r = length(p);
     edge = clamp((1.0 - r) * uScale + 0.5, 0.0, 1.0);
     glow = exp(-max(0.0, r - 1.0) * 26.0) * 0.5;
@@ -894,15 +896,16 @@ void main() {
     col = mix(col, tone, min(1.0, border) * uPlateMix);
   }
   if (uFocusMix > 0.0) {
-    // Aus der Legende hervorgehoben: Alles andere tritt matt zurück, um das Gemeinte läuft eine Linie
-    bool dry = above > 0.0 || rim > 0.0;
-    float hit = dry || uFocusSea > 0.5 ? step(0.5, texture(uFocus, wd).a) : 0.0, ring = 0.0;
-    if (dry || uFocusSea > 0.5) for (int i = 0; i < 8; i++) {
+    // Aus der Legende oder durch Antippen hervorgehoben: Alles andere tritt matt zurück, um das Gemeinte läuft eine Linie
+    bool dry = above > 0.0 || rim > 0.0, may = uFocusSea < 0.5 ? dry : uFocusSea < 1.5 || !dry;
+    float hit = may ? step(0.5, texture(uFocus, wd).a) : 0.0, ring = 0.0;
+    if (may) for (int i = 0; i < 8; i++) {
       float a = float(i) * 0.785398;
       if (abs(step(0.5, texture(uFocus, wd + (cos(a) * e + sin(a) * n) * px * 1.5).a) - hit) > 0.5) ring += 0.34;
     }
     vec3 dull = mix(vec3(dot(col, vec3(0.30, 0.55, 0.15))), col, 0.22);
     dull = uStyle == 4 ? dull * 0.45 : mix(dull, vec3(0.86, 0.89, 0.90), 0.55) * 0.86;
+    dull = mix(col, dull, uFocusDull);
     col = mix(col, mix(dull, min(col * 1.04, vec3(1.0)), hit), uFocusMix);
     col = mix(col, vec3(0.64, 0.10, 0.36), min(ring, 1.0) * uFocusMix);
   }
@@ -1038,7 +1041,7 @@ export const PLACE = `// Es braucht nur die Reihen und Spalten im Blick und nich
 export const glyphVert = `${HEAD}
 in vec3 position;
 uniform samplerCube uHeight, uPlate, uLake, uPaint; uniform sampler3D uNoise;
-uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintMix, uPaintKin, uPaintTint; uniform int uGlobe, uFirst, uAcross; uniform vec2 uCenter, uSize;
+uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintMix, uPaintKin, uPaintTint; uniform vec2 uRoll; uniform int uGlobe, uFirst, uAcross; uniform vec2 uCenter, uSize;
 out vec2 vUv; flat out vec4 vOwn; flat out float vLeaf; out float vShow;
 const float PI = 3.14159265;
 ${GROUND}
@@ -1057,7 +1060,7 @@ void main() {
   if (uGlobe == 1) {
     vec3 C = vec3(cos(uLat) * sin(uLon), sin(uLat), cos(uLat) * cos(uLon)), E = vec3(cos(uLon), 0.0, -sin(uLon));
     if (dot(d, C) < 0.25) return;
-    at = vec2(dot(d, E), dot(d, cross(C, E)));
+    at = vec2(dot(d, E), dot(d, cross(C, E))); at = vec2(at.x * uRoll.x - at.y * uRoll.y, at.y * uRoll.x + at.x * uRoll.y);
     // Kein Zeichen darf über den Rand der Kugel ragen
     if (length(at) + uGlyphStep * 0.75 > 1.0) return;
   } else { float x = lon - uLon; at = vec2((x - 2.0 * PI * floor(x / (2.0 * PI) + 0.5)) * uKx, lat - uLat); }

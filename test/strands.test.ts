@@ -44,6 +44,6 @@ describe('Lauf der Flüsse', () => {
       expect(nearLine(L.find((x) => x.cells.includes(p.cell))!.line, mid).km).toBeLessThan(0.1);
     }
     const long = rivers.reduce((a, b) => (b.length > a.length ? b : a));
-    expect(placeUnder(P, S, N, long.path[STEPS * 3], 1, 6, false)?.kind).toBe(K.Fluss);
+    expect(placeUnder(P, S, N, long.path[STEPS * 3], 1, 6, false, long.cells[3])?.kind).toBe(K.Fluss);
   });
 });

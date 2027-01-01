@@ -1,6 +1,7 @@
 /** Lauf eines Flusses: Höhe, Tiefe und Breite an jeder Stelle, gezählt ab der Mündung. Wird nie gespeichert. */
 import type { Nature } from './nature';
 import { PlaceKind, isMark, type Place, type Places } from './places';
+import { lakeNear } from './shown';
 import { RADIUS_KM, type Sphere } from './sphere';
 import { STEPS } from './strands';
 import { dot, norm, type Vec3 } from './vec';
@@ -63,17 +64,24 @@ export function kmAt(run: Course, d: Vec3): number {
 
 /** So viele km steht das Zeichen eines Gipfels oder Passes für: hohe Berge sieht man schon von weiter weg */
 export const signReach = (p: Place) => (p.kind === PlaceKind.Pass ? 70 : Math.min(260, 60 + p.width / 20));
-/** Was zuerst gemeint ist, wenn eine Stelle zu mehreren Orten gehört. Ein Kontinent allein ist kein Ziel, dort zählt die Stelle selbst. */
-const FIRST = [PlaceKind.Sumpf, PlaceKind.Gebirge, PlaceKind.Eis, PlaceKind.Wueste, PlaceKind.Wald, PlaceKind.Riff, PlaceKind.Meerenge, PlaceKind.Bucht, PlaceKind.Landenge, PlaceKind.Insel, PlaceKind.Hochebene, PlaceKind.Tundra, PlaceKind.Grasland, PlaceKind.Halbinsel, PlaceKind.Tiefebene, PlaceKind.Meer, PlaceKind.Ozean];
+/** Was an der Farbe der Landschaft zu erkennen ist, und was an der Form des Geländes */
+const COVER = [PlaceKind.Sumpf, PlaceKind.Eis, PlaceKind.Wueste, PlaceKind.Wald, PlaceKind.Tundra, PlaceKind.Grasland], FORM = [PlaceKind.Gebirge, PlaceKind.Landenge, PlaceKind.Insel, PlaceKind.Hochebene, PlaceKind.Tiefebene, PlaceKind.Halbinsel], WATER = [PlaceKind.Riff, PlaceKind.Meerenge, PlaceKind.Bucht, PlaceKind.Meer, PlaceKind.Ozean];
+/**
+ * Welche Flächen ein Tipp trifft: In der Landschaft zuerst, was dort zu sehen ist, also Wald oder Wüste, in den Höhen zuerst Gebirge und Ebenen.
+ * Ein Kontinent allein ist kein Ziel, dort zählt die Stelle selbst.
+ */
+export type Areas = 'landschaft' | 'gelaende' | false;
+const FIRST: Record<'landschaft' | 'gelaende', number[]> = { landschaft: [...COVER, ...FORM, ...WATER], gelaende: [...FORM, ...COVER, ...WATER] };
 /**
  * Ort der Natur unter dem Finger. `kmPerPx` ist der Maßstab, `reach` die Treffweite in Bildpunkten.
- * Seen, Flüsse und Vulkane gelten überall, Flächen wie Gebirge und Meere nur mit `areas`.
+ * Seen, Flüsse und Vulkane gelten überall, Flächen wie Gebirge und Meere nur mit `areas`. `c` ist die Zelle, die die Karte dort zeigt (`shownCell`).
  */
-export function placeUnder(P: Places, S: Sphere, N: Nature, d: Vec3, kmPerPx: number, reach: number, areas: boolean): Place | null {
-  const c = S.locate(...d), far = (a: Vec3) => RADIUS_KM * Math.acos(Math.max(-1, Math.min(1, dot(a, d)))), km = reach * kmPerPx;
+export function placeUnder(P: Places, S: Sphere, N: Nature, d: Vec3, kmPerPx: number, reach: number, areas: Areas, c: number): Place | null {
+  const far = (a: Vec3) => RADIUS_KM * Math.acos(Math.max(-1, Math.min(1, dot(a, d)))), km = reach * kmPerPx;
   const hill = P.list.filter((p) => (p.kind === PlaceKind.Vulkan || (isMark(p.kind) && signReach(p) / kmPerPx > 26)) && far(p.at) < Math.min(km * 1.2, 60)).sort((a, b) => far(a.at) - far(b.at))[0];
   if (hill && areas) return hill;
-  for (const x of [c, ...S.nb.subarray(S.off[c], S.off[c + 1])]) { const r = Math.sqrt(N.rivers.pool[x] / Math.PI); if (r > 0 && r / kmPerPx > 2 && far(S.at(x)) < Math.max(r * 1.15, Math.min(km, r * 2))) { const p = P.of(x).find((q) => q.kind === PlaceKind.See); if (p) return p; } }
+  const pool = lakeNear(S, N.rivers, d), r = pool.cell < 0 ? 0 : Math.sqrt(N.rivers.pool[pool.cell] / Math.PI);
+  if (r / kmPerPx > 2 && pool.km > -Math.min(km, r)) { const p = P.of(pool.cell).find((q) => q.kind === PlaceKind.See); if (p) return p; }
   const here = P.of(c), lake = here.find((p) => p.kind === PlaceKind.See && p.cells.length > 0 && !N.rivers.pool[c]);
   if (lake) return lake;
   // Aus der Ferne lägen überall Flüsse unter dem Finger, darum zählen nur solche, die lang genug zu sehen sind
@@ -87,5 +95,7 @@ export function placeUnder(P: Places, S: Sphere, N: Nature, d: Vec3, kmPerPx: nu
     if (same ? p.area > best!.area : e < gap) { gap = e; best = p; }
   }
   if (best) return best;
-  return areas ? here.filter((p) => FIRST.includes(p.kind as never)).sort((a, b) => FIRST.indexOf(a.kind as never) - FIRST.indexOf(b.kind as never))[0] ?? null : null;
+  if (!areas) return null;
+  const first = FIRST[areas];
+  return here.filter((p) => first.includes(p.kind)).sort((a, b) => first.indexOf(a.kind) - first.indexOf(b.kind))[0] ?? null;
 }
