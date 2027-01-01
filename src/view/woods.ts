@@ -31,8 +31,9 @@ void main() {
   // An Hängen und in der Höhe steht der Wald lichter und niedriger, sonst verschluckt er die Form der Berge
   vec3 ea = normalize(vec3(w.z, 0.0, -w.x)), no = cross(w, ea); float top = above, foot = above;
   for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472, q = max(texture(uHeight, w + (cos(a) * ea + sin(a) * no) * uCell * 1.1).r * 1000.0 - uSea, 0.0); top = max(top, q); foot = min(foot, q); }
-  float hilly = max(smoothstep(320.0, 1000.0, top - foot), smoothstep(800.0, 2000.0, above));
-  share *= 1.0 - 0.88 * hilly; size *= 1.0 - 0.3 * hilly;
+  float hilly = smoothstep(320.0, 1100.0, top - foot), high = smoothstep(1500.0, 2600.0, above);
+  // Der Wald bleibt dicht und wird an Hängen nur etwas lichter und niedriger. Erst oberhalb der Baumgrenze lichtet er sich.
+  share *= (1.0 - 0.3 * hilly) * (1.0 - 0.85 * high); size *= 1.0 - 0.15 * max(hilly, high);
   if (lot(u, 3266489917u) > share) return;
   float mean = air.g * 10.0 - 0.006 * above, half_ = clamp(d.y * 6.0, -1.0, 1.0), now = mean + air.a * 10.0 * half_ * uSeason.x * uSeason.z, warmest = mean + air.a * 10.0;
   if (warmest < 7.0) return;
