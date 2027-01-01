@@ -553,6 +553,9 @@ function fillGaps(S: Sphere, W: World, G: Fields, noise: Noise3, dt: number) {
 }
 
 /** Ein Zeitschritt. Verändert `W` direkt. */
+/** Ab dieser mittleren Höhe der Nachbarn in Metern gilt eine tiefe Zelle als Loch im Gebirge */
+const PIT_HIGH = 1800;
+
 export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   const { n, pos, off, nb } = S, F = W.f, k = dt / 5;
   /** Abstand der Bergketten; schmaler als gut zwei Zellen kann das Netz keine zeigen */
@@ -793,6 +796,30 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     p.w = limitSpeed(p.w, info.c, MAX_SPEED);
     const s = len(velocityAt(p.w, info.c));
     if (drifting && s < 1.5 && s > 1e-3) p.w = scale(p.w, 1.12);
+  }
+  fillPits(S, G);
+}
+
+/**
+ * Einzelne Zellen mitten im Hochgebirge, die weit unter ihren Nachbarn liegen, sehen wie Löcher aus: oft ein Rest Meeresboden,
+ * den die zusammenstoßenden Platten eingeschlossen haben. Sie füllen sich mit dem Schutt der Berge. Gemessen wird am
+ * zweitniedrigsten Nachbarn, damit auch Löcher aus zwei Zellen verschwinden. Senken am Rand eines Gebirges bleiben.
+ */
+export function fillPits(S: Sphere, F: Fields) {
+  const H = F.height, fill: [number, number][] = [];
+  for (let c = 0; c < S.n; c++) {
+    let lo = Infinity, next = Infinity, sum = 0;
+    for (let q = S.off[c]; q < S.off[c + 1]; q++) {
+      const h = H[S.nb[q]];
+      sum += h;
+      if (h < lo) { next = lo; lo = h; } else if (h < next) next = h;
+    }
+    const mean = sum / (S.off[c + 1] - S.off[c]);
+    if (mean > PIT_HIGH && H[c] < next - 300 && H[c] < mean - 900) fill.push([c, next - 150]);
+  }
+  for (const [c, h] of fill) {
+    if (!F.crust[c]) { F.crust[c] = 1; F.age[c] = 0; F.cause[c] = Cause.Kern; F.causeBy[c] = NO_PLATE; }
+    H[c] = h;
   }
 }
 
