@@ -142,7 +142,7 @@ export class WorldRenderer {
     this.u = {
       uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uFields: 0, uContour: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uShade: 0, uGlyphs: 0, uLight3: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
       uScapes: 0, uScape: new Array<number>(SCAPES * 4).fill(0), uScapeHow: new Array<number>(SCAPES * 4).fill(0), uScapeWay: new Array<number>(SCAPES * 3).fill(0),
-      uCones: 0, uCone: new Array<number>(CONES * 4).fill(0), uConeHow: new Array<number>(CONES * 4).fill(0), uBeyond: [0, 0, 0],
+      uCones: 0, uCone: new Array<number>(CONES * 4).fill(0), uConeHow: new Array<number>(CONES * 4).fill(0),
       uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uSwift: 0, uStyle: 0,
       uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uFocus: this.paintOn, uFocusMix: 0, uFocusSea: 0, uNoise: kit.block(NOISE_SIZE, noiseBlock()), uPlateCol: kit.table(256, 1, pc), uPlateTurn: (this.turnTex = kit.table(256, 1, this.turns)), uRim: RIM_COLORS.flatMap(rgb),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
@@ -319,7 +319,13 @@ export class WorldRenderer {
     // Salzpfannen, in denen die Flüsse der Trockengebiete enden. Je mehr Wasser ankommt, desto größer.
     for (let c = 0; R && c < S.n; c++) if (R.lake[c] === 3 && !(R.pool[c] > 0)) {
       const at = S.at(c), [e, n] = eastNorth(at), t = c * 2.4, u = add(scale(e, Math.cos(t)), scale(n, Math.sin(t))), v = add(scale(e, -Math.sin(t)), scale(n, Math.cos(t))), size = Math.min(0.42 * S.spacingKm, 15 + 9 * Math.sqrt(R.flow[c] / RIVER));
-      lay(at, u, v, 1.25 * size, 0.8 * size); for (let i = side.length - 24; i < side.length; i += 4) side[i + 2] = -side[i + 2];
+      // Erst mehrere Lappen ergeben eine Ebene mit Buchten und Zungen, ein einzelnes Oval sähe aus wie ein Fleck
+      const from = side.length;
+      lay(at, u, v, 1.3 * size, 0.55 * size);
+      for (let k = 0; k < 3; k++) { const a = c * 1.7 + k * 2.1, f = (0.55 + 0.35 * ((c * 0.618034 + k * 0.37) % 1)) * size, x = Math.cos(a), y = Math.sin(a); lay(add(at, scale(add(scale(u, x), scale(v, 0.75 * y)), f / RADIUS_KM)), add(scale(u, x), scale(v, y)), add(scale(u, -y), scale(v, x)), (0.75 - 0.13 * k) * size, (0.42 - 0.07 * k) * size); }
+      // Benachbarte Pfannen sind eine Ebene
+      for (let q = S.off[c]; q < S.off[c + 1]; q++) { const m = S.nb[q]; if (m > c && R.lake[m] === 3 && !(R.pool[m] > 0)) { const way = sub(S.at(m), at), l = Math.hypot(...way), x = scale(way, 1 / l); lay(add(at, scale(way, 0.5)), x, cross(at, x), (l * RADIUS_KM) / 2, -0.4 * size); } }
+      for (let i = from; i < side.length; i += 4) side[i + 2] = -side[i + 2];
     }
     const mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined, water = dye.length ? kit.mesh(new Float32Array(dye), 3, new Float32Array(hue)) : undefined;
     const spot: number[] = [], kind: number[] = [];
@@ -438,11 +444,11 @@ export class WorldRenderer {
     const lean = Math.acos(Math.min(1, -dot(foot, r.look))), low = Math.tan(Math.max(-1, lean - down)), peak = Math.min(7000 * lift, 0.6 * high);
     const near = (low > 0 ? high - peak : high) * low - 0.18 * r.dist, top = lean + up < 1.3 ? Math.min(brink, high * Math.tan(lean + up) * 1.7 + 0.2 * r.dist) : brink;
     Object.assign(u, {
-      uSize: [w, h], uView: [c.w, c.h], uMid: [c.cx, c.cy], uZenith: foot, uDip: Math.sqrt(1 - 1 / (eye * eye)), uFoot: foot, uAhead: norm(cross(foot, r.right)), uEye: r.eye, uLook: r.look, uRight: r.right, uUp: r.up, uBeyond: scale(r.ahead, 1 / r.dist),
+      uSize: [w, h], uView: [c.w, c.h], uMid: [c.cx, c.cy], uZenith: foot, uDip: Math.sqrt(1 - 1 / (eye * eye)), uFoot: foot, uAhead: norm(cross(foot, r.right)), uEye: r.eye, uLook: r.look, uRight: r.right, uUp: r.up,
       uFan: [high, Math.max(near, -0.8 * high), Math.max(top, near + 0.1 * r.dist), (Math.max(c.cx, c.w - c.cx) / r.focal) * (1.35 + 1.6 * Math.min(1, high))], uMesh: this.netSize, uDist: r.dist,
       uLight3: norm(add(add(scale(e, -0.6), scale(n, 0.65)), scale(r.c, 0.5))), uLift: lift, uFocal: r.focal, uNear: r.dist * 0.05, uFar: r.dist + 2, uScale: c.scale * k, uGlobe: 0,
       // Der Lichtstrahl steigt gegenüber dem Gelände umso langsamer, je stärker es überhöht ist
-      uDusk: [this.eve, this.dark], uPuffs: BLANK[this.style] ? 0 : 1, uBlank: BLANK[this.style] ?? [0, 0, 0, 0], uShade: (3500 * (1 - 0.5 * this.eve)) / Math.max(6, c.exaggeration), uSun: r.c,
+      uDusk: [this.eve, this.dark], uPuffs: BLANK[this.style] ? 0 : 1, uBlank: BLANK[this.style] ?? [0, 0, 0, 0], uShade: (3500 * (1 - 0.5 * this.eve)) / c.exaggeration, uSun: r.c,
     });
     // Die Höhe jeder Ecke ist teuer. Sie wird einmal gerechnet und für Tiefe und Bild benutzt.
     raise.use(u); kit.lift(this.grid, net, (this.netSize + 1) ** 2);

@@ -1,12 +1,12 @@
 /** Bäume für das Relief. Jeder ist ein räumlicher Körper, den der Shader je Bildpunkt abtastet: Er hat Licht- und Schattenseite und sieht von oben anders aus als von der Seite. */
-import { GROUND, HEAD, LAKE_REACH, LOWER, PLACE } from './shaders';
+import { GROUND, HEAD, LAKE_REACH, PLACE } from './shaders';
 
 export const woodVert = `${HEAD}
 #define RELIEF
 in vec3 position;
 uniform samplerCube uHeight, uPlate, uLake, uLight; uniform float uFields; uniform sampler3D uNoise;
 uniform float uSea, uDetail, uCell, uLift, uFocal, uNear, uFar, uMesh, uGlyphStep, uDist, uReach, uTall; uniform int uFirst, uAcross; uniform float uLon;
-uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp, uSeason, uSun, uBeyond; uniform vec2 uView, uMid; uniform vec4 uFan;
+uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp, uSeason, uSun; uniform vec2 uView, uMid; uniform vec4 uFan;
 out vec3 vAt; flat out vec3 vRay, vSunny; flat out vec4 vMood; flat out float vAir, vBare, vKind;
 ${GROUND}
 float lot(uint u, uint k) { u = (u ^ 61u) * k; u = (u ^ (u >> 15)) * 2246822519u; u = (u ^ (u >> 13)) * 3266489917u; u ^= u >> 16; return float(u >> 8) / 16777216.0; }
@@ -35,7 +35,7 @@ void main() {
   // So fein wie das Gitter an dieser Stelle, sonst schwebt der Baum über dem Boden oder steckt darin
   float along = dot(d, uFoot), arc = acos(clamp(along, -1.0, 1.0)), ahead = arc * dot(normalize(d - along * uFoot), uAhead), g = ahead + uFan.x;
   gScale = uMesh / max(2.0 * min(uFan.w * length(vec2(ahead, uFan.x)), 1.5), (1.0 / (uFan.y + uFan.x) - 1.0 / (uFan.z + uFan.x)) * g * g);
-  v = d * (1.0 + max(ground(d), uSea) * uLift * ${LOWER}) - uEye;
+  v = d * (1.0 + max(ground(d), uSea) * uLift) - uEye;
   // Auf Vulkanen wächst nur am Fuß etwas
   vec4 vent = coneAt(d); if (vent.w > 0.10 + 0.12 * r2) return;
   // Auf Naturwundern auch nicht. Nur die Riesenbäume überragen dort den Wald.

@@ -3,26 +3,26 @@ import { RADIUS_KM } from '../core/sphere';
 import { dot, type Vec3 } from '../core/vec';
 import { WonderKind as K } from '../core/wonders';
 import type { Camera } from './camera';
-import { coneSize } from './cones';
+import { coneShow } from './cones';
 
 /** `way`: Richtung am Boden, in die Wasser, Eis oder Hang laufen */
-export interface Scape { kind: number; at: Vec3; way: Vec3; /** Feste Zahl von 0 bis 1 */ dice: number; /** Platz bis zum Meer in km */ room: number }
+export interface Scape { kind: number; at: Vec3; way: Vec3; /** Feste Zahl von 0 bis 1 */ dice: number; /** Platz bis zum Meer, zum nächsten Vulkan oder Wunder in km */ room: number; /** Eigener Halbmesser in km statt dem der Art */ km?: number }
 /** So viele Wunder kennt der Shader zugleich, die nächsten zur Bildmitte zuerst */
 export const SCAPES = 10;
-/** Halbmesser je Art gegenüber einem Vulkan, in der Reihenfolge von `WonderKind` */
-const WIDE = [1.6, 1.9, 1.35, 1.25, 1.6, 1.7, 1.7, 1.9, 1.5, 1.6, 1.25, 1.45];
+/** Halbmesser je Art in km, in der Reihenfolge von `WonderKind`. Weites Land wie Schlucht, Salzebene und Sandmeer hat echte Maße. Was in Wirklichkeit nur wenige Kilometer misst, ist gerade groß genug, um es aus der Nähe zu erkennen. */
+const WIDE = [20, 45, 20, 20, 32, 50, 22, 60, 30, 28, 18, 22];
 /** Höhe des höchsten Teils gegenüber einem Vulkan, danach richten sich Zeichen und Klickfläche */
 export const SCAPE_HIGH = [0.6, 0.5, 0.08, 0.5, 0.8, 0.02, 0.7, 0.32, 0.12, 0.85, 0.5, 0.3];
 
 /** Halbmesser in km und Höhe in m, dazu wie weit das Wunder schon eingeblendet ist */
-export function scapeSize(v: Pick<Scape, 'kind' | 'room' | 'dice'>, cam: Camera): { km: number; high: number; show: number } {
-  const { km, high, show } = coneSize(cam), full = km * (cam.mode === 'relief' ? 1.35 : 1.7) * WIDE[v.kind] * (0.92 + 0.16 * v.dice), own = Math.min(full, Math.max(22, v.kind === K.Basaltsaeulen ? 1.6 * v.room : v.room));
-  return { km: own, high: high * Math.min(1, (1.15 * own) / full), show };
+export function scapeSize(v: Pick<Scape, 'kind' | 'room' | 'dice' | 'km'>, cam: Camera): { km: number; high: number; show: number } {
+  const { high, show } = coneShow(cam), full = v.km ?? WIDE[v.kind] * (0.92 + 0.16 * v.dice), own = Math.min(full, Math.max(12, v.kind === K.Basaltsaeulen ? 1.6 * v.room : v.room));
+  return { km: own, high: high * Math.min(1, full / 32) * Math.min(1, (1.15 * own) / full), show };
 }
 /** Zahlen für den Shader: Ort und Halbmesser, dann Art, Höhe, Würfel, Sichtbarkeit, dann die Richtung */
 export function scapeData(list: Scape[], cam: Camera, mid: Vec3): { count: number; at: number[]; how: number[]; way: number[] } {
   const at = new Array<number>(SCAPES * 4).fill(0), how = new Array<number>(SCAPES * 4).fill(0), way = new Array<number>(SCAPES * 3).fill(0);
-  if (coneSize(cam).show <= 0) return { count: 0, at, how, way };
+  if (coneShow(cam).show <= 0) return { count: 0, at, how, way };
   const seen = list.filter((v) => { const p = cam.toScreen(v.at), m = (2 * scapeSize(v, cam).km * cam.scale) / RADIUS_KM; return p && p[0] > -m && p[1] > -m && p[0] < cam.w + m && p[1] < cam.h + m; });
   const near = seen.sort((a, b) => dot(b.at, mid) - dot(a.at, mid)).slice(0, SCAPES);
   near.forEach((v, i) => {
@@ -115,6 +115,13 @@ vec4 scapeAt(vec3 d) {
   }
   return vec4(h * how.y, flat_ * how.w, in_ * how.w, w);
 }
+// Weg zum Ufer einer Salzebene in km, innen über 0. Ein weites Becken mit Buchten, Zungen und Inseln statt eines Kreises.
+float saltAt(vec3 d) {
+  if (gScape < 0 || int(uScapeHow[gScape].x + 0.5) != ${K.Salzebene}) return -99.0;
+  vec2 p = gSpot; float z = uScapeHow[gScape].z * 71.0; vec4 n = noise(vec3(p * 1.5, z)), m = noise(vec3(p * 4.1, z + 9.0));
+  p += 0.22 * n.yz; float turn = z, q = length(vec2(p.x * cos(turn) + p.y * sin(turn), 1.45 * (p.y * cos(turn) - p.x * sin(turn))));
+  return (0.70 - q + 0.42 * n.x + 0.16 * m.x - 2.5 * smoothstep(0.80, 1.0, length(gSpot))) * uScape[gScape].w * 6371.0;
+}
 // Farbe und Anteil. h: Höhe als Anteil der Höhe eines Vulkans, light: Schräglicht, wet: Feuchte der Luft
 vec4 scapeTint(vec3 d, vec4 s, float light, float wet) {
   int kind = int(uScapeHow[gScape].x + 0.5); vec2 p = gSpot; float dice_ = uScapeHow[gScape].z, q = length(p), h = s.x / max(uScapeHow[gScape].y, 1.0), w = s.w, soft = clamp(1.6 / (gScale * uScape[gScape].w), 0.004, 0.08);
@@ -145,9 +152,7 @@ vec4 scapeTint(vec3 d, vec4 s, float light, float wet) {
     float k = w, band = 0.5 + 0.5 * sin(k * 34.0 + 1.5 * n.x); vec3 wall = mix(vec3(0.61, 0.42, 0.30), vec3(0.78, 0.60, 0.44), band) * (1.0 + 0.16 * noise(vec3(p * 38.0, 2.0)).x), top = mix(vec3(0.80, 0.68, 0.48), vec3(0.55, 0.66, 0.38), smoothstep(0.12, 0.40, wet)) * (1.0 + 0.10 * m.x);
     float up = 0.0; for (int i = 0; i < 3; i++) { float e = i == 0 ? 1.0 : i == 1 ? 0.80 : 0.62; up = max(up, 1.0 - smoothstep(0.004, 0.02, abs(k - e))); }
     col = mix(wall, top, up) * light; a = smoothstep(0.02, 0.22, k) * (1.0 - 0.30 * up) * uScapeHow[gScape].w;
-  } else if (kind == ${K.Salzebene}) {
-    vec2 f = floes(p * 13.0 + dice_ * 11.0); float line = 1.0 - smoothstep(0.03, 0.03 + max(0.05, 26.0 * soft), f.x);
-    col = vec3(0.95, 0.94, 0.915) * (0.98 + 0.03 * n.x + 0.03 * f.y) * mix(1.0, 0.84, line * smoothstep(0.06, 0.02, soft)); col = mix(col, vec3(0.70, 0.85, 0.90), 0.7 * smoothstep(0.12, 0.42, n.y + 0.2 * n.z)); a = 0.95 * s.y;
+  } else if (kind == ${K.Salzebene}) { a = 0.0; // Die Farbe malt die Salzpfanne selbst, hier wird nur der Boden eben
   } else if (kind == ${K.Felsbogen}) {
     vec3 sand = vec3(0.80, 0.60, 0.42) * (1.0 + 0.06 * m.x), rock = mix(vec3(0.64, 0.40, 0.28), vec3(0.79, 0.55, 0.40), 0.5 + 0.5 * sin(h * 40.0 + n.x * 3.0));
     col = mix(sand, rock, smoothstep(0.1, 0.5, w)) * light; a *= mix(0.40, 1.0, smoothstep(0.05, 0.3, w));
