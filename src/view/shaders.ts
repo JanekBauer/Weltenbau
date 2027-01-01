@@ -98,7 +98,7 @@ export const lakeFrag = `${HEAD}
 in vec4 vSide; out vec4 o;
 void main() {
   vec2 half_ = abs(vSide.zw), at = vSide.xy * (half_ + ${LAKE_REACH.toFixed(1)}); float far = length(at / half_);
-  if (vSide.w < 0.0) { o = vec4(0.5 + (half_.y - length(vec2(max(abs(at.x) - half_.x + half_.y, 0.0), at.y))) / ${(2 * LAKE_REACH).toFixed(1)}, 0.0, 0.0, 0.0); return; }
+  if (vSide.w < 0.0) { float in_ = 0.5 + (half_.y - length(vec2(max(abs(at.x) - half_.x + half_.y, 0.0), at.y))) / ${(2 * LAKE_REACH).toFixed(1)}; o = vSide.z < 0.0 ? vec4(0.0, in_, 0.0, 0.0) : vec4(in_, 0.0, 0.0, 0.0); return; }
   float bank = 0.5 + (1.0 - far) * length(at) / max(far, 0.02) / ${(2 * LAKE_REACH).toFixed(1)};
   o = vSide.z < 0.0 ? vec4(0.0, bank, 0.0, 0.0) : vec4(bank, 0.0, 0.0, 0.0);
 }`;
@@ -251,18 +251,18 @@ float ground(vec3 d) {
   }
   gRidge = s;
 #ifdef RELIEF
-  // Im Relief sieht man Berge von der Seite. Zwei Netze aus Graten kreuzen sich, an den Kreuzungen stehen Gipfel, dazwischen liegen Täler.
+  // Im Relief sieht man Berge von der Seite. Breite Rücken tragen die Höhe, feine Grate gliedern nur ihre Flanken, sonst wirken sie zerklüftet. Zwei Netze aus Graten kreuzen sich, an den Kreuzungen stehen Gipfel, dazwischen liegen Täler.
   // Was feiner ist als das Gitter an dieser Stelle, fällt weg. Sonst träfe es bei jeder Bewegung andere Punkte, und die Berge flackern.
   float g = 1.15 / uCell, wide_ = 1.0 - smoothstep(0.16, 0.42, g / gScale), fine_ = 1.0 - smoothstep(0.20, 0.50, g * 2.3 / gScale), high = smoothstep(650.0, 1900.0, above) * wide_ * calm;
   if (high > 0.0) {
     vec3 at = TURN * d;
     // Grate sind oben so rund, wie das Gitter sie zeichnen kann
     float e1 = 0.01 + 0.35 * g / gScale, e2 = 0.01 + 0.5 * g / gScale;
-    vec4 v = noise(at * g + 11.0); vec2 r = 1.0 - min(sqrt(v.xy * v.xy + e1 * e1) * 2.3, 1.0);
+    vec4 v = noise(at * g + 11.0); vec2 r = 1.0 - min(sqrt(v.xy * v.xy + e1 * e1 + 0.0016) * 1.7, 1.0);
     float big = max(r.x, r.y) * 0.62 + r.x * r.y * 0.58, fine = 0.42;
-    if (fine_ > 0.0) { vec4 w = noise(TURN * (at + v.yzw * 0.10 / g) * g * 2.3 + 5.0); vec2 t = 1.0 - min(sqrt(w.xy * w.xy + e2 * e2) * 2.2, 1.0); fine = mix(fine, max(t.x, t.y) * 0.55 + t.x * t.y * 0.6, fine_); }
-    float peak = big * 0.75 + fine * (0.25 + 0.55 * big);
-    h += high * min(above, 3800.0) * (0.86 * peak - 0.44) * uDetail; gRidge += high * (peak - 0.5);
+    if (fine_ > 0.0) { vec4 w = noise(TURN * (at + v.yzw * 0.10 / g) * g * 2.3 + 5.0); vec2 t = 1.0 - min(sqrt(w.xy * w.xy + e2 * e2 + 0.0016) * 1.8, 1.0); fine = mix(fine, max(t.x, t.y) * 0.55 + t.x * t.y * 0.6, fine_); }
+    float peak = big * 0.85 + fine * (0.10 + 0.22 * big);
+    h += high * min(above, 3800.0) * (0.62 * peak - 0.34) * uDetail; gRidge += high * (peak - 0.5);
   }
 #endif
   gRidge *= calm;
@@ -573,12 +573,18 @@ void main() {
           float monsoon = smoothstep(17.0, 23.0, mean) * smoothstep(0.25, 0.55, air.b) * smoothstep(0.36, 0.50, light) * uSeason.z;
           lay = mix(lay, summer > 0.0 ? lay * vec3(0.72, 1.02, 0.66) : lay * vec3(1.12, 1.0, 0.86), monsoon * 0.75 * abs(summer));
         }
-        if (pan > -8.0) {
-          // Salzpfanne: heller Saum, weiße Kruste mit Rissen, in der Mitte ein flacher Rest Lauge
-          float crust = smoothstep(-2.0, 3.0, pan), near_ = smoothstep(2500.0, 6000.0, gScale); vec4 g4 = noise(TURN * d * 1500.0 + 5.0);
-          vec3 salt = mix(vec3(0.95, 0.935, 0.90), vec3(0.70, 0.85, 0.84), 0.75 * smoothstep(10.0, 20.0, pan + 7.0 * g2.y)) * (1.0 + 0.05 * g2.x);
-          salt *= 1.0 - near_ * 0.16 * smoothstep(0.07, 0.0, min(abs(g4.x), abs(g4.y)));
-          lay = mix(lay * (1.0 + 0.10 * smoothstep(-8.0, -1.0, pan)), salt, crust * 0.92);
+        // Ein Wunder Salzebene ist dieselbe Landschaft, nur viel weiter
+        if (uScapes > 0) pan = max(pan, saltAt(d));
+        if (pan > -12.0) {
+          // Salzebene. Außen alte Uferlinien aus Ton, dann Kruste mit Graten, wo die Platten gegeneinanderdrücken, in der Mitte Lauge mit einem Saum rosa Algen.
+          float crust = smoothstep(-1.0, 2.5, pan + 2.0 * g2.x), near_ = smoothstep(2500.0, 6000.0, gScale), mid_ = smoothstep(1000.0, 2200.0, gScale);
+          vec4 g4 = noise(TURN * d * 1500.0 + 5.0), g5 = noise(TURN * d * 420.0 + g4.yzw * 0.16 + 2.0);
+          float rings = 0.5 + 0.5 * sin(pan * 1.9 + 2.0 * g5.x), wet_ = pan + 9.0 * g5.y + 5.0 * g2.y;
+          vec3 clay = mix(lay, vec3(0.80, 0.72, 0.58) * (0.93 + 0.11 * rings * mid_), 0.85 * smoothstep(-9.0, -3.0, pan + 3.0 * g5.z));
+          vec3 salt = mix(vec3(0.90, 0.87, 0.80), vec3(0.97, 0.965, 0.95), smoothstep(0.0, 9.0, pan + 4.0 * g5.x)) * (1.0 + 0.04 * g2.x);
+          salt *= 1.0 - mid_ * 0.11 * smoothstep(0.09, 0.0, min(abs(g5.x), abs(g5.z))) - near_ * 0.10 * smoothstep(0.07, 0.0, min(abs(g4.x), abs(g4.y)));
+          salt = mix(salt, vec3(0.90, 0.74, 0.70), 0.55 * smoothstep(12.0, 15.0, wet_)); salt = mix(salt, mix(vec3(0.66, 0.83, 0.83), vec3(0.44, 0.69, 0.74), smoothstep(19.0, 30.0, wet_)), smoothstep(15.5, 17.5, wet_));
+          lay = mix(clay, salt, crust * 0.96);
         }
         if (uFields > 0.0 && gScale > 1300.0 && above > 0.0) {
           // Felder rund um die Städte: Flure aus schmalen Schlägen, jede Flur anders gedreht, dazwischen Hecken
@@ -975,9 +981,6 @@ export const screenFrag = screenCode(false);
 /** Dieselbe Karte, Bildpunkt für Bildpunkt auf dem angehobenen Gelände */
 export const reliefFrag = screenCode(true);
 
-/** Hinter der Bildmitte wird weniger überhöht, sonst stünden am Horizont übergroße Zacken. Wie `Camera.lower`. */
-export const LOWER = '(1.0 - 0.6 * smoothstep(0.25, 1.0, dot(d - uSun, uBeyond)))';
-
 /**
  * Relief: Ein Fächer vor dem Auge wird angehoben. Seine Reihen stehen nah dicht und fern weit, im Bild also überall gleich eng.
  * `uFan` = Augenhöhe, nächste und fernste Reihe, halbe Breite je Entfernung.
@@ -986,7 +989,7 @@ export const reliefVert = `${HEAD}
 #define RELIEF
 in vec3 position;
 uniform samplerCube uHeight; uniform sampler3D uNoise; uniform float uMesh, uSea, uDetail, uCell, uLift, uFocal, uNear, uFar;
-uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp, uSun, uBeyond; uniform vec2 uView, uMid; uniform vec4 uFan;
+uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp, uSun; uniform vec2 uView, uMid; uniform vec4 uFan;
 out vec3 vWorld;
 invariant gl_Position;
 ${GROUND}
@@ -995,7 +998,7 @@ void main() {
   gScale = uMesh / max(2.0 * wide, (a - b) / (g * g));
   float far = length(vec2(x, y));
   vec3 d = normalize(cos(far) * uFoot + sin(far) * (x * uRight + y * uAhead) / max(far, 1e-6));
-  vWorld = d * (1.0 + max(ground(d), uSea) * uLift * ${LOWER});
+  vWorld = d * (1.0 + max(ground(d), uSea) * uLift);
   vec3 v = vWorld - uEye;
   float z = dot(v, uLook);
   gl_Position = vec4((uMid.x * 2.0 / uView.x - 1.0) * z + uFocal * dot(v, uRight) * 2.0 / uView.x, (1.0 - uMid.y * 2.0 / uView.y) * z + uFocal * dot(v, uUp) * 2.0 / uView.y,
