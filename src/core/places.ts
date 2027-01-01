@@ -8,7 +8,7 @@ import { Reef } from './fish';
 import { RISE, peaksOf } from './peaks';
 import { RIVER } from './rivers';
 import { shoreOf } from './shown';
-import { strandsOf, unbend } from './strands';
+import { seenAt, strandsOf } from './strands';
 import { basins, offshore } from './seas';
 import { findShapes } from './shapes';
 import { RADIUS_KM, type Sphere } from './sphere';
@@ -69,7 +69,7 @@ export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): P
     return p;
   };
   /** Wo die Karte die Mitte einer Zelle zeigt */
-  const seen = (c: number) => unbend(S.at(c), Math.sqrt((4 * Math.PI) / n)), isPool = (p: Place) => p.kind === PlaceKind.See && H[p.cell] > sea && N.rivers.pool[p.cell] > 0;
+  const seen = (c: number) => seenAt(S.at(c), Math.sqrt((4 * Math.PI) / n)), isPool = (p: Place) => p.kind === PlaceKind.See && H[p.cell] > sea && N.rivers.pool[p.cell] > 0;
   /** Zusammenhängende Stücke aller Zellen, für die `key` dieselbe Zahl ab 0 liefert */
   const parts = (key: (c: number) => number): number[][] => {
     const seen = new Uint8Array(n), out: number[][] = [];

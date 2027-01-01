@@ -7,7 +7,7 @@
 import { mulberry32 } from './random';
 import { RIVER, type Rivers } from './rivers';
 import { RADIUS_KM, type Sphere } from './sphere';
-import { add, clamp, norm, scale, smooth, type Vec3 } from './vec';
+import { add, clamp, dot, eastNorth, norm, scale, smooth, sub, type Vec3 } from './vec';
 
 /** Würfel der Zufallswerte mit 64 Stufen je Kante, den auch der Shader benutzt */
 export const NOISE_SIZE = 64;
@@ -44,6 +44,34 @@ export function unbend(to: Vec3, cell: number, from: Vec3 = to): Vec3 {
     if (miss < least) { least = miss; best = d; }
     if (miss < 0.01 * cell) break;
     d = norm([d[0] + 0.75 * x, d[1] + 0.75 * y, d[2] + 0.75 * z]);
+  }
+  return best;
+}
+/** Wie `unbend`, sucht aber auch dort weiter, wo sich die Verbiegung überschlägt: Ein Urbild gibt es immer, nur läuft die einfache Suche
+ *  manchmal daran vorbei. Dann sucht ein Newton-Verfahren von Stellen rund um das Ziel aus. Für einzelne Punkte wie die Mitte eines Sees;
+ *  Linien nehmen `unbend`, sonst springen sie. */
+export function seenAt(to: Vec3, cell: number): Vec3 {
+  const off = (d: Vec3): Vec3 => { const b = bend(d, cell); return [b[0] - to[0], b[1] - to[1], b[2] - to[2]]; };
+  let best = unbend(to, cell), least = Math.hypot(...off(best));
+  const [e, n] = eastNorth(to), h = 1e-3 * cell;
+  for (let s = 0; s < 49 && least >= 0.02 * cell; s++) {
+    // Startpunkte auf Ringen um das Ziel, von innen nach außen
+    const ring = s && 1 + ((s - 1) >> 3), turnBy = ((s - 1) & 7) * (Math.PI / 4) + ring * 0.4, r = ring * 0.3 * cell;
+    let d = norm(add(to, add(scale(e, r * Math.cos(turnBy)), scale(n, r * Math.sin(turnBy))))), f = off(d);
+    for (let i = 0; i < 12; i++) {
+      const miss = Math.hypot(...f);
+      if (miss < least) { least = miss; best = d; }
+      if (miss < 0.01 * cell) break;
+      const [x, y] = eastNorth(d), u = scale(sub(off(norm(add(d, scale(x, h)))), f), 1 / h), v = scale(sub(off(norm(add(d, scale(y, h)))), f), 1 / h);
+      const uu = dot(u, u), uv = dot(u, v), vv = dot(v, v), det = uu * vv - uv * uv;
+      if (!(Math.abs(det) > 1e-9)) break;
+      let a = (uv * dot(v, f) - vv * dot(u, f)) / det, b = (uv * dot(u, f) - uu * dot(v, f)) / det;
+      // Kein Schritt weiter als eine Drittelzelle, sonst schießt er über die Falte hinaus
+      const long = Math.hypot(a, b) / (0.33 * cell);
+      if (long > 1) { a /= long; b /= long; }
+      d = norm(add(d, add(scale(x, a), scale(y, b))));
+      f = off(d);
+    }
   }
   return best;
 }

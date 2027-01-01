@@ -4,9 +4,9 @@ import { buildNature } from '../src/core/nature';
 import { PlaceKind as K, findPlaces } from '../src/core/places';
 import { lakeNear, patchOf, shownCell } from '../src/core/shown';
 import { RADIUS_KM, buildSphere } from '../src/core/sphere';
-import { unbend } from '../src/core/strands';
+import { bend, seenAt, unbend } from '../src/core/strands';
 import { createWorld, driftStep } from '../src/core/tectonics';
-import { dot, norm, type Vec3 } from '../src/core/vec';
+import { dot, norm, sub, type Vec3 } from '../src/core/vec';
 
 const S = buildSphere(12000), W = createWorld(S, 'Test', 'rim2', { layout: 'erde', land: 0.32, plates: 12, mountains: 1, prehistory: 0 });
 for (let i = 0; i < 24; i++) driftStep(S, W);
@@ -17,6 +17,11 @@ describe('Was die Karte an einer Stelle zeigt', () => {
     let hit = 0, all = 0;
     for (let c = 0; c < S.n; c += 11) if ([...S.nb.subarray(S.off[c], S.off[c + 1])].every((m) => H[m] > W.sea === H[c] > W.sea)) { all++; if (shownCell(S, H, W.sea, unbend(S.at(c), cell)) === c) hit++; }
     expect(hit / all).toBeGreaterThan(0.93);
+  });
+  it('findet die gezeichnete Stelle jeder Zelle, auch wo sich die Verbiegung überschlägt', () => {
+    let worst = 0;
+    for (let c = 0; c < S.n; c++) worst = Math.max(worst, Math.hypot(...sub(bend(seenAt(S.at(c), cell), cell), S.at(c))) / cell);
+    expect(worst).toBeLessThan(0.05);
   });
   it('lässt eine Zelle gelten, die schon feststeht', () => { for (let c = 0; c < S.n; c += 97) expect(shownCell(S, H, W.sea, S.at(c))).toBe(c); });
   it('findet zusammenhängende Landschaft', () => {
