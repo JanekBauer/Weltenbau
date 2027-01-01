@@ -235,9 +235,9 @@ export class Overlay {
     g.globalAlpha = 1;
   }
   drawWind() {
-    const { cam, g } = this, S = this.s.sphere, k = this.s.nature?.climate, gap = 46;
+    const { cam, g } = this, S = this.s.sphere, k = this.s.nature?.climate, gap = 74;
     if (!k) return;
-    g.lineCap = g.lineJoin = 'round'; g.strokeStyle = 'rgba(20,48,63,.62)'; g.lineWidth = 1.5;
+    g.lineCap = g.lineJoin = 'round'; g.strokeStyle = 'rgba(20,48,63,.55)'; g.lineWidth = 1.5;
     for (let y = gap / 2; y < cam.h; y += gap) for (let x = gap / 2; x < cam.w; x += gap) {
       const d = cam.toDir(x, y);
       if (!d) continue;

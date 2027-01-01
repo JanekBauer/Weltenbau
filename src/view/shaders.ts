@@ -633,7 +633,7 @@ void main() {
         lay = mix(uSoil[i], uSoil[i + 1], clamp(s - float(i), 0.0, 1.0));
       }
     }
-    if (above <= 0.0) lay = uLayer >= 3 ? col : mix(lay, vec3(0.62, 0.72, 0.78), uLayer == 2 ? 0.55 : 0.3);
+    if (above <= 0.0) lay = uLayer >= 3 ? col : mix(lay, vec3(0.62, 0.72, 0.78), uLayer == 2 ? 0.86 : 0.3);
     else lay *= relief;
     snow *= 1.0 - uLayerMix * (uLayer == 4 || (uLayer >= 3 && above <= 0.0) ? 0.0 : 1.0);
     col = mix(col, lay, uLayerMix);
