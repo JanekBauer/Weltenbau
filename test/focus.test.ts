@@ -6,7 +6,8 @@ import { MINI_W, paintFine } from '../src/core/preview';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
 import { SIGNS, band, cellsOf, entryOf, isSign, nearest } from '../src/ui/focus';
-import { legend, type Layer, type LegendActions } from '../src/ui/layers';
+import { SOIL_GROUPS } from '../src/core/soils';
+import { GROUPS_FROM, legend, type Layer, type LegendActions } from '../src/ui/layers';
 import { SPANS, peakOf, slices } from '../src/ui/rocktexts';
 
 const S = buildSphere(8000), w = createWorld(S, 'W', 'legende', { layout: 'erde', land: 0.32, plates: 14, mountains: 1, prehistory: 0 });
@@ -17,7 +18,7 @@ const N = buildNature(S, { cells: S.n, seed: w.seed, f: w.f, sea: 0, params: w.c
 let ids: string[] = [];
 beforeAll(() => {
   const pen: unknown = new Proxy({}, { get: () => () => pen, set: () => true });
-  const make = (): unknown => ({ style: {}, setAttribute(k: string, v: string) { if (k === 'data-mark') ids.push(v); }, append() {}, addEventListener() {}, replaceChildren() {}, after() {}, prepend() {}, getContext: () => pen });
+  const make = (): unknown => ({ style: {}, setAttribute(k: string, v: string) { if (k === 'data-mark') ids.push(v); }, classList: { add() {} }, append() {}, addEventListener() {}, replaceChildren() {}, after() {}, prepend() {}, getContext: () => pen });
   (globalThis as Record<string, unknown>).document = { createElement: make, createElementNS: make };
 });
 const act = { open() {}, look() {}, mark() {} } as unknown as LegendActions;
@@ -37,6 +38,10 @@ it('Ein Klick auf die Steilküste trifft genau die Steilküsten', () => {
   expect(cells.some((x) => x === 1)).toBe(true);
   for (let c = 0; c < S.n; c++) expect(cells[c] === 1).toBe(w.f.height[c] > 0 && kind[c] === 1);
   expect(Object.values(Coast)).toContain(1);
+});
+it('Eine Gruppe von Böden hebt alle ihre Böden hervor, zusammen fassen die Gruppen das ganze Land', () => {
+  const list = SOIL_GROUPS.map((_, i) => cellsOf(s, undefined, { layer: 'bodenart', id: GROUPS_FROM + i })!), of = entryOf(s, undefined, 'bodenart')!;
+  for (let c = 0; c < S.n; c++) { expect(list.reduce((a, l) => a + l[c], 0)).toBe(w.f.height[c] > 0 ? 1 : 0); if (of(c) === 0) expect(list[0][c]).toBe(1); }
 });
 it('Zeichen haben keine Flächen', () => {
   expect(isSign({ layer: 'wunder', id: 0 })).toBe(true); expect(isSign({ layer: 'boden', id: SIGNS })).toBe(true); expect(isSign({ layer: 'boden', id: 2 })).toBe(false); expect(isSign({ layer: 'reiche', id: 150 })).toBe(false);

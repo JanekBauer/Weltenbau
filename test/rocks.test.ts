@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { buildNature } from '../src/core/nature';
+import { patchesOf } from '../src/core/patches';
 import { buildSphere } from '../src/core/sphere';
 import { createWorld, driftStep } from '../src/core/tectonics';
 import { crustKm, rockShare, rockText, slices, ROCK_COLORS, ROCK_TEXTS } from '../src/ui/rocktexts';
@@ -19,6 +20,13 @@ it('Gesteine sind ähnlich verteilt wie auf der Erde', () => {
   expect(p(Rock.Schild, Rock.Schiefer)).toBeGreaterThan(0.09); expect(p(Rock.Schild, Rock.Schiefer)).toBeLessThan(0.21);
   expect(p(Rock.Granit)).toBeGreaterThan(0.03); expect(p(Rock.Granit)).toBeLessThan(0.13);
   expect(p(Rock.Vulkan)).toBeGreaterThan(0.03); expect(p(Rock.Vulkan)).toBeLessThan(0.145); // im Mittel aus 48 Welten 0,133
+});
+it('Gesteine bilden Flächen statt Splitter', () => {
+  const T = buildSphere(20000), W = createWorld(T, 'P', 'fleck', { layout: 'erde', land: 0.32, plates: 14, mountains: 1, prehistory: 0 }); for (let i = 0; i < 10; i++) driftStep(T, W);
+  const N = buildNature(T, { cells: T.n, seed: 'fleck', f: W.f, sea: 0, params: W.climate }), { of, size } = patchesOf(T, N.land.rock); let land = 0, lone = 0;
+  // Einzelne Zellen bleiben nur Vulkane, Salzseen und kleine Inseln
+  of.forEach((p, c) => { if (p < 0) return; land++; let edge = N.land.volcano[c] > 0 || N.rivers.lake[c] === 3; for (let q = T.off[c]; q < T.off[c + 1]; q++) { const m = T.nb[q]; if (of[m] < 0 || N.land.volcano[m]) edge = true; } if (size[p] === 1 && !edge) lone++; });
+  expect(lone / land).toBeLessThan(0.002);
 });
 it('Texte und Querschnitt passen zum Ort', () => {
   const W = createWorld(S, 'P', 'schnitt', { layout: 'erde', land: 0.32, plates: 14, mountains: 1, prehistory: 0 }); for (let i = 0; i < 20; i++) driftStep(S, W);
