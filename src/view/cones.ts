@@ -7,9 +7,9 @@ export interface Vent { at: Vec3; /** Feste Zahl von 0 bis 1 */ dice: number; li
 /** So viele Vulkane kennt der Shader zugleich, die nächsten zur Bildmitte zuerst */
 export const CONES = 48;
 /** Je Bauart (Schild, Kegel, eingestürzt): halbe Breite in km und Höhe gegenüber dem Kegel. Echte Maße: Mauna Loa misst rund 50 km zur Küste, Fuji und Ätna 15 bis 22 km, große Calderen mit Rand 30 km. */
-const WIDE = [46, 20, 30], HIGH = [0.6, 1, 0.5];
+const WIDE = [46, 23, 30], HIGH = [0.6, 1, 0.5];
 /** Höhe eines Kegels über seinem Sockel in m. Der Sockel steckt schon in der Höhe der Zelle. */
-const TALL = 1350;
+const TALL = 1700;
 /** Nicht jeder tätige Vulkan bricht gerade aus: 0 ruht, 0.5 dampft, 1 raucht kräftig */
 export const plume = (dice: number) => { const r = (dice * 7.31) % 1; return r < 0.42 ? 0 : r < 0.76 ? 0.5 : 1; };
 
@@ -53,6 +53,6 @@ vec4 coneAt(vec3 d) {
   vec3 way = o / max(length(o), 1e-7); vec4 a = noise(way * 1.7 + how.w * 40.0 + q * 0.5), b = noise(way * 4.3 + how.w * 90.0 + q * 0.9);
   float hole = (how.y > 1.5 ? 0.40 : how.y > 0.5 ? 0.13 : 0.12) * (1.0 + 0.35 * a.x), brim = 1.0 + 0.22 * a.y + 0.10 * b.y, foot = 1.0 - 0.22 * (0.5 + a.z), t = clamp((q - hole) / max(foot - hole, 0.1), 0.0, 1.0), h;
   if (q < hole) { float in_ = 1.0 - (q / hole) * (q / hole); h = brim - (how.y > 1.5 ? 0.62 : 0.30) * smoothstep(0.0, 0.8, in_); return vec4(h * how.x, 1.0, in_, 1.0); }
-  h = brim * pow(1.0 - t, how.y > 0.5 ? 1.7 : 1.25) - (0.34 * abs(a.w) + 0.24 * abs(b.x)) * sin(3.1416 * pow(t, 0.8)) * 0.55 * smoothstep(5.0, 16.0, c.w * gScale);
+  h = brim * pow(1.0 - t, how.y > 0.5 ? 1.7 : 1.25) - (0.34 * abs(a.w) + 0.24 * abs(b.x)) * sin(3.1416 * pow(t, 0.8)) * 0.34 * smoothstep(5.0, 16.0, c.w * gScale);
   return vec4(max(h, 0.0) * how.x, 1.0 - smoothstep(0.55, 1.0, t + 0.35 * b.z), 0.0, 1.0 - t);
 }`;

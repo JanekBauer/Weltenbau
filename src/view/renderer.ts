@@ -35,6 +35,8 @@ export function plateColor(id: number): [number, number, number] {
   return [f(0), f(8), f(4)];
 }
 
+/** So hoch ist ein gezeichneter Baum im Relief höchstens, sonst überragt der Wald von weitem die Vulkane */
+const TREE_KM = 15;
 /**
  * Zeichnet Karte und Globus aus denselben Daten: Das Zellnetz wird auf einen Würfel gemalt,
  * danach berechnet jeder Bildpunkt selbst, auf welche Richtung der Kugel er blickt.
@@ -480,7 +482,7 @@ export class WorldRenderer {
       half = Math.max(half, Math.cos(lat) * Math.acos(Math.max(-1, Math.min(1, (Math.cos(reach) - Math.sin(lat) * Math.sin(c.lat)) / (Math.cos(lat) * Math.cos(c.lat) + 1e-9)))));
     }
     const across = Math.ceil((2.06 * half) / step) + 4;
-    Object.assign(u, { uGlyphStep: step, uTall: step * Math.min(1, (c.scale - 1000) / 800), uReach: reach, uFirst: top, uAcross: across, uLon: c.lon });
+    Object.assign(u, { uGlyphStep: step, uTall: Math.min(step, TREE_KM / RADIUS_KM), uReach: reach, uFirst: top, uAcross: across, uLon: c.lon });
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     this.woods.prog.use(u); kit.repeat(this.woods.card, Math.max(0, rows * across));
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);

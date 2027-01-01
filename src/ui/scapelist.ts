@@ -34,8 +34,8 @@ export function scapesOf(s: Session): Scape[] {
     const far = (b: Vec3) => Math.acos(Math.min(1, dot(at, b))) * 6371;
     for (const f of vents) room = Math.min(room, far(f.at) - coneWide(f));
     for (const o of all) if (o !== v) room = Math.min(room, 0.5 * far(S.at(o.cell)));
-    // Die Seite nennt die Fläche der Salzebene, so groß ist sie auch gezeichnet (rund 55 % ihres Kreises)
-    return { kind: v.kind, at, way: norm(way), dice, room, km: v.kind === K.Salzebene ? Math.max(24, Math.sqrt(v.size / 0.55 / Math.PI)) : undefined };
+    // Die Seite nennt die Fläche der Salzebene, so groß ist sie auch gezeichnet (rund ein Drittel ihres Kreises)
+    return { kind: v.kind, at, way: norm(way), dice, room, km: v.kind === K.Salzebene ? Math.max(24, Math.sqrt(v.size / 0.34 / Math.PI)) : undefined };
   });
   made.set(all, list);
   return list;
