@@ -160,7 +160,7 @@ const wheel = choice<WheelMode>('Mausrad oder Touchpad', [['auto', 'Automatisch'
 const item = (text: string, on: () => void) => h('button', { type: 'button', onclick: () => { toggleMenu(false); on(); } }, text);
 const nameRow = h('label', { class: 'worldname' }, h('span', {}, 'Name der Welt'));
 const look = h('select', { id: 'kartenstil', onchange: () => { setStyle(+look.value); setting('stil', STYLES[+look.value].key); } }, ...STYLES.map((x, i) => h('option', { value: i }, x.name)));
-const drawnOn = h('input', { type: 'checkbox', checked: setting('zeichen') !== 'aus', onchange: () => { setting('zeichen', drawnOn.checked ? 'an' : 'aus'); view.glyphs = storyMap.models = drawnOn.checked; redraw(); } }), drawn = h('div', { class: 'skies', hidden: true }, h('label', { class: 'check' }, drawnOn, h('span', {}, 'Bäume, Berge, Städte und Schiffe zeichnen')));
+const drawnOn = h('input', { type: 'checkbox', checked: setting('zeichen') !== 'aus', onchange: () => { setting('zeichen', drawnOn.checked ? 'an' : 'aus'); view.glyphs = storyMap.models = drawnOn.checked; redraw(); } }), drawn = h('div', { class: 'skies' }, h('label', { class: 'check' }, drawnOn, h('span', {}, 'Bäume, Berge, Städte und Schiffe zeichnen')));
 const cloudy = h('input', { type: 'checkbox', checked: setting('wolken') !== 'aus', onchange: () => { setting('wolken', cloudy.checked ? 'an' : 'aus'); redraw(); } }), hours = choice<'0' | '1' | '2'>('Sonne über dem Globus', [['0', 'Tag'], ['1', 'Abend'], ['2', 'Nacht']], '0', (v) => setHour(+v));
 const skies = h('div', { class: 'skies', hidden: true }, h('label', { class: 'check' }, cloudy, h('span', {}, 'Wolken zeigen')), hours.el);
 /** Untermenü. Es ist immer höchstens eines offen. */
@@ -732,8 +732,8 @@ function goHome() {
 }
 /** Noch einmal auf denselben Bereich getippt, schließt ihn. */
 function pickArea(id: string) { if (id === st.area && st.open && !(phone.matches && st.panel)) { st.open = false; setTool('ansehen'); } else openArea(id); }
-function setStyle(i: number) { view.style = storyMap.style = i; look.value = String(i); skies.hidden = STYLES[i].key !== 'satellit'; drawn.hidden = !STYLES[i].drawn && cam.mode !== 'relief'; view.glyphs = storyMap.models = drawnOn.checked; redraw(); }
-function setMode(m: Mode) { glide = null; cam.setMode(m); setting('ansicht', m); swivel.hidden = m !== 'relief'; drawn.hidden = !STYLES[view.style].drawn && m !== 'relief'; refresh(); }
+function setStyle(i: number) { view.style = storyMap.style = i; look.value = String(i); skies.hidden = STYLES[i].key !== 'satellit'; drawn.hidden = i > 0 && !STYLES[i].drawn && cam.mode !== 'relief'; view.glyphs = storyMap.models = drawnOn.checked; redraw(); }
+function setMode(m: Mode) { glide = null; cam.setMode(m); setting('ansicht', m); swivel.hidden = m !== 'relief'; drawn.hidden = view.style > 0 && !STYLES[view.style].drawn && m !== 'relief'; refresh(); }
 let otherKm = 160;
 function setTool(t: Tool) {
   if (stroke) { stroke = null; s.endStory(); s.endEdit(); }

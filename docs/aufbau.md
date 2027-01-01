@@ -108,6 +108,8 @@ Von Hand eingesetzte Platten (`plates.ts`) sind danach Platten wie alle anderen.
 
 Jede Zelle merkt sich, welcher Vorgang sie zuletzt geformt hat (`cause`, `causeT`, `causeBy`). Daraus schreibt `ui/describe.ts` die Antwort auf „Warum ist das hier so?“.
 
+Im Atlas-Stil stehen in der Ansicht Landschaft farbige Zeichen je Landschaft (`glyphVert`, Bogen aus `view/glyphs.ts` mit Mipmaps): Nadelbäume, Laubbäume, Urwald mit Palmen, Akazien, Dünen, Schilf, Grasbüschel. Berge zeigt dort die Schattierung. Abschaltbar mit demselben Haken wie auf den alten Karten.
+
 ## Klima
 
 Das Klima folgt ganz aus Gelände, Meeresspiegel und zwei Reglern (`World.climate`). Gespeichert werden nur die Regler, der Rest wird nach jeder Änderung neu gerechnet.

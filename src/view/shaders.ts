@@ -1056,14 +1056,16 @@ export const PLACE = `// Es braucht nur die Reihen und Spalten im Blick und nich
 export const glyphVert = `${HEAD}
 in vec3 position;
 uniform samplerCube uHeight, uPlate, uLake, uPaint; uniform sampler3D uNoise;
-uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintMix, uPaintKin, uPaintTint; uniform vec2 uRoll; uniform int uGlobe, uFirst, uAcross; uniform vec2 uCenter, uSize;
-out vec2 vUv; flat out vec4 vOwn; flat out float vLeaf; out float vShow;
+uniform float uScale, uLon, uLat, uKx, uSea, uDetail, uCell, uGlyphStep, uPaintMix, uPaintKin, uPaintTint; uniform vec2 uRoll; uniform int uGlobe, uFirst, uAcross, uStyle; uniform vec2 uCenter, uSize;
+out vec2 vUv; flat out vec4 vOwn; flat out float vLeaf; flat out int vKind; out float vShow; out vec2 vCard;
 const float PI = 3.14159265;
 ${GROUND}
 // Gut gemischte Zufallszahl. Bloßes Malnehmen ließe die Bäume in schrägen Reihen stehen.
 float lot(uint u, uint k) { u = (u ^ 61u) * k; u = (u ^ (u >> 15)) * 2246822519u; u = (u ^ (u >> 13)) * 3266489917u; u ^= u >> 16; return float(u >> 8) / 16777216.0; }
 void main() {
-  gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vUv = vec2(0.0); vOwn = vec4(0.0); vShow = 0.0; vLeaf = 0.0;
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vUv = vec2(0.0); vOwn = vec4(0.0); vShow = 0.0; vLeaf = 0.0; vKind = 0; vCard = position.xy;
+  // Im Atlas stehen nur die Zeichen der Landschaften, farbig. Berge zeigt dort schon die Schattierung, das Meer bleibt leer.
+  bool plain = uStyle == 0;
   ${PLACE}
   gScale = uScale;
   float r2 = lot(u, 1597334677u), r3 = lot(u, 3812015801u);
@@ -1085,6 +1087,7 @@ void main() {
   vec3 e = normalize(vec3(d.z, 0.0, -d.x) + vec3(1e-6, 0.0, 0.0)), n = cross(d, e), w = warp(d);
   float h = texture(uHeight, w).r, above = h - uSea * 0.001;
   if (above < 0.01) {
+    if (plain) return;
     // Auf hoher See: Wellen und ab und zu ein Schiff oder ein Ungeheuer. Vor Küsten und im Eis bleibt das Meer leer.
     uint v = u * 2246822519u; v = (v ^ (v >> 15)) * 3266489917u; v ^= v >> 13; float r4 = float(v >> 8) / 16777216.0; bool big = r4 < 0.0045;
     if (above > -0.25 || abs(lat) > 1.05 || (!big && r4 > 0.055)) return;
@@ -1097,16 +1100,19 @@ void main() {
   float hi = h, lo = h; for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472, q = texture(uHeight, w + (cos(a) * e + sin(a) * n) * uCell * 1.1).r; hi = max(hi, q); lo = min(lo, max(q, uSea * 0.001)); }
   float rough = hi - lo; int kind = int(texture(uPlate, w).b * 255.0 + 0.5);
   float size = 1.0, row, col = floor(r2 * 8.0);
-  if ((above > 1.3 && rough > 0.75 && h > mix(lo, hi, 0.35)) || kind == 13) { row = 0.0; size = 1.05 + 0.75 * smoothstep(1.2, 4.2, above) + 0.45 * r2 * r2; if (r3 < 0.42) return; }
-  else if (rough > 0.42 && above > 0.35) { row = 1.0; size = 0.95 + 0.4 * r2; if (r3 < 0.55) return; }
+  vKind = kind;
+  if (plain && above > 3.0) return;
+  if (!plain && ((above > 1.3 && rough > 0.75 && h > mix(lo, hi, 0.35)) || kind == 13)) { row = 0.0; size = 1.05 + 0.75 * smoothstep(1.2, 4.2, above) + 0.45 * r2 * r2; if (r3 < 0.42) return; }
+  else if (!plain && rough > 0.42 && above > 0.35) { row = 1.0; size = 0.95 + 0.4 * r2; if (r3 < 0.55) return; }
   else if (kind == 10) { row = 2.0; size = 1.1; }
   else if (kind == 9) row = r3 < 0.5 ? 2.0 : 3.0;
   else if (kind == 8) row = 3.0;
   else if (kind == 2) row = 4.0;
   else if (kind == 3 || kind == 7) { row = 3.0; if (r3 < 0.55) return; }
   else if (kind == 4) { row = 5.0; col = 5.0 + floor(r2 * 3.0); if (r3 < 0.80) return; }
-  else if (kind == 5) { row = 5.0; col = floor(r2 * 3.0); if (r3 < 0.72) return; }
+  else if (kind == 5) { row = 5.0; col = floor(r2 * 3.0); if (plain) size = 1.35; if (r3 < (plain ? 0.62 : 0.72)) return; }
   else if (kind == 14) { row = 5.0; col = 3.0 + floor(r2 * 2.0); if (r3 < 0.4) return; }
+  else if (plain && (kind == 6 || kind == 15 || kind == 11)) { row = 8.0; size = 0.8; if (r3 < (kind == 15 ? 0.62 : 0.74)) return; }
   else return;
   // Der Fuß steht frei von Küste, Fluss und See
   if (texture(uHeight, warp(normalize(d - n * uGlyphStep * 0.3))).r * 1000.0 < uSea + 4.0 || texture(uHeight, warp(normalize(d + e * uGlyphStep * 0.45))).r * 1000.0 < uSea || texture(uHeight, warp(normalize(d - e * uGlyphStep * 0.45))).r * 1000.0 < uSea) return;
@@ -1116,20 +1122,34 @@ void main() {
   vOwn = texture(uPaint, w); if (uPaintKin > 0.0) vOwn.a = step(0.5, vOwn.a); vOwn.a *= uPaintMix * uPaintTint;
   // Wächst beim Hineinzoomen mit, bis die nächste, dichtere Verteilung übernimmt
   vLeaf = row == 2.0 || row == 4.0 ? 1.0 : row == 3.0 || (row > 4.5 && col > 2.5) ? 0.75 : 0.0;
-  float px = step_ * size * 1.25; vShow = smoothstep(0.0, 0.2, uDetail);
+  float px = step_ * size * (plain ? 1.1 : 1.25); vShow = smoothstep(0.0, 0.2, uDetail);
+  // Aus der Nähe zeichnet der Boden selbst Kronen und Dünen
+  if (plain) vShow *= 1.0 - smoothstep(2600.0, 5200.0, uScale);
   vUv = (vec2(col, row) + vec2(position.x * 0.5 + 0.5, 0.5 - position.y * 0.5)) / vec2(${GLYPH_COLS}.0, ${GLYPH_ROWS}.0);
   vec2 corner = at + vec2(position.x * 0.5, position.y * 0.5 + 0.40) * px;
   gl_Position = vec4(corner / uSize * 2.0 - 1.0, 0.0, 1.0);
 }`;
 export const glyphFrag = `${HEAD}
-in vec2 vUv; flat in vec4 vOwn; flat in float vLeaf; in float vShow; uniform sampler2D uSheet; uniform int uStyle; out vec4 o;
+in vec2 vUv; flat in vec4 vOwn; flat in float vLeaf; flat in int vKind; in float vShow; in vec2 vCard; uniform sampler2D uSheet; uniform int uStyle; out vec4 o;
 void main() {
   vec4 g = texture(uSheet, vUv); if (g.a < 0.02) discard;
+  // Die Karte ist ein Dreieck, größer als das Zeichen: Daneben stünden Stücke der Nachbarn auf dem Bogen
+  if (max(abs(vCard.x), abs(vCard.y)) > 1.0) discard;
+  float ink_ = clamp(g.r / max(g.a, 0.05) * 1.15, 0.0, 1.0), dark_ = clamp(g.g / max(g.a, 0.05) * 1.7, 0.0, 1.0);
+  if (uStyle == 0) {
+    // Jede Landschaft hat neben der Form auch ihren eigenen Ton
+    vec3 tone = vKind == 2 ? vec3(0.10, 0.44, 0.20) : vKind == 10 ? vec3(0.16, 0.34, 0.30) : vKind == 9 ? vec3(0.22, 0.43, 0.24) : vKind == 8 ? vec3(0.36, 0.56, 0.20)
+      : vKind == 3 || vKind == 7 ? vec3(0.47, 0.52, 0.20) : vKind == 4 ? vec3(0.55, 0.47, 0.13) : vKind == 5 ? vec3(0.66, 0.43, 0.16) : vKind == 14 ? vec3(0.22, 0.40, 0.38)
+      : vKind == 6 ? vec3(0.54, 0.45, 0.20) : vKind == 11 ? vec3(0.44, 0.42, 0.34) : vec3(0.34, 0.52, 0.18);
+    vec3 fill = mix(tone, vec3(1.0), 0.16) * (1.0 - 0.28 * dark_);
+    o = vec4(mix(fill, tone * 0.45, ink_), g.a * vShow * (vKind == 6 || vKind == 11 || vKind == 15 ? 0.6 : 0.88));
+    return;
+  }
   vec3 paper = uStyle == 1 ? vec3(0.925, 0.85, 0.68) : vec3(0.975, 0.972, 0.96), ink = uStyle == 1 ? vec3(0.25, 0.16, 0.09) : vec3(0.09);
   if (uStyle == 1) paper *= mix(vec3(1.0), vec3(0.80, 0.90, 0.68), max(vLeaf, 0.0));
   paper = mix(paper, paper * mix(vec3(1.0), vOwn.rgb, 0.62), vOwn.a);
-  vec3 col = mix(paper, uStyle == 1 ? paper * vec3(0.80, 0.72, 0.62) : paper * 0.80, clamp(g.g / max(g.a, 0.05) * 1.7, 0.0, 1.0));
-  o = vec4(mix(col, ink, clamp(g.r / max(g.a, 0.05) * 1.15, 0.0, 1.0) * 0.92), g.a * vShow);
+  vec3 col = mix(paper, uStyle == 1 ? paper * vec3(0.80, 0.72, 0.62) : paper * 0.80, dark_);
+  o = vec4(mix(col, ink, ink_ * 0.92), g.a * vShow);
 }`;
 export const copyFrag = `${HEAD}
 uniform sampler2D uSkin; uniform vec2 uSize; out vec4 o; void main() { o = vec4(texture(uSkin, gl_FragCoord.xy / uSize).rgb, 1.0); }`;
