@@ -127,11 +127,13 @@ describe('Plattentektonik', () => {
     expect(share(0, 500)).toBeGreaterThan(share(1000, 9000)); // Tiefland bleibt der größte Teil
   });
   it('hat nicht mehr Hochgebirge als die Erde: gut ein Prozent der Kugel liegt über 3000 m', () => {
-    let high = 0;
+    let high = 0, land = 0, sum = 0;
     const seeds = ['hoch1', 'hoch2', 'hoch3', 'hoch4'];
-    for (const seed of seeds) { const w = run(seed, 40, { ...params('pangaea'), land: 0.32, plates: 14 }); for (const h of w.f.height) if (h - w.sea > 3000) high++; }
+    for (const seed of seeds) { const w = run(seed, 40, { ...params('pangaea'), land: 0.32, plates: 14 }); for (const h of w.f.height) { if (h - w.sea > 3000) high++; if (h > 0) { land++; sum += h; } } }
     const share = high / S.n / seeds.length;
-    expect(share).toBeGreaterThan(0.005); expect(share).toBeLessThan(0.024);
+    expect(share).toBeGreaterThan(0.005); expect(share).toBeLessThan(0.016);
+    // Die Erde liegt ohne Antarktis im Mittel 670 m hoch
+    expect(sum / land).toBeGreaterThan(550); expect(sum / land).toBeLessThan(850);
   });
   it('hat im Schnitt 20 bis 25 Binnenmeere', () => {
     let sum = 0;
