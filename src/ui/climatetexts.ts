@@ -13,7 +13,7 @@ import { names as listed } from './storytext';
 
 const soils = new WeakMap<Nature, Uint8Array>();
 export function soilsOf(S: Sphere, w: World, N: Nature): Uint8Array { let s = soils.get(N); if (!s) soils.set(N, (s = buildSoils(S, w, N))); return s; }
-export const SOIL_COLORS = ['#9cc9dc', '#4b3a34', '#96683f', '#c9bfb4', '#b8472e', '#dd8a4b', '#a3372f', '#c4a566', '#efdca4', '#f4f1ea', '#5f8f56', '#3f5148', '#6b5b8c', '#8fb0b8', '#8fc2c9', '#8f8a84', '#ffffff'];
+export const SOIL_COLORS = ['#9cc9dc', '#4b3a34', '#96683f', '#b4b795', '#b8472e', '#dd8a4b', '#a3372f', '#c4a566', '#efdca4', '#f4f1ea', '#5f8f56', '#3f5148', '#6b5b8c', '#8fb0b8', '#8fc2c9', '#8f8a84', '#ffffff'];
 export const SOIL_TEXTS = ['',
   'Gräser sterben jedes Jahr ab und bilden eine dicke, dunkle Schicht aus Humus. Es ist der beste Ackerboden der Erde. In der Ukraine und in Nordamerika reicht er oft einen Meter tief.',
   'Laub verrottet jedes Jahr zu mildem Humus. Der Boden ist locker und trägt gute Ernten, wenn man ihn düngt. Er bedeckt weite Teile Mitteleuropas.',

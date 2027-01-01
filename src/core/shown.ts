@@ -33,7 +33,7 @@ function warp(S: Sphere, H: ArrayLike<number>, sea: number, d: Vec3): Vec3 {
 export function shownCell(S: Sphere, H: ArrayLike<number>, sea: number, d: Vec3): number {
   const own = S.locate(...d);
   // Genau die Mitte einer Zelle kommt nie vom Finger, sondern aus einer Liste oder von einem Zeichen: Dann ist diese Zelle gemeint
-  if (dot(S.at(own), d) > 1 - 1e-11) return own;
+  if (Math.hypot(...sub(S.at(own), d)) < 1e-6) return own;
   const { h, at } = between(S, H, warp(S, H, sea, d)), wet = h <= sea;
   return at.filter(([c]) => H[c] <= sea === wet).reduce((a, b) => (b[1] > a[1] ? b : a), [at[0][0], -Infinity])[0];
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { placeUnder } from '../src/core/course';
 import { buildNature } from '../src/core/nature';
 import { PlaceKind as K, findPlaces } from '../src/core/places';
-import { lakeNear, patchOf, shoreOf, shownCell } from '../src/core/shown';
+import { lakeNear, patchOf, shownCell } from '../src/core/shown';
 import { RADIUS_KM, buildSphere } from '../src/core/sphere';
 import { unbend } from '../src/core/strands';
 import { createWorld, driftStep } from '../src/core/tectonics';
