@@ -76,6 +76,19 @@ export function seenAt(to: Vec3, cell: number): Vec3 {
   return best;
 }
 
+/** Biegt das letzte Stück eines Nebenflusses so, dass es schräg flussabwärts in die Richtung `onto` mündet. Quelle und Mündung bleiben.
+ *  Kommt der Fluss dem Hauptfluss entgegen, bleibt er, wie er ist, sonst entstünde ein Haken. */
+function merge(line: Vec3[], onto: Vec3): Vec3[] {
+  const n = line.length - 1, k = Math.min(n - 1, STEPS), a = line[n - k], b = line[n], way = sub(b, a), len = Math.hypot(...way);
+  if (!(len > 0) || dot(way, onto) < -0.25 * len) return line;
+  const knee = sub(b, scale(onto, 0.3 * len));
+  return line.map((p, i) => {
+    if (i <= n - k || i === n) return p;
+    const t = (i - (n - k)) / k;
+    return norm(add(add(scale(a, (1 - t) ** 2), scale(knee, 2 * t * (1 - t))), scale(b, t * t)));
+  });
+}
+
 /** Punkte je Zelle */
 export const STEPS = 8;
 export interface Strand {
@@ -98,6 +111,8 @@ export function strandsOf(S: Sphere, height: ArrayLike<number>, sea: number, R: 
   const source = new Map<number, number>(), where = new Map<number, Vec3>();
   for (const c of order) if (height[c] <= sea && to[c] >= 0 && river(to[c])) source.set(to[c], c);
   out = [];
+  /** Fließrichtung an jeder Stelle, an der ein Nebenfluss münden kann */
+  const ahead = new Map<number, Vec3>();
   // Ein Nebenfluss kommt nach dem Fluss, in den er mündet: von der Mündung her gesehen steht dessen Zelle weiter hinten in `order`
   for (const end of ends.reverse()) {
     const cells: number[] = [];
@@ -114,13 +129,21 @@ export function strandsOf(S: Sphere, height: ArrayLike<number>, sea: number, R: 
     // Glätten: Was enger ist als eine halbe Zelle, war nur die Verbiegung. Die Enden bleiben.
     let line = raw;
     for (let r = 0; r < 14; r++) line = line.map((p, i) => (i && i < line.length - 1 ? norm(add(scale(p, 2), add(line[i - 1], line[i + 1]))) : p));
-    // Schlingen im flachen Land, im Gebirge folgt der Lauf geradewegs seinem Tal. Die Schlingen sind flacher als lang, darum kreuzt sich der Fluss nicht.
+    // Ein Nebenfluss schwenkt in die Richtung ein, in die das Wasser weiterfließt
+    const onto = join && ahead.get(goal);
+    if (onto) line = merge(line, onto);
+    // Windungen quer zum Lauf: stark im flachen Land, im Gebirge folgt er fast geradewegs seinem Tal. Quer und flacher als lang, darum kreuzt er sich nicht.
     line = line.map((p, i) => {
-      const c = cells[Math.min(cells.length - 1, Math.round(i / STEPS))], fade = Math.min(1, (line.length - 1 - i) / STEPS, (i + 2) / STEPS), flat = (1 - 0.8 * smooth(250, 1400, height[c] - sea)) * Math.max(0, fade) * cell;
+      const c = cells[Math.min(cells.length - 1, Math.round(i / STEPS))], fade = Math.min(1, (line.length - 1 - i) / 4, i / 3), flat = (1 - 0.8 * smooth(250, 1400, height[c] - sea)) * fade * cell;
       if (flat <= 0) return p;
-      const q = turn(p), f = 2.1 / cell, g = 5.2 / cell, a = noise(q[0] * f + 11, q[1] * f + 11, q[2] * f + 11), b = noise(q[0] * g, q[1] * g, q[2] * g);
-      return norm([p[0] + (a[1] * 0.11 + b[1] * 0.04) * flat, p[1] + (a[2] * 0.11 + b[2] * 0.04) * flat, p[2] + (a[3] * 0.11 + b[3] * 0.04) * flat]);
+      const along = norm(sub(line[i + 1], line[i - 1])), side: Vec3 = [p[1] * along[2] - p[2] * along[1], p[2] * along[0] - p[0] * along[2], p[0] * along[1] - p[1] * along[0]];
+      // Bogen von gut einer Zelle Länge, Takt und Stärke schwanken, damit es nicht nach Welle aussieht
+      const q = turn(p), f = 2.2 / cell, a = noise(q[0] * f + 11, q[1] * f + 11, q[2] * f + 11), sway = Math.sin((i * 2 * Math.PI) / 11 + 5 * a[1] + cells[0]) * (0.11 + 0.08 * a[2]) + 0.1 * a[3];
+      return norm(add(p, scale(side, sway * flat)));
     });
+    cells.forEach((c, i) => { const j = Math.min(i * STEPS + 1, line.length - 1); ahead.set(c, norm(sub(line[Math.min(j + 4, line.length - 1)], line[j]))); });
+    // Ecken, die dabei an dicht liegenden Punkten entstehen, wieder ausrunden
+    for (let r = 0; r < 2; r++) line = line.map((p, i) => (i && i < line.length - 1 ? norm(add(scale(p, 2), add(line[i - 1], line[i + 1]))) : p));
     cells.forEach((c, i) => where.set(c, line[Math.min(i * STEPS + 1, line.length - 1)]));
     const up = height[end] + carve[end] - sea, down = sea - height[goal], coast = goal >= 0 && height[goal] <= sea ? clamp(up / (up + down || 1), 0.4, 1) : 1;
     const level = new Float32Array(line.length), bed = [...cells, ...(goal >= 0 ? [goal] : [])].map((c) => Math.max(0, height[c] + carve[c] - sea));
