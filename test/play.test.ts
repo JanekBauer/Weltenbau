@@ -102,7 +102,7 @@ describe('Herrscher-Modus', () => {
     let tries = 0;
     while (!A.play!.open && tries++ < 60) { A.play!.will = 4; A.play!.wait = {}; A.play!.hurt = undefined; A.play!.last = undefined; act(A, G, { id: 'jagd' }); }
     const P = A.play!; expect(P.open).toBeDefined(); expect(waiting(A)).toBe(true);
-    const luck = P.luck; settle(A, G, true); expect(P.luck).toBe(luck - 1);
+    P.goals = []; const luck = P.luck; settle(A, G, true); expect(P.luck).toBe(luck - 1);
     P.luck = 0; if (P.open) settle(A, G, true); expect(P.open).toBeUndefined();
     tries = 0; do { P.luck = 0; P.will = 4; P.wait = {}; P.hurt = undefined; act(A, G, { id: 'jagd' }); } while (P.last?.roll?.ok && tries++ < 60);
     expect(P.open).toBeUndefined(); expect(P.last!.roll!.ok).toBe(false);

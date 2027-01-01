@@ -137,7 +137,7 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
     sway[c] = 5 * waves(x * 2.3 + 9, y * 2.3, z * 2.3) + 2.6 * waves(x * 6, y * 6 + 5, z * 6) + 8 * waves(x * 9, y * 9 + 5, z * 9) * (1 - smooth(9, 20, Math.abs(lat[c]))) + 3 * clamp(gn * 14 * (92 / dx), -1, 1) * (1 - smooth(10, 25, Math.abs(lat[c])));
   }
   const current = out.current = currents(S, isLand, lat, de, dn);
-  const rains: Float32Array[] = [], temps: Float32Array[] = [];
+  const rains: Float32Array[] = [], temps: Float32Array[] = [], peaks = new Float32Array(n);
   for (const north of [1, -1]) {
     const u = new Float32Array(n), v = new Float32Array(n), rise = new Float32Array(n), weight = new Float32Array(E);
     for (let c = 0; c < n; c++) {
@@ -211,11 +211,12 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
     }
     const water = cap.slice(), lost = new Float32Array(n), rain = new Float32Array(n), slope = new Float32Array(n), wet = 1 - Math.exp(-dx / 900);
     // Was sich je Zelle nicht ändert, steht vor der Schleife fest: der Anteil, der ausregnet, und wie stark ein Hang den Wind auspresst
-    const falls = new Float32Array(n), press = new Float32Array(n);
+    const falls = new Float32Array(n), press = new Float32Array(n), climb = new Float32Array(n);
     for (let c = 0; c < n; c++) {
       let up = 0;
       if (isLand[c]) for (let q = off[c]; q < off[c + 1]; q++) up += weight[q] * Math.max(0, h[c] - h[nb[q]]);
       falls[c] = 1 - Math.exp((-dx * rise[c]) / 1500);
+      climb[c] = up;
       press[c] = Math.min(0.3, up / CLIMB) * smooth(28, 42, Math.abs(lat[c]));
     }
     carry(rounds, (c) => {
@@ -231,6 +232,9 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
     for (let c = 0; c < n; c++) {
       rain[c] *= (RAIN / dx) * params.wet * (0.55 + 0.45 * Math.min(1.2, Math.hypot(u[c], v[c]))) * (lat[c] * north > 0 ? 1 : 1 + GALES * ocean[c] * smooth(36, 48, Math.abs(lat[c])) * (1 - smooth(66, 80, Math.abs(lat[c]))));
       out.shadow[c] += lost[c] / 2;
+      // Gipfel und Täler sind kleiner als eine Zelle: Wo der Wind feucht ansteigt, regnet es mehr, als die mittlere Höhe hergibt
+      const moist = smooth(DRY, WET, rain[c]) * Math.max(0, 1 - 2 * lost[c]);
+      peaks[c] += (PEAKS * moist * clamp((climb[c] - FLAT) / STEEP, 0, 1)) / 2;
       out.uplift[c] += slope[c] * (RAIN / dx) * params.wet;
     }
     rains.push(rain); temps.push(temp);
@@ -239,7 +243,7 @@ export function buildClimate(S: Sphere, height: Float32Array, seaLevel: number, 
     const [a, b] = lat[c] >= 0 ? [rains[0][c], rains[1][c]] : [rains[1][c], rains[0][c]], raw = (a + b) / 2;
     // Heiße, trockene Luft lässt schwache Schauer verdunsten, bevor sie den Boden erreichen.
     // Die steile Kurve trennt Wüste und Regenwald so deutlich wie auf der Erde (Wüste etwa ein Fünftel des Landes)
-    const dry = 60 + 900 * smooth(12, 24, out.sea[c] - LAPSE * h[c]), r = (raw ** 4.3 * (1 + dry / 6500)) / (raw ** 3.3 + dry ** 3.3 + 1e-3);
+    const dry = 60 + 900 * smooth(12, 24, out.sea[c] - LAPSE * h[c]), r = ((raw ** 4.3 * (1 + dry / 6500)) / (raw ** 3.3 + dry ** 3.3 + 1e-3)) * (1 + peaks[c] * (1 - smooth(FULL / 2, FULL, raw)));
     out.rain[c] = r; out.summer[c] = raw > 0 ? a / (a + b) : 0.5;
     out.uplift[c] = raw > 0 ? Math.min(1, out.uplift[c] / (a + b)) : 0;
     out.zone[c] = zoneOf(!!isLand[c], out.sea[c] - LAPSE * h[c], out.swing[c], r, out.summer[c]);
@@ -253,5 +257,12 @@ const STORMS = 0.35;
 const RAIN = 1500000;
 /** Steigt der Wind an einer Küste um so viele Meter, regnet er sich ganz aus. Darum ist es in Westnorwegen und Patagonien so nass. */
 const CLIMB = 10000;
+/**
+ * Gebirgsregen, an der Erde geeicht: höchstens so viel mehr (3,5 = das Viereinhalbfache). Er beginnt ab FLAT Metern Anstieg,
+ * ist nach weiteren STEEP Metern voll da und braucht feuchte Luft (DRY bis WET mm im Halbjahreswert).
+ * Wo es ohnehin sehr viel regnet (ab FULL mm), kommt nichts dazu.
+ * Er kommt obendrauf und nimmt den Gegenden dahinter kein Wasser weg.
+ */
+const PEAKS = 3.5, FLAT = 100, STEEP = 600, DRY = 300, WET = 1100, FULL = 3000;
 /** Winterstürme bringen den Küsten der mittleren Breiten zusätzlichen Regen */
 const GALES = 0.4;

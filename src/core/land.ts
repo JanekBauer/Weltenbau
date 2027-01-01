@@ -16,7 +16,7 @@ export const BIOME_NAMES = ['Automatisch', 'Meer', 'Regenwald', 'Trockenwald', '
 const SOIL = [0, 0, 0.3, 0.5, 0.45, 0.02, 0.32, 0.6, 0.85, 0.65, 0.18, 0.04, 0, 0.05, 0.3, 0.8];
 
 /** So viel fruchtbarer macht Vulkanasche den Boden */
-const ASH = 0.22;
+const ASH = 0.25;
 
 /** Bodenschätze. Auch diese Werte stehen in Weltdateien. 0 = automatisch, 1 = von Hand entfernt. */
 export const Ore = { Auto: 0, Keins: 1, Eisen: 2, Kupfer: 3, Silber: 4, Gold: 5, Kohle: 6, Salz: 7, Edelsteine: 8, Sternerz: 9 } as const;
