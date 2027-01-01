@@ -28,6 +28,11 @@ void main() {
   else if (kind == 2) { row = 2.0; size = 1.15; } else if (kind == 3) { row = r4 < 0.6 ? 1.0 : 3.0; share = 0.5; } else if (kind == 7) { row = 1.0; share = 0.35; size = 0.8; }
   else if (kind == 4) { row = 3.0; share = 0.16; } else if (kind == 14) { row = 0.0; share = 0.14; size = 0.7; } else if (kind == 15) { row = 1.0; share = 0.05; } else return;
   if (row > 2.5) size *= 0.8;
+  // An Hängen und in der Höhe steht der Wald lichter und niedriger, sonst verschluckt er die Form der Berge
+  vec3 ea = normalize(vec3(w.z, 0.0, -w.x)), no = cross(w, ea); float top = above, foot = above;
+  for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472, q = max(texture(uHeight, w + (cos(a) * ea + sin(a) * no) * uCell * 1.1).r * 1000.0 - uSea, 0.0); top = max(top, q); foot = min(foot, q); }
+  float hilly = max(smoothstep(320.0, 1000.0, top - foot), smoothstep(800.0, 2000.0, above));
+  share *= 1.0 - 0.88 * hilly; size *= 1.0 - 0.3 * hilly;
   if (lot(u, 3266489917u) > share) return;
   float mean = air.g * 10.0 - 0.006 * above, half_ = clamp(d.y * 6.0, -1.0, 1.0), now = mean + air.a * 10.0 * half_ * uSeason.x * uSeason.z, warmest = mean + air.a * 10.0;
   if (warmest < 7.0) return;
