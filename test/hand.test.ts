@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dab } from '../src/core/edit';
+import { dab, keepPainted } from '../src/core/edit';
 import { addFolk, conquer, crown, decree, note, paintFolk, placeCity, removeCity, settleEdit, settleFolk, settleWar } from '../src/core/history/edit';
 import { buildGround } from '../src/core/history/ground';
 import { Historian, begin, defaultStart } from '../src/core/history/history';
@@ -38,6 +38,17 @@ describe('Handbetrieb', () => {
     expect(d.t).toBe(25);
     expect(landOf(d)).toBe(land);
     for (let c = 0; c < S.n; c++) if (before[c] > 0) expect(Math.abs(d.f.height[c] - before[c])).toBeLessThan(15);
+  });
+  it('gemaltes Land zählt zum eingestellten Anteil, und die laufende Zeit trägt es nicht wieder ab', () => {
+    const w = createWorld(S, 'P', 'h3', { layout: 'erde', land: 0.2, plates: 10, mountains: 1, prehistory: 0 }), before = w.f.height.slice(), had = landOf(w) / S.n;
+    expect(keepPainted(w, before)).toBe(w);
+    for (const d of [MID, [-1, 0, 0], [0, 0, -1], [0, 0, 1]] as Vec3[]) dab(S, w, 'land', d, 3500, 1, 0);
+    const more = landOf(w) / S.n - had, kept = keepPainted(w, before);
+    expect(more).toBeGreaterThan(0.06);
+    expect(kept.params.land).toBeCloseTo(0.2 + more, 3);
+    expect(w.params.land).toBe(0.2); // der Stand für Rückgängig bleibt, wie er war
+    for (let i = 0; i < 100; i++) driftStep(S, kept);
+    expect(Math.abs(landOf(kept) / S.n - kept.params.land)).toBeLessThan(0.05);
   });
   it('malt Ozean über Land und lässt vorhandenes Land beim Malen in Ruhe', () => {
     const w = drawn(), c = S.locate(...MID);

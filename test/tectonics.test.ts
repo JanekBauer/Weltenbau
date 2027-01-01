@@ -104,6 +104,20 @@ describe('Plattentektonik', () => {
     }
     expect(joined / steps).toBeLessThan(0.25);
   }, 90000);
+  // Früher wuchsen die Kontinente immer weiter zu: aus 30 % wurden auf feinem Netz bis zu 45, aus 50 % fast 100.
+  it.each([['pangaea', 0.3], ['erde', 0.5], ['inseln', 0.3], ['pangaea', 0.7]] as [Layout, number][])('der Anteil des Landes bleibt bei der Einstellung, höchstens 5 Prozentpunkte daneben: %s %f', (layout, land) => {
+    // Inseln sind fast nur Küste, da zählt die Feinheit: 40.000 Zellen sind die gröbste Welt in der App
+    const net = buildSphere(layout === 'inseln' ? 40000 : 16000), w = createWorld(net, 'x', 'anteil', { ...params(layout), land, plates: 14 });
+    let low = landShare(w), high = low;
+    for (let i = 0; i < 300; i++) { driftStep(net, w); const s = landShare(w); low = Math.min(low, s); high = Math.max(high, s); }
+    expect(low).toBeGreaterThan(land - 0.05); expect(high).toBeLessThan(land + 0.05);
+  }, 90000);
+  it('eine Welt mit zu viel Land findet zu ihrer Einstellung zurück', () => {
+    const w = run('rueck', 20, { ...params(), land: 0.48 });
+    w.params = { ...w.params, land: 0.3 };
+    for (let i = 0; i < 160; i++) driftStep(S, w);
+    expect(landShare(w)).toBeGreaterThan(0.25); expect(landShare(w)).toBeLessThan(0.35);
+  });
   it('verteilt Höhen und Tiefen wie auf der Erde: Schelf, Kontinentalhang, Tiefland und Hochland', () => {
     // Eine einzelne Welt kann viel Hochland haben, gemeint ist der Durchschnitt
     const all = ['hoch', 'hoch1', 'hoch2', 'hoch3', 'hoch4', 'hoch5'].map((s) => run(s, 30, params('pangaea')).f.height), share = (a: number, b: number) => all.reduce((n, H) => n + H.filter((h) => h >= a && h < b).length, 0) / S.n / all.length;

@@ -8,7 +8,7 @@ import { unbend } from '../src/core/strands';
 import { createWorld, driftStep } from '../src/core/tectonics';
 import { dot, norm, type Vec3 } from '../src/core/vec';
 
-const S = buildSphere(12000), W = createWorld(S, 'Test', 'orte', { layout: 'erde', land: 0.32, plates: 12, mountains: 1, prehistory: 0 });
+const S = buildSphere(12000), W = createWorld(S, 'Test', 'rim2', { layout: 'erde', land: 0.32, plates: 12, mountains: 1, prehistory: 0 });
 for (let i = 0; i < 24; i++) driftStep(S, W);
 const N = buildNature(S, { cells: S.n, seed: W.seed, f: W.f, sea: W.sea, params: W.climate }), H = W.f.height, P = findPlaces(S, W, N), cell = Math.sqrt((4 * Math.PI) / S.n);
 
