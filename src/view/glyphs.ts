@@ -4,8 +4,8 @@
  */
 import { mulberry32 } from '../core/random';
 
-/** Vorlagen je Reihe und Reihen des Bogens: Berg, Hügel, Nadelbäume, Laubbäume, Urwald, Einzelnes, Wellen, Schiffe und Seeungeheuer */
-export const GLYPH_COLS = 8, GLYPH_ROWS = 8;
+/** Vorlagen je Reihe und Reihen des Bogens: Berg, Hügel, Nadelbäume, Laubbäume, Urwald, Einzelnes, Wellen, Schiffe und Seeungeheuer, Grasbüschel */
+export const GLYPH_COLS = 8, GLYPH_ROWS = 9;
 const CELL = 128, BASE = 116;
 type Point = [number, number];
 
@@ -107,6 +107,8 @@ export function glyphSheet(): HTMLCanvasElement {
     for (const k of [-7, 7]) { g.fillStyle = 'rgb(255,0,0)'; g.beginPath(); g.arc(m + k, BASE - 20, 4, 0, 7); g.fill(); }
     swell(m, BASE + 3, 108, 5);
   };
+  /** Büschel Gras, für Steppe, Grasland und Tundra */
+  const tuft = (x: number, y: number) => { for (const dx of [-26, 20]) for (let i = -2; i <= 2; i++) stroke([[x + dx + i * 3, y - (dx > 0 ? 14 : 0)], [x + dx + i * 9, y - (dx > 0 ? 14 : 0) - rnd(18, 28) + Math.abs(i) * 4]], 5, 0.4); };
   for (let row = 0; row < GLYPH_ROWS; row++) for (let i = 0; i < GLYPH_COLS; i++) {
     g.save(); g.beginPath(); g.rect(i * CELL, row * CELL, CELL, CELL); g.clip(); g.translate(i * CELL, row * CELL);
     const m = CELL / 2;
@@ -118,6 +120,7 @@ export function glyphSheet(): HTMLCanvasElement {
     if (row === 5) { if (i < 3) dune(m, BASE - 6, 88); else if (i < 5) reeds(m, BASE - 4); else acacia(m, BASE, rnd(40, 48)); }
     if (row === 6) { swell(m + rnd(-6, 6), BASE - 30, rnd(48, 64), 2 + (i % 2)); if (i % 3) swell(m + rnd(-26, 26), BASE - 12, rnd(36, 48), 2); }
     if (row === 7) [() => ship(m, 1, 2), () => ship(m, -1, 3), () => serpent(m, 1), () => whale(m, -1), () => ship(m, -1, 1), () => kraken(m), () => ship(m, 1, 3), () => serpent(m, -1)][i]();
+    if (row === 8) tuft(m + rnd(-6, 6), BASE - 8);
     g.restore();
   }
   return c;

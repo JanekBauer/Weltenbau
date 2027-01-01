@@ -394,7 +394,9 @@ export class WorldRenderer {
     const all = [looks, w, h, c.mode, c.cx, c.cy, c.scale, c.lon, c.lat, c.kx, c.yaw, c.tilt, c.w, c.h, c.exaggeration].join();
     if (all === this.drawn && !always) return;
     this.drawn = all;
-    const signs = this.glyphs && c.mode !== 'relief' && STYLES[this.style].drawn && this.plateMix <= 0 && (this.layer === 0 || this.layer === 4 || this.layerMix <= 0);
+    // Auf alten Karten stehen die Zeichen über jeder Ansicht der Erde, im Atlas nur, wo man die Landschaft selbst sieht
+    const plain = this.style === 0 && this.layer === 4 && this.layerMix > 0.5 && this.paintMix * this.paintTint <= 0 && this.focusMix <= 0;
+    const signs = this.glyphs && c.mode !== 'relief' && this.plateMix <= 0 && (plain || (!!STYLES[this.style].drawn && (this.layer === 0 || this.layer === 4 || this.layerMix <= 0)));
     // Bäume im Relief nur dort, wo man die Landschaft selbst sieht
     const woods = this.glyphs && c.mode === 'relief' && this.layer === 4 && this.layerMix > 0.5 && this.paintMix * this.paintTint <= 0 && this.plateMix <= 0 && c.scale > 1500 && (this.style === 0 || STYLES[this.style].key === 'satellit');
     if ((signs || woods || (this.style === 0 && this.detail > 0 && c.scale * k > 1700) || this.plateMix > 0 || (this.layer === 3 && this.layerMix > 0)) && !this.platesFresh) { this.paintCube(this.plateCube, this.prog.plate); this.platesFresh = true; }
