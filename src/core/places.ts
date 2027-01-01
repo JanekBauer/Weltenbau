@@ -162,7 +162,7 @@ export function findPlaces(S: Sphere, W: Pick<World, 'sea' | 'f'>, N: Nature): P
   flowsInto();
   // Gipfel und Pässe nur in Gebirgen. Vulkane stehen schon in der Liste.
   const ranges = (c: number) => !!mine[c]?.some((q) => q.kind === PlaceKind.Gebirge), { peaks, passes } = peaksOf(S, H, sea, N), tops = new Set(list.filter((p) => p.kind === PlaceKind.Gebirge).map((p) => p.cell));
-  for (const p of peaks) if ((p.rise >= RISE ? ranges(p.cell) : tops.has(p.cell)) && !N.land.volcano[p.cell]) put(PlaceKind.Gipfel, p.cell, [p.cell], { area: 0, at: seen(p.cell), width: p.rise });
+  for (const p of peaks) if ((p.rise >= RISE ? ranges(p.cell) : tops.has(p.cell)) && !N.land.volcano[p.cell] && !N.rivers.pool[p.cell]) put(PlaceKind.Gipfel, p.cell, [p.cell], { area: 0, at: seen(p.cell), width: p.rise });
   for (const c of passes) if (ranges(c) && !N.rivers.pool[c]) put(PlaceKind.Pass, c, [c], { area: 0, at: seen(c) });
   // Offenes Land, Eis und Riffe, dazu die Hartlaubwälder, die lange fehlten
   const grass = new Set<number>([Biome.Savanne, Biome.Steppe, Biome.Grasland]);
