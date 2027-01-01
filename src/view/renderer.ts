@@ -5,7 +5,7 @@ import { LAKE_REACH, poolShapes } from '../core/shown';
 import { RADIUS_KM, type Sphere } from '../core/sphere';
 import { zonalTemp } from '../core/climate';
 import { coastsOf } from '../core/coasts';
-import { RIVER, deltas } from '../core/rivers';
+import { RIVER, deltas, lakeBed } from '../core/rivers';
 import { NOISE_SIZE, STEPS, bend, noiseBlock, strandsOf, unbend } from '../core/strands';
 import { Reef } from '../core/fish';
 import { waters } from '../core/waters';
@@ -18,7 +18,7 @@ import { STYLES } from './styles';
 import { glyphSheet } from './glyphs';
 import { Kit, Program, type CubeTarget, type FlatTarget, type Mesh, type Texture, type Uniforms } from './gl';
 import { woodFrag, woodVert } from './woods';
-import { RIM_COLORS, STORMS, cloudFrag, lightFrag, lakeFrag, dyeFrag, reefFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, liftedVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
+import { RIM_COLORS, STORMS, cloudFrag, lightFrag, bedFrag, lakeFrag, dyeFrag, reefFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, liftedVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
 export const SPACE = '#153243';
@@ -36,6 +36,8 @@ export function plateColor(id: number): [number, number, number] {
   return [f(0), f(8), f(4)];
 }
 
+/** So hoch ist ein gezeichneter Baum im Relief höchstens, sonst überragt der Wald von weitem die Vulkane */
+const TREE_KM = 15;
 /**
  * Zeichnet Karte und Globus aus denselben Daten: Das Zellnetz wird auf einen Würfel gemalt,
  * danach berechnet jeder Bildpunkt selbst, auf welche Richtung der Kugel er blickt.
@@ -46,7 +48,7 @@ export class WorldRenderer {
   private net?: Mesh;
   private quad: Mesh;
   private grid: Mesh;
-  private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'screen' | 'sky' | 'copy' | 'cloud' | 'light' | 'lake' | 'dye' | 'reef', Program>;
+  private prog: Record<'height' | 'plate' | 'land' | 'paint' | 'river' | 'bed' | 'screen' | 'sky' | 'copy' | 'cloud' | 'light' | 'lake' | 'dye' | 'reef', Program>;
   /** Das Relief braucht eine eigene Fassung der ganzen Karte. Übersetzt wird sie erst, wenn jemand es ansieht. */
   private lifted?: { lift: Program; depth: Program; skin: Program; net: Mesh };
   private signs?: { prog: Program; card: Mesh };
@@ -57,6 +59,7 @@ export class WorldRenderer {
   private plateCube: CubeTarget;
   private landCube: CubeTarget;
   private riverCube: CubeTarget;
+  private bedCube: CubeTarget;
   private paintOn: CubeTarget;
   /** Zweite Farbe je Zelle für Streifen, entsteht erst, wenn jemand welche sehen will */
   private paintOver?: CubeTarget;
@@ -133,11 +136,11 @@ export class WorldRenderer {
     const make = (vert: string, frag: string) => new Program(gl, vert, frag);
     this.prog = {
       screen: make(screenVert, screenFrag), height: make(cubeVert, heightFrag), land: make(cubeVert, landFrag), paint: make(cubeVert, paintFrag), plate: make(cubeVert, plateFrag),
-      river: make(riverVert, riverFrag), sky: make(screenVert, skyFrag), copy: make(screenVert, copyFrag), cloud: make(screenVert, cloudFrag), light: make(riverVert, lightFrag), lake: make(riverVert, lakeFrag), dye: make(riverVert, dyeFrag), reef: make(riverVert, reefFrag),
+      river: make(riverVert, riverFrag), bed: make(riverVert, bedFrag), sky: make(screenVert, skyFrag), copy: make(screenVert, copyFrag), cloud: make(screenVert, cloudFrag), light: make(riverVert, lightFrag), lake: make(riverVert, lakeFrag), dye: make(riverVert, dyeFrag), reef: make(riverVert, reefFrag),
     };
     this.heightCube = kit.cube(size, true, true);
     this.plateCube = kit.cube(size, false); this.paintOn = kit.cube(size, false);
-    this.landCube = kit.cube(size, true); this.riverCube = kit.cube(small ? size : 1536, true, false, true); this.cloudCube = kit.cube(small ? 512 : 768, true); this.lightCube = kit.cube(small ? 512 : 768, true); this.lakeCube = kit.cube(size, true);
+    this.landCube = kit.cube(size, true); this.riverCube = kit.cube(small ? size : 1536, true, false, true); this.bedCube = kit.cube(small ? 512 : 768, true, true, true); this.cloudCube = kit.cube(small ? 512 : 768, true); this.lightCube = kit.cube(small ? 512 : 768, true); this.lakeCube = kit.cube(size, true);
 
     const pc = new Uint8Array(256 * 4);
     for (let i = 0; i < 256; i++) pc.set([...plateColor(i), 255], i * 4);
@@ -145,9 +148,9 @@ export class WorldRenderer {
     this.u = {
       uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uFields: 0, uContour: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uShade: 0, uGlyphs: 0, uLight3: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
       uScapes: 0, uScape: new Array<number>(SCAPES * 4).fill(0), uScapeHow: new Array<number>(SCAPES * 4).fill(0), uScapeWay: new Array<number>(SCAPES * 3).fill(0),
-      uCones: 0, uCone: new Array<number>(CONES * 4).fill(0), uConeHow: new Array<number>(CONES * 4).fill(0), uBeyond: [0, 0, 0],
+      uCones: 0, uCone: new Array<number>(CONES * 4).fill(0), uConeHow: new Array<number>(CONES * 4).fill(0),
       uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uRoll: [1, 0], uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uSwift: 0, uStyle: 0,
-      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uFocus: this.paintOn, uFocusMix: 0, uFocusSea: 0, uFocusDull: 1, uNoise: kit.block(NOISE_SIZE, noiseBlock()), uPlateCol: kit.table(256, 1, pc), uPlateTurn: (this.turnTex = kit.table(256, 1, this.turns)), uRim: RIM_COLORS.flatMap(rgb),
+      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uBed: this.bedCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uFocus: this.paintOn, uFocusMix: 0, uFocusSea: 0, uFocusDull: 1, uNoise: kit.block(NOISE_SIZE, noiseBlock()), uPlateCol: kit.table(256, 1, pc), uPlateTurn: (this.turnTex = kit.table(256, 1, this.turns)), uRim: RIM_COLORS.flatMap(rgb),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
       uTemp: TEMP_TINTS.flatMap(([, c]) => rgb(c)), uTempStep: TEMP_TINTS.map(([v]) => v), uRain: RAIN_TINTS.flatMap(([, c]) => rgb(c)), uRainStep: RAIN_TINTS.map(([v]) => v),
       uTint: TINTS.flatMap(([, c]) => rgb(c)), uStep: TINTS.map(([h]) => h),
@@ -233,6 +236,7 @@ export class WorldRenderer {
       this.data[c * 4 + 2] = k ? k.sea[c] : zonalTemp(lat) + W.climate.warm;
       this.data[c * 4 + 3] = k ? Math.min(16383, Math.round(k.rain[c])) + (settled ? (briny(c) || (!edge![as] && [...S.nb.subarray(S.off[c], S.off[c + 1])].some(briny)) ? 11 : edge![as]) * 16384 : 0) : 0;
     }
+    if (N && settled) for (let c = 0; c < S.n; c++) if (N.rivers.lake[c] && f.height[c] <= W.sea) this.data[c * 4] = lakeBed(S, f.height, W.sea, N.rivers, c);
     // Vor einem Delta ist das Meer seicht, dadurch wölbt sich die Küste dort nach außen
     if (fans) for (const [c, fan] of fans) {
       const d = N!.rivers.to[c], raise = (m: number, to: number) => { if (f.height[m] <= W.sea) this.data[m * 4] = Math.max(this.data[m * 4], W.sea + to); };
@@ -250,10 +254,10 @@ export class WorldRenderer {
   /** Malt jeden Fluss als weiches Band. Im Bild wird daraus eine Linie, die in jeder Vergrößerung scharf bleibt. */
   private drawRivers(R?: Nature['rivers'], fans = new Map<number, number>(), height: ArrayLike<number> = [], level = 0, tone?: Uint8Array, reef?: Uint8Array) {
     this.rivers = R;
-    const S = this.sphere!, km = S.spacingKm * 0.36, reach = km / RADIUS_KM, pos: number[] = [], side: number[] = [], dye: number[] = [], hue: number[] = [], strip = Math.min(1, 14 / km);
+    const S = this.sphere!, km = S.spacingKm * 0.36, reach = km / RADIUS_KM, pos: number[] = [], side: number[] = [], dye: number[] = [], hue: number[] = [], deep: number[] = [], strip = Math.min(1, 14 / km);
     if (R) {
       /** Legt ein Band um eine Linie. `look` nennt je Punkt Größe und Wasserfarbe. */
-      const ribbon = (line: Vec3[], look: (i: number) => [number, number]) => {
+      const ribbon = (line: Vec3[], look: (i: number) => [number, number], rise: (i: number) => number) => {
         let last: [Vec3, Vec3, number, number, number, number] | undefined;
         for (let i = 0; i < line.length; i++) {
           const p = line[i], d = sub(line[Math.min(line.length - 1, i + 1)], line[Math.max(0, i - 1)]), over = norm(cross(p, d)), s = scale(over, reach), [e, no] = eastNorth(p), x = dot(over, e), y = dot(over, no), [big, k1] = look(i);
@@ -262,6 +266,8 @@ export class WorldRenderer {
             pos.push(...A, ...B, ...C, ...C, ...B, ...D);
             const a = add(q, scale(r, strip)), b = sub(q, scale(r, strip)), c = add(p, scale(s, strip)), d = sub(p, scale(s, strip));
             dye.push(...a, ...b, ...c, ...c, ...b, ...d); for (const k of [k0, k0, k1, k1, k0, k1]) hue.push(k, 0, 0, 0);
+            const h0 = rise(i - 1) / 1000, h1 = rise(i) / 1000;
+            deep.push(1, h0, 0, 0, -1, h0, 0, 0, 1, h1, 0, 0, 1, h1, 0, 0, -1, h0, 0, 0, -1, h1, 0, 0);
             side.push(1, w, u, v, -1, w, u, v, 1, big, x, y, 1, big, x, y, -1, w, u, v, -1, big, x, y);
           }
           last = [p, s, big, x, y, k1];
@@ -269,10 +275,11 @@ export class WorldRenderer {
       };
       const big = (c: number) => Math.min(1, Math.log10(Math.max(1, R.flow[c] / RIVER)) / 3), kind = (c: number) => tone?.[c] ?? 1, cell = Math.sqrt((4 * Math.PI) / S.n);
       // Der größere Fluss wird später gemalt, denn seine Farbe gilt auch dort, wo ein kleiner einmündet
-      for (const { cells, line } of [...strandsOf(S, height, level, R)].reverse()) {
+      for (const { cells, line, level: up, inlets } of [...strandsOf(S, height, level, R)].reverse()) {
         // Verliert ein Fluss in der Wüste Wasser, bleibt er so breit gezeichnet. Sonst wäre aus der Ferne nur sein Oberlauf zu sehen, und er endete im Nichts.
         let most = 0; const size = cells.map((c) => (most = Math.max(most, big(c)))), n = cells.length;
-        ribbon(line, (i) => { const x = i / STEPS, k = Math.min(n - 1, Math.floor(x)), l = Math.min(n - 1, k + 1), t = Math.min(1, x - k); return [(size[k] + (size[l] - size[k]) * t) * Math.min(1, x * 2), kind(cells[k]) + (kind(cells[l]) - kind(cells[k])) * t]; });
+        for (const x of inlets) { const c = cells[Math.min(cells.length - 1, Math.floor(x.at / STEPS))]; ribbon(x.line, () => [Math.min(1, Math.log10(Math.max(1, x.flow / RIVER)) / 3), kind(c)], () => up[x.at]); }
+        ribbon(line, (i) => { const x = i / STEPS, k = Math.min(n - 1, Math.floor(x)), l = Math.min(n - 1, k + 1), t = Math.min(1, x - k); return [(size[k] + (size[l] - size[k]) * t) * (inlets[0]?.at === 0 ? 1 : Math.min(1, x * 2)), kind(cells[k]) + (kind(cells[l]) - kind(cells[k])) * t]; }, (i) => up[i]);
         const c = cells[n - 1], fan = fans.get(c);
         if (!fan) continue;
         const at = S.at(c), next = S.at(R.to[c]);
@@ -286,11 +293,11 @@ export class WorldRenderer {
           if (height[S.locate(...end)] > level) continue;
           const root = line[(n - 1) * STEPS + (i % 2)], from = bend(root, cell), over = norm(add(at, add(scale(way, 0.75), scale(across, 0.2 * x)))), arm: Vec3[] = [root];
           for (let j = 1; j <= 10; j++) { const t = j / 10, u = 1 - t; arm.push(unbend(norm(add(add(scale(from, u * u), scale(over, 2 * u * t)), scale(end, t * t))), cell, arm[j - 1])); }
-          ribbon(arm, (j) => [wide * 0.6 + (Math.max(0.12, wide * (0.5 - 0.15 * Math.abs(x))) - wide * 0.6) * (j / 10), kind(c)]);
+          ribbon(arm, (j) => [wide * 0.6 + (Math.max(0.12, wide * (0.5 - 0.15 * Math.abs(x))) - wide * 0.6) * (j / 10), kind(c)], (j) => up[(n - 1) * STEPS] * (1 - j / 10));
         }
       }
     }
-    const { kit } = this, { gl } = kit, mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined;
+    const { kit } = this, { gl } = kit, mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined, beds = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(deep)) : undefined;
     // Wo sich Bänder überdecken, zählt der nächste Fluss
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     this.riverCube.faces.forEach((f, face) => {
@@ -298,8 +305,13 @@ export class WorldRenderer {
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       if (mesh) { this.u.uFace = face; this.prog.river.use(this.u); kit.draw(mesh); }
     });
+    this.bedCube.faces.forEach((f, face) => {
+      kit.target(f, this.bedCube.size, this.bedCube.size);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      if (beds) { this.u.uFace = face; this.prog.bed.use(this.u); kit.draw(beds); }
+    });
     gl.disable(gl.DEPTH_TEST);
-    kit.drop(mesh);
+    kit.drop(mesh); kit.drop(beds);
     this.u.uRiverKm = mesh ? km : 0;
     this.drawLakes(R, dye, hue, reef);
   }
@@ -315,7 +327,13 @@ export class WorldRenderer {
     // Salzpfannen, in denen die Flüsse der Trockengebiete enden. Je mehr Wasser ankommt, desto größer.
     for (let c = 0; R && c < S.n; c++) if (R.lake[c] === 3 && !(R.pool[c] > 0)) {
       const at = S.at(c), [e, n] = eastNorth(at), t = c * 2.4, u = add(scale(e, Math.cos(t)), scale(n, Math.sin(t))), v = add(scale(e, -Math.sin(t)), scale(n, Math.cos(t))), size = Math.min(0.42 * S.spacingKm, 15 + 9 * Math.sqrt(R.flow[c] / RIVER));
-      lay(at, u, v, 1.25 * size, 0.8 * size); for (let i = side.length - 24; i < side.length; i += 4) side[i + 2] = -side[i + 2];
+      // Erst mehrere Lappen ergeben eine Ebene mit Buchten und Zungen, ein einzelnes Oval sähe aus wie ein Fleck
+      const from = side.length;
+      lay(at, u, v, 1.3 * size, 0.55 * size);
+      for (let k = 0; k < 3; k++) { const a = c * 1.7 + k * 2.1, f = (0.55 + 0.35 * ((c * 0.618034 + k * 0.37) % 1)) * size, x = Math.cos(a), y = Math.sin(a); lay(add(at, scale(add(scale(u, x), scale(v, 0.75 * y)), f / RADIUS_KM)), add(scale(u, x), scale(v, y)), add(scale(u, -y), scale(v, x)), (0.75 - 0.13 * k) * size, (0.42 - 0.07 * k) * size); }
+      // Benachbarte Pfannen sind eine Ebene
+      for (let q = S.off[c]; q < S.off[c + 1]; q++) { const m = S.nb[q]; if (m > c && R.lake[m] === 3 && !(R.pool[m] > 0)) { const way = sub(S.at(m), at), l = Math.hypot(...way), x = scale(way, 1 / l); lay(add(at, scale(way, 0.5)), x, cross(at, x), (l * RADIUS_KM) / 2, -0.4 * size); } }
+      for (let i = from; i < side.length; i += 4) side[i + 2] = -side[i + 2];
     }
     const mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined, water = dye.length ? kit.mesh(new Float32Array(dye), 3, new Float32Array(hue)) : undefined;
     const spot: number[] = [], kind: number[] = [];
@@ -434,11 +452,11 @@ export class WorldRenderer {
     const lean = Math.acos(Math.min(1, -dot(foot, r.look))), low = Math.tan(Math.max(-1, lean - down)), peak = Math.min(7000 * lift, 0.6 * high);
     const near = (low > 0 ? high - peak : high) * low - 0.18 * r.dist, top = lean + up < 1.3 ? Math.min(brink, high * Math.tan(lean + up) * 1.7 + 0.2 * r.dist) : brink;
     Object.assign(u, {
-      uSize: [w, h], uView: [c.w, c.h], uMid: [c.cx, c.cy], uZenith: foot, uDip: Math.sqrt(1 - 1 / (eye * eye)), uFoot: foot, uAhead: norm(cross(foot, r.right)), uEye: r.eye, uLook: r.look, uRight: r.right, uUp: r.up, uBeyond: scale(r.ahead, 1 / r.dist),
+      uSize: [w, h], uView: [c.w, c.h], uMid: [c.cx, c.cy], uZenith: foot, uDip: Math.sqrt(1 - 1 / (eye * eye)), uFoot: foot, uAhead: norm(cross(foot, r.right)), uEye: r.eye, uLook: r.look, uRight: r.right, uUp: r.up,
       uFan: [high, Math.max(near, -0.8 * high), Math.max(top, near + 0.1 * r.dist), (Math.max(c.cx, c.w - c.cx) / r.focal) * (1.35 + 1.6 * Math.min(1, high))], uMesh: this.netSize, uDist: r.dist,
       uLight3: norm(add(add(scale(e, -0.6), scale(n, 0.65)), scale(r.c, 0.5))), uLift: lift, uFocal: r.focal, uNear: r.dist * 0.05, uFar: r.dist + 2, uScale: c.scale * k, uGlobe: 0,
       // Der Lichtstrahl steigt gegenüber dem Gelände umso langsamer, je stärker es überhöht ist
-      uDusk: [this.eve, this.dark], uPuffs: BLANK[this.style] ? 0 : 1, uBlank: BLANK[this.style] ?? [0, 0, 0, 0], uShade: (3500 * (1 - 0.5 * this.eve)) / Math.max(6, c.exaggeration), uSun: r.c,
+      uDusk: [this.eve, this.dark], uPuffs: BLANK[this.style] ? 0 : 1, uBlank: BLANK[this.style] ?? [0, 0, 0, 0], uShade: (3500 * (1 - 0.5 * this.eve)) / c.exaggeration, uSun: r.c,
     });
     // Die Höhe jeder Ecke ist teuer. Sie wird einmal gerechnet und für Tiefe und Bild benutzt.
     raise.use(u); kit.lift(this.grid, net, (this.netSize + 1) ** 2);
@@ -470,7 +488,7 @@ export class WorldRenderer {
       half = Math.max(half, Math.cos(lat) * Math.acos(Math.max(-1, Math.min(1, (Math.cos(reach) - Math.sin(lat) * Math.sin(c.lat)) / (Math.cos(lat) * Math.cos(c.lat) + 1e-9)))));
     }
     const across = Math.ceil((2.06 * half) / step) + 4;
-    Object.assign(u, { uGlyphStep: step, uTall: step * Math.min(1, (c.scale - 1000) / 800), uReach: reach, uFirst: top, uAcross: across, uLon: c.lon });
+    Object.assign(u, { uGlyphStep: step, uTall: Math.min(step, TREE_KM / RADIUS_KM), uReach: reach, uFirst: top, uAcross: across, uLon: c.lon });
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     this.woods.prog.use(u); kit.repeat(this.woods.card, Math.max(0, rows * across));
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);

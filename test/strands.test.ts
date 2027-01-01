@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { courseOf, kmAt, nearLine, placeUnder, spotAt } from '../src/core/course';
 import { buildNature } from '../src/core/nature';
 import { PlaceKind as K, findPlaces } from '../src/core/places';
-import { RIVER } from '../src/core/rivers';
+import { RIVER, lakeBed } from '../src/core/rivers';
 import { RADIUS_KM, buildSphere } from '../src/core/sphere';
 import { STEPS, bend, strandsOf } from '../src/core/strands';
 import { createWorld, driftStep } from '../src/core/tectonics';
@@ -19,6 +19,17 @@ describe('Lauf der Flüsse', () => {
       const d = R.to[c];
       if (d < 0) expect(R.lake[c]).toBe(3); else if (H[d] > W.sea) expect(R.flow[d]).toBeGreaterThanOrEqual(RIVER);
     }
+  });
+  it('fließt nie bergauf, weder im Netz noch auf der gezeichneten Linie', () => {
+    for (const c of R.order) { const d = R.to[c]; if (d >= 0 && R.flow[c] >= RIVER && H[c] > W.sea && H[d] > W.sea) expect(H[d] + R.carve[d]).toBeLessThanOrEqual(H[c] + R.carve[c] + 0.01); }
+    for (const { level, line } of L) { expect(level.length).toBe(line.length); for (let i = 1; i < level.length; i++) expect(level[i]).toBeLessThanOrEqual(level[i - 1]); }
+  });
+  it('mündet in Seen, die man sieht, und verlässt sie ohne Lücke', () => {
+    for (let c = 0; c < S.n; c++) if (R.lake[c] && H[c] <= W.sea) expect(lakeBed(S, H, W.sea, R, c)).toBeLessThanOrEqual(W.sea - 40);
+    for (const { line, inlets } of L) for (const x of inlets) { expect(gap(x.line[x.line.length - 1], line[x.at])).toBeLessThan(0.01); expect(H[S.locate(...bend(x.line[0], cell))]).toBeLessThanOrEqual(W.sea); }
+    const fed = R.order.filter((c) => H[c] <= W.sea && R.to[c] >= 0 && H[R.to[c]] > W.sea && R.flow[c] >= RIVER).length;
+    expect(fed).toBeGreaterThan(0);
+    expect(L.reduce((n, x) => n + x.inlets.length, 0)).toBeGreaterThanOrEqual(fed);
   });
   it('ist eine zusammenhängende Linie, die sich nicht zum Kreis schließt', () => {
     expect(L.length).toBeGreaterThan(50);

@@ -82,10 +82,8 @@ export class Camera {
   }
   get kmPerPx() { return RADIUS_KM / this.scale; }
 
-  /** Überhöhung im Relief: Ein hohes Gebirge bleibt in jeder Vergrößerung etwa gleich viele Bildpunkte hoch, aus der Nähe ragt es stärker auf. */
-  get exaggeration() { const k = this.scale / 1000; return 42 * k ** -0.85 + (70 * k ** -0.68 - 42 * k ** -0.85) * smooth(0.8, 5.2, k); }
-  /** Anteil der Überhöhung an einem Ort. Zum Horizont hin wird sie kleiner, siehe `LOWER` in `shaders.ts`. */
-  private lower(d: Vec3, r: { c: Vec3; ahead: Vec3; dist: number; lift: number }) { return r.lift * (1 - 0.6 * smooth(0.25, 1, dot(add(d, scaled(r.c, -1)), r.ahead) / r.dist)); }
+  /** Überhöhung im Relief, in jeder Vergrößerung und bis zum Horizont gleich. Hinge sie am Zoom, würden Berge beim Heranholen ihre Form ändern. Ohne Überhöhung wären sie unsichtbar: 4 km Höhe auf 1000 km Breite. */
+  readonly exaggeration = 15;
   private steady = false;
   private eyes?: { of: number[]; relief?: ReturnType<Camera['stand']>; globe?: [Vec3, Vec3, Vec3] };
   /** Solange `draw` ein Bild zeichnet, stehen Blick und Boden still. Auge und Achsen werden dann nur einmal berechnet statt für jeden Buchstaben und jedes Zeichen. */
@@ -110,7 +108,7 @@ export class Camera {
       const r = this.relief(), v = norm(add(add(scaled(r.look, r.focal), scaled(r.right, x - this.cx)), scaled(r.up, this.cy - y)));
       let at = r.c;
       for (let i = 0; i < 5; i++) {
-        const R = 1 + this.ground(at) * this.lower(at, r), b = dot(r.eye, v), q = b * b - dot(r.eye, r.eye) + R * R;
+        const R = 1 + this.ground(at) * r.lift, b = dot(r.eye, v), q = b * b - dot(r.eye, r.eye) + R * R;
         if (q < 0) return null;
         at = norm(add(r.eye, scaled(v, -b - Math.sqrt(q))));
       }
@@ -132,7 +130,7 @@ export class Camera {
       const r = this.relief();
       // Hinter dem Horizont: vor der teuren Frage nach der Höhe
       if (dot(d, r.eye) < 1) return null;
-      const v = add(scaled(d, 1 + (this.ground(d) + more / (RADIUS_KM * 1000)) * this.lower(d, r)), scaled(r.eye, -1)), z = dot(v, r.look);
+      const v = add(scaled(d, 1 + (this.ground(d) + more / (RADIUS_KM * 1000)) * r.lift), scaled(r.eye, -1)), z = dot(v, r.look);
       if (z < r.dist * 0.05) return null;
       return [this.cx + (dot(v, r.right) * r.focal) / z, this.cy - (dot(v, r.up) * r.focal) / z];
     }

@@ -155,13 +155,24 @@ export function buildRivers(S: Sphere, height: Float32Array, sea: number, k: Cli
     }
   }
   route();
-  // Wo ein Fluss eine Senke oder einen See verlässt, hat er die Schwelle davor längst durchbrochen
+  // Wo ein Fluss eine Senke oder einen See verlässt, hat er die Schwelle davor längst durchbrochen.
+  // Ohne Grenze für die Tiefe: Lieber eine tiefe Schlucht als ein Fluss, der bergauf fließt.
   for (let i = count - 1; i >= 0; i--) {
     const c = order[i], d = to[c];
-    if (flow[c] >= RIVER && d >= 0 && height[d] > sea) h[d] = Math.max(sea + 12, h[d] - 700, Math.min(h[d], id[c] ? sea + 12 : h[c]));
+    if (flow[c] >= RIVER && d >= 0 && height[d] > sea) h[d] = Math.min(h[d], id[c] ? sea + 12 : h[c]);
   }
   for (let c = 0; c < n; c++) carve[c] = height[c] > sea ? h[c] - height[c] : 0;
   return { to, flow, carve, order: order.slice(0, count).reverse(), lake, pool: pools(S, height, sea, k, { flow, lake, to }, deep, thirst) };
+}
+
+/**
+ * So tief zeichnet die Karte einen See auf Meereshöhe mindestens. Liegt seine Zelle nur wenige Meter unter dem Meer und hat hohe Nachbarn,
+ * bliebe zwischen den Zellmitten sonst kein Wasser übrig, und der Fluss endete scheinbar im Nichts.
+ */
+export function lakeBed(S: Sphere, height: ArrayLike<number>, sea: number, r: Pick<Rivers, 'carve'>, c: number): number {
+  let land = 0, count = 0;
+  for (let q = S.off[c]; q < S.off[c + 1]; q++) { const m = S.nb[q]; if (height[m] > sea) { land += height[m] + r.carve[m] - sea; count++; } }
+  return Math.min(height[c], sea - 40, sea - (count ? (0.5 * land) / count : 0));
 }
 
 /**

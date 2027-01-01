@@ -21,6 +21,7 @@ import NatureWorker from '../core/nature.worker?worker&inline';
 import type { SimReply, SimRequest } from '../core/sim.worker';
 import SimWorker from '../core/sim.worker?worker&inline';
 import { hashStr } from '../core/random';
+import { lakeBed } from '../core/rivers';
 import { shownCell } from '../core/shown';
 import { buildSphere, type Sphere } from '../core/sphere';
 import type { Vec3 } from '../core/vec';
@@ -58,7 +59,15 @@ export class Session {
   sphere!: Sphere;
   world!: World;
   /** Zelle, die die Karte an dieser Stelle zeigt. Für alles, was jemand antippt, siehe core/shown.ts. */
-  cellAt(d: Vec3): number { return shownCell(this.sphere, this.world.f.height, this.world.sea, d); }
+  cellAt(d: Vec3): number { return shownCell(this.sphere, this.drawn(), this.world.sea, d); }
+  private beds?: { of: Nature; sea: number; height: Float32Array };
+  /** Höhen, wie die Karte sie zeichnet: Seen auf Meereshöhe liegen dort tiefer, siehe `lakeBed` */
+  private drawn(): ArrayLike<number> {
+    const { nature: N, world: { f: { height }, sea }, sphere: S } = this;
+    if (!N || N.rivers.lake.length !== S.n || (this.busy !== 'nein' && this.busy !== 'erzählt')) return height;
+    if (this.beds?.of !== N || this.beds.sea !== sea) this.beds = { of: N, sea, height: Float32Array.from(height, (h, c) => (N.rivers.lake[c] && h <= sea ? lakeBed(S, height, sea, N.rivers, c) : h)) };
+    return this.beds.height;
+  }
   frames: Snapshot[] = [];
   busy: Busy = 'nein';
   /** Geschichte der Völker, sobald es eine gibt */

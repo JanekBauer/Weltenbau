@@ -15,7 +15,7 @@ import { STREAM_COLORS, streams } from './seatexts';
 import { drawPin } from './notes';
 import { SIGNS, type Mark } from './focus';
 import { ORE_NAMES } from '../core/land';
-import { coneHigh, coneSize } from '../view/cones';
+import { coneHigh, coneShow, coneWide } from '../view/cones';
 import { fume, inkVolcano } from '../view/model';
 import { RADIUS_KM } from '../core/sphere';
 import { ventsOf } from './vents';
@@ -65,7 +65,7 @@ export function ventsFor(layer: string, style: number, cam: Camera, night = fals
   const map = STYLES[style], flat = cam.mode !== 'relief';
   if ((layer !== 'landschaft' && layer !== 'gelaende' && layer !== 'wunder') || map.key === 'nacht') return 0;
   if (map.drawn) return flat && cam.scale > 1500 ? map : 0;
-  return cam.scale > (flat ? 2600 : 1300) ? (night ? 2 : 1) : 0;
+  return !flat || cam.scale > 800 ? (night ? 2 : 1) : 0;
 }
 
 /** Ein Zeichen auf der Karte, das man antippen kann. Es reicht vom Punkt (`x`, `y`) um `high` nach oben, `r` ist seine halbe Breite. */
@@ -101,7 +101,7 @@ export class Overlay {
     return hit;
   }
   drawVents(way: 1 | 2 | Pen) {
-    const { g, cam } = this, vents = ventsOf(this.s), { km, high } = coneSize(cam), pen = typeof way === 'object', size = this.modelSize(), seen: { y: number; draw: () => void }[] = [];
+    const { g, cam } = this, vents = ventsOf(this.s), { high } = coneShow(cam), pen = typeof way === 'object', size = this.modelSize(), seen: { y: number; draw: () => void }[] = [];
     /** Merkt sich eine Zeichnung an diesem Ort. Im Relief wird sie zum Horizont hin kleiner. */
     const put = (at: Vec3, big: number, draw: () => void) => {
       const p = cam.toScreen(at);
@@ -114,7 +114,7 @@ export class Overlay {
     for (const v of vents) {
       if (pen) { const q = cam.toScreen(v.at), k = size * (0.7 + 0.5 * v.dice); if (q) this.sights.push({ x: q[0], y: q[1], r: 12 * k, high: 24 * k, kind: 'vulkan', name: 'Vulkan', at: v.at }); put(v.at, 0.7 + 0.5 * v.dice, () => inkVolcano(g, way.ink, way.paper, v.live, v.dice, v.cone)); continue; }
       // Der Berg selbst gehört zum Gelände (`view/cones.ts`), hier kommen nur Glut und Dampf dazu
-      const q = cam.toScreen(v.at), top = cam.toScreen(v.at, coneHigh(v, high, km)), r = (km / RADIUS_KM) * cam.scale;
+      const q = cam.toScreen(v.at), top = cam.toScreen(v.at, coneHigh(v, high)), r = (coneWide(v) / RADIUS_KM) * cam.scale;
       if (!q || !top) continue;
       this.sights.push({ x: q[0], y: q[1], r: 0.7 * r, high: Math.max(0, q[1] - top[1]), kind: 'vulkan', name: 'Vulkan', at: v.at });
       if (v.live && inView(top, 2.1 * r)) seen.push({ y: q[1], draw: () => { g.save(); g.translate(top[0], top[1]); const k = r / 23; g.scale(k, k); fume(g, way === 2, v.dice, v.cone); g.restore(); } });
