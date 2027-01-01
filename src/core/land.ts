@@ -79,9 +79,11 @@ export function buildLand(S: Sphere, f: Pick<Fields, 'height' | 'cause' | 'cause
     // Die Baumgrenze liegt überall dort, wo die Wachstumszeit im Mittel 6,4 °C erreicht (Körner und Paulsen 2004): in den Tropen bei
     // rund 4000 m, in den Alpen bei 2000 m, in Skandinavien bei 800 m. Darüber beginnt das Hochgebirge, darunter bleiben die Berge grün.
     const trees = 6.4 + 0.36 * Math.min(k.swing[c], 10);
+    // Eine Zelle ist weit und hat Täler. Liegt sie im Mittel niedrig, muss es deutlich zu kalt sein, damit sie als Ganzes über den Bäumen liegt.
+    const valleys = 2 * clamp((2800 - h) / 1900, 0, 1);
     if (h > 900 && hot > 0 && b !== Biome.Wueste) {
-      if (hot < trees) b = Biome.Fels;
-      else if (b === Biome.Tundra) b = wet < 450 ? Biome.Steppe : Biome.Nadelwald;
+      if (hot < trees - valleys) b = Biome.Fels;
+      else if (b === Biome.Tundra && hot >= trees) b = wet < 450 ? Biome.Steppe : Biome.Nadelwald;
     }
     // Wo mehr Regen fällt, als verdunstet, und das Land zu flach zum Ablaufen ist, entstehen Moore und Sumpfwälder, an großen Strömen Auen wie Sudd und Pantanal
     const spare = clamp(rain / (300 + 50 * Math.max(0, t)), 0, 1.7), soak = spare + 1.1 * river - rough * steep[c] - h / 1500 + 0.9 * patch;

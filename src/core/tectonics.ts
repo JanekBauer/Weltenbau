@@ -744,6 +744,8 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   if (on('wetter')) sinkBasins(S, W, rand, 4);
   if (on('wetter') && on('platten')) tear(S, W, noise, k);
 
+  if (on('wetter')) silt(S, G, k);
+
   // --- 7. Kräfte: bremsende Kollision, Verschmelzen, Zug der abtauchenden Platten ---
   const contact: Record<string, number> = {};
   for (const [key, e] of pairs) {
@@ -895,6 +897,29 @@ function sinkBasins(S: Sphere, W: World, rand: Rand, tries: number) {
     }
     for (const x of list) { H[x] = -60 - 80 * rand(); f.cause[x] = Cause.Senke; f.causeT[x] = W.t; f.causeBy[x] = NO_PLATE; }
     missing--;
+  }
+}
+
+/**
+ * Flache, schmale Rinnen, die sich über tausende Kilometer mitten durch einen Kontinent ziehen, gibt es auf der Erde nicht: Flüsse
+ * und Küsten schütten sie zu. Kurze Meerengen, tiefe Gräben und Meere zwischen zwei Platten bleiben.
+ */
+function silt(S: Sphere, f: Fields, k: number) {
+  const { n, off, nb, pos } = S, H = f.height, narrow = new Uint8Array(n);
+  for (let c = 0; c < n; c++) {
+    if (H[c] > 0 || H[c] < -600 || f.cause[c] === Cause.Riss || f.cause[c] === Cause.Senke) continue;
+    const ring = new Set<number>();
+    for (let q = off[c]; q < off[c + 1]; q++) for (const m of [nb[q], ...nb.subarray(off[nb[q]], off[nb[q] + 1])]) if (H[m] > 0) ring.add(m);
+    // Eng ist es, wenn sich Land auf zwei gegenüberliegenden Seiten befindet
+    const dirs = [...ring].map((m) => norm([pos[m * 3] - pos[c * 3], pos[m * 3 + 1] - pos[c * 3 + 1], pos[m * 3 + 2] - pos[c * 3 + 2]]));
+    if (dirs.some((a, i) => dirs.some((b, j) => j > i && dot(a, b) < -0.8))) narrow[c] = 1;
+  }
+  const seen = new Uint8Array(n);
+  for (let c = 0; c < n; c++) {
+    if (!narrow[c] || seen[c]) continue;
+    const part = component(S, c, seen, (m) => narrow[m] === 1);
+    if (part.length * S.spacingKm < 2000 || part.some((x) => f.plate[x] !== f.plate[c])) continue;
+    for (const x of part) H[x] += (60 - H[x]) * 0.25 * k;
   }
 }
 
