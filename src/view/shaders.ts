@@ -337,9 +337,9 @@ vec3 stars(vec3 way, float px) {
   float bright = pow((r.a - 0.86) / 0.14, 3.0);
   return mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.88, 0.72), r.r) * (0.22 + 0.78 * bright) * smoothstep(1.0 + 0.9 * bright, 0.2, length(off) / (46.0 * px));
 }
-// Abstand zum nächsten Fluss in Bandbreiten aus den vier Texeln ringsum, dazu wie sehr sich die vier widersprechen
-vec2 nearRiver(vec3 p) {
-  vec3 a = abs(p); float n = float(textureSize(uRiver, 0).x), best = 9.0, most = 0.0; int m = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
+// Abstand zum nächsten Fluss in Bandbreiten aus den vier Texeln ringsum, dazu wie sehr sich die vier widersprechen und der größte der vier Abstände
+vec3 nearRiver(vec3 p) {
+  vec3 a = abs(p); float n = float(textureSize(uRiver, 0).x), best = 9.0, most = 0.0, edge = 0.0; int m = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
   // So gedreht, dass die Seite des Würfels immer die dritte Achse ist
   vec3 q = m == 0 ? p.yzx : m == 1 ? p.zxy : p; q /= abs(q.z);
   vec2 at = (q.xy * 0.5 + 0.5) * n - 0.5, low = floor(at);
@@ -347,11 +347,11 @@ vec2 nearRiver(vec3 p) {
   for (int i = 0; i < 4; i++) {
     vec2 c = (low + vec2(i & 1, i >> 1) + 0.5) / n * 2.0 - 1.0;
     vec3 t = normalize(vec3(c, q.z)); t = m == 0 ? t.zxy : m == 1 ? t.yzx : t;
-    vec4 r = textureLod(uRiver, t, 0.0); if (r.a < 0.02) continue;
+    vec4 r = textureLod(uRiver, t, 0.0); if (r.a < 0.02) { edge = 9.0; continue; }
     vec2 to = (r.rg * 255.0 - 128.0) / 127.0; float len = length(to); if (len < 0.02) continue;
     vec3 gap = (p - t) * 6371.0 / uRiverKm; float far = abs(dot(vec2(dot(gap, e), dot(gap, no)) - to, to / len)); best = min(best, far); most = max(most, far);
   }
-  return vec2(best, smoothstep(0.12, 0.3, (most - best) * n * uRiverKm / 10007.0));
+  return vec3(best, smoothstep(0.12, 0.3, (most - best) * n * uRiverKm / 10007.0), most + edge);
 }
 void main() {
 #ifdef RELIEF
@@ -736,7 +736,9 @@ void main() {
       float off = abs(d.y) > 0.996 ? away : clamp(exact, away - 0.8 * texel, away);
       // Aus der Nähe reicht das gemittelte Bild nicht: An Mündungen und engen Kehren mischen sich zwei Läufe zu Zacken.
       // Widersprechen sich die vier Nachbartexel, zählt deshalb der Abstand zur Geraden, die jeder für sich kennt.
-      if (uScale > 1500.0 && abs(d.y) < 0.99) { vec2 sharp = nearRiver(normalize(rw)); if (sharp.x < 1.0) off = mix(off, max(sharp.x, off * (1.0 - sharp.y)), smoothstep(1500.0, 2600.0, uScale)); }
+      if (uScale > 1500.0 && abs(d.y) < 0.99) {
+        // Sagen alle vier, dass der Fluss nah ist, gilt das auch dann, wenn sich im gemittelten Bild die Richtungen dreier Arme aufheben. Sonst klafft dort eine Lücke.
+        vec3 sharp = nearRiver(normalize(rw)); if (sharp.x < 1.0) off = mix(off, max(sharp.x, min(off * (1.0 - sharp.y), sharp.z)), smoothstep(1500.0, 2600.0, uScale)); }
       float dist = off * uRiverKm / (6371.0 * px);
       // Die Breite wächst mit der Wurzel der Wassermenge
       float wide = max(0.4 + 0.75 * big, (0.9 + 0.75 * pow(10.0, 0.45 * big)) / (6371.0 * px) * 0.5);

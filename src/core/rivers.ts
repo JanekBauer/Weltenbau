@@ -159,7 +159,7 @@ export function buildRivers(S: Sphere, height: Float32Array, sea: number, k: Cli
   // Ohne Grenze für die Tiefe: Lieber eine tiefe Schlucht als ein Fluss, der bergauf fließt.
   for (let i = count - 1; i >= 0; i--) {
     const c = order[i], d = to[c];
-    if (flow[c] >= RIVER && d >= 0 && height[d] > sea) h[d] = Math.max(sea + 12, Math.min(h[d], id[c] ? sea + 12 : h[c]));
+    if (flow[c] >= RIVER && d >= 0 && height[d] > sea) h[d] = Math.min(h[d], id[c] ? sea + 12 : h[c]);
   }
   for (let c = 0; c < n; c++) carve[c] = height[c] > sea ? h[c] - height[c] : 0;
   return { to, flow, carve, order: order.slice(0, count).reverse(), lake, pool: pools(S, height, sea, k, { flow, lake, to }, deep, thirst) };
