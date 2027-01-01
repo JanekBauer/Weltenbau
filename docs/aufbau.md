@@ -316,6 +316,8 @@ Auf der Karte gibt `countyColors` Nachbarprovinzen verschiedene Töne der Reichs
 
 Wie schnell die Zeit vergeht, steht in `Session.speeds` und im Browser, nicht in der Welt. Der Regler in der Zeitleiste (`ui/tempo.ts`, Stufen in `LEVELS`) ändert je nach Zeitalter und Betrieb einen von vier Werten. Bei laufender Zeit heißt ein höherer Wert mehr Jahre je Bild, gerechnet wird immer Jahr für Jahr und bei der Erde in Schritten von 5 Mio. Jahren, der Verlauf bleibt also gleich.
 
+Die Bäume im Relief (`view/woods.ts`) richten sich nach der Landschaft. In Wüste, Steppe, Savanne und Grasland säumen sie die Flüsse, in warmen Wüsten als Palmen, und an Mangrovenküsten (`core/coasts.ts`) stehen niedrige, dichte Bäume am Ufer.
+
 Im Gebirge merkt sich `ground` in `gRidge`, ob ein Bildpunkt auf einem Grat oder im Tal liegt. Danach richten sich Fels, Matten, Bergwald und Gletscherzungen in `screenCode`, alles nur gezeichnet.
 
 Riffe stehen im Deckkraft-Kanal von `lakeCube` (`reefFrag`): bis 0,5 Küstenriff, darüber der Abstand zur Mitte eines Atolls. Sandmeer, Kieswüste, Savanne und Steppe erkennt `screenCode` an der Farbe der Landschaft, deshalb dort die Farben aus `BIOME_COLORS` mitändern.
