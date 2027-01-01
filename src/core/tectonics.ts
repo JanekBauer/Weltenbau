@@ -34,16 +34,19 @@ const SLACK = 0.04;
 /** Wie leicht eine Küstenzelle im Meer verschwindet, nach der Zahl ihrer Nachbarn im Meer. Vorsprünge gehen zuerst, so bleiben die Küsten glatt. */
 const gnaw = (wet: number) => (wet >= 4 ? 0.3 : wet === 3 ? 0.15 : 0.03);
 /** Tiefland liegt auf der Erde zur Hälfte unter 400 m. Was über dem Meer liegt, wird gestaucht, die Küste bleibt dabei, wo sie ist. */
-const plains = (level: number) => (level <= 0 ? level : level * (0.6 + 0.4 * smooth(500, 2000, level)));
+const plains = (level: number) => (level <= 0 ? level : level * (0.52 + 0.48 * smooth(500, 2000, level)));
+/** Wo die Kruste schon dick ist, staut sich der Druck und stapelt sie weiter auf: Hohes wächst schneller als der Rand. So entstehen Gipfelregionen statt gleich hoher Rücken. */
+const stack = (h: number) => 0.8 + 0.85 * smooth(1500, 3500, h);
 /** Ungefähre Höhe der Schneegrenze in Metern, `y` ist der Sinus der Breite: in den Tropen gut 5000 m, am Pol auf Meereshöhe */
 const snowLine = (y: number) => 5200 * (1 - smooth(0.35, 1, Math.abs(y)));
 /**
  * Anteil der Höhe, den Regen, Flüsse und Eis in 5 Mio. Jahren abtragen. `slope` ist das Gefälle zum tiefsten Nachbarn in m je km:
  * An steilen Rändern schneiden sich Flüsse schnell ein, das Innere eines Hochlands wie Tibet bleibt lange stehen.
+ * Ganz oben ist es dort zu trocken für große Flüsse, und die doppelt dicke Kruste hebt nach.
  * Über der Schneegrenze hobeln Gletscher, deshalb werden Gebirge in kalten Breiten nicht so hoch.
  */
 const wear = (h: number, slope: number, y: number) =>
-  0.034 * (1 + 0.5 * smooth(1500, 3000, h)) + 0.055 * smooth(700, 2500, h) * smooth(1, 9, slope) + 0.05 * smooth(0, 1500, h - snowLine(y));
+  0.034 * (1 + 0.5 * smooth(1500, 3000, h)) * (1 - 0.7 * smooth(2800, 4000, h) * (1 - smooth(3, 12, slope))) + 0.055 * smooth(700, 2500, h) * smooth(1, 9, slope) + 0.05 * smooth(0, 1500, h - snowLine(y));
 /** Ab diesem Anteil der Kontinentkruste in einem Stück gilt eine Landmasse als Urkontinent */
 const SUPER = 0.6;
 /** So lange nach einem Riss zerfällt ein Urkontinent weiter */
@@ -401,7 +404,7 @@ function smoothPlates(S: Sphere, plate: Uint8Array, passes: number) {
 
 const noiseCache = new Map<string, Noise3>();
 /** Breites Rauschen, das je Zelle immer gleich bleibt. Es jeden Schritt neu zu rechnen, kostete ein Zehntel der ganzen Drift. */
-interface Still { broad: Float64Array; level: Float64Array; root: Float64Array; shelf: Float64Array }
+interface Still { broad: Float64Array; hills: Float64Array; level: Float64Array; root: Float64Array; shelf: Float64Array }
 const stills = new WeakMap<Noise3, WeakMap<Sphere, Still>>();
 function stillFor(S: Sphere, noise: Noise3): Still {
   let of = stills.get(noise);
@@ -412,6 +415,7 @@ function stillFor(S: Sphere, noise: Noise3): Still {
     of.set(S, (s = {
       broad: field((x, y, z) => noise(x * 1.9 + 40, y * 1.9, z * 1.9)),
       level: field((x, y, z) => 850 * noise(x * 2.1 + 11, y * 2.1, z * 2.1) + 380 * noise(x * 7.5, y * 7.5 + 5, z * 7.5)),
+      hills: field((x, y, z) => clamp(0.55 + 0.9 * noise(x * 4.3, y * 4.3 + 17, z * 4.3) + 0.45 * noise(x * 11, y * 11, z * 11 + 9), 0, 1.3)),
       root: field((x, y, z) => clamp(1.25 - 2.2 * Math.abs(noise(x * 6 + 3, y * 6, z * 6)), 0, 1)),
       shelf: field((x, y, z) => smooth(-0.35, 0.5, noise(x * 3.1 + 21, y * 3.1, z * 3.1))),
     }));
@@ -624,7 +628,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
       }
       const ridge = chains(noise, pos[c * 3], pos[c * 3 + 1], pos[c * 3 + 2], sp.km[c], gap);
       const up = 2100 * k * mt * Math.min(1.3, 0.3 + v / 6) * press[s] * (below ? (1 - x * x) ** 2 * (0.35 + ridge) : 1.4 * (1 - x ** 3) ** 2 * (0.6 + 0.65 * ridge));
-      G.height[c] += up * clamp(1 - G.height[c] / (9000 * Math.max(0.4, mt)), 0, 1);
+      G.height[c] += up * stack(G.height[c]) * clamp(1 - G.height[c] / (9000 * Math.max(0.4, mt)), 0, 1);
       if (up > 200) mark(c, Cause.Kollision, G.plate[c] === under[s] ? G.plate[s] : under[s]);
     }
   }
@@ -656,7 +660,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
       if (G.crust[c]) {
         const ridge = chains(noise, x, y, z, d - 110, gap);
         const up = 900 * g * smooth(-60, 130, d) * (1 - smooth(170, 480, d)) * (0.3 + 1.05 * ridge);
-        G.height[c] += up * clamp(1 - G.height[c] / (6800 * Math.max(0.4, mt)), 0, 1);
+        G.height[c] += up * stack(G.height[c]) * clamp(1 - G.height[c] / (6800 * Math.max(0.4, mt)), 0, 1);
         if (up > 90) mark(c, Cause.Vulkanbogen, under[s]);
       } else {
         const spot = smooth(0.02, 0.4, noise(x * 17 + 3, y * 17, z * 17));
@@ -686,7 +690,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     // Im Handbetrieb bleibt das Land, wie es ist. Nur junger Meeresboden sinkt mit dem Alter ab.
     for (let c = 0; c < n; c++) if (!G.crust[c] && G.cause[c] === Cause.Ruecken) G.height[c] += (oceanDepth(G.age[c]) - G.height[c]) * 0.3 * k;
   } else {
-    const H = G.height, old = H.slice(), front = new Uint8Array(n), still = stillFor(S, noise);
+    const H = G.height, old = H.slice(), front = new Uint8Array(n), still = stillFor(S, noise), far = inland(S, old);
     for (const c of trenchSide) front[c] = 1;
     // Fehlt Kontinent, weil viel zusammengeschoben wurde, wächst er an ruhigen Küsten durch Ablagerungen nach. Zum Land gehören gut 10 % Schelf.
     let crust = 0, dry = 0;
@@ -718,10 +722,12 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
         if (same) H[c] += (sum / same - old[c]) * 0.05 * k;
         // Leichte Kruste schwimmt auf. Wie hoch, hängt von langsamen Strömungen im Mantel ab: Manche Senke bleibt ein Flachmeer.
                 // Über heißem Mantel wölben sich weite Hochländer auf, wie im Süden Afrikas oder in Brasilien
-        const high = 880 * smooth(0.08, 0.42, still.broad[c]), level = plains(150 + thick + high + still.level[c]);
+        const high = 880 * smooth(0.08, 0.42, still.broad[c]), deep = smooth(400, 1400, far[c]),
+          // Flüsse aus dem Inneren haben einen weiten Weg und brauchen Gefälle: Weit weg vom Meer liegt das Land höher, als Hügelland und flache Becken
+          hills = deep * (60 + 420 * still.hills[c]), base = plains(150 + thick + high + still.level[c]), level = base + (base > 0 ? hills : 0);
         // Unter alten Gebirgen steckt dicke, leichte Kruste, die nachhebt, was der Regen abträgt. So blieben Ural und Appalachen über 300 Mio. Jahre stehen.
-        const root = G.cause[c] === Cause.Kollision ? 780 * (1 - smooth(250, 600, W.t - G.causeT[c])) * still.root[c] : 0;
-        const plain = clamp(level, -130, 600 + high) + root;
+        const root = G.cause[c] === Cause.Kollision ? 780 * (1 + 0.5 * deep) * (1 - smooth(250, 600, W.t - G.causeT[c])) * still.root[c] : 0;
+        const plain = clamp(level, -130, 600 + high + hills) + root;
         // Eingesunkene Becken bleiben eine Weile unter Wasser, dann sind sie zugeschüttet
         const sunk = G.cause[c] === Cause.Senke;
         if (sunk && W.t - G.causeT[c] > 60 + ((G.causeT[c] * 7.3) % 80)) G.cause[c] = Cause.Kern;
@@ -935,6 +941,18 @@ function silt(S: Sphere, f: Fields, k: number) {
     if (part.length * S.spacingKm < 2000 || part.some((x) => f.plate[x] !== f.plate[c])) continue;
     for (const x of part) H[x] += (60 - H[x]) * 0.25 * k;
   }
+}
+
+/** Abstand jeder Zelle zum nächsten Meer in km, in Zellschritten gezählt und deshalb nur ungefähr */
+function inland(S: Sphere, H: Float32Array): Float32Array {
+  const { n, off, nb } = S, km = new Float32Array(n).fill(-1), queue = new Int32Array(n);
+  let end = 0;
+  for (let c = 0; c < n; c++) if (H[c] <= 0) { km[c] = 0; queue[end++] = c; }
+  for (let i = 0; i < end; i++) for (let q = off[queue[i]]; q < off[queue[i] + 1]; q++) {
+    const m = nb[q];
+    if (km[m] < 0) { km[m] = km[queue[i]] + S.spacingKm; queue[end++] = m; }
+  }
+  return km;
 }
 
 /** So lange zerrt es an einem Grabenbruch, danach schüttet der Schutt ihn zu */

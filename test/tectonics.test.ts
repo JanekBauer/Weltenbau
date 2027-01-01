@@ -135,6 +135,19 @@ describe('Plattentektonik', () => {
     // Die Erde liegt ohne Antarktis im Mittel 670 m hoch
     expect(sum / land).toBeGreaterThan(550); expect(sum / land).toBeLessThan(850);
   });
+  it('hat hohe Gipfel und Hügel weit weg vom Meer', () => {
+    let land = 0, peaks = 0;
+    const inner: number[] = [];
+    for (const seed of ['innen1', 'innen2', 'innen3', 'innen4']) {
+      const H = run(seed, 40, { ...params('pangaea'), land: 0.32, plates: 14 }).f.height, steps = new Int32Array(S.n).fill(-1), queue: number[] = [];
+      for (let c = 0; c < S.n; c++) if (H[c] <= 0) { steps[c] = 0; queue.push(c); } else { land++; if (H[c] > 4000) peaks++; }
+      for (const c of queue) for (let q = S.off[c]; q < S.off[c + 1]; q++) if (steps[S.nb[q]] < 0) { steps[S.nb[q]] = steps[c] + 1; queue.push(S.nb[q]); }
+      for (let c = 0; c < S.n; c++) if (steps[c] * S.spacingKm > 1000) inner.push(H[c]);
+    }
+    // Erde ohne Antarktis: 1,7 % über 4000 m, im Inneren in der Mitte rund 600 m hoch
+    expect(peaks / land).toBeGreaterThan(0.005); expect(peaks / land).toBeLessThan(0.035);
+    expect(inner.sort((a, b) => a - b)[inner.length >> 1]).toBeGreaterThan(450);
+  });
   it('hat im Schnitt 20 bis 25 Binnenmeere', () => {
     let sum = 0;
     const seeds = ['see1', 'see2', 'see3', 'see4'];
