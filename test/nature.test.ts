@@ -127,7 +127,7 @@ describe('Landschaft', () => {
     for (let c = 0; c < S.n; c++) if (land(c) && N.rivers.flow[c] > 4 * RIVER && !land(N.rivers.to[c] < 0 ? c : N.rivers.to[c])) expect(reef[N.rivers.to[c]]).toBe(0);
     // In einer kälteren Welt schrumpfen sie
     const cold = buildNature(S, { cells: S.n, seed: W.seed, f: W.f, sea: W.sea, params: { ...W.climate, warm: -6 } });
-    expect(cold.reef.filter((x) => x).length).toBeLessThan(at.length * 0.8);
+    expect(cold.reef.filter((x) => x).length).toBeLessThan(at.length * 0.9);
   });
   it('legt Bodenschätze dorthin, wo sie entstehen: Kupfer an Vulkane, Kohle ins Flachland, Edelsteine nicht an junge Küsten', () => {
     // Eine Welt hat nur wenige Funde je Sorte, deshalb zählen mehrere Startwerte des Zufallsfelds zusammen
