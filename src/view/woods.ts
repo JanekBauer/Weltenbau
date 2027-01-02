@@ -1,13 +1,14 @@
 /** Bäume für das Relief. Jeder ist ein räumlicher Körper, den der Shader je Bildpunkt abtastet: Er hat Licht- und Schattenseite und sieht von oben anders aus als von der Seite. */
 import { Coast } from '../core/coasts';
 import { LAKE_REACH } from '../core/shown';
+import { HERDS } from './beasts';
 import { GROUND, HEAD, PLACE } from './shaders';
 
 export const woodVert = `${HEAD}
 #define RELIEF
 in vec3 position;
 uniform samplerCube uHeight, uPlate, uLake, uLight; uniform float uFields; uniform sampler3D uNoise;
-uniform float uScale, uSea, uDetail, uCell, uLift, uFocal, uNear, uFar, uMesh, uGlyphStep, uDist, uReach, uTall; uniform int uFirst, uAcross; uniform float uLon;
+uniform float uScale, uSea, uDetail, uCell, uLift, uFocal, uNear, uFar, uMesh, uGlyphStep, uDist, uReach, uTall; uniform int uFirst, uAcross, uGlades; uniform float uLon; uniform vec4 uGlade[${HERDS}];
 uniform vec3 uFoot, uAhead, uEye, uLook, uRight, uUp, uSeason, uSun; uniform vec2 uView, uMid; uniform vec4 uFan;
 out vec3 vAt; flat out vec3 vRay, vSunny; flat out vec4 vMood; flat out float vAir, vBare, vKind;
 ${GROUND}
@@ -20,6 +21,8 @@ void main() {
   vec3 d = vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon)), v = d - uEye; float far = length(v), z = dot(v, uLook);
   // Zu weit weg, hinter dem Auge oder neben dem Bild
   if (far > uReach || z < uNear || abs(dot(v, uRight)) * uFocal > (max(uMid.x, uView.x - uMid.x) + 40.0) * z) return;
+  // Wo Tiere stehen, ist eine Lichtung
+  for (int i = 0; i < uGlades; i++) { vec3 o = d - uGlade[i].xyz; if (dot(o, o) < uGlade[i].w * uGlade[i].w * (0.75 + 0.5 * r2)) return; }
   vec3 w = warp(d); vec4 air = texture(uHeight, w); float above = air.r * 1000.0 - uSea;
   // Mangroven stehen dort, wo das Land gerade eben über dem Wasser liegt
   bool mangrove = above > 1.0 && above < 45.0 && int(texture(uPlate, w).a * 255.0 + 0.5) == ${Coast.Mangroven};

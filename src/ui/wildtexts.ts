@@ -72,15 +72,21 @@ export function richWhy(s: Session, L: Life, c: number): string {
   const b = N.land.biome[c], why = b === Biome.Regenwald ? 'Es ist warm und nass, Pflanzen wachsen das ganze Jahr. In einem Regenwald stehen auf einem Hektar oft mehr Baumarten als in ganz Deutschland.' : v > 0.6 ? 'Es ist das ganze Jahr warm und fällt viel Regen, da finden sehr viele Arten Platz.' : t < 4 ? 'Die Wachstumszeit ist kurz, das halten nur wenige Arten aus.' : N.climate.rain[c] < 350 ? 'Ohne Wasser hilft auch die Wärme wenig.' : 'Wärme und Wasser reichen für viele Arten, aber nicht das ganze Jahr.';
   return `Bei der Artenvielfalt gehört die Gegend ${richWord(v)}. ${why}${island ? ' Auf Inseln leben weniger Arten als auf dem Festland, dafür viele, die es sonst nirgends gibt.' : ''}`;
 }
+/** Die drei Pflanzen und drei Tiere, die Text, Liste und Relief an dieser Stelle zeigen. Im Meer null. */
+export function wildAt(s: Session, L: Life, c: number): [plants: string[], animals: string[]] | null {
+  const id = L.realm[c], got = id < 0 ? null : livingIn(L.realms[id].model, s.nature!.land.biome[c]);
+  if (!got) return null;
+  // Etwa 500 km weiter zeigt sich eine andere Auswahl
+  const p = s.sphere.at(c), seed = Math.floor(p[0] * 13) * 73856093 ^ Math.floor(p[1] * 13) * 19349663 ^ Math.floor(p[2] * 13) * 83492791;
+  return [some(got[0], seed, 3), some(got[1], seed + 1, 3)];
+}
 /** Absätze für die Seite eines Orts */
 export function lifeText(s: Session, L: Life, A: Atlasse | null, c: number): string[] {
   const id = L.realm[c], N = s.nature!, b = N.land.biome[c];
   if (id < 0) return seaLife(s, c);
-  const r = L.realms[id], got = livingIn(r.model, b);
+  const r = L.realms[id], got = wildAt(s, L, c);
   if (!got) return [];
-  // Etwa 500 km weiter zeigt sich eine andere Auswahl
-  const p = s.sphere.at(c), seed = Math.floor(p[0] * 13) * 73856093 ^ Math.floor(p[1] * 13) * 19349663 ^ Math.floor(p[2] * 13) * 83492791;
-  const out = [`Typisch sind ${listed(some(got[0], seed, 3))}. ${b === Biome.Eis || b === Biome.Wueste ? 'Hier halten sich' : 'Hier leben'} ${listed(some(got[1], seed + 1, 3))}.`, richWhy(s, L, c)];
+  const out = [`Typisch sind ${listed(got[0])}. ${b === Biome.Eis || b === Biome.Wueste ? 'Hier halten sich' : 'Hier leben'} ${listed(got[1])}.`, richWhy(s, L, c)];
   out.push(`Die Gegend gehört zu ${/^(Tierreich|Inselwelt) /.test(faunaName(L, A, r)) ? (r.model === Model.Insel ? 'der ' : 'dem ') : 'diesem Tierreich: '}${faunaName(L, A, r)}. ${faunaText(L, A, r)}`);
   return out;
 }

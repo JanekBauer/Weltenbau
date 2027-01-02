@@ -19,6 +19,7 @@ import { STYLES } from './styles';
 import { glyphSheet } from './glyphs';
 import { Kit, Program, type CubeTarget, type FlatTarget, type Mesh, type Texture, type Uniforms } from './gl';
 import { woodFrag, woodVert } from './woods';
+import { BEASTS_MAX, HERDS, beastFrag, beastVert, glades, herdData, herdsIn, type Herd } from './beasts';
 import { RIM_COLORS, STORMS, cloudFrag, lightFrag, bedFrag, lakeFrag, dyeFrag, reefFrag, paintFrag, copyFrag, depthFrag, glyphFrag, glyphVert, reliefFrag, reliefVert, liftedVert, skyFrag, BIOME_COLORS, RAIN_TINTS, SOIL_TINTS, TEMP_TINTS, TINTS, ZONE_COLORS, cubeVert, heightFrag, landFrag, riverFrag, riverVert, plateFrag, screenFrag, screenVert } from './shaders';
 
 const DATA_W = 512;
@@ -54,6 +55,10 @@ export class WorldRenderer {
   private lifted?: { lift: Program; depth: Program; skin: Program; net: Mesh };
   private signs?: { prog: Program; card: Mesh };
   private woods?: { prog: Program; card: Mesh };
+  private beasts?: { prog: Program; card: Mesh };
+  /** Drei Texel je Tier, siehe `herdData` */
+  private beastData = new Float32Array(BEASTS_MAX * 12);
+  private beastTex: Texture;
   /** Werte für alle Programme zusammen, gleiche Namen bedeuten überall dasselbe */
   private u: Uniforms;
   private heightCube: CubeTarget;
@@ -81,6 +86,10 @@ export class WorldRenderer {
   vents: Vent[] = [];
   /** Naturwunder, ebenfalls im Gelände */
   scapes: Scape[] = [];
+  /** Tierherden, sichtbar nur im Relief aus der Nähe */
+  herds: Herd[] = [];
+  /** Sind im letzten Bild Tiere zu sehen? Nur dann lassen sie sich antippen. */
+  herdsShown = false;
   private netSize: number;
   private dataTex?: Texture;
   /** Drehung jeder Platte in cm im Jahr, für die Farbe der Ränder */
@@ -151,6 +160,7 @@ export class WorldRenderer {
     for (let i = 0; i < 256; i++) pc.set([...plateColor(i), 255], i * 4);
     const storms = this.storms();
     this.u = {
+      uBeasts: (this.beastTex = kit.table(3, BEASTS_MAX, this.beastData)), uGlades: 0, uGlade: new Array<number>(HERDS * 4).fill(0),
       uCloud: this.cloudCube, uLight: this.lightCube, uLake: this.lakeCube, uCloudMix: 0, uFields: 0, uContour: 0, uSun: [0, 0, 1], uSeason: [0, 0, 0], uShade: 0, uGlyphs: 0, uLight3: [0, 0, 1], uSunMix: 0, uFaceSize: [this.cloudCube.size, this.cloudCube.size], uStorm: storms.flatMap((x) => x.at), uStormSize: storms.map((x) => x.size),
       uScapes: 0, uScape: new Array<number>(SCAPES * 4).fill(0), uScapeHow: new Array<number>(SCAPES * 4).fill(0), uScapeWay: new Array<number>(SCAPES * 3).fill(0),
       uCones: 0, uCone: new Array<number>(CONES * 4).fill(0), uConeHow: new Array<number>(CONES * 4).fill(0),
@@ -406,7 +416,7 @@ export class WorldRenderer {
     const w = Math.max(1, Math.round(c.w * k)), h = Math.max(1, Math.round(c.h * k));
     if (this.plateMix > 0) { for (const p of this.moving) this.turns.set(velocityScale(p.w), p.id * 4); this.kit.fill(this.turnTex, 256, 1, this.turns); }
     const mid = fromLonLat(c.lon, c.lat), cones = coneData(this.vents, c, mid), scapes = scapeData(this.scapes, c, mid); Object.assign(u, { uScapes: scapes.count, uScape: scapes.at, uScapeHow: scapes.how, uScapeWay: scapes.way, uCones: cones.count, uCone: cones.at, uConeHow: cones.how });
-    const looks = [cones.count, cones.at.slice(0, 4), scapes.count, scapes.at.slice(0, 4), this.plateMix > 0 && this.moving.map((p) => p.w).join(), this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.paintTint, this.focusMix, this.focusDull, this.swift, this.style, this.cloudMix, this.sunMix, this.eve, this.dark, this.fields, this.hour, this.glyphs, this.seasonMix && [this.season, this.seasonMix]].join();
+    const looks = [cones.count, cones.at.slice(0, 4), scapes.count, scapes.at.slice(0, 4), this.herds.length, this.plateMix > 0 && this.moving.map((p) => p.w).join(), this.stamp, this.layer, this.layerMix, this.plateMix, this.selected, this.detail, this.paintMix, this.paintEdge, this.paintTint, this.focusMix, this.focusDull, this.swift, this.style, this.cloudMix, this.sunMix, this.eve, this.dark, this.fields, this.hour, this.glyphs, this.seasonMix && [this.season, this.seasonMix]].join();
     const all = [looks, w, h, c.mode, c.cx, c.cy, c.scale, c.lon, c.lat, c.kx, c.yaw, c.tilt, c.w, c.h, c.exaggeration].join();
     if (all === this.drawn && !always) return;
     this.drawn = all;
@@ -415,6 +425,7 @@ export class WorldRenderer {
     const signs = this.glyphs && c.mode !== 'relief' && this.plateMix <= 0 && (plain || (!!STYLES[this.style].drawn && (this.layer === 0 || this.layer === 4 || this.layerMix <= 0)));
     // Bäume im Relief nur dort, wo man die Landschaft selbst sieht
     const woods = this.glyphs && c.mode === 'relief' && this.layer === 4 && this.layerMix > 0.5 && this.paintMix * this.paintTint <= 0 && this.plateMix <= 0 && c.scale > 1500 && (this.style === 0 || STYLES[this.style].key === 'satellit');
+    this.herdsShown = woods && this.herds.length > 0;
     if ((signs || woods || (this.style === 0 && this.detail > 0 && c.scale * k > 1700) || this.plateMix > 0 || (this.layer === 3 && this.layerMix > 0)) && !this.platesFresh) { this.paintCube(this.plateCube, this.prog.plate); this.platesFresh = true; }
     if (this.layer >= 4 && this.layerMix > 0 && !this.landFresh) { this.paintCube(this.landCube, this.prog.land); this.landFresh = true; }
     if (this.cloudMix > 0 && !this.cloudFresh) { this.cloudCube.faces.forEach((f, face) => { u.uFace = face; this.pass(this.prog.cloud, f, this.cloudCube.size, this.cloudCube.size); }); this.cloudFresh = true; }
@@ -485,13 +496,26 @@ export class WorldRenderer {
     depth.use(u); kit.draw(net);
     gl.colorMask(true, true, true, true);
     skin.use(u); kit.draw(net);
-    if (woods) this.drawWoods(r.dist);
+    if (woods) this.drawLife(r.dist);
     gl.disable(gl.DEPTH_TEST);
     kit.resolve(stage);
     u.uSkin = stage;
     this.pass(this.prog.copy, null, w, h);
   }
 
+  /** Tiere stehen auf Lichtungen, deshalb müssen die Bäume die Herden kennen */
+  private drawLife(dist: number) {
+    const { u, kit, cam: c } = this, { gl } = kit, seen = herdsIn(this.herds, c, fromLonLat(c.lon, c.lat)), open = glades(seen);
+    Object.assign(u, { uGlades: open.count, uGlade: open.at });
+    this.drawWoods(dist);
+    if (!seen.length) return;
+    const n = herdData(seen, this.beastData);
+    kit.fill(this.beastTex, 3, BEASTS_MAX, this.beastData);
+    this.beasts ??= { prog: new Program(gl, beastVert, beastFrag), card: this.woods!.card };
+    gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    this.beasts.prog.use(u); kit.repeat(this.beasts.card, n);
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+  }
   /** Bäume: je einer ein Dreieck, auf dem der Shader den Körper abtastet. Ihre Ränder glättet die Mehrfachabtastung, deshalb ist die Reihenfolge gleich. */
   private drawWoods(dist: number) {
     const { u, kit, cam: c } = this, { gl } = kit, reach = dist * (this.small ? 1.9 : 2.4);

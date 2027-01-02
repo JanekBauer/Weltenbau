@@ -16,7 +16,10 @@ import type { StoryPanel } from './storypanel';
 import { rich, type Open, type Ref } from './storytext';
 import { slider } from './dialogs';
 import { ROCK_NAMES } from '../core/rocks';
-import { lifeOf, lifeText } from './wildtexts';
+import { lifeOf, lifeText, wildAt } from './wildtexts';
+import { BEASTS } from './beasttexts';
+import { PLANTS } from './planttexts';
+import { WONDER_LIFE } from './wonderlife';
 import { LAPSE } from '../core/climate';
 import { climateChart, climateTwin, dangers, dayText, soilText, soilsOf } from './climatetexts';
 import { sagaText, told, wonderName } from './sagas';
@@ -189,12 +192,13 @@ export class Panel {
     const w = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? wonderAt(this.s, c) : null;
     if (!w) return [];
     const tale = told(this.s, w);
-    return [h('h3', {}, 'Naturwunder'), ...wonderText(w).map((x) => h('p', {}, x)), ...(tale ? sagaText(tale).map((x) => h('p', {}, x)) : [])];
+    return [h('h3', {}, 'Naturwunder'), ...wonderText(w).map((x) => h('p', {}, x)), h('h4', {}, 'Leben an diesem Ort'), h('p', {}, WONDER_LIFE[w.kind].life), h('h4', {}, 'Wer hierher reist'), h('p', {}, WONDER_LIFE[w.kind].visit), ...(tale ? sagaText(tale).map((x) => h('p', {}, x)) : [])];
   }
   private moves(c: number): Node[] { const t = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? moveText(this.s, c) : []; return t.length ? [h('h3', {}, 'Tierwanderungen'), ...t.map((x) => h('p', {}, x))] : []; }
   private wild(c: number): Node[] {
     const L = this.s.busy === 'nein' || this.s.busy === 'erzählt' ? lifeOf(this.s) : null, t = L ? lifeText(this.s, L, placesOf(this.s), c) : [];
-    return t.length ? [h('h3', {}, 'Pflanzen und Tiere'), ...t.map((x) => h('p', {}, x))] : [];
+    const own = L ? wildAt(this.s, L, c) : null, told = (names: string[], from: Record<string, string>) => h('ul', { class: 'kinds' }, ...names.map((n) => h('li', {}, h('b', {}, `${n[0].toUpperCase()}${n.slice(1)}: `), from[n])));
+    return t.length ? [h('h3', {}, 'Pflanzen und Tiere'), ...t.map((x) => h('p', {}, x)), ...(own ? [h('h4', {}, 'Tiere dieser Gegend'), told(own[1], BEASTS), h('h4', {}, 'Pflanzen dieser Gegend'), told(own[0], PLANTS)] : [])] : [];
   }
   /** Fluss, Gebirge, Meer oder Wald, zu dem die Stelle gehört */
   private around(c: number): Node[] {
