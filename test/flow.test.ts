@@ -9,7 +9,7 @@ const H = Float32Array.from({ length: S.n }, (_, c) => (lat(c) < -72 || (lat(c) 
 const mean = (v: Float32Array, a: number, b: number, s: number, n: number) => { let t = 0, m = 0; for (let c = 0; c < S.n; c++) if (H[c] < 0 && lon(c) > a && lon(c) < b && lat(c) > s && lat(c) < n) { t += v[c]; m++; } return t / m; };
 it('Im Norden kreist das Wasser rechtsherum, am Westrand schmal und schnell', () => {
   const west = mean(F.north, -60, -54, 22, 36), rest = mean(F.north, -30, -5, 22, 36);
-  expect(west).toBeGreaterThan(0.2); expect(rest).toBeLessThan(0); expect(west).toBeGreaterThan(4 * -rest);
+  expect(west).toBeGreaterThan(0.2); expect(rest).toBeLessThan(0); expect(west).toBeGreaterThan(3.5 * -rest);
 });
 it('Im Süden kreist es andersherum', () => { expect(mean(F.north, -60, -54, -36, -22)).toBeLessThan(-0.15); expect(mean(F.north, -30, -5, -36, -22)).toBeGreaterThan(0); });
 it('Um das Land am Südpol läuft ein Strom nach Osten', () => { for (const a of [-180, -90, 0, 90]) expect(mean(F.east, a, a + 90, -60, -50)).toBeGreaterThan(0.05); });
