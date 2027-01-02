@@ -77,7 +77,7 @@ export class PlaceMap {
       const busy = p === chosen ? [] : boxes;
       let put = small && bare > long * 0.8 ? null : this.along(p, full, widths, gap, size, busy);
       if (!put && small && mid) put = this.beside(mid, widths, size, p.kind === K.See || p.kind === K.Meerenge || p.kind === K.Landenge ? 0 : Math.min(14, long / 2) + size * 0.7, busy);
-      if (!put) continue;
+      if (!put || (p !== chosen && [put[0], put[put.length - 1]].some(([x, y]) => !cam.onGround([x - size * 0.4, y - size * 0.4, x + size * 0.4, y + size * 0.4])))) continue;
       g.font = font;
       const tone = p === chosen ? look.mark : L.tone[night ? 1 : 0];
       g.globalAlpha = 1; g.strokeStyle = `rgba(${night ? '10,24,35' : look.halo},${isWater(p.kind) && p.kind !== K.Fluss ? 0.35 : 0.72})`; g.lineWidth = 3; g.fillStyle = tone;

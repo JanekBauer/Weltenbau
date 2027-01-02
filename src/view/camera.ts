@@ -142,6 +142,8 @@ export class Camera {
     if (dot(d, c) < 0.03) return null;
     return [this.cx + dot(d, e) * this.scale, this.cy - dot(d, n) * this.scale];
   }
+  /** Liegt dieses Feld ganz auf der Karte oder Kugel? Was über den Rand ragt, schwebt im Himmel. */
+  onGround(b: readonly [number, number, number, number]) { return this.mode === 'karte' || [b[0], b[2]].every((x) => this.toDir(x, b[1]) && this.toDir(x, b[3])); }
   /** Globus: Bildmitte, rechts und oben als Richtungen */
   globe() { const v = this.view(); return (v.globe ??= this.axes()); }
   private axes(): [Vec3, Vec3, Vec3] { const c = fromLonLat(this.lon, this.lat), [e, n] = eastNorth(c), s = Math.sin(this.yaw), k = Math.cos(this.yaw); return [c, add(scaled(e, k), scaled(n, -s)), add(scaled(e, s), scaled(n, k))]; }

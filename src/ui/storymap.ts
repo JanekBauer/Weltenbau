@@ -405,17 +405,6 @@ export class StoryMap {
       const [x, y] = p, shape = () => { g.beginPath(); g.arc(x, y - 5, 1.8, 0, 7); g.moveTo(x, y - 3); g.lineTo(x, y + 5); g.moveTo(x - 3, y - 0.8); g.lineTo(x + 3, y - 0.8); g.moveTo(x - 5, y + 1.5); g.quadraticCurveTo(x - 4, y + 5.5, x, y + 5.5); g.quadraticCurveTo(x + 4, y + 5.5, x + 5, y + 1.5); };
       for (const [lw, col] of [[4.6, PAPER], [1.6, INK]] as const) { shape(); g.strokeStyle = col; g.lineWidth = lw; g.stroke(); }
     }
-    // Dörfer: ein kleines Haus, erst aus der Nähe. Am Landeplatz steht schon der Anker.
-    const hamlets: [Village, number, number][] = [];
-    if (near < 5) { const quays = new Set((A.landings ?? []).filter((l) => l.use >= HAMLET).map((l) => l.cell)); for (const v of A.villages ?? []) {
-      const p = cam.toScreen(S.at(v.cell));
-      if (!on(p)) continue;
-      const [x, y] = p, shape = () => { g.beginPath(); g.moveTo(x - 4, y + 3.5); g.lineTo(x - 4, y - 0.5); g.lineTo(x, y - 4.5); g.lineTo(x + 4, y - 0.5); g.lineTo(x + 4, y + 3.5); g.closePath(); };
-      hamlets.push([v, x, y]);
-      this.signs.push({ to: { kind: 'dorf', id: v.cell }, box: [x - 6, y - 6, x + 6, y + 6] });
-      if (quays.has(v.cell)) continue;
-      g.lineJoin = 'round'; shape(); g.strokeStyle = PAPER; g.lineWidth = 4; g.stroke(); g.fillStyle = PAPER; g.fill(); g.strokeStyle = v.cell === o.village ? RED : INK; g.lineWidth = 1.4; g.stroke();
-    } }
     // Ruinen: zwei abgebrochene Säulen
     if (near < 14) for (const c of this.ruins) {
       const p = cam.toScreen(S.at(c.cell));
@@ -514,17 +503,31 @@ export class StoryMap {
       const px = Math.min(18, 13.5 + r * 0.45);
       g.font = `500 ${px}px "Alegreya Sans", sans-serif`;
       const w = g.measureText(c.name).width, sides: [number, number, number, number][] = [[x + r + 3, y - px * 0.55, x + r + 5 + w, y + px * 0.55], [x - r - 5 - w, y - px * 0.55, x - r - 3, y + px * 0.55], [x - w / 2, y - r - px - 2, x + w / 2, y - r - 2]];
-      const b = sides.find(free) ?? (c.id === o.city ? sides[0] : undefined);
+      const b = sides.find((q) => free(q) && cam.onGround(q)) ?? (c.id === o.city ? sides[0] : undefined);
       if (!b) continue;
       boxes.push(b); left--;
       this.signs.push({ to: { kind: 'stadt', id: c.id }, box: b });
       g.lineWidth = 3.5; g.strokeStyle = `rgba(${HALO},.88)`; g.strokeText(c.name, b[0], (b[1] + b[3]) / 2);
       g.fillStyle = c.id === o.city ? RED : INK; g.fillText(c.name, b[0], (b[1] + b[3]) / 2);
     }
+    // Dörfer: ein kleines Haus, erst aus der Nähe. Am Landeplatz steht schon der Anker. Unter einem Namen, Wappen oder Stadtbild sähe es wie ein Fehler aus und bleibt weg.
+    const hamlets: [Village, number, number][] = [], houses: typeof boxes = [];
+    if (near < 5) { const quays = new Set((A.landings ?? []).filter((l) => l.use >= HAMLET).map((l) => l.cell)); for (const v of A.villages ?? []) {
+      const p = cam.toScreen(S.at(v.cell));
+      if (!on(p)) continue;
+      const [x, y] = p, spot: [number, number, number, number] = [x - 5, y - 5, x + 5, y + 5];
+      if (v.cell !== o.village && !free(spot)) continue;
+      const shape = () => { g.beginPath(); g.moveTo(x - 4, y + 3.5); g.lineTo(x - 4, y - 0.5); g.lineTo(x, y - 4.5); g.lineTo(x + 4, y - 0.5); g.lineTo(x + 4, y + 3.5); g.closePath(); };
+      houses.push(spot); hamlets.push([v, x, y]);
+      this.signs.push({ to: { kind: 'dorf', id: v.cell }, box: [x - 6, y - 6, x + 6, y + 6] });
+      if (quays.has(v.cell)) continue;
+      g.lineJoin = 'round'; shape(); g.strokeStyle = PAPER; g.lineWidth = 4; g.stroke(); g.fillStyle = PAPER; g.fill(); g.strokeStyle = v.cell === o.village ? RED : INK; g.lineWidth = 1.4; g.stroke();
+    } }
+    boxes.push(...houses);
     // Namen der Dörfer bekommen, was übrig bleibt
     if (near < 3) for (const [v, x, y] of hamlets) {
       g.font = 'italic 400 12.5px "Alegreya Sans", sans-serif';
-      const w = g.measureText(v.name).width, sides: [number, number, number, number][] = [[x + 7, y - 7, x + 9 + w, y + 7], [x - 9 - w, y - 7, x - 7, y + 7]], b = sides.find(free);
+      const w = g.measureText(v.name).width, sides: [number, number, number, number][] = [[x + 7, y - 7, x + 9 + w, y + 7], [x - 9 - w, y - 7, x - 7, y + 7]], b = sides.find((q) => free(q) && cam.onGround(q));
       if (!b) continue;
       boxes.push(b); this.signs.push({ to: { kind: 'dorf', id: v.cell }, box: b });
       g.lineWidth = 3.5; g.strokeStyle = `rgba(${HALO},.88)`; g.strokeText(v.name, b[0], y); g.fillStyle = v.cell === o.village ? RED : INK; g.fillText(v.name, b[0], y);
