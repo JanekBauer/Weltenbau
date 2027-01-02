@@ -20,6 +20,7 @@ import { fume, inkVolcano } from '../view/model';
 import { RADIUS_KM } from '../core/sphere';
 import { ventsOf } from './vents';
 import { SCAPE_HIGH, scapeSize } from '../view/scapes';
+import { herdHigh, herdWide, herdsIn, type Herd } from '../view/beasts';
 import { WONDER_HIGH, wonderModel, type Pen } from '../view/wondermodel';
 import { scapesOf } from './scapelist';
 import { oreMark } from '../view/oremarks';
@@ -47,6 +48,8 @@ export interface OverlayState {
   wonders?: boolean;
   /** Tierwanderungen zeigen, dazu der Stand des Jahres von 0 bis 1 oder null für das ganze Jahr */
   herds?: number | null;
+  /** Tierherden, die im Relief gezeichnet sind und sich antippen lassen */
+  beasts?: Herd[];
   /** Große Wasserscheiden zeigen */
   divides?: boolean;
   /** Bodenschätze zeigen */
@@ -174,6 +177,10 @@ export class Overlay {
     g.setTransform(k, 0, 0, k, 0, 0);
     g.clearRect(0, 0, cam.w, cam.h);
     this.sights = []; this.only = st.only ?? null;
+    if (st.beasts) for (const v of herdsIn(st.beasts, cam, fromLonLat(cam.lon, cam.lat))) {
+      const p = cam.toScreen(v.at), k = cam.scale / RADIUS_KM;
+      if (p) this.sights.push({ x: p[0], y: p[1], r: 0.7 * herdWide(v) * k, high: herdHigh(v) * k, kind: 'tiere', name: v.name, at: v.at });
+    }
     if (st.vents) this.drawVents(st.vents);
     if (st.wind) this.drawWind();
     if (st.streams) this.drawStreams();
