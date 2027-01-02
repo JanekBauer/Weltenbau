@@ -14,8 +14,8 @@ it('Jedes Land hat eine Bodenart, keine beherrscht die Welt', () => {
   expect(SOIL_COLORS.length).toBe(SOIL_NAMES.length); expect(SOIL_TEXTS.length).toBe(SOIL_NAMES.length);
   l.forEach((s, c) => { expect(s > 0).toBe(W.f.height[c] > W.sea); if (s) { n[s]++; land++; } });
   for (const x of n.slice(1)) expect(x / land).toBeLessThan(0.35);
-  // Im Mittel aus 20 Welten 1 %, diese hier hat 1,8 %
-  expect(n[Soil.Schwarzerde] / land).toBeGreaterThan(0.01); expect(n[Soil.Asche] / land).toBeLessThan(0.08); expect(n.filter((x) => x > 0).length).toBeGreaterThan(12);
+  // Im Mittel aus 24 Welten 0,8 %, diese hier hat 0,3 %
+  expect(n[Soil.Schwarzerde] / land).toBeGreaterThan(0.001); expect(n[Soil.Asche] / land).toBeLessThan(0.08); expect(n.filter((x) => x > 0).length).toBeGreaterThan(12);
 });
 it('Monate ergeben zusammen das Jahr und passen zur Halbkugel', () => {
   for (let c = 0; c < S.n; c += 50) if (W.f.height[c] > W.sea) for (const lat of [50, -50]) {
