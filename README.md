@@ -118,7 +118,7 @@ npm run build:einzeldatei   # alles in einer HTML-Datei in dist-einzeldatei/
 ```
 
 Wie der Code aufgebaut ist und welche Regeln gelten, steht in [docs/aufbau.md](docs/aufbau.md).
-Wie Branches heißen und wann sie gelöscht werden, steht in [CLAUDE.md](CLAUDE.md).
+Die Arbeitsregeln stehen in [docs/regeln.md](docs/regeln.md), der Plan in [docs/plan.md](docs/plan.md), die Branch-Regel in [CLAUDE.md](CLAUDE.md).
 
 ## Veröffentlichen
 
