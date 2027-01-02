@@ -10,6 +10,7 @@ import { NOISE_SIZE, STEPS, bend, noiseBlock, strandsOf, unbend } from '../core/
 import { Reef } from '../core/fish';
 import { waters } from '../core/waters';
 import type { Nature } from '../core/nature';
+import { LINES_W, LineTable } from './lines';
 import { R2D, add, cross, dot, eastNorth, fromLonLat, norm, scale, sub, type Vec3 } from '../core/vec';
 import type { World } from '../core/world';
 import { velocityScale } from '../core/tectonics';
@@ -59,6 +60,10 @@ export class WorldRenderer {
   private plateCube: CubeTarget;
   private landCube: CubeTarget;
   private riverCube: CubeTarget;
+  /** Alle Flusslinien, siehe view/lines.ts */
+  private linesTex?: Texture;
+  /** Noch nicht gerechnete Tabelle dazu */
+  private lines?: LineTable;
   private bedCube: CubeTarget;
   private paintOn: CubeTarget;
   /** Zweite Farbe je Zelle für Streifen, entsteht erst, wenn jemand welche sehen will */
@@ -150,7 +155,7 @@ export class WorldRenderer {
       uScapes: 0, uScape: new Array<number>(SCAPES * 4).fill(0), uScapeHow: new Array<number>(SCAPES * 4).fill(0), uScapeWay: new Array<number>(SCAPES * 3).fill(0),
       uCones: 0, uCone: new Array<number>(CONES * 4).fill(0), uConeHow: new Array<number>(CONES * 4).fill(0),
       uFace: 0, uBiome: BIOME_COLORS.flatMap(rgb), uCenter: [0, 0], uScale: 1, uLon: 0, uLat: 0, uKx: 1, uRoll: [1, 0], uGlobe: 1, uSea: 0, uDetail: 1, uCell: 0.014, uPlateMix: 0, uSel: -1, uSpace: rgb(SPACE), uSwift: 0, uStyle: 0,
-      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uBed: this.bedCube, uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uFocus: this.paintOn, uFocusMix: 0, uFocusSea: 0, uFocusDull: 1, uNoise: kit.block(NOISE_SIZE, noiseBlock()), uPlateCol: kit.table(256, 1, pc), uPlateTurn: (this.turnTex = kit.table(256, 1, this.turns)), uRim: RIM_COLORS.flatMap(rgb),
+      uHeight: this.heightCube, uPlate: this.plateCube, uLand: this.landCube, uRiver: this.riverCube, uBed: this.bedCube, uLines: kit.table(1, 1, new Float32Array(4)), uRiverKm: 0, uPaint: this.paintOn, uPaintOver: this.paintOn, uStripe: 0, uPaintMix: 0, uPaintEdge: 1, uPaintTint: 1, uPaintKin: 0, uFocus: this.paintOn, uFocusMix: 0, uFocusSea: 0, uFocusDull: 1, uNoise: kit.block(NOISE_SIZE, noiseBlock()), uPlateCol: kit.table(256, 1, pc), uPlateTurn: (this.turnTex = kit.table(256, 1, this.turns)), uRim: RIM_COLORS.flatMap(rgb),
       uSoil: SOIL_TINTS.flatMap(rgb), uLayer: 0, uLayerMix: 0, uZone: ZONE_COLORS.flatMap(rgb),
       uTemp: TEMP_TINTS.flatMap(([, c]) => rgb(c)), uTempStep: TEMP_TINTS.map(([v]) => v), uRain: RAIN_TINTS.flatMap(([, c]) => rgb(c)), uRainStep: RAIN_TINTS.map(([v]) => v),
       uTint: TINTS.flatMap(([, c]) => rgb(c)), uStep: TINTS.map(([h]) => h),
@@ -251,14 +256,24 @@ export class WorldRenderer {
     if (N?.rivers !== this.rivers) this.drawRivers(N?.rivers, fans, f.height, W.sea, N ? waters(S, f.height, W.sea, N) : undefined, N?.reef);
   }
 
+  /** Die Tabelle der Flusslinien braucht nur, wer nah dran ist. Bis dahin spart die laufende Zeit sich die Rechnung. */
+  private zoomed(scale: number): number {
+    if (this.lines && scale > 1500) {
+      const { kit } = this, all = this.lines.build();
+      kit.drop(this.linesTex); this.u.uLines = this.linesTex = kit.table(LINES_W, all.length / 4 / LINES_W, all); this.lines = undefined;
+    }
+    return scale;
+  }
+
   /** Malt jeden Fluss als weiches Band. Im Bild wird daraus eine Linie, die in jeder Vergrößerung scharf bleibt. */
   private drawRivers(R?: Nature['rivers'], fans = new Map<number, number>(), height: ArrayLike<number> = [], level = 0, tone?: Uint8Array, reef?: Uint8Array) {
     this.rivers = R;
-    const S = this.sphere!, km = S.spacingKm * 0.36, reach = km / RADIUS_KM, pos: number[] = [], side: number[] = [], dye: number[] = [], hue: number[] = [], deep: number[] = [], strip = Math.min(1, 14 / km);
+    const S = this.sphere!, km = S.spacingKm * 0.36, reach = km / RADIUS_KM, pos: number[] = [], side: number[] = [], dye: number[] = [], hue: number[] = [], deep: number[] = [], lines = new LineTable(), strip = Math.min(1, 14 / km);
     if (R) {
       /** Legt ein Band um eine Linie. `look` nennt je Punkt Größe und Wasserfarbe. */
       const ribbon = (line: Vec3[], look: (i: number) => [number, number], rise: (i: number) => number) => {
         let last: [Vec3, Vec3, number, number, number, number] | undefined;
+        lines.add(line, look);
         for (let i = 0; i < line.length; i++) {
           const p = line[i], d = sub(line[Math.min(line.length - 1, i + 1)], line[Math.max(0, i - 1)]), over = norm(cross(p, d)), s = scale(over, reach), [e, no] = eastNorth(p), x = dot(over, e), y = dot(over, no), [big, k1] = look(i);
           if (last) {
@@ -298,6 +313,7 @@ export class WorldRenderer {
       }
     }
     const { kit } = this, { gl } = kit, mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined, beds = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(deep)) : undefined;
+    this.lines = pos.length ? lines : undefined;
     // Wo sich Bänder überdecken, zählt der nächste Fluss
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     this.riverCube.faces.forEach((f, face) => {
@@ -409,7 +425,7 @@ export class WorldRenderer {
     u.uGlyphs = signs ? 1 : 0;
     if (c.mode === 'relief') { this.drawRelief(w, h, k, woods); return; }
     u.uCenter = [c.cx * k, (c.h - c.cy) * k];
-    u.uScale = c.scale * k; u.uLon = c.lon; u.uLat = c.lat; u.uKx = c.kx; u.uRoll = c.mode === 'globus' ? [Math.cos(c.yaw), Math.sin(c.yaw)] : [1, 0];
+    u.uScale = this.zoomed(c.scale * k); u.uLon = c.lon; u.uLat = c.lat; u.uKx = c.kx; u.uRoll = c.mode === 'globus' ? [Math.cos(c.yaw), Math.sin(c.yaw)] : [1, 0];
     // Die Sonne steht fest zum Betrachter, so bleibt beim Drehen immer dieselbe Seite hell
     const [at, e, n] = c.globe();
     u.uSun = norm(add(add(scale(e, SUNS[this.hour][0]), scale(n, SUNS[this.hour][1])), scale(at, SUNS[this.hour][2])));
@@ -456,7 +472,7 @@ export class WorldRenderer {
     Object.assign(u, {
       uSize: [w, h], uView: [c.w, c.h], uMid: [c.cx, c.cy], uZenith: foot, uDip: Math.sqrt(1 - 1 / (eye * eye)), uFoot: foot, uAhead: norm(cross(foot, r.right)), uEye: r.eye, uLook: r.look, uRight: r.right, uUp: r.up,
       uFan: [high, Math.max(near, -0.8 * high), Math.max(top, near + 0.1 * r.dist), (Math.max(c.cx, c.w - c.cx) / r.focal) * (1.35 + 1.6 * Math.min(1, high))], uMesh: this.netSize, uDist: r.dist,
-      uLight3: norm(add(add(scale(e, -0.6), scale(n, 0.65)), scale(r.c, 0.5))), uLift: lift, uFocal: r.focal, uNear: r.dist * 0.05, uFar: r.dist + 2, uScale: c.scale * k, uGlobe: 0,
+      uLight3: norm(add(add(scale(e, -0.6), scale(n, 0.65)), scale(r.c, 0.5))), uLift: lift, uFocal: r.focal, uNear: r.dist * 0.05, uFar: r.dist + 2, uScale: this.zoomed(c.scale * k), uGlobe: 0,
       // Der Lichtstrahl steigt gegenüber dem Gelände umso langsamer, je stärker es überhöht ist
       uDusk: [this.eve, this.dark], uPuffs: BLANK[this.style] ? 0 : 1, uBlank: BLANK[this.style] ?? [0, 0, 0, 0], uShade: (3500 * (1 - 0.5 * this.eve)) / c.exaggeration, uSun: r.c,
     });

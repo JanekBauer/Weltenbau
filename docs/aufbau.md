@@ -27,6 +27,7 @@
 | `src/core/storms.ts` | Bahnen und Häufigkeit tropischer Wirbelstürme, an der Erde geeicht (86 im Jahr), ohne Wirkung auf die Welt |
 | `src/core/waters.ts` | Farbe des Flusswassers |
 | `src/core/strands.ts` | Gezeichneter Lauf der Flüsse als Linie, gemeinsam für Karte, Hervorhebung und Antippen. Enthält `bend` aus dem Shader noch einmal in TypeScript: Wer eines ändert, ändert beide. `level` ist die Höhe des Wassers, sie fällt zur Mündung hin. Der Renderer malt sie in `uBed`, und `ground` im Shader legt das Ufer darauf. Ohne das liefe der Fluss über Kuppen, die nur gezeichnet sind. `inlets` verbinden Seen mit ihrem Abfluss. Nebenflüsse schwenken vor der Mündung flussabwärts ein (`merge`), Windungen liegen quer zum Lauf |
+| `src/view/lines.ts` | Tabelle aller Flusslinien mit Raster, daraus rechnet der Shader aus der Nähe den genauen Fluss |
 | `src/core/shown.ts` | Welche Zelle und welchen See die Karte an einer Stelle zeigt. Enthält `warp`, `lakeFrag` und die Uferlinie aus dem Shader noch einmal in TypeScript: Wer eines ändert, ändert beide. Was jemand antippt, läuft immer über `Session.cellAt`, nie über `Sphere.locate` |
 | `src/core/flow.ts` | Meeresströmungen |
 | `src/view/contours.ts` | Abstand der Höhenlinien je nach Zoom, gezeichnet werden sie im Shader (`uContour`), nur in der Ansicht „Höhen“ und nicht im Relief, dort flimmern sie in Bewegung |
@@ -388,7 +389,7 @@ Küsten bekommen beim Hineinzoomen immer kleinere Buchten (`warp`), je nach Gege
 
 An steilen Hängen verwischt `ground` das Rauschen entlang der Fallrichtung (`findFall`). So entstehen Rinnen und Grate wie von Wasser geschnitten, ohne Abtragung zu rechnen. Die Idee, Erosion nur zu zeichnen, stammt von Rune Skovbo Johansens Erosionsfilter, der Code hier ist eigener.
 
-Flüsse stehen im Würfel als Richtung zur Flussmitte, nicht als Entfernung (`riverFrag`). So bleiben auch dünne Läufe beim Hineinzoomen ganz. Den Lauf liefert `core/strands.ts` schon fertig. Der Shader darf ihn nicht mit `bend` verbiegen: Wo sich die Verbiegung überschlägt, zerfiele er in Ringe und lose Stücke. Schlingen im Flachland sind nur gezeichnet.
+Flüsse stehen im Würfel als Richtung zur Flussmitte, nicht als Entfernung (`riverFrag`). So bleiben auch dünne Läufe beim Hineinzoomen ganz. Den Lauf liefert `core/strands.ts` schon fertig. Der Shader darf ihn nicht mit `bend` verbiegen: Wo sich die Verbiegung überschlägt, zerfiele er in Ringe und lose Stücke. Schlingen im Flachland sind nur gezeichnet. Aus der Nähe (ab `uScale` 1500, voll ab 2600) gilt dieses Bild nicht mehr: `nearRiver` rechnet den genauen Abstand zur Flusslinie aus der Tabelle in `view/lines.ts`, sonst entstehen Zacken an Mündungen und Kehren. Die Tabelle entsteht erst beim Hineinzoomen. `ease` in `strands.ts` rundet Knicke über 25 Grad aus. Der Bildshader nutzt 15 von 16 Texturen, die jedes Gerät sicher bietet.
 
 Seen über dem Meeresspiegel (`Rivers.pool`) stehen in einem eigenen Würfel als Entfernung zum Ufer (`lakeFrag`). Der Shader behandelt sie danach wie flaches Wasser, deshalb gilt jeder Kartenstil auch für sie.
 
