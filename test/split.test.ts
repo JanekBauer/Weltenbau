@@ -43,7 +43,7 @@ describe('Völker spalten sich auf', () => {
     }
   });
   it('gibt dem neuen Volk Land, Städte und Reiche', () => {
-    const B = fresh(), r = B.realms.filter((x) => alive(x) && B.cities[x.capital].culture === x.culture).sort((a, b) => b.pop - a.pop)[0], k = B.cultures[r.culture], heart = B.cities[r.capital].cell, before = B.pop.reduce((a, b) => a + b, 0);
+    const B = fresh(), r = B.realms.filter((x) => alive(x) && B.cities[x.capital].culture === x.culture && B.folk.some((f, c) => f === x.culture && B.owner[c] === x.id)).sort((a, b) => b.pop - a.pop)[0], k = B.cultures[r.culture], heart = B.cities[r.capital].cell, before = B.pop.reduce((a, b) => a + b, 0);
     const kid = branch(B, G, new Teller(B), k, heart, heart, (c) => B.owner[c] === r.id);
     expect(r.culture).toBe(kid.id);
     expect(B.cities[r.capital].culture).toBe(kid.id);

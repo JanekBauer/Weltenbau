@@ -37,16 +37,20 @@ const gnaw = (wet: number) => (wet >= 4 ? 0.3 : wet === 3 ? 0.15 : 0.03);
 const plains = (level: number) => (level <= 0 ? level : level * (0.52 + 0.48 * smooth(500, 2000, level)));
 /** Wo die Kruste schon dick ist, staut sich der Druck und stapelt sie weiter auf: Hohes wächst schneller als der Rand. So entstehen Gipfelregionen statt gleich hoher Rücken. */
 const stack = (h: number) => 0.8 + 0.85 * smooth(1500, 3500, h);
+/** So viel wächst ein Gebirge in einem Schritt. `top` ist die Höhe, die die Kruste noch trägt, mehr als die Hälfte des Wegs dorthin geht nicht auf einmal. */
+const pile = (up: number, h: number, top: number) => Math.min(up * stack(h) * clamp(1 - h / top, 0, 1), 0.5 * Math.max(0, top - h));
 /** Ungefähre Höhe der Schneegrenze in Metern, `y` ist der Sinus der Breite: in den Tropen gut 5000 m, am Pol auf Meereshöhe */
 const snowLine = (y: number) => 5200 * (1 - smooth(0.35, 1, Math.abs(y)));
 /**
  * Anteil der Höhe, den Regen, Flüsse und Eis in 5 Mio. Jahren abtragen. `slope` ist das Gefälle zum tiefsten Nachbarn in m je km:
  * An steilen Rändern schneiden sich Flüsse schnell ein, das Innere eines Hochlands wie Tibet bleibt lange stehen.
  * Ganz oben ist es dort zu trocken für große Flüsse, und die doppelt dicke Kruste hebt nach.
+ * In den Tropen verwittert das Gestein im Dauerregen am schnellsten, deshalb gibt es dort auf der Erde wenig Hochgebirge.
  * Über der Schneegrenze hobeln Gletscher, deshalb werden Gebirge in kalten Breiten nicht so hoch.
  */
 const wear = (h: number, slope: number, y: number) =>
-  0.034 * (1 + 0.5 * smooth(1500, 3000, h)) * (1 - 0.7 * smooth(2800, 4000, h) * (1 - smooth(3, 12, slope))) + 0.055 * smooth(700, 2500, h) * smooth(1, 9, slope) + 0.05 * smooth(0, 1500, h - snowLine(y));
+  0.1 * smooth(400, 1500, h) * (1 - smooth(0.12, 0.36, Math.abs(y))) +
+  0.031 * (1 + 0.5 * smooth(1500, 3000, h)) * (1 - 0.7 * smooth(2800, 4000, h) * (1 - smooth(3, 12, slope))) + 0.05 * smooth(700, 2500, h) * smooth(1, 9, slope) + 0.05 * smooth(0, 1500, h - snowLine(y));
 /** Ab diesem Anteil der Kontinentkruste in einem Stück gilt eine Landmasse als Urkontinent */
 const SUPER = 0.6;
 /** So lange nach einem Riss zerfällt ein Urkontinent weiter */
@@ -571,6 +575,22 @@ function fillGaps(S: Sphere, W: World, G: Fields, noise: Noise3, dt: number) {
 /** Ab dieser mittleren Höhe der Nachbarn in Metern gilt eine tiefe Zelle als Loch im Gebirge */
 const PIT_HIGH = 1800;
 
+/** Länge in km der zusammenhängenden Front, zu der jede Zelle gehört. Lücken von einer Zelle trennen nicht. */
+function frontLength(S: Sphere, cells: number[], same: (a: number, b: number) => boolean): Float32Array {
+  const { off, nb } = S, open = new Uint8Array(S.n), out = new Float32Array(S.n);
+  for (const c of cells) open[c] = 1;
+  for (const start of cells) if (open[start]) {
+    const list = [start];
+    open[start] = 0;
+    for (let i = 0; i < list.length; i++) for (let a = off[list[i]]; a < off[list[i] + 1]; a++) for (let b = off[nb[a]]; b < off[nb[a] + 1]; b++) {
+      const m = nb[b];
+      if (open[m] && same(m, start)) { open[m] = 0; list.push(m); }
+    }
+    for (const c of list) out[c] = list.length * S.spacingKm;
+  }
+  return out;
+}
+
 export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   const { n, pos, off, nb } = S, F = W.f, k = dt / 5;
   /** Abstand der Bergketten; schmaler als gut zwei Zellen kann das Netz keine zeigen */
@@ -618,6 +638,7 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
   }
   if (collide.length) {
     const sp = spread(S, collide, 1100, (m) => G.crust[m] === 1);
+    const reach = frontLength(S, collide, (a, b) => pairKey(G.plate[a], under[a]) === pairKey(G.plate[b], under[b]));
     for (const c of sp.cells) {
       // Die untere Platte faltet sich zu einem schmalen Gebirge wie der Himalaya, auf der oberen hebt sich dahinter ein breites Hochland wie Tibet
       const s = sp.src[c], v = rel[s], below = G.plate[c] === under[s], wide = below ? 160 + 35 * v : 220 + 65 * v, x = sp.km[c] / wide;
@@ -627,8 +648,8 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
         continue;
       }
       const ridge = chains(noise, pos[c * 3], pos[c * 3 + 1], pos[c * 3 + 2], sp.km[c], gap);
-      const up = 2100 * k * mt * Math.min(1.3, 0.3 + v / 6) * press[s] * (below ? (1 - x * x) ** 2 * (0.35 + ridge) : 1.4 * (1 - x ** 3) ** 2 * (0.6 + 0.65 * ridge));
-      G.height[c] += up * stack(G.height[c]) * clamp(1 - G.height[c] / (9000 * Math.max(0.4, mt)), 0, 1);
+      const up = 2100 * k * mt * (0.8 + 1.8 * smooth(500, 4000, reach[s])) * Math.min(1.3, 0.3 + v / 6) * press[s] * (below ? (1 - x * x) ** 2 * (0.35 + ridge) : 1.4 * (1 - x ** 3) ** 2 * (0.6 + 0.65 * ridge));
+      G.height[c] += pile(up, G.height[c], 9000 * Math.max(0.4, mt));
       if (up > 200) mark(c, Cause.Kollision, G.plate[c] === under[s] ? G.plate[s] : under[s]);
     }
   }
@@ -653,14 +674,16 @@ export function driftStep(S: Sphere, W: World, dt = STEP_MYR): void {
     }
   }
   if (trenchSide.length) {
+    // Nur wo ein Ozean auf Tausenden Kilometern abtaucht, wächst ein Gebirge wie die Anden. Kurze Fronten tragen bloß Vulkankegel.
+    const reach = frontLength(S, trenchSide, (a, b) => G.plate[a] === G.plate[b]);
     const sp = spread(S, trenchSide, 700, (m, s) => G.plate[m] === G.plate[s]);
     for (const c of sp.cells) {
       const s = sp.src[c], g = Math.min(1.4, rel[s] / 6) * press[s] * k * mt, d = sp.km[c];
       const x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2];
       if (G.crust[c]) {
         const ridge = chains(noise, x, y, z, d - 110, gap);
-        const up = 900 * g * smooth(-60, 130, d) * (1 - smooth(170, 480, d)) * (0.3 + 1.05 * ridge);
-        G.height[c] += up * stack(G.height[c]) * clamp(1 - G.height[c] / (6800 * Math.max(0.4, mt)), 0, 1);
+        const up = 900 * g * (0.1 + 2.2 * smooth(1500, 6000, reach[s])) * smooth(-60, 130, d) * (1 - smooth(170, 480, d)) * (0.5 + 0.85 * ridge);
+        G.height[c] += pile(up, G.height[c], 6800 * Math.max(0.4, mt));
         if (up > 90) mark(c, Cause.Vulkanbogen, under[s]);
       } else {
         const spot = smooth(0.02, 0.4, noise(x * 17 + 3, y * 17, z * 17));
