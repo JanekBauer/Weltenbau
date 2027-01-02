@@ -1,5 +1,7 @@
 # Regeln für die Arbeit am Repo
 
+Wie Claude im Chat, im Projekt und im Repo arbeitet, steht in [docs/regeln.md](docs/regeln.md), was als Nächstes gebaut wird in [docs/plan.md](docs/plan.md). Beides vor neuer Arbeit lesen.
+
 Wie der Code aufgebaut ist und welche Regeln dort gelten, steht in [docs/aufbau.md](docs/aufbau.md).
 
 ## Branches
