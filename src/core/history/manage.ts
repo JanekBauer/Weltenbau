@@ -65,7 +65,7 @@ export function counsel(x: Ctx, l: Ledger): Hint[] {
   if (o.need > o.has * 1.03) put(o.need > o.has * 1.4 ? 2 : 1, 'staedte', `Deine Ämter sind überlastet. Dadurch gehen ${percent(1 - o.rate)} der Einnahmen verloren.${R ? ' Vergib Land als Lehen, setze Vögte ein oder baue Amtshäuser.' : ' Setze Vögte ein oder baue ein Amtshaus.'}`);
   if (o.rot > 0.13) put(1, 'haushalt', `${percent(o.rot)} deiner Einnahmen verschwinden in fremden Taschen. Ein guter Spitzelmeister im Rat hilft.`);
   if (dear(x, 0) > DEAR) put(dear(x, 0) > HUNGER ? 2 : 1, 'waren', B.stock[0] > 1 ? 'Brot ist sehr teuer. Verkaufe Getreide aus deinen Lagern.' : 'Brot ist sehr teuer. Gutshöfe helfen, und Vorräte schützen beim nächsten Mal.');
-  if (R) for (const { p } of lordsOf(A, R.id, x.m.id).filter(({ p }) => bondOf(x, p.id) < 26).slice(0, 2)) put(bondOf(x, p.id) < 15 ? 2 : 1, 'lehen', `${lordTitle(A, p)} könnte dich verraten. Kümmere dich um ${calledOf(p)}.`);
+  if (R) for (const { p } of lordsOf(A, R.id, x.m.id).filter(({ p }) => bondOf(x, p.id) < 26).slice(0, 2)) put(bondOf(x, p.id) < 15 ? 2 : 1, 'lehen', `${lordTitle(A, p)} könnte dich verraten. Um ${calledOf(p)} solltest du dich kümmern.`);
   const broke = B.queue.slice(0, crews(x)).reduce((s, q) => s + q.p, 0);
   if (broke > gold + Math.max(0, l.run)) put(1, 'bauen', `Auf deinen Baustellen werden im nächsten Jahr ${coins(broke)} fällig. So viel hast du nicht.`);
   const idle = crews(x) - B.queue.length;

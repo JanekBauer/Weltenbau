@@ -6,7 +6,7 @@ import { RIVER, lakeBed } from '../src/core/rivers';
 import { RADIUS_KM, buildSphere } from '../src/core/sphere';
 import { STEPS, bend, strandsOf } from '../src/core/strands';
 import { createWorld, driftStep } from '../src/core/tectonics';
-import { dot, type Vec3 } from '../src/core/vec';
+import { dot, sub, type Vec3 } from '../src/core/vec';
 
 const S = buildSphere(12000), W = createWorld(S, 'Test', 'orte', { layout: 'erde', land: 0.32, plates: 12, mountains: 1, prehistory: 0 });
 for (let i = 0; i < 24; i++) driftStep(S, W);
@@ -36,6 +36,12 @@ describe('Lauf der Flüsse', () => {
     for (const { line } of L) for (let i = 1; i < line.length; i++) {
       expect(gap(line[i], line[i - 1])).toBeLessThan(0.7);
       for (let j = i + STEPS * 2; j < Math.min(line.length, i + STEPS * 8); j++) expect(gap(line[i], line[j])).toBeGreaterThan(0.02);
+    }
+  });
+  it('hat keine scharfen Knicke', () => {
+    for (const { line } of L) for (let i = 1; i < line.length - 1; i++) {
+      const u = sub(line[i], line[i - 1]), v = sub(line[i + 1], line[i]);
+      expect(dot(u, v) / (Math.hypot(...u) * Math.hypot(...v))).toBeGreaterThan(0.8);
     }
   });
   it('liegt dort, wo die Karte sein Tal zeigt', () => {

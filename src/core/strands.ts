@@ -89,6 +89,21 @@ function merge(line: Vec3[], onto: Vec3): Vec3[] {
   });
 }
 
+/** Rundet scharfe Knicke aus: Wo die Linie an einem Punkt um mehr als rund 25 Grad abbiegt, rücken er und seine Nachbarn zur Mitte, bis es passt. Der Rest bleibt, wie er ist. */
+function ease(line: Vec3[]): Vec3[] {
+  const last = line.length - 1;
+  for (let r = 0; r < 40; r++) {
+    const near = new Set<number>();
+    for (let i = 1; i < last; i++) {
+      const u = sub(line[i], line[i - 1]), v = sub(line[i + 1], line[i]);
+      if (dot(u, v) < 0.9 * Math.hypot(...u) * Math.hypot(...v)) for (let j = Math.max(1, i - 2); j <= Math.min(last - 1, i + 2); j++) near.add(j);
+    }
+    if (!near.size) break;
+    line = line.map((p, i) => (near.has(i) ? norm(add(scale(p, 2), add(line[i - 1], line[i + 1]))) : p));
+  }
+  return line;
+}
+
 /** Punkte je Zelle */
 export const STEPS = 8;
 export interface Strand {
@@ -144,6 +159,7 @@ export function strandsOf(S: Sphere, height: ArrayLike<number>, sea: number, R: 
     cells.forEach((c, i) => { const j = Math.min(i * STEPS + 1, line.length - 1); ahead.set(c, norm(sub(line[Math.min(j + 4, line.length - 1)], line[j]))); });
     // Ecken, die dabei an dicht liegenden Punkten entstehen, wieder ausrunden
     for (let r = 0; r < 2; r++) line = line.map((p, i) => (i && i < line.length - 1 ? norm(add(scale(p, 2), add(line[i - 1], line[i + 1]))) : p));
+    line = ease(line);
     cells.forEach((c, i) => where.set(c, line[Math.min(i * STEPS + 1, line.length - 1)]));
     const up = height[end] + carve[end] - sea, down = sea - height[goal], coast = goal >= 0 && height[goal] <= sea ? clamp(up / (up + down || 1), 0.4, 1) : 1;
     const level = new Float32Array(line.length), bed = [...cells, ...(goal >= 0 ? [goal] : [])].map((c) => Math.max(0, height[c] + carve[c] - sea));
