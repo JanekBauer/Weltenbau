@@ -1,5 +1,6 @@
 import { LAKE_REACH } from '../core/shown';
 import { CONE_CODE } from './cones';
+import { LINES_GRID, LINES_W } from './lines';
 import { SCAPE_CODE } from './scapes';
 import { GLYPH_COLS, GLYPH_ROWS } from './glyphs';
 
@@ -88,6 +89,21 @@ void main() {
   o = vec4((-vSide.x * normalize(vSide.zw) * 127.0 + 128.0) / 255.0, vSide.y, 1.0 - far);
   gl_FragDepth = far;
 }`;
+/** Abstand in km zum Bogen um den Punkt `k` der Flusslinien. Er läuft von der Mitte vor dem Punkt zur Mitte danach, so haben die Läufe keine Ecken.
+ *  Dahinter Größe und Wasserfarbe an der nächsten Stelle. Braucht `uLines`. */
+const ARC = `vec4 linePoint(int k) { return texelFetch(uLines, ivec2(k % ${LINES_W}, k / ${LINES_W}), 0); }
+vec3 arc(vec3 p, int k) {
+  vec4 A = linePoint(k - 1), B = linePoint(k), C = linePoint(k + 1);
+  vec3 a = (A.xyz + B.xyz) * 0.5 - p, b = B.xyz - p, c = (B.xyz + C.xyz) * 0.5 - p, from = a; float best = 9.0, at = 0.0;
+  for (int i = 1; i <= 4; i++) {
+    float t = float(i) * 0.25; vec3 to = mix(mix(a, b, t), mix(b, c, t), t), way = to - from;
+    float u = clamp(-dot(from, way) / max(dot(way, way), 1e-14), 0.0, 1.0), far = length(from + way * u);
+    if (far < best) { best = far; at = t - 0.25 + 0.25 * u; }
+    from = to;
+  }
+  vec3 w = vec3(A.w, B.w, C.w), big = floor(w), dye = (w - big) * 4.0; float l = max(0.5 - at, 0.0), m = max(at - 0.5, 0.0); vec3 share = vec3(l, 1.0 - l - m, m);
+  return vec3(best * 6371.0, dot(big, share) * 0.001, dot(dye, share));
+}`;
 /** Talsohle entlang der Flüsse: rot = Höhe des Wassers in km, blau = Nähe zur Mitte, beide nur gültig, wo grün über null ist. */
 export const bedFrag = `${HEAD}
 in vec4 vSide; out vec4 o;
@@ -174,7 +190,7 @@ export const GROUND = `// Bildpunkte oder Gitterpunkte je Radiant an dieser Stel
 float gScale = 1.0;
 uniform float uSwift;
 ${NOISE}
-uniform samplerCube uRiver, uBed; uniform float uRiverKm;
+uniform samplerCube uRiver, uBed; uniform sampler2D uLines; uniform float uRiverKm;
 ${CONE_CODE}
 ${SCAPE_CODE}
 // Mal glatte Strandküste, mal zerklüftete Fjorde, wie auf der Erde je nach Gegend verschieden
@@ -337,21 +353,23 @@ vec3 stars(vec3 way, float px) {
   float bright = pow((r.a - 0.86) / 0.14, 3.0);
   return mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.88, 0.72), r.r) * (0.22 + 0.78 * bright) * smoothstep(1.0 + 0.9 * bright, 0.2, length(off) / (46.0 * px));
 }
-// Abstand zum nächsten Fluss in Bandbreiten aus den vier Texeln ringsum, dazu wie sehr sich die vier widersprechen und der größte der vier Abstände
-vec3 nearRiver(vec3 p) {
-  vec3 a = abs(p); float n = float(textureSize(uRiver, 0).x), best = 9.0, most = 0.0, edge = 0.0; int m = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
-  // So gedreht, dass die Seite des Würfels immer die dritte Achse ist
-  vec3 q = m == 0 ? p.yzx : m == 1 ? p.zxy : p; q /= abs(q.z);
-  vec2 at = (q.xy * 0.5 + 0.5) * n - 0.5, low = floor(at);
-  vec3 e = normalize(vec3(p.z, 0.0, -p.x)), no = cross(p, e);
-  for (int i = 0; i < 4; i++) {
-    vec2 c = (low + vec2(i & 1, i >> 1) + 0.5) / n * 2.0 - 1.0;
-    vec3 t = normalize(vec3(c, q.z)); t = m == 0 ? t.zxy : m == 1 ? t.yzx : t;
-    vec4 r = textureLod(uRiver, t, 0.0); if (r.a < 0.02) { edge = 9.0; continue; }
-    vec2 to = (r.rg * 255.0 - 128.0) / 127.0; float len = length(to); if (len < 0.02) continue;
-    vec3 gap = (p - t) * 6371.0 / uRiverKm; float far = abs(dot(vec2(dot(gap, e), dot(gap, no)) - to, to / len)); best = min(best, far); most = max(most, far);
+// Halbe Breite eines Flusses in Bildpunkten. Sie wächst mit der Wurzel der Wassermenge.
+float riverWide(float big, float px) { return max(0.4 + 0.75 * big, (0.9 + 0.75 * pow(10.0, 0.45 * big)) / (6371.0 * px) * 0.5); }
+${ARC}
+// Genauer Abstand zum Fluss in km, seine Größe und Wasserfarbe, siehe view/lines.ts. Es gilt der Fluss, dessen Ufer am nächsten liegt.
+vec3 nearRiver(vec3 p, float px) {
+  vec3 a = abs(p), best = vec3(1e4, 0.0, 1.0); float least = 1e9; int m = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
+  vec3 q = m == 0 ? p.yzx : m == 1 ? p.zxy : p; ivec2 head = ivec2(linePoint(0).xy), at = min(ivec2((q.xy / abs(q.z) * 0.5 + 0.5) * ${LINES_GRID}.0), ${LINES_GRID - 1});
+  int cell = ((m * 2 + (q.z < 0.0 ? 1 : 0)) * ${LINES_GRID} + at.y) * ${LINES_GRID} + at.x, k = int(linePoint(head.x + cell / 4)[cell % 4]);
+  if (k > 0) for (int i = 0; i < 96; i++, k++) {
+    float one = linePoint(head.y + k / 4)[k % 4];
+    vec3 x = arc(p, int(abs(one))); float bank = x.x - riverWide(x.y * 3.0, px) * 6371.0 * px;
+    // Überdecken sich zwei Flüsse, liegt der deutlich größere oben
+    bool over = bank < 0.0 && least < 0.0 && abs(x.y - best.y) > 0.05;
+    if (over ? x.y > best.y : bank < least) { least = bank; best = x; }
+    if (one < 0.0) break;
   }
-  return vec3(best, smoothstep(0.12, 0.3, (most - best) * n * uRiverKm / 10007.0), most + edge);
+  return best;
 }
 void main() {
 #ifdef RELIEF
@@ -742,14 +760,16 @@ void main() {
       // sonst schwillt dort ein Klecks an. Am Pol fehlen die Himmelsrichtungen ganz.
       float texel = 10007.0 / float(textureSize(uRiver, 0).x) / uRiverKm;
       float off = abs(d.y) > 0.996 ? away : clamp(exact, away - 0.8 * texel, away);
-      // Aus der Nähe reicht das gemittelte Bild nicht: An Mündungen und engen Kehren mischen sich zwei Läufe zu Zacken.
-      // Widersprechen sich die vier Nachbartexel, zählt deshalb der Abstand zur Geraden, die jeder für sich kennt.
-      if (uScale > 1500.0 && abs(d.y) < 0.99) {
-        // Sagen alle vier, dass der Fluss nah ist, gilt das auch dann, wenn sich im gemittelten Bild die Richtungen dreier Arme aufheben. Sonst klafft dort eine Lücke.
-        vec3 sharp = nearRiver(normalize(rw)); if (sharp.x < 1.0) off = mix(off, max(sharp.x, min(off * (1.0 - sharp.y), sharp.z)), smoothstep(1500.0, 2600.0, uScale)); }
+      float dye = texture(uLake, rw).b * 4.0 - 1.0;
+      // Aus der Nähe reicht das gemittelte Bild nicht: An Mündungen und engen Kehren mischen sich zwei Läufe zu Zacken. Dort zählt die Flusslinie selbst.
+      if (uScale > 1500.0) {
+        vec3 line = nearRiver(normalize(rw), px); float near = smoothstep(1500.0, 2600.0, uScale);
+        // Kein Bogen in der Nähe heißt: Hier fließt nichts
+        if (line.x > 9e3) off = mix(off, max(off, (riverWide(big, px) + 1.0) * 6371.0 * px / uRiverKm), near);
+        else { off = mix(off, line.x / uRiverKm, near); big = mix(big, line.y * 3.0, near); dye = mix(dye, line.z, near); }
+      }
       float dist = off * uRiverKm / (6371.0 * px);
-      // Die Breite wächst mit der Wurzel der Wassermenge
-      float wide = max(0.4 + 0.75 * big, (0.9 + 0.75 * pow(10.0, 0.45 * big)) / (6371.0 * px) * 0.5);
+      float wide = riverWide(big, px);
       float show = smoothstep(-0.25, 0.25, big - 0.9 + 0.75 * log2(max(uScale, 60.0) / 420.0));
       float a = (1.0 - smoothstep(wide - 0.6, wide + 0.6, dist)) * show * uDetail;
       // In der Salzpfanne versickert der Fluss
@@ -762,7 +782,6 @@ void main() {
           lush = smoothstep(0.42, 0.14, air.b) * smoothstep(6.0, 12.0, warmest) * (1.0 - snow) * (1.0 - smoothstep(-7.0, 1.0, pan));
           col = mix(col, vec3(0.38, 0.56, 0.24) * (0.94 + 0.12 * noise(d * 2600.0).z), 0.8 * lush * show * uLayerMix * (1.0 - smoothstep(3.0 + 2.5 * big, 6.0 + 4.0 * big, side)));
         }
-        float dye = texture(uLake, rw).b * 4.0 - 1.0;
         if (dye > -0.5) river = dye < 1.0 ? mix(vec3(0.12, 0.23, 0.28), river, max(dye, 0.0)) : dye < 2.0 ? mix(river, vec3(0.30, 0.60, 0.66), dye - 1.0) : mix(vec3(0.30, 0.60, 0.66), vec3(0.52, 0.44, 0.29), dye - 2.0);
         // Trübes Wasser bleibt als Wasser zu erkennen. Ganz braun sähe es im Bergland aus wie eine Straße.
         river = mix(river, vec3(0.20, 0.42, 0.52), 0.55 * smoothstep(1.6, 3.0, dye));
