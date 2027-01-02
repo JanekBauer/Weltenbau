@@ -118,13 +118,14 @@ Im Atlas-Stil stehen in der Ansicht Landschaft farbige Zeichen je Landschaft (`g
 
 Das Klima folgt ganz aus Gelände, Meeresspiegel und zwei Reglern (`World.climate`). Gespeichert werden nur die Regler, der Rest wird nach jeder Änderung neu gerechnet.
 
-1. Zwei Halbjahre: Die Windgürtel wandern mit der Sonne, über Land weiter als über Meer. Große Landflächen ziehen im Sommer Seeluft an. Die Gürtel verlaufen gewellt (`sway`), in den Tropen am stärksten, damit keine geraden Streifen entstehen.
-2. Meeresströmungen (`currents`) kühlen in den Subtropen die Westküsten und wärmen die Ostküsten, in hohen Breiten ist es umgekehrt. Über kaltem Wasser regnet es kaum, deshalb reichen Wüsten dort bis ans Meer. Hochebenen heizen sich in trockener Luft auf. In den Tropen steigt der Passat an breiten Ostküsten erst weiter innen auf, deshalb liegt der Regenwald im Westen und Inneren der Kontinente.
-3. Der Wind trägt Meereseinfluss und Wasser ins Land. Je länger der Weg, desto härter der Winter und desto trockener die Luft.
-4. Kalte Luft hält weniger Wasser. Steigt sie an einem Gebirge auf, regnet sie ab, dahinter liegt der Regenschatten.
-5. Aus Temperatur, Schwankung, Regenmenge und Regenzeit ergeben sich die Klimazonen, vereinfacht nach Köppen.
+1. Zwei Halbjahre: Die Windgürtel wandern mit der Sonne, über Land weiter als über Meer und am weitesten, wo Meer auf der Seite zum Äquator liegt (`south`, Monsun). Die Gürtel verlaufen leicht gewellt (`sway`).
+2. Passat (`pool`): Auf dem langen Weg über den Ozean wird die Luft feucht und steigt leichter auf. Darum sind die Ostküsten der Subtropen grün (Florida, Südchina), und die Wüsten liegen an den Westküsten und reichen von dort auf das Meer hinaus.
+3. Hochländer (`highWest`, `highEast`, `highPole`): Sie heizen sich im Sommer auf. Auf ihrer Ost- und Äquatorseite steigt Luft auf (Great Plains, Ganges), westlich davon sinkt sie ab und trocknet (Iran, Sahara, Kalifornien). Im Lee der Westwinde bleibt es trockener. Diese Felder rechnet `trace`: Jede Zelle fragt ihre Nachbarn in einer Richtung und gibt das Ergebnis weiter.
+4. Meeresströmungen (`currents`) kühlen in den Subtropen die Westküsten und wärmen die Ostküsten, in hohen Breiten ist es umgekehrt. Über kaltem Wasser regnet es kaum. Hochebenen heizen sich in trockener Luft auf.
+5. Der Wind trägt Meereseinfluss und Wasser ins Land. Je länger der Weg, desto härter der Winter und desto trockener die Luft. Steigt sie an einem Gebirge auf, regnet sie ab, dahinter liegt der Regenschatten.
+6. Aus Temperatur, Schwankung, Regenmenge und Regenzeit ergeben sich die Klimazonen, vereinfacht nach Köppen.
 
-Geeicht wurde an der Erde: Mit ihrem echten Relief auf demselben Netz entstehen Sahara, Amazonas- und Kongoregenwald, Monsun in Indien und Taiga an den richtigen Stellen. Von 77 bekannten Orten treffen 53 die Klimazone genau und 17 eine verwandte, die Temperatur liegt im Schnitt 2,8 °C daneben. Wüsten bedecken 18 % des Landes, Steppen 12 % (Erde nach Köppen etwa 19 und 11 %).
+Geeicht wurde an der ganzen Erde: Mit ihrem echten Relief auf demselben Netz (30000 Zellen) treffen 61 % der Landzellen die Klimazone der Karte von Köppen und Geiger genau und 27 % eine verwandte, vorher waren es 49 und 33 %. Regen ist mit den Messungen von GPCP verglichen. Wüsten bedecken 19 % des Landes, Steppen 11 % (Erde 19 und 13 %). Zu trocken bleiben Paraguay, der Süden Afrikas und Bengalen, zu nass Ostpatagonien.
 
 ## Flüsse und Landschaften
 

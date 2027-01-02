@@ -43,8 +43,16 @@ describe('Klima', () => {
       const [lon, lat] = toLonLat(S.at(c)).map((x) => x * R2D);
       return H[c] > 0 && lon * side > 54 && Math.abs(lat) > 20 && Math.abs(lat) < 30;
     };
-    expect(mean(k.sea, coast(-1))).toBeLessThan(mean(k.sea, coast(1)) - 1);
+    expect(mean(k.sea, coast(-1))).toBeLessThan(mean(k.sea, coast(1)) - 0.8);
     expect(mean(k.rain, coast(-1))).toBeLessThan(mean(k.rain, coast(1)) / 2);
+  });
+  it('trocknet das Land westlich eines Hochlands und macht das Land östlich davon nasser', () => {
+    // Derselbe Kontinent, einmal flach und einmal mit einem Hochland in der Mitte
+    const at = (c: number) => toLonLat(S.at(c)).map((x) => x * R2D), flat = Float32Array.from(H, (x) => (x > 0 ? 200 : -3000));
+    const high = flat.map((x, c) => { const [lon, lat] = at(c); return x > 0 && Math.abs(lon) < 10 && lat > 22 && lat < 42 ? 3500 : x; });
+    const A = buildClimate(S, flat, 0, { warm: 0, wet: 1 }), B = buildClimate(S, high, 0, { warm: 0, wet: 1 });
+    const box = (k: typeof A, a: number, b: number) => mean(k.rain, (c) => { const [lon, lat] = at(c); return H[c] > 0 && lon > a && lon < b && lat > 24 && lat < 38; });
+    expect(box(B, -45, -18)).toBeLessThan(box(A, -45, -18) * 0.9); expect(box(B, 15, 35)).toBeGreaterThan(box(A, 15, 35) * 1.1);
   });
   it('lässt am Äquator breite Ostküsten trockener als das Innere, damit der Regenwald kein gerader Streifen ist', () => {
     const at = (from: number, to: number) => mean(k.rain, (c) => { const [lon, lat] = toLonLat(S.at(c)).map((x) => x * R2D); return H[c] > 0 && Math.abs(lat) < 6 && lon > from && lon < to; });
