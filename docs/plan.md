@@ -37,6 +37,12 @@ Ein eigener Weltenbauer im Browser: Welten nach echten Regeln, alles auch von Ha
 - Gefrorene und trockene Flüsse anders zeichnen.
 - Schlachten als Film.
 
+## Kleine Zeichenfehler, Stand 28.12., nicht neu geprüft
+
+- Dunkle Punkte in manchen Seen, bläulicher Schleier an Flüssen, zu dicke Küstenlinie an den Polen, gezeichnete Bäume auf Straßen im Kartenbild.
+- Sonnenglanz im Stil „Aus dem All“ etwas grau.
+- Pergament und Tusche: Meereis fehlt, Salzpfannen ohne Umriss.
+
 ## So läuft ein Paket
 
 1. Gegen den Code prüfen, ob der Punkt noch offen ist.
