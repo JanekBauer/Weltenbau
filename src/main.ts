@@ -54,6 +54,7 @@ import { relicTrail } from './ui/relictexts';
 import { wayOf } from './ui/ways';
 import { StoryMap, townLights, paintNature, paintStory } from './ui/storymap';
 import { STYLES, styleIndex } from './view/styles';
+import { HERD_SCALE } from './view/beasts';
 import { StoryPanel } from './ui/storypanel';
 import { DeskWindow } from './ui/desk';
 import { heroDialog } from './ui/hero';
@@ -76,6 +77,7 @@ import { Input, type WheelMode } from './ui/input';
 import { Overlay, ventsFor, type Sight } from './ui/overlay';
 import { scapesOf } from './ui/scapelist';
 import { ventsOf } from './ui/vents';
+import { herdsOf } from './ui/herds';
 import { Panel } from './ui/panel';
 import { cellsOf, chosenArea, isSign, marksWhere, type Mark } from './ui/focus';
 import type { PlateDraft } from './ui/plates';
@@ -469,10 +471,11 @@ function tick(now: number) {
   const vents = drawnOn.checked ? ventsFor(st.layer, view.style, cam, view.dark > 0.5) : 0;
   const formed = typeof vents === 'number' && vents > 0;
   view.vents = formed ? ventsOf(s) : []; view.scapes = formed ? scapesOf(s) : [];
+  view.herds = cam.mode === 'relief' && cam.scale >= HERD_SCALE && st.layer === 'landschaft' && view.glyphs && s.nature ? herdsOf(s, view.fields ? s.age?.cities.filter(alive).map((c) => c.cell) : undefined) : [];
   // Blick und Boden bleiben für das ganze Bild gleich
   cam.still(() => {
     view.draw();
-    overlay.draw({ only: st.mark, vents, plates: st.tool === 'platten', selected: st.selected, marker: st.page?.kind === 'natur' ? st.pin : st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', wonders: st.layer === 'wunder', herds: st.layer === 'wanderungen' ? (target.season ? view.season : null) : undefined, divides: groundShown() === 'flussgebiete', ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
+    overlay.draw({ only: st.mark, vents, beasts: view.herdsShown ? view.herds : undefined, plates: st.tool === 'platten', selected: st.selected, marker: st.page?.kind === 'natur' ? st.pin : st.place, wind: groundShown() === 'regen', streams: groundShown() === 'stroemung', storms: st.layer === 'stuerme', wonders: st.layer === 'wunder', herds: st.layer === 'wanderungen' ? (target.season ? view.season : null) : undefined, divides: groundShown() === 'flussgebiete', ores: groundShown() === 'boden', note: st.page?.kind === 'notiz' ? st.page.id : -1, brush: brushRing() });
     storyMap.dark = view.dark > 0.5;
     const air = s.nature?.climate, tilt = -Math.cos(2 * Math.PI * view.season);
     storyMap.frost = air && view.seasonMix > 0.5 && natural() ? (c) => air.sea[c] - 0.006 * Math.max(0, s.world.f.height[c] - s.world.sea) + air.swing[c] * Math.max(-1, Math.min(1, s.sphere.pos[3 * c + 1] * 6)) * tilt < -1 : null;
@@ -1076,6 +1079,8 @@ const SIGNED: Layer[] = ['wunder', 'wanderungen', 'stuerme', 'boden'];
 function openSight(q: Sight) {
   const c = s.sphere.locate(...q.at), peak = q.kind === 'vulkan' && placesOf(s)?.places.of(c).find((p) => p.kind === PlaceKind.Vulkan);
   if (peak) { openPage({ kind: 'natur', id: peak.id }); keepVisible(q.at); } else showDir(q.at);
+  // Wer eine Herde antippt, will über die Tiere lesen
+  if (q.kind === 'tiere') requestAnimationFrame(() => [...document.querySelectorAll('.place h3, .place h4')].find((x) => x.textContent === 'Tiere dieser Gegend' || x.textContent === 'Tierwanderungen')?.scrollIntoView({ block: 'start' }));
 }
 /** Öffnet den Ort unter dem Finger. Wer in einem offenen Gebiet noch einmal tippt, meint die Stelle selbst. */
 function tapNature(x: number, y: number, touch: boolean): boolean {
