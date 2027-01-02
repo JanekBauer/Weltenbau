@@ -195,11 +195,11 @@ ${CONE_CODE}
 ${SCAPE_CODE}
 // Mal glatte Strandküste, mal zerklüftete Fjorde, wie auf der Erde je nach Gegend verschieden
 float wildness(vec3 d) { return 0.45 + 1.1 * smoothstep(-0.25, 0.45, noise(TURN * d * 2.3 + 3.0).x); }
-// Verbiegt die geraden Kanten der Zellen. Flüsse folgen nur dieser groben Stufe, die feine zerrisse sie.
+// Verbiegt die geraden Kanten der Zellen. Stärker darf es nicht sein, sonst überschlägt sich das Bild: Grenzen bekommen Zähne und lose Flecken (gemessen auf 4 % der Kugel, jetzt unter 1 %). Flüsse folgen nur dieser groben Stufe, die feine zerrisse sie.
 vec3 bend(vec3 d, float wild) {
   float k = 0.9 / uCell;
-  vec3 q = TURN * d, n = noise(q * k).yzw * 0.55 + noise(TURN * q * k * 2.3 + 7.0).yzw * 0.28;
-  return d + n * uCell * uDetail * wild;
+  vec3 q = TURN * d, n = noise(q * k).yzw * 0.55 + noise(TURN * q * k * 2.3 + 7.0).yzw * 0.17;
+  return d + n * uCell * uDetail * min(wild, 1.0);
 }
 vec3 warp(vec3 d) {
   float wild = wildness(d), f = 4.77 / uCell, limit = gScale / 2.5;
