@@ -27,8 +27,8 @@ void main() {
   // Mangroven stehen dort, wo das Land gerade eben über dem Wasser liegt
   bool mangrove = above > 1.0 && above < 45.0 && int(texture(uPlate, w).a * 255.0 + 0.5) == ${Coast.Mangroven};
   if (above < 12.0 && !mangrove) return;
-  // Rund um die Städte sind die Wälder gerodet, dort liegen Felder
-  if (uFields > 0.0 && texture(uLight, w).r > 0.15 + 0.12 * r2) return;
+  // Rund um die Städte sind die Wälder gerodet, dort liegen Felder. Auch auf Straßen steht kein Baum, sie liegen unverbogen auf der Karte.
+  if (uFields > 0.0 && (texture(uLight, w).r > 0.15 + 0.12 * r2 || texture(uLight, d).g > 0.62)) return;
   int kind = int(texture(uPlate, w).b * 255.0 + 0.5); float r4 = lot(u, 2654435761u), row, share = 1.0, size = 1.0, warm = air.g * 10.0 - 0.006 * above;
   // In trockenem Land säumen Bäume die Flüsse, wie am Nil. Sie stehen neben dem gezeichneten Wasser, \`beside\` sagt in km, wie weit der Streifen reicht.
   bool gallery = false;

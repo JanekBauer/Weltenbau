@@ -128,7 +128,7 @@ void main() { float r = length(vSide.xy); if (r >= 1.0) discard; o = vec4(0.0, 0
 /** Schein einer Stadt bei Nacht: `side` = Platz im Quadrat und Stärke */
 export const lightFrag = `${HEAD}
 in vec4 vSide; out vec4 o;
-void main() { float r = length(vSide.xy); o = vec4(vSide.z * (exp(-r * r * 9.0) + 0.22 * max(0.0, 1.0 - r)), 0.0, 0.0, 1.0); }`;
+void main() { float r = length(vSide.xy); o = vSide.w > 0.5 ? vec4(0.0, max(0.0, 1.0 - abs(vSide.x)), 0.0, 1.0) : vec4(vSide.z * (exp(-r * r * 9.0) + 0.22 * max(0.0, 1.0 - r)), 0.0, 0.0, 1.0); }`;
 /** Plattennummer, Klimazone, Landschaft und Küstenart (Werte von `Coast`) der nächsten Zelle */
 export const plateFrag = `${HEAD}
 in vec4 vH; flat in vec3 vPlate, vEdge; in vec3 vBary; out vec4 o;
@@ -431,7 +431,12 @@ void main() {
     hx = h + s.x * eps; hy = h + s.y * eps;
   } else { hx = ground(normalize(d + e * eps)); hy = ground(normalize(d + n * eps)); }
   float above = h - uSea, tall = max(above, 0.0);
-  float perPx = max(length(vec2(hx - h, hy - h)) / 1.3, 1.0);
+  // Die flache Karte zieht die Pole in die Breite: Dort deckt ein Bildpunkt von West nach Ost viel weniger Boden. Ohne das Maß würden Küsten dick.
+  float flat_ = 1.0;
+#ifndef RELIEF
+  if (uGlobe == 0) flat_ = max(length(d.xz), 0.05) / uKx;
+#endif
+  float perPx = max(length(vec2((hx - h) * flat_, hy - h)) / 1.3, 1.0);
   // Seen im Hochland liegen über dem Meeresspiegel. Für alles Weitere gelten sie als flaches Wasser, rim ist der Weg zum Ufer in Bildpunkten.
   float rim = -9.0, deep = 0.0, pan = -40.0;
   if (above > 0.0 && uRiverKm > 0.0 && uDetail > 0.0) {
@@ -517,7 +522,7 @@ void main() {
   if (above > 500.0) snow *= 1.0 - 0.85 * smoothstep(0.11, 0.26, length(vec2(hx - h, hy - h)) / (eps * 6371000.0) + 0.02 * rough) * uDetail;
 #endif
   if (uSeason.z > 0.0) snow = mix(snow, frozenLand ? (1.0 - smoothstep(-3.5, 1.0, now + rough)) * smoothstep(0.02, 0.09, air.b) : (1.0 - smoothstep(-13.5, -12.0, mean + 4.5 * summer + rough)) * 0.88, uSeason.z);
-  float glaze = 1.0;
+  float glaze = 1.0, rift = 0.0;
   if (!frozenLand && abs(d.y) > 0.5 && uDetail > 0.0 && mean + (uSeason.z > 0.0 ? min(4.5 * summer * uSeason.z, 0.0) : 0.0) + rough < -10.0) {
     // Packeis: am Rand treiben einzelne Schollen, weiter drinnen liegt es dicht und ist nur von Rissen durchzogen. Aus der Ferne bleiben die großen Risse.
     float cold = mean + 4.5 * summer * uSeason.z + rough, tight = smoothstep(-10.6, -14.0, cold), close = smoothstep(500.0, 1300.0, gScale) * uDetail;
@@ -526,6 +531,7 @@ void main() {
     float soft = clamp(1.0 / (230.0 * 0.6 * gScale / 230.0 * 0.0145), 0.03, 0.6);
     float ice = smoothstep(0.0, soft, small.x - mix(0.55, 0.05, tight)) * smoothstep(-0.02, 0.10, tight * 1.25 - small.y);
     float crack = smoothstep(0.015, 0.05 + 8.0 / gScale, big.x) ;
+    rift = (1.0 - crack) * smoothstep(0.3, 0.9, tight);
     snow = mix(snow * (0.80 + 0.20 * crack), 0.92 * ice * mix(1.0, crack, smoothstep(0.3, 0.9, tight)), close);
     glaze = 1.0 - (0.07 * small.y * close + 0.05 * big.y);
   }
@@ -693,11 +699,7 @@ void main() {
   if (uStyle > 0) {
     float dark = clamp(1.0 - shade, 0.0, 1.0), lum = dot(col, vec3(0.3, 0.55, 0.15));
     // Wellenlinien vor der Küste, wie auf Kupferstichen: Wasser, das gerade noch so nah am Land liegt. In Bewegung zu teuer.
-    float rings = 0.0, flat_ = 1.0;
-#ifndef RELIEF
-    // Die flache Karte zieht hohe Breiten in die Länge, dort ist ein Bildpunkt nach Osten weniger weit
-    if (uGlobe == 0) flat_ = max(length(d.xz), 0.05) / uKx;
-#endif
+    float rings = 0.0;
     if (uStyle < 3 && above < 0.0 && uSwift < 0.5) for (int k = 0; k < 2; k++) {
       float far = k == 0 ? 6.0 : 12.0, hit = 0.0, wider = 0.0;
       for (int i = 0; i < 8; i++) { float a = (float(i) + 0.5 * float(k)) * 0.785398; vec3 way = (cos(a) * e * flat_ + sin(a) * n) * px; hit = max(hit, smoothstep(-40.0, 0.0, texture(uHeight, warp(d + way * far)).r * 1000.0 - uSea)); wider = max(wider, smoothstep(-40.0, 0.0, texture(uHeight, warp(d + way * (far + 1.7))).r * 1000.0 - uSea)); }
@@ -710,6 +712,8 @@ void main() {
       land = mix(land, land * vec3(0.80, 0.66, 0.50), smoothstep(700.0, 3000.0, above) * 0.75);
       land = mix(land, paper * clamp(0.82 + 0.20 * shade, 0.76, 1.04), 0.72 * uGlyphs);
       vec3 sea = paper * vec3(0.90, 0.97, 1.00) * (1.0 - 0.10 * smoothstep(0.0, 4000.0, -above));
+      // Meereis: helles Papier mit feinen Rissen
+      if (above < 0.0 && rim <= 0.0) sea = mix(mix(sea, paper * 1.05, snow), vec3(0.45, 0.42, 0.36), 0.38 * rift);
       vec3 wash = above > 0.0 ? paper * mix(vec3(lum), col, 0.8) * 1.35 : sea;
       col = thematic ? mix(above > 0.0 ? land : sea, paper * col * 1.12, 0.72) : above > 0.0 ? mix(land, wash, 0.34) : sea;
       col = mix(col, vec3(0.34, 0.24, 0.15), rings * 0.42);
@@ -720,6 +724,7 @@ void main() {
       vec2 q = gl_FragCoord.xy * 0.62; float s1 = abs(fract((q.x + q.y) * 0.16) - 0.5) * 2.0, s2 = abs(fract((q.x - q.y) * 0.16) - 0.5) * 2.0;
       float hatch = above > 0.0 ? smoothstep(-0.12, 0.12, dark * 1.7 - 0.10 - s1) * 0.72 + smoothstep(-0.12, 0.12, dark * 1.5 - 0.42 - s2) * 0.5 : 0.0; hatch *= 1.0 - uGlyphs;
       col = thematic ? mix(paper, col, 0.6) * (1.0 - 0.35 * min(hatch, 1.0)) : mix(paper * (above > 0.0 ? 1.0 : 0.93), vec3(0.10), min(hatch, 1.0) * 0.8);
+      if (!thematic && above < 0.0 && rim <= 0.0) col = mix(mix(col, paper * 1.02, snow), vec3(0.30), 0.42 * rift);
       col = mix(col, vec3(0.10), rings * 0.6);
       river = vec3(0.16); shoreInk = vec3(0.06); shore = 1.0;
     } else if (uStyle == 3) {
@@ -830,7 +835,7 @@ void main() {
   // Am Rand eines steilen Grabens im flachen Wasser täuscht die Neigung Land vor. Ein Blick in diese Richtung zeigt, ob dort wirklich welches ist.
   if (above < 0.0 && rim <= 0.0 && line > 0.02 && uSwift < 0.5 && uScale > 800.0) {
     vec2 up = vec2(hx - h, hy - h); up /= max(length(up), 1e-6);
-    line *= smoothstep(-0.7, 0.0, (ground(normalize(d + (e * up.x + n * up.y) * px * (1.5 - 1.3 * above / perPx))) - uSea) / perPx);
+    line *= smoothstep(-0.7, 0.0, (ground(normalize(d + (e * up.x * flat_ + n * up.y) * px * (1.5 - 1.3 * above / perPx))) - uSea) / perPx);
   }
   if (above < 0.0 && rim <= 0.0 && gScale > 1500.0 && uDetail > 0.0 && uPaintMix * uPaintTint <= 0.0 && (uLayerMix <= 0.0 || uLayer == 4) && (uStyle == 0 || uStyle == 3) && snow < 0.3) {
     // Aus der Nähe lebt das Wasser: Brandung in zwei, drei Säumen vor der Küste, draußen kleine Wellen
@@ -980,11 +985,10 @@ void main() {
 #endif
   if (uSunMix > 0.0 && uGlobe == 1) {
     float high = dot(d, uSun), day = smoothstep(-0.12, 0.38, high);
-    // Sonnenglanz auf offenem Wasser, von Wellen zerstreut
-    // Sonnenglanz auf dem Meer: ein heller Kern in einem weiten, rauen Schein, wie auf Bildern aus der Umlaufbahn
+    // Sonnenglanz auf dem Meer: ein heller Kern in einem weiten, rauen Schein. Der Schein bleibt wasserblau, warme Farbe würde auf dem dunklen Meer grau.
     float mirror = above < 0.0 ? max(dot(normalize(d + noise(TURN * d * 130.0).yzw * 0.004), normalize(uSun + C)), 0.0) : 0.0;
     float glint = above < 0.0 ? (1.0 * pow(mirror, 420.0) + 0.42 * pow(mirror, 70.0) * (0.85 + 0.25 * noise(TURN * d * 90.0).x)) * (1.0 - cloud) * (1.0 - snow) : 0.0;
-    vec3 lit = col * mix(vec3(0.10, 0.14, 0.22), vec3(1.10, 1.08, 1.04), day) + mix(vec3(1.0, 0.62, 0.30), vec3(1.0, 0.92, 0.74), clamp(glint * 1.2, 0.0, 1.0)) * glint * 0.85 * day;
+    vec3 lit = col * mix(vec3(0.10, 0.14, 0.22), vec3(1.10, 1.08, 1.04), day) + mix(vec3(0.34, 0.66, 1.0), vec3(1.0, 0.94, 0.80), smoothstep(0.25, 0.8, glint)) * glint * 0.85 * day;
     // An der Grenze zur Nacht scheint die Sonne durch viel Luft und wird rötlich
     lit *= mix(vec3(1.0), vec3(1.22, 0.92, 0.74), smoothstep(-0.12, 0.05, high) * smoothstep(0.32, 0.08, high) * 0.7);
     if (day < 1.0) {

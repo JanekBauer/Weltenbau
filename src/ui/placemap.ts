@@ -105,6 +105,8 @@ export class PlaceMap {
     const { g, cam } = this, q = cam.toScreen(p.at);
     if (!q || q[0] < -10 || q[1] < -10 || q[0] > cam.w + 10 || q[1] > cam.h + 10) return;
     const [x, y] = q, r = Math.min(7, 3.4 + long / 40);
+    // Steht dort schon ein Dorf oder sein Name, verdeckte das Zeichen die Schrift
+    if (boxes.some((b) => x + r > b[0] && x - r < b[2] && y + r > b[1] && y - r < b[3])) return;
     g.beginPath();
     if (p.kind === K.Gipfel) { g.moveTo(x - r, y + r * 0.7); g.lineTo(x, y - r); g.lineTo(x + r, y + r * 0.7); g.closePath(); } else for (const k of [-1, 1]) { g.moveTo(x + k * r, y - r * 0.8); g.quadraticCurveTo(x + k * r * 0.1, y, x + k * r, y + r * 0.8); }
     g.strokeStyle = `rgba(${halo},.85)`; g.lineWidth = 3.6; g.stroke();

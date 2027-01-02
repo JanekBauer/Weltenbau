@@ -381,12 +381,16 @@ export class WorldRenderer {
     kit.drop(mesh); kit.drop(water); kit.drop(corals);
   }
 
-  /** Städte als Lichter für die Nachtseite, `size` von 0 bis 1 */
-  lights(towns: { at: Vec3; size: number }[]) {
+  /** Städte als Lichter für die Nachtseite, `size` von 0 bis 1, und im grünen Kanal Straßen als Schneisen im Wald */
+  lights(towns: { at: Vec3; size: number }[], roads: Vec3[][] = []) {
     const { kit } = this, { gl } = kit, pos: number[] = [], side: number[] = [];
     for (const { at, size } of towns) {
       const [e, n] = eastNorth(at), r = 0.009 + 0.02 * size, corner = (x: number, y: number) => { pos.push(...add(at, add(scale(e, x * r), scale(n, y * r)))); side.push(x, y, 0.35 + 0.65 * size, 0); };
       for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) corner(x, y);
+    }
+    for (const line of roads) for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i], over = scale(norm(cross(a, b)), 0.0035);
+      for (const [p, x] of [[a, -1], [a, 1], [b, 1], [a, -1], [b, 1], [b, -1]] as const) { pos.push(...add(p, scale(over, x))); side.push(x, 0, 0, 1); }
     }
     const mesh = pos.length ? kit.mesh(new Float32Array(pos), 3, new Float32Array(side)) : undefined;
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);

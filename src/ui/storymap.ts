@@ -108,6 +108,11 @@ export function townLights(s: Session, A?: Age) {
   const towns = A?.cities.filter(alive) ?? [], top = Math.max(1, ...towns.map((c) => c.pop));
   return towns.map((c) => ({ at: s.sphere.at(c.cell), size: Math.sqrt(c.pop / top) }));
 }
+/** Gezeichneter Lauf eines Handelswegs, leicht geglättet */
+const wayLine = (S: Sphere, cells: ArrayLike<number>) => { const p = Array.from(cells, (c) => S.at(c)); return p.map((x, i) => (i && i < p.length - 1 ? norm(add(scale(x, 0.5), scale(add(p[i - 1], p[i + 1]), 0.25))) : x)); };
+const MIN_WORTH = 0.4;
+/** Straßen an Land, für die Schneisen im Wald */
+export const roadLines = (s: Session, A?: Age): Vec3[][] => (A?.routes ?? []).filter((r) => !r.sea && r.worth > MIN_WORTH).map((r) => wayLine(s.sphere, r.cells));
 /** Färbt jede Landzelle nach einer Eigenschaft der Natur. `bounds`: wessen Grenzen darüber laufen. */
 export function paintNature(view: WorldRenderer, s: Session, layer: Layer, A?: Age, bounds: Cover | null = null) {
   if (isSeaTinted(layer)) {
@@ -190,10 +195,7 @@ export class StoryMap {
     this.camps = new Set(A.cultures.filter((k) => !towns.has(k.id)).map((k) => k.id));
     this.ruins = A.cities.filter((c) => !alive(c) && c.end && dry(c.cell) && !A.cities.some((x) => alive(x) && x.cell === c.cell));
     this.order = A.cities.filter((c) => alive(c) && dry(c.cell)).sort((a, b) => b.pop - a.pop);
-    this.ways = A.routes.filter((r) => r.worth > 0.4).map((r) => {
-      const p = r.cells.map((c) => S.at(c)), pts = p.map((x, i) => (i && i < p.length - 1 ? norm(add(scale(x, 0.5), scale(add(p[i - 1], p[i + 1]), 0.25))) : x));
-      return { id: wayId(r), pts, sea: r.sea, worth: r.worth, flow: r.flow };
-    });
+    this.ways = A.routes.filter((r) => r.worth > MIN_WORTH).map((r) => ({ id: wayId(r), pts: wayLine(S, r.cells), sea: r.sea, worth: r.worth, flow: r.flow }));
   }
   /** Stadt unter dem Bildpunkt */
   cityAt(x: number, y: number, reach: number): number {

@@ -52,7 +52,7 @@ import { PlacePage, placeAt, placesOf } from './ui/places';
 import { ARTS } from './core/history/lore';
 import { relicTrail } from './ui/relictexts';
 import { wayOf } from './ui/ways';
-import { StoryMap, townLights, paintNature, paintStory } from './ui/storymap';
+import { StoryMap, roadLines, townLights, paintNature, paintStory } from './ui/storymap';
 import { STYLES, styleIndex } from './view/styles';
 import { HERD_SCALE } from './view/beasts';
 import { StoryPanel } from './ui/storypanel';
@@ -429,7 +429,7 @@ function tick(now: number) {
   target.focus = !lit ? 0 : area ? 1 : isSign(st.mark) ? 0.5 : 1;
   view.contour = st.layer === 'gelaende' && still && cam.mode !== 'relief' ? contourStep(cam.kmPerPx) : 0; document.querySelector('.hoehenlinien')?.replaceChildren(contourText(view.contour, cam.mode === 'relief'));
   view.fields = A && st.layer === 'landschaft' && natural() ? 1 : 0;
-  if ((target.sun || target.dark || (view.fields && cam.scale > 1000)) && A !== litBy) { litBy = A; view.lights(townLights(s, A)); }
+  if ((target.sun || target.dark || (view.fields && cam.scale > 1000)) && A !== litBy) { litBy = A; view.lights(townLights(s, A), roadLines(s, A)); }
   const step = calm.matches ? 1 : Math.min(gap, 50) / 350;
   let moving = !!stroke;
   if (flight) { if (st.trip && st.page?.kind === 'reise' && cam.mode === 'relief' && flight.step(Math.min(gap, 60))) moving = true; else land(); }
